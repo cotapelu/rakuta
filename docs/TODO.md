@@ -142,6 +142,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 25 | Test `extension.ts` context contract 63.42%→82.28% (22 test mới, kiểm file tồn tại TRƯỚC — **0 deletion**) | 2623 |
 | 26 | Test `validateOptions` + `TeamRegistry` (29 test) — coverage chỉ 82.84%→**83.1%**, vì 64 dòng còn lại cần runtime | 2652 |
 | 27 | Test `runtime.ts` chain runtime 52.94%→**100%/100%** (35 test) — dự đoán "yield thấp" và **sai lần thứ 3** | 2687 |
+| 28 | Test `gitLog.ts` filter 62.26%→94.54% (20 test) + **bug #21**: `--graph` không strip decoration dù contract ghi rõ | 2707 |
 
 **20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 

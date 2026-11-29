@@ -6754,3 +6754,19 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **The route's failure message is pinned**: a chain whose links have all disappeared names the chain and its links, rather than an anonymous "model not found".
 - **No production bugs found.** Thirteenth such round.
 - **Method note**: the round's value was not a defect count. It was that "already well tested nearby" was a wrong prediction for the third time, which reinforces the rule from round 25: measure the seam, do not extrapolate from a sibling.
+
+---
+
+## [2026-11-29] Cycle - Tests for the gitLog Filter (+1 real bug fixed)
+- **Type**: Test Coverage + **Bug Fix #21**
+- **Priority**: P2 (62.26% on the last filter with partial coverage)
+- **Duration**: ~50 minutes
+- **Status**: ✅ Success — first defect in fourteen rounds
+- **Test Delta**: +20 tests, 2707 pass (195 files) — from 2687/194
+- **Coverage (scoped to the two filter suites): `gitLog.ts` 62.26% → 94.54% lines / 100% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Bug #21 fixed — a filter that did not honour its own documented contract.** The module header says *"graph decoration goes"*, and the `--graph --oneline` path does strip it. The `--graph` (non-oneline) path did **not**: it pushed the decorated line verbatim, so a graphed history kept `*`, `|` and `\` noise a model reads past, and a subject came out as `Subject: |       Fix the bug` — the filter's own marker glued to the decoration it was supposed to remove. Fixed by stripping the decoration before the in-commit matchers run.
+- **A regression my own fix introduced, caught before commit.** The first `stripDecoration` used `[*|/\\ ]+`, which also ate the four spaces that indent a commit subject — so every subject silently vanished. The character class is now `[*|/\\]+` only, with the reason written at the site: the indentation is what the subject matcher looks for.
+- **A second regression from the same fix, also caught**: decoration-only lines stripped to empty and were pushed, so a pure-graph line produced `"\n\n"` — which reads as "the log printed nothing", a *different fact* from a history. A line that stripping leaves empty is now skipped.
+- **What the tests pin**: the three modes (default/oneline/graph), the subject being *labelled* rather than left indented, only the **first** indented line counting as the subject, an embedded diff collapsing to one marker (so a model cannot reason as if it saw the whole change), the line cap reporting its dropped count, and the two guards that make the filter safe on a request body — never **larger** than the input, never **empty** when the input was not.
+- **Process note**: two of the four fixes this round were bugs I introduced myself, and both were caught by tests I had written minutes earlier — which is the case for writing the tests *before* changing the code, not after.

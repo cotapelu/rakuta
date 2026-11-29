@@ -37,30 +37,43 @@ export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
     return false
   }
 
+  // `--graph` without `--oneline` prefixes every line with decoration. The
+  // module header says decoration goes, and the graph-oneline path below
+  // already strips it — but the in-commit block pushed the decorated line
+  // verbatim, so a graphed history kept `*`, `|` and `\` noise a model reads
+  // past, and a subject came out as `Subject: |       Fix the bug`.
+  //
+  // Only the decoration characters are stripped, NOT the whitespace after them:
+  // the four spaces that indent a commit subject are what the subject matcher
+  // below looks for, so removing them would silently drop every subject too.
+  function stripDecoration(line: string): string {
+    return line.replace(/^[*|/\\]+/, '')
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]
     const line = raw.trimEnd()
-    const trimmed = line.trim()
+    const trimmed = stripDecoration(line).trim()
 
     // commit <sha> header — starts new commit entry
     // Also matched with leading graph decoration (`*   commit abc1234...` — --graph without --oneline)
-    if (/^commit [0-9a-f]{7,40}$/i.test(trimmed) || /^[*|/\\ ]+commit [0-9a-f]{7,40}/i.test(trimmed)) {
+    if (/^commit [0-9a-f]{7,40}$/i.test(trimmed) || /^[*|/\\ ]+commit [0-9a-f]{7,40}/i.test(stripDecoration(line))) {
       inCommit = true
       subjectSeen = false
-      pushLine(line)
+      pushLine(trimmed)
       continue
     }
 
     if (inCommit) {
       // Author / Date — keep as-is (already column 0 in raw, or graph-prefix stripped by commit-header match)
-      if (/^[*|/\\ ]*(Author|Date):/i.test(trimmed)) {
+      if (/^[*|/\\ ]*(Author|Date):/i.test(stripDecoration(line))) {
         pushLine(trimmed)
         continue
       }
       // blank — skip
       if (trimmed === '') continue
       // indented subject (4 spaces, optionally preceded by graph decoration) — first one is subject
-      if (!subjectSeen && /^[*|/\\ ]*    \S/.test(line)) {
+      if (!subjectSeen && /^[*|/\\ ]*    \S/.test(stripDecoration(line))) {
         pushLine('  Subject: ' + trimmed)
         subjectSeen = true
         continue
@@ -98,6 +111,11 @@ export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
     if (/^[*|/\\ ]+$/.test(trimmed) && /[*|/\\]/.test(trimmed)) {
       continue
     }
+
+    // A line that was decoration only, which stripping left empty. It carries no
+    // information, so it must not reach the output: two blank lines would read
+    // as "the log printed nothing", which is a different fact from a history.
+    if (trimmed === '') continue
 
     // catch-all pass-through
     pushLine(trimmed)
