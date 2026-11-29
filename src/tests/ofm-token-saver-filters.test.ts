@@ -295,3 +295,73 @@ describe("tree filter", () => {
     expect(out).toContain("index.ts");
   });
 });
+describe("readNumbered", () => {
+  /** A blob of numbered lines, as Cursor's read_file emits them. */
+  const numbered = (count: number) =>
+    Array.from({ length: count }, (_, i) => `${String(i + 1).padStart(4)}|line ${i + 1}`).join("\n");
+
+  it("passes a blob under the minimum through unchanged", () => {
+    // Below the minimum, head+tail+marker is not smaller than the input.
+    const small = numbered(SMART_TRUNCATE_MIN_LINES - 1);
+    expect(readNumbered(small)).toBe(small);
+  });
+
+  it("rides the exact minimum boundary", () => {
+    // `lines.length < MIN` is false at exactly 250, so the filter DOES engage:
+    // the gate is strictly below, and 250 is the first length that truncates.
+    const exact = numbered(SMART_TRUNCATE_MIN_LINES);
+    expect(readNumbered(exact)).not.toBe(exact);
+    expect(readNumbered(exact)).toContain("lines truncated (file continues)");
+  });
+
+  it("truncates one line over the minimum", () => {
+    // One line past the minimum, the window is taken.
+    const out = readNumbered(numbered(SMART_TRUNCATE_MIN_LINES + 1));
+    expect(out).toContain("lines truncated (file continues)");
+    expect(out).not.toBe(numbered(SMART_TRUNCATE_MIN_LINES + 1));
+  });
+
+  it("names the count of the missing lines", () => {
+    const out = readNumbered(numbered(400));
+    // 400 lines, 120 head + 60 tail kept, so 220 are missing.
+    expect(out).toContain("... +220 lines truncated (file continues)");
+  });
+
+  it("keeps the first lines, where imports and declarations live", () => {
+    const out = readNumbered(numbered(300));
+    expect(out).toContain("   1|line 1");
+    expect(out).toContain(` 120|line 120`);
+  });
+
+  it("keeps the last lines, where a trailing call site lives", () => {
+    const out = readNumbered(numbered(300));
+    expect(out).toContain(` 241|line 241`);
+    expect(out).toContain(` 300|line 300`);
+  });
+
+  it("puts the marker between the head and the tail", () => {
+    const out = readNumbered(numbered(300));
+    const lines = out.split("\n");
+    const marker = lines.findIndex((l) => l.includes("lines truncated"));
+    expect(marker).toBeGreaterThan(0);
+    expect(marker).toBeLessThan(lines.length - 1);
+    expect(lines[marker - 1]).toContain("|line 120");
+    expect(lines[marker + 1]).toContain("|line 241");
+  });
+
+  it("says the file continues, so the model asks for a range", () => {
+    // A model that cannot tell the file was truncated would reason as if it read
+    // the whole file, which is the failure the marker exists to prevent.
+    expect(readNumbered(numbered(300))).toContain("(file continues)");
+  });
+
+  it("is idempotent-free: compacting a compacted blob is a no-op", () => {
+    // The marker line is not numbered, so the blob no longer reads as a dump.
+    const once = readNumbered(numbered(300));
+    expect(readNumbered(once)).toBe(once);
+  });
+
+  it("returns an empty string for an empty input", () => {
+    expect(readNumbered("")).toBe("");
+  });
+});

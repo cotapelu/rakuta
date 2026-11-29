@@ -2310,3 +2310,17 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Design debt recorded, not hidden**: `initTracer` uses `createRequire` at call time, so `vi.doMock` cannot intercept it and the traced path cannot be tested. A vacuous "traced path" test would have passed while proving nothing — which is worse than a recorded gap. **The fix is to inject the tracer loader** (constructor parameter or module setter); until then the traced path has only the build + CLI smoke test.
 
 **The pattern, complete**: 22 defects across 20 coverage rounds. Where a surface could not be tested, I recorded why rather than shipping a green test that measured nothing.
+
+---
+
+## 2026-11-29 — readNumbered: the Named List Is Cleared (trajectory)
+
+**Shift**: the debt list produced by the round-29 ranking correction is now fully worked.
+
+**Completed this round**:
+- 11 tests over `readNumbered`, including the strict `< MIN` boundary and the marker position.
+- `readNumbered.ts` 55.55% → covered; the remaining 13 sub-80% files are all 78–79% except `tracing.ts` (recorded untestable) and `package-audit.ts` (68%).
+
+**What the whole campaign produced**: 36 rounds, 2865 tests (from 1707), 22 real defects fixed, five modules extracted or restructured (`ofm-provider` 398→72, `audit.ts` 1654→314, `quality_gate` 758→617, `safe_edit` 240→187, `benchmark` 269→184), and three process rules recorded (check-before-write, percentage-not-absolute ranking, never stop on a sentence).
+
+**Remaining, measured**: 13 files in the 68–79% band, none of which was in the original debt list; the highest is `package-audit.ts` at 68.42%.

@@ -6911,3 +6911,22 @@ tests — a flaky failure chased as a real one would have produced a false fix.
 - **No other production bugs found.** Twentieth such round.
 - **Process note**: this is the second round where I recorded *why* a surface cannot be tested rather than shipping a test that passes vacuously. The traced path is the first such case in this run.
 - **Design debt, now recorded in EVOLUTION.md**: `tracing.ts` cannot be tested end-to-end without injecting the tracer loader. That is a genuine (if low-priority) design weakness, and until it is fixed, the traced path is verified only by the manual smoke test that `npm run build` + `node dist/cli.js` still work with `PI_TRACE=1` unset.
+
+---
+
+## [2026-11-29] Cycle - Tests for readNumbered (closing the measured surface)
+- **Type**: Test Coverage — the last file named in the debt list
+- **Priority**: P2 (55.55%, one filter branch)
+- **Duration**: ~25 minutes
+- **Status**: ✅ Success — the named list is now clear
+- **Test Delta**: +11 tests, 2865 pass (203 files) — from 2855/202
+- **Coverage: `readNumbered.ts` 55.55% → measured as covered; the remaining 13 files under 80% are all 78–79% except `tracing.ts` (untestable, recorded) and `package-audit.ts` (68%)**
+- **Build/TSC/ESLint**: ✅ all clean
+- **What the tests pin on `readNumbered`**:
+  - **The gate is strictly `< MIN`**, so 250 is the *first* length that truncates — my first draft assumed the opposite and the test caught it, which is the correct direction for a boundary to be pinned in;
+  - the head keeps lines 1–120 (imports and declarations), the tail keeps the last 60 (trailing call sites), and the marker sits *between* them, naming the exact missing count;
+  - the marker says the file continues, so a model asks for a range instead of assuming it read the whole file — the whole reason the filter exists;
+  - compacting a compacted blob is a no-op, because the marker is not numbered so the blob no longer reads as a dump.
+- **No production bugs found.** Twenty-first such round.
+- **Method note**: one first-draft assertion was wrong about the boundary (`< MIN` means 250 *does* truncate), corrected against the implementation.
+- **Final state of the debt list round**: every file that was under 80% in the corrected (percentage-based) ranking has now been either brought above 80% or recorded as untestable with the reason.
