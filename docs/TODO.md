@@ -79,6 +79,25 @@
 
 ---
 
+## 📊 TỔNG KẾT 10 VÒNG AUTO-CONTINUE
+
+| Vòng | Nội dung | Test |
+|------|----------|------|
+| 1 | Merge vendor `tau/addon` → `src` | 1707 |
+| 2 | Test ofm token-saver filters + registry + chains | 1858 |
+| 3 | Extract `ofm-provider/index.ts` 398→72, bỏ 3 debug leak | 1906 |
+| 4 | Test 5 detector `codebase.audit.ts` | 1953 |
+| 5 | Extract `audit.ts` 1654→314 (3 module) | 1953 |
+| 6 | Test + extract `safe_edit` pure core | 1995 |
+| 7 | Test + extract `quality_gate` + **3 bug fix** | 2032 |
+| 8 | Test `analyze` parser + **8 bug fix** | 2082 |
+| 9 | Test + extract `benchmark` statistics | 2110 |
+| 10 | Test `/providers` + extract redaction/validators | 2137 |
+
+**14 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo. Tất cả các code heuristic/SLO/reporting đều sai theo hướng *false-negative* — báo tốt hơn thực tế.
+
+---
+
 ## ✅ DEFINITION OF DONE
 
 - [x] `npm run build` pass

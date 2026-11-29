@@ -72,12 +72,41 @@ async function handleList(ctx: any): Promise<void> {
   });
 }
 
+/**
+ * Redact every occurrence of a secret from a message before it is shown or logged.
+ *
+ * An error thrown by a provider registration can quote the options object it was
+ * handed, which includes the apiKey. Splitting on the key and rejoining with a
+ * marker is the one redaction that cannot be defeated by a partial match in the
+ * message, because it replaces the key itself rather than a pattern near it.
+ */
+export function redactSecret(message: string, secret: string): string {
+  if (!secret) return message;
+  return message.split(secret).join("[REDACTED]");
+}
+
+/** Whether `/providers add` has the three arguments it needs, and the usage line. */
+export const PROVIDER_ADD_USAGE = "Usage: /providers add <name> <baseUrl> <apiKey>";
+
+export function validateAddArgs(args: string[]): { ok: true } | { ok: false; error: string } {
+  const [providerName, baseUrl, apiKey] = args;
+  if (!providerName || !baseUrl || !apiKey) return { ok: false, error: PROVIDER_ADD_USAGE };
+  return { ok: true };
+}
+
+/** Whether `/providers remove` and `/providers test` have the one argument they need. */
+export function validateNameArg(args: string[], usage: string): { ok: true } | { ok: false; error: string } {
+  if (!args[0]) return { ok: false, error: usage };
+  return { ok: true };
+}
+
 function handleAdd(ctx: any, args: string[]): void {
   const providerName = args[0];
   const baseUrl = args[1];
   const apiKey = args[2];
-  if (!providerName || !baseUrl || !apiKey) {
-    ctx.ui.notify("Usage: /providers add <name> <baseUrl> <apiKey>", "error");
+  const check = validateAddArgs(args);
+  if (!check.ok) {
+    ctx.ui.notify(check.error, "error");
     return;
   }
   try {
@@ -86,7 +115,7 @@ function handleAdd(ctx: any, args: string[]): void {
   } catch (e: any) {
     const msg = e instanceof Error ? e.message : String(e);
     // Avoid leaking apiKey in error messages and logs (redact all occurrences)
-    const safeMsg = msg.split(apiKey).join("[REDACTED]");
+    const safeMsg = redactSecret(msg, apiKey);
     ctx.ui.notify(`Failed to add provider ${providerName}: ${safeMsg}`, "error");
     // Ensure apiKey is never logged
     logger.error(`[provider-command] Failed to add provider ${providerName} (apiKey redacted)`);
@@ -94,7 +123,7 @@ function handleAdd(ctx: any, args: string[]): void {
 }
 
 function handleRemove(ctx: any, args: string[]): void {
-  const providerName = args[0];
+  const [providerName] = args;
   if (!providerName) {
     ctx.ui.notify("Usage: /providers remove <name>", "error");
     return;

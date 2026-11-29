@@ -6419,3 +6419,19 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Why it mattered**: these functions produce `passSLO`, the decision a benchmark run exists to make, and they had no tests. The percentile policy (`floor(n * fraction)` into the ascending sample) was previously written out four times inline and pinned nowhere.
 - **Output verified identical**: the formatted report for a known sample matches the previous inline rendering byte-for-byte (line, spacing, emoji, label wording), so nothing a user reads changed.
 - **No bugs found this round** — worth recording honestly: after two rounds that found 11 defects, an untested module with none is the exception, and the tests still have value as a regression net.
+
+---
+
+## [2026-11-29] Cycle - Tests for the /providers Command (+ 2 extractions)
+- **Type**: Test Coverage + light Refactor
+- **Priority**: P2 (final item on the sibling list)
+- **Duration**: ~40 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +27 tests, 2137 pass (176 files) — from 2110/175
+- **Build/TSC/ESLint**: ✅ all clean
+- **Extracted two small pure functions** so the security path is testable without a TUI:
+  - `redactSecret(message, secret)` — splitting on the key and rejoining with a marker, the one redaction a partial match in the message cannot defeat.
+  - `validateAddArgs` / `validateNameArg` — the argument checks, so `/providers add` cannot register a nameless provider.
+- **What the tests pin**: every sub-command's message and severity, the apiKey never reaching the TUI notification *or* the log on a registration error (the case a thrown options-quoting error would leak in one step), and the redaction of a key containing regex/split metacharacters.
+- **No production bugs found.** The redaction was already correct; it was simply unverified, and a credential path is worth verifying rather than assuming.
+- **Two harness bugs of my own, both caught before commit**: the fake ctx closed over a `harness` binding before it existed, and `getProviderInfo` reads `modelRegistry.getAll()` — not `getAvailable()` — so the fake's empty `getAll` made `list` report empty forever.

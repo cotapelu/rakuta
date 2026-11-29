@@ -2047,3 +2047,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `provider-command.ts` shape checks still untested.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
 - `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) are ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
+
+---
+
+## 2026-11-29 — /providers Command Tests (trajectory)
+
+**Shift**: the sibling-capability list is fully cleared, and the ten-round run is complete.
+
+**Completed this round**:
+- 27 tests over the `/providers` command driven through `registerProviderCommand` with a fake api — assertions are about what the user is told, not about an internal function's shape.
+- `redactSecret` and the two argument validators extracted so the credential path is testable without a TUI. The apiKey is asserted absent from both the notification and the log on a registration failure.
+- No production defects found; the redaction was already correct, but unverified.
+
+**Totals across the ten rounds** (vendor-merge round excluded): +430 tests, and **14 real defects found and fixed** in code that was present but unmeasured — 3 in `quality_gate`, 8 in `analyze`, plus the debug side-effect removal and the import misalignment.
+
+**Remaining debt**:
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
+- `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) are ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
+- HTTP-shaped ofm modules (`catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts`) untested because they need a mocked `fetch`.
