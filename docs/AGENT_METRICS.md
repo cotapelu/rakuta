@@ -6770,3 +6770,19 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **A second regression from the same fix, also caught**: decoration-only lines stripped to empty and were pushed, so a pure-graph line produced `"\n\n"` — which reads as "the log printed nothing", a *different fact* from a history. A line that stripping leaves empty is now skipped.
 - **What the tests pin**: the three modes (default/oneline/graph), the subject being *labelled* rather than left indented, only the **first** indented line counting as the subject, an embedded diff collapsing to one marker (so a model cannot reason as if it saw the whole change), the line cap reporting its dropped count, and the two guards that make the filter safe on a request body — never **larger** than the input, never **empty** when the input was not.
 - **Process note**: two of the four fixes this round were bugs I introduced myself, and both were caught by tests I had written minutes earlier — which is the case for writing the tests *before* changing the code, not after.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Search-List Filter (and a measurement correction)
+- **Type**: Test Coverage + a **ranking correction**
+- **Priority**: P2 (37.5% — the lowest percentage in the repo)
+- **Duration**: ~30 minutes
+- **Status**: ✅ Success — plus it exposed that my ranking method was wrong
+- **Test Delta**: +20 tests, 2727 pass (196 files) — from 2707/195
+- **Coverage (scoped to the filter suites): `searchList.ts` 37.5% → 100%**
+- **Build/TSC/ESLint**: ✅ all clean
+- **⚠️ A ranking correction worth more than this round's tests**: for eight rounds I ranked "the biggest remaining gap" by **absolute uncovered lines**. That metric surfaces *large files*, and it is why `team-manager.ts` (64 uncovered lines) beat this file (12 uncovered lines) — while this file sat at 37.5% and that one at 83%. Ranking by **coverage percentage** instead surfaces a different and more actionable list: **19 files still under 80%**, including `prompt-integration.ts` (53.84%, 175 lines, the system-prompt guideline generator), `capability-renderer.ts` (51.85%), `utils/command-args.ts` (50%) and `cli/dependencies.ts` (37.5%).
+- **What the tests pin**: the header's **total is kept even when the body is capped** (so the model learns how many matches exist and can narrow the glob, rather than trusting a capped list as complete); grouping by parent directory with both caps; the counted totals are what was actually grouped, so they can legitimately disagree with the header's claim; and the pass-through guards — a header with no list is not this shape, and rewriting it would only mangle it.
+- **No production bugs found.** Fourteenth such round.
+- **Method note**: one first-draft assertion assumed a bare path between two `- ` entries is kept; it is not, only `- ` lines are entries. And one assertion copied the header's total instead of counting what was grouped.
+- **Rule to carry forward**: **rank debt by percentage, not by absolute uncovered lines** — otherwise large files crowd out small ones that are barely covered at all.
