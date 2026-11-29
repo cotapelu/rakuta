@@ -2281,3 +2281,17 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Observation on diminishing returns, stated plainly**: this round found no defect, and its first draft passed on the first run. The remaining uncovered cluster (`command-args.ts` 50%, `tracing.ts` 53.84%, `readNumbered.ts` 55.55%) is small and pure. The pattern across 18 rounds is consistent: **value came from modules whose output a user reads as fact, or whose shared state is mutable**; it did not come from small pure parsers.
 
 **Remaining, measured**: `command-args.ts` 50%, `tracing.ts` 53.84%, `readNumbered.ts` 55.55%, `package-audit.ts` 68.42%, `plugin-loader.ts` 73.03%.
+
+---
+
+## 2026-11-29 — Command-Args: the Last of the Cluster (trajectory)
+
+**Shift**: the low-coverage cluster is closed. `command-args.ts` 50% → 100%.
+
+**Completed this round**:
+- 26 tests over the parser every slash command funnels through.
+- The measured debt list is now down to `tracing.ts` (53.84%) and `readNumbered.ts` (55.55%), both small.
+
+**The pattern, restated one last time**: the 21 defects of this run came from modules whose output a user reads as fact (`analyze`, `quality_gate`, `prompt-integration`, `capability-renderer`) or whose state is shared and mutable (`quality_gate`'s registry, `agent-message-bus`, the transport machinery). The small pure parsers — this one, `saver-stats`, `agent-message-bus`'s neighbours — produced none. That is not a reason to have skipped them; it is a reason to have stopped counting on them.
+
+**Remaining, measured**: `tracing.ts` 53.84% (a lazy no-op shim), `readNumbered.ts` 55.55% (one filter branch).

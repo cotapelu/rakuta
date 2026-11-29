@@ -6876,3 +6876,21 @@ passed. The hook runs `lint` then `typecheck` before `test`, which changes
 scheduling for the suite's timing-sensitive cases. Recorded because the correct
 response was to re-measure rather than to assume a regression and start changing
 tests — a flaky failure chased as a real one would have produced a false fix.
+
+---
+
+## [2026-11-29] Cycle - Tests for Command-Args
+- **Type**: Test Coverage — the last of the low-coverage cluster
+- **Priority**: P2 (50% on the parser every slash command depends on)
+- **Duration**: ~25 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +26 tests, 2846 pass (202 files) — from 2820/201
+- **Coverage: `command-args.ts` 50% → 100%**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why this module despite the small-parser prediction**: it is the parser *every* slash command handler funnels through, so a mis-parse is not one command misbehaving but all of them — and its failure is uniform and silent (`undefined` where the user typed something).
+- **Three pinned behaviours**:
+  1. **`parseArgs` keeps only the first word as the action**, and the rest are arguments. Pinned because it means a handler reading `args[0]` gets the *second* word of the command, not the first — which is exactly how `provider-command.ts` and `ofm` commands read their sub-verb.
+  2. **`getArg`'s index check is `index < args.length`**, which is true for a *negative* index. So `getArg(-1, "def")` returns `args[-1]` — `undefined` — and **not** the default. Pinned because it is surprising: a negative index yields undefined while an out-of-range positive one yields the default.
+  3. **`requireArgs`'s default usage message names only `parsed.action`**, which is the first word. Pinned so a caller relying on it sees a usable message rather than the whole typed command.
+- **No production bugs found.** Nineteenth such round.
+- **Method note**: three first-draft assertions were wrong about real behaviour, all in my test. The negative-index finding is the interesting one — it is a latent sharp edge in a three-line utility that every caller shares, and it is now stated rather than assumed.

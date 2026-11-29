@@ -148,6 +148,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 31 | Test `capability-renderer.ts` 51.85%→94.44% (19 test) — pin preview cap + cache per-width + timing line trung thực | 2775 |
 | 32 | Test `cli/dependencies.ts` 37.5%→91.66% (25 test) — session resolution, roots tách biệt, lazy SDK seam | 2800 |
 | 33 | Test `agent-message-bus.ts` 77.77%→**100%** (20 test) — pin truthy-`limit`, aliasing, broadcast-drop-recipient | 2820 |
+| 34 | Test `command-args.ts` 50%→**100%** (26 test) — đóng cụm low-coverage cuối | 2846 |
 
 **20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
