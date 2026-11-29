@@ -6737,3 +6737,20 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   - A failed `dispose()` leaves the team in the map and logs the failure, rather than silently dropping it.
 - **No production bugs found.** Twelfth such round.
 - **Method note**: the round's honest output is a coverage number barely moved, which is exactly what "the largest absolute gap" turned out to be — a gap that is *large in lines* but *unreachable without a runtime*. The lesson: **an absolute line count is not the same as an actionable gap**. `bootPiclawTeam` needs an `AgentSessionRuntime`; without one, 64 lines stay dark no matter how many tests are added.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Chain Runtime
+- **Type**: Test Coverage
+- **Priority**: P2 (52.94%, smallest module left with an injectable seam)
+- **Duration**: ~35 minutes
+- **Status**: ✅ Success — the round I expected least from, and it delivered a full sweep
+- **Test Delta**: +35 tests, 2687 pass (194 files) — from 2652/193
+- **Coverage (full suite): `runtime.ts` 52.94% → 100% lines / 100% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why I expected little, and why that was wrong again**: I wrote in the previous round that the three files left were "the same shape already well tested", so I expected no yield. `runtime.ts` is the extracted chain runtime — the module the factory and the `/ofm` command both drive so they cannot drift — and it held two behaviours worth pinning that nothing had.
+- **`clampLevel`'s upward-first rule, pinned as the safety property it is**: a request for a level the fallback cannot honour is moved to the nearest one it can, **upward first**, so `high` on a model topping out at `medium` becomes `medium` rather than dropping to `low`. Sent verbatim, the level is ignored or the request is rejected. Also pinned: `null` rungs are skipped rather than honoured, an unrecognised level returns `off` rather than being passed through, and a model with no map supports nothing but `off`.
+- **`registerChain`'s advertised limits are the intersection, never the union**: one vision link does not make the chain hand an image to a text-only fallback, and one 1M-window link does not overrun a 128K one. Also pinned: a chain registered before the lanes exist registers *without* limits rather than failing, and the route re-resolves links against the **route** context rather than the registration context — because the roster moves between refreshes.
+- **The route's failure message is pinned**: a chain whose links have all disappeared names the chain and its links, rather than an anonymous "model not found".
+- **No production bugs found.** Thirteenth such round.
+- **Method note**: the round's value was not a defect count. It was that "already well tested nearby" was a wrong prediction for the third time, which reinforces the rule from round 25: measure the seam, do not extrapolate from a sibling.
