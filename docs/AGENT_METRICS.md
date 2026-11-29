@@ -6522,3 +6522,23 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   2. **The lock guard was case-sensitive** — it matched lowercase `lock` only, so `withLock(...)` and `acquireLock()` still produced a MEDIUM "non-atomic increment" finding on code that was already synchronised.
 - **One limitation documented rather than changed**: the observability health rule keys on the *file name* containing health/ready/live, never on the routes the file registers, so an `app.ts` that does define `/health/ready` is still reported. Pinned in a test with the reason, because changing it is a judgement about intent and this round's scope was measurement.
 - **Method note**: six first-draft assertions were wrong guesses about real behaviour, all corrected against the implementation — including that a parameterised query still fires the *pagination* rule (correct separation, not an injection), and that the bounds-check regex wants `MAX_SAFE_INTEGER` directly after the operator.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Client Fingerprint
+- **Type**: Test Coverage (security-relevant)
+- **Priority**: P1 (7.2% coverage on the module that gates the whole keyless lane)
+- **Duration**: ~50 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +39 tests, 2409 pass (185 files) — from 2370/184
+- **Coverage**: `fingerprint.ts` **7.2% → 84%**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why this module mattered most**: the free lane is keyless — one pooled public credential, and the gateway decides who may use it by fingerprinting the client. Any mismatch answers `403 FreeTierError`. A silent regression here is not a degraded feature; it is a dead lane.
+- **What is pinned**:
+  1. **Session stability** — `sessionFor` mints with a real `Date.now()` and keeps the id for the process lifetime. A hash-derived pseudo timestamp reads as minted to the shape check but *not* to the accounting, which 429s the conversation on its first turn. The tempting "deterministic" implementation is the one that breaks, so it is pinned.
+  2. **All four fingerprinted headers carry the session** — one missing header is a 403, and the four are checked together.
+  3. **Tool renaming never loses a tool** — a caller tool colliding with the gate slots (`read`/`shell`) is aliased, not dropped. A drop is a silent capability loss the model cannot see.
+  4. **Prior-turn calls are renamed to the alias now declared**, or the model reads its own earlier call as a call to an injected placeholder.
+  5. **`tool_choice: 'none'` is never emitted** — v2 refuses it outright.
+- **No production bugs found.** This module was written with the gate's requirements stated in comments *and* the byte-for-byte constraint called out at the data. Same combination that predicted correctness in round 14.
+- **Method note**: five first-draft assertions were my errors, all in the test rather than the product: the timestamp half is its own inverse rather than decodable by bitwise arithmetic beyond 48 bits; `appendSystemNote` prepends a system message so the assistant turn must be found by role, not index; and the tool-alias rename is keyed on the current request's declarations, which pi sends every turn.

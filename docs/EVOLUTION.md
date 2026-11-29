@@ -2152,3 +2152,19 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Still open, now with measurements**:
 - `audit.ts` execute path and `buildOutput.ts` (4.28%), `fingerprint.ts` (7.2%), `opencode.ts` (9.52%), `prompts.ts` (0% functions).
 - The two parity-critical functions, which need a user decision to rewrite.
+
+---
+
+## 2026-11-29 — Client Fingerprint (trajectory)
+
+**Shift**: the gate for the whole keyless lane is now measured, at 84%.
+
+**Completed this round**:
+- 39 tests over the session mint, the fingerprint headers, and `applyFingerprint`'s seven steps.
+- `fingerprint.ts` 7.2% → 84%.
+
+**No defects found.** With rounds 14 and 15 that is now three rounds where a careful header comment plus a stated byte-for-byte constraint predicted correctness. The correlation is strong enough to be worth stating as a rule of attention: **comment density is not documentation quality, but a comment that names a constraint (a literal, a byte comparison, an HTTP status) is a signal the author understood the failure mode** — and those modules have held up.
+
+**Still open**:
+- `buildOutput.ts` (4.28%), `opencode.ts` (9.52%), `prompts.ts` (0% functions), `audit.ts` execute path.
+- The two parity-critical functions, which need a user decision to rewrite.
