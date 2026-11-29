@@ -55,7 +55,7 @@
 
 - [x] `audit-dimensions.ts` **0% → 80.78%** (53 test, 10 dimension). Kèm **2 bug fix**: (1) `export const x = …` không bị flag là module-level shared state vì regex anchor `^(?:let|var|const)` không cho phép prefix `export` — **cùng root cause với bug round 8 ở `analyze.ts`**; (2) guard `lock` case-sensitive nên `withLock(...)` vẫn bị flag MEDIUM non-atomic dù đã synchronise.
 - [ ] `audit.ts` 0.91% — `execute` và 10 dimension chưa test
-- [ ] `token-saver/filters/buildOutput.ts` 4.28% — filter duy nhất chưa có test
+- [x] `buildOutput.ts` **4.28% → 97.14%** (27 test, 12/12 filter giờ đã pin): rustc continuation lines giữ verbatim (file/span/note), progress đếm không liệt kê, fallthrough chỉ fire khi output rỗng
 - [x] `fingerprint.ts` **7.2% → 84%** (39 test, security-relevant): pin session stability (mint bằng `Date.now()` thật, không phải hash pseudo-ts — hash bị 429 ngay turn đầu), 4 header fingerprint đồng thời mang session, tool rename **không bao giờ mất tool**, prior-turn call rename đúng alias, `tool_choice:'none'` không bao giờ emit
 - [ ] `opencode.ts` 9.52% — `streamOpencode`/`opencodeModels` chưa test
 - [x] `token-saver/prompts.ts` **0% functions → 100%/100%** (29 test): pin 2 invariant an toàn (`off`→`null` không phải `''` vì `''` vẫn thêm separator+blank line; level lạ→`null` không phải `"undefined"`), và mọi level mang safety boundaries. Phát hiện header hứa "pin every level's exact length" nhưng không có bảng length nào tồn tại — pin từ bên ngoài thay vì bịa bảng.
@@ -122,6 +122,7 @@ Regex `^`-anchor không cho phép prefix `export` → bỏ sót đúng dạng ph
 | 15 | Test `audit-dimensions.ts` 0%→80.78% + **2 bug fix** (export prefix, lock case) + 53 test | 2370 |
 | 16 | Test `fingerprint.ts` 7.2%→84% (39 test, gate của cả lane keyless) | 2409 |
 | 17 | Test `prompts.ts` 0% funcs → 100%/100% (29 test, 2 invariant `null`) | 2438 |
+| 18 | Test `buildOutput.ts` 4.28%→97.14% (27 test, 6 build dialect) | 2465 |
 
 **19 defect thật đã tìm ra và sửa** (vòng 14 không tìm thêm — module này được viết phòng thủ và luật đã ghi trong header) ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
 

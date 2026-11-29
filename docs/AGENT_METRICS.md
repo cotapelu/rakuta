@@ -6559,3 +6559,21 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Also pinned**: every level of both families carries the same safety boundaries (code-exactness, security-warning, language-preservation, no-self-reference; and for ponytail the never-simplify-away rule and the build ladder). A level that dropped one would save tokens by making answers wrong or unsafe — which is the exact trade a "terse response" prompt is most likely to make.
 - **No production bugs found.** Fourth round of the run.
 - **One discrepancy found and pinned from the outside**: the module's header states "the unit checks pin every level's exact length, so a paraphrase cannot slip in unnoticed" — but no length table is exported, so no unit check could do that. Rather than inventing a table to satisfy the comment, the invariant is pinned from outside (every non-off level resolves, off resolves to null), and the comment's claim is recorded here as unmet.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Build-Output Filter
+- **Type**: Test Coverage (the last untested RTK filter)
+- **Priority**: P2 (4.28% on 1 of 12 filters, 2 of 12 branches)
+- **Duration**: ~35 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +27 tests, 2465 pass (187 files) — from 2438/186
+- **Coverage**: `buildOutput.ts` **4.28% → 97.14% lines / 100% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Three behaviours pinned**, all previously unverified:
+  1. **rustc's continuation lines are kept verbatim** — ` --> file:line`, `  |`, `N | code` and `  = note:` all carry the file, the span and the note. Dropping them leaves an error whose location nobody can find.
+  2. **Progress is counted, not listed** — one `Compiled N packages` line replaces one `Compiling X` line per crate, so a 200-crate build costs one line.
+  3. **The fallthrough fires only when the compaction would be empty** — an all-progress log produces a *count*, which is non-empty, so it never reaches it. Documented because my first draft asserted the opposite.
+- **All six dialects covered**: npm (both `npm ERR!` and `npm error` spellings), yarn, cargo, rustc, maven `[ERROR]`/`[WARNING]`, gradle `ERROR:`/`BUILD FAILED`.
+- **No production bugs found.** Fifth such round.
+- **Method note**: three first-draft assertions were wrong guesses about real behaviour, all in my test: `npm warn deprecated-old-thing` matches the *deprecation* prefix rather than the warning regex; my count arithmetic missed the two extra `Compiling` lines; and the progress path produces a count so it never returns the original.

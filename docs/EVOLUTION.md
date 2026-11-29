@@ -2186,3 +2186,20 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Still open**:
 - `buildOutput.ts` (4.28%), `opencode.ts` (9.52%), `audit.ts` execute path.
 - The two parity-critical functions, which need a user decision to rewrite.
+
+---
+
+## 2026-11-29 — Build-Output Filter (trajectory)
+
+**Shift**: all twelve RTK filters are now pinned. `buildOutput.ts` 4.28% → 97.14%.
+
+**Completed this round**:
+- 27 tests over six build dialects, the rustc continuation block, the progress counters, and the fallthrough's true trigger.
+- The fifth round of the run with no defect found.
+
+**Where the yield is, stated plainly**: five of the last six rounds found nothing, and the two that did (rounds 14, 15) were preceded by a *measurement* that said so. The 11 defects of rounds 8 and 9 came from heuristic modules producing reports a user reads as fact. The remaining debt is not that kind — it is `audit.ts`'s execute path (a file walker and report assembler) and two parity-critical functions, which need a user decision rather than a test.
+
+**Remaining debt, deliberately**:
+- `opencode.ts` (9.52%) — needs a mocked `fetch` for `streamOpencode`, the one place a lane's stream can be observed without a network.
+- `audit.ts` execute path — needs a temp repository fixture.
+- The two parity-critical functions, which need a user decision to rewrite.
