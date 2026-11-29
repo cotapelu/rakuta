@@ -6380,3 +6380,26 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   3. `hasInputValidation` claims "type checks" in its comment but only matched `x === y` / `x !== y`. A `typeof x === 'string'` guard is a UnaryExpression on the left, so it was invisible. Fixed to unwrap the argument.
 - **Risk assessed**: Low — verified no test asserts a quality_gate *score* (`quality-gates.test.ts` covers the Makefile pipeline, not these functions), and the full suite passed before and after.
 - **Method note**: 3 of my first-draft assertions were wrong guesses (a 3-decision body scores 4 not 1; a 4-decision body scores 5 not >10; `names an arrow` needed the parent fix to be true). Each corrected against the implementation.
+
+---
+
+## [2026-11-29] Cycle - Tests then Fix codebase.analyze Parser (8 real bugs)
+- **Type**: Test Coverage → **Bug Fixes** (heuristic parser)
+- **Priority**: P1 (last sibling capability on the list)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success
+- **Test Delta**: +50 tests, 2082 pass (174 files) — from 2032/173
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why so many bugs**: `analyze.ts` is a heuristic regex analyzer with no parser to fall back on, and it had no tests. Every failure below was silent — a summary the user reads as complete, not an exception.
+- **8 real bugs fixed** (verified against the existing `codebase.test.ts` contract first, so nothing pinned was changed):
+  1. **Import capture misalignment** — the regex has five groups but the destructuring named four, so the module specifier (group 5) was dropped and `moduleSpecifier` received group 4. *Every import reported `undefined` as its source.*
+  2. **`export function/class/const/let/enum/type/interface` lost its symbol entirely** — the generic export regex's `(\w+)` matched the declaration *keyword*, returned true, and `analyzeContent` then `continue`d past the symbol parser. The most common lines in a source file produced the least information.
+  3. **`export X` recorded the keyword as the export name** — `export const x` reported an export named `const`.
+  4. **`export default VALUE` misclassified** as a *named* export called `default`, which is the one name certainly wrong.
+  5. **`export default async function` not matched** — no `(?:async\s+)?` before `function`.
+  6. **Every symbol regex defeated by a leading `export`** — all six anchored `^\s*`, so `export function f` matched none of them.
+  7. **`export const x` recorded a symbol but dropped the export** (introduced while fixing #2, caught by the new tests).
+  8. **Side-effect and `import type` imports invisible** — the regex required a `from` clause; `import "./x"` has none.
+- **Bug I created and then removed**: `(\w+)\s+` in an alternation branch made the whole alternation prefer the empty match and broke every braced/star import; reverted to `(\w+)` since `\s*from` already consumes the space.
+- **Contract respected**: the existing test pins `const x` as kind `variable` and type/interface exports as `type: "named"` — both kept, so nothing published changed.
+- **Proof on real code**: `ofm-provider/chains.ts` now yields 14 exports and 109 symbols (previously nearly empty).

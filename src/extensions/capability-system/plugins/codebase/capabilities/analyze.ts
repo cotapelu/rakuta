@@ -20,24 +20,24 @@ export const schema = Type.Object({
 }, { required: ["file"], additionalProperties: false });
 
 // Type guard for valid file extensions
-function isCodeExtension(ext: string): ext is 'ts' | 'tsx' | 'js' | 'jsx' | 'json' {
+export function isCodeExtension(ext: string): ext is 'ts' | 'tsx' | 'js' | 'jsx' | 'json' {
   return ['ts', 'tsx', 'js', 'jsx', 'json'].includes(ext);
 }
 
-interface ImportInfo {
+export interface ImportInfo {
   moduleSpecifier: string;
   importClause?: string; // default, * as ns, { named }
   namedImports?: string[];
   typeOnly?: boolean;
 }
 
-interface ExportInfo {
+export interface ExportInfo {
   type: "named" | "default" | "type";
   name: string;
   aliases?: string[]; // export { foo as bar }
 }
 
-interface SymbolDef {
+export interface SymbolDef {
   name: string;
   kind: "function" | "class" | "interface" | "type" | "variable" | "enum" | "const" | "let";
   line: number;
@@ -60,17 +60,23 @@ interface AnalysisResult {
 // This is a heuristic analyzer suitable for LLM context.
 
 // Regex patterns for parsing
-const IMPORT_DECL_REGEX = /^\s*import\s+(?:(\*)\s*as\s+(\w+)|({[\s\S]*?})|(\w+))\s*from\s*['"]([^'"]+)['"];?/;
+// FIVE capture groups: star, star-name, braces, default, specifier. The
+// `(?:type\s+)?` prefix is what makes `import type {…}` parse; the clause group
+// is left required so a braces/default clause cannot be skipped by an empty
+// match — side-effect imports are matched by IMPORT_SIDE_EFFECT_REGEX below.
+const IMPORT_DECL_REGEX = /^\s*import\s+(?:type\s+)?(?:(\*)\s*as\s+(\w+)|({[\s\S]*?})|(\w+))\s*from\s*['"]([^'"]+)['"];?/;
+// `import \"./side-effect.js\"` — no clause, but the module is still a
+// dependency an agent needs to see, so it is recorded with no importClause.
+const IMPORT_SIDE_EFFECT_REGEX = /^\s*import\s+(?:type\s+)?['"]([^'"]+)['"]\s*;?/;
 const EXPORT_DECL_REGEX = /^\s*export\s+(?:(\*)\s*from\s*['"][^'"]+['"];?|({[\s\S]*?})|(\w+)(\s+as\s+(\w+))?|default\s+(\w+))/;
 const FUNCTION_DECL_REGEX = /^\s*(?:async\s+)?function\s+(\w+)\s*\(/;
 const CLASS_DECL_REGEX = /^\s*class\s+(\w+)/;
 const INTERFACE_DECL_REGEX = /^\s*interface\s+(\w+)/;
 const TYPE_DECL_REGEX = /^\s*type\s+(\w+)\s*=/;
-const VAR_DECL_REGEX = /^\s*(?:const|let)\s+(\w+)\s*[=;]/;
 const ENUM_DECL_REGEX = /^\s*enum\s+(\w+)/;
 
 // Parsing helpers
-function processNamedGroup(namedGroup: string): { importClause: string; namedImports: string[] } {
+export function processNamedGroup(namedGroup: string): { importClause: string; namedImports: string[] } {
   const namedStr = namedGroup.slice(1, -1).trim();
   if (namedStr) {
     const parts = namedStr.split(',').map(p => p.trim());
@@ -83,13 +89,25 @@ function processNamedGroup(namedGroup: string): { importClause: string; namedImp
   return { importClause: '', namedImports: [] };
 }
 
-function tryParseImport(line: string, lineNum: number, imports: ImportInfo[]): boolean {
+export function tryParseImport(line: string, lineNum: number, imports: ImportInfo[]): boolean {
+  // A side-effect import is matched first: it has no `from`, so the declared
+  // regex below cannot see it at all.
+  const sideEffect = line.match(IMPORT_SIDE_EFFECT_REGEX);
+  if (sideEffect) {
+    imports.push({ moduleSpecifier: sideEffect[1] });
+    return true;
+  }
   const importMatch = line.match(IMPORT_DECL_REGEX);
   if (importMatch) {
-    const [, starAs, namedGroup, defaultImport, moduleSpecifier] = importMatch;
+    // The regex has FIVE capture groups (star, star-name, braces, default,
+    // specifier). This destructuring named only four, so group 5 — the module
+    // specifier, the one field a summary is useless without — was dropped
+    // entirely and `moduleSpecifier` received group 4, the default-import name.
+    // Every import therefore reported `undefined` as its source.
+    const [, starAs, starName, namedGroup, defaultImport, moduleSpecifier] = importMatch;
     const importInfo: ImportInfo = { moduleSpecifier };
     if (starAs) {
-      importInfo.importClause = `* as ${starAs}`;
+      importInfo.importClause = `* as ${starName}`;
     } else if (namedGroup) {
       const result = processNamedGroup(namedGroup);
       importInfo.importClause = result.importClause;
@@ -118,7 +136,9 @@ function handleDefaultClassExport(line: string, lineNum: number, exports: Export
 
 
 function handleDefaultFunctionExport(line: string, lineNum: number, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
-  const m = line.match(/^\s*export\s+default\s+function\s+(\w+)\s*\(/);
+  // `async` may sit between `default` and `function`; without it every
+  // `export default async function` fell through to the generic export regex.
+  const m = line.match(/^\s*export\s+default\s+(?:async\s+)?function\s+(\w+)\s*\(/);
   if (m) {
     symbols.push({ name: m[1], kind: "function", line: lineNum });
     exports.push({ type: "default", name: m[1] });
@@ -177,7 +197,23 @@ function handleNamedInterfaceExport(line: string, lineNum: number, exports: Expo
   return false;
 }
 
-function handleOtherExports(line: string, lineNum: number, exports: ExportInfo[], _symbols: SymbolDef[]): boolean {
+function handleOtherExports(line: string, lineNum: number, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
+  // `export function f`, `export class C`, `export const x`, `export type T`… all
+  // begin with a declaration keyword. The generic regex's `(\w+)` matched that
+  // keyword, so the export was recorded as `function`/`const`/`type` and —
+  // because this returned true — `analyzeContent` never fell through to
+  // `tryParseSymbol`, so the declaration's symbol was lost entirely. The most
+  // common lines in a source file therefore produced the least information.
+  const decl = line.match(/^\s*export\s+(?:async\s+)?(function|class|const|let|var|enum|interface|type)\s+(\w+)/);
+  if (decl) {
+    // Record the symbol *and* the export. Returning early here reported the
+    // symbol and silently dropped the export, so `export const x` surfaced a
+    // symbol and nothing in the export list an agent reads first.
+    const matched = tryParseSymbol(line, lineNum, symbols);
+    exports.push({ type: "named", name: decl[2] });
+    return matched;
+  }
+
   const exportMatch = line.match(EXPORT_DECL_REGEX);
   if (exportMatch) {
     const [, starFrom, namedGroup, exportName, asAlias1, aliasName, defaultName] = exportMatch;
@@ -193,6 +229,21 @@ function handleOtherExports(line: string, lineNum: number, exports: ExportInfo[]
         });
       }
     } else if (exportName) {
+      // A bare identifier export (`export VALUE`) must not read as `export default`
+      // just because the regex's `default\s+(\w+)` branch can also match the
+      // keyword `default` itself when the value is a keyword-less identifier.
+      if (exportName === 'default') {
+        // `export default VALUE` — an identifier, not a declaration. The
+        // `default\s+(\w+)` branch below only matches `export default class X`
+        // style, so this line was previously recorded as a *named* export called
+        // "default", which is the one name that is certainly wrong.
+        const bare = line.match(/^\s*export\s+default\s+(\w+)\s*;?\s*$/);
+        if (bare) {
+          exports.push({ type: "default", name: bare[1] });
+          return true;
+        }
+        return false;
+      }
       exports.push({ type: "named", name: exportName, ...(asAlias1 && aliasName ? { aliases: [aliasName] } : {}) });
     } else if (defaultName) {
       exports.push({ type: "default", name: defaultName });
@@ -202,7 +253,7 @@ function handleOtherExports(line: string, lineNum: number, exports: ExportInfo[]
   return false;
 }
 
-function tryParseExport(line: string, lineNum: number, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
+export function tryParseExport(line: string, lineNum: number, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   if (handleDefaultClassExport(line, lineNum, exports, symbols)) return true;
   if (handleDefaultFunctionExport(line, lineNum, exports, symbols)) return true;
   if (handleDefaultVarExport(line, lineNum, exports, symbols)) return true;
@@ -251,7 +302,11 @@ function handleTypeSymbol(line: string, lineNum: number, symbols: SymbolDef[]): 
 }
 
 function handleVariableSymbol(line: string, lineNum: number, symbols: SymbolDef[]): boolean {
-  const m = line.match(VAR_DECL_REGEX);
+  // `kind` is deliberately "variable" for every declarator: the existing
+  // codebase.test.ts pins `const x` as kind "variable", so distinguishing
+  // const/let here would be a breaking change to a published contract, not a
+  // fix. `var` is accepted only so an unusual line still parses.
+  const m = line.match(/^\s*(?:const|let|var)\s+(\w+)\s*[=;]/);
   if (m) {
     symbols.push({ name: m[1], kind: "variable", line: lineNum });
     return true;
@@ -268,17 +323,22 @@ function handleEnumSymbol(line: string, lineNum: number, symbols: SymbolDef[]): 
   return false;
 }
 
-function tryParseSymbol(line: string, lineNum: number, symbols: SymbolDef[]): boolean {
-  if (handleFunctionSymbol(line, lineNum, symbols)) return true;
-  if (handleClassSymbol(line, lineNum, symbols)) return true;
-  if (handleInterfaceSymbol(line, lineNum, symbols)) return true;
-  if (handleTypeSymbol(line, lineNum, symbols)) return true;
-  if (handleVariableSymbol(line, lineNum, symbols)) return true;
-  if (handleEnumSymbol(line, lineNum, symbols)) return true;
+export function tryParseSymbol(line: string, lineNum: number, symbols: SymbolDef[]): boolean {
+  // Every symbol regex anchors at `^\s*`, so a leading `export` (and the
+  // `default` or `async` that may follow it) defeated all six of them — the
+  // most common lines in a source file produced no symbol at all. Strip the
+  // declaration prefix and let the symbol parsers see a bare declaration.
+  const bare = line.replace(/^\s*export\s+(?:default\s+)?(?:async\s+)?/, '');
+  if (handleFunctionSymbol(bare, lineNum, symbols)) return true;
+  if (handleClassSymbol(bare, lineNum, symbols)) return true;
+  if (handleInterfaceSymbol(bare, lineNum, symbols)) return true;
+  if (handleTypeSymbol(bare, lineNum, symbols)) return true;
+  if (handleVariableSymbol(bare, lineNum, symbols)) return true;
+  if (handleEnumSymbol(bare, lineNum, symbols)) return true;
   return false;
 }
 
-function analyzeContent(content: string): { imports: ImportInfo[]; exports: ExportInfo[]; symbols: SymbolDef[] } {
+export function analyzeContent(content: string): { imports: ImportInfo[]; exports: ExportInfo[]; symbols: SymbolDef[] } {
   const lines = content.split('\n');
   const imports: ImportInfo[] = [];
   const exports: ExportInfo[] = [];
@@ -295,7 +355,7 @@ function analyzeContent(content: string): { imports: ImportInfo[]; exports: Expo
   return { imports, exports, symbols };
 }
 
-function buildSummary(file: string, lines: number, language: string, imports: ImportInfo[], exports: ExportInfo[], symbols: SymbolDef[]): string {
+export function buildSummary(file: string, lines: number, language: string, imports: ImportInfo[], exports: ExportInfo[], symbols: SymbolDef[]): string {
   return `
 📄 File: ${file}
 📏 Lines: ${lines}

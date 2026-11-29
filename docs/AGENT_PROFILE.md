@@ -1175,3 +1175,16 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 9. **A callee's name is on `.name` or `.property`, never only `.name`**:
    - `node.callee.name === 'catch'` never matched `p.catch(h)`, because that callee is a MemberExpression.
    - Lesson: for any `CallExpression` name check, read `callee?.name ?? callee?.property?.name` unless the node type is known to be an Identifier. Two of the three bugs this round were this same shape.
+
+---
+
+## Weaknesses Identified (2026-11-29, round 5)
+
+10. **A regex destructuring can silently drop a capture group**:
+   - `const [, a, b, c, d] = match` names four groups of a five-group regex, so the fifth (the module specifier — the field the whole result is for) was dropped and the fourth was bound to the wrong name. No type error, no test failure, because nothing tested it.
+   - Lesson: count the groups (`(?:` excluded) against the destructuring arity. `match.slice(1)` printed side by side with the named bindings is the fastest check.
+   - Check: `grep -n "const \[" <file>` then count open parens in the regex literal on the line above.
+
+11. **A greedy alternation branch can prefer the empty match**:
+   - Adding `\s+` to one branch of `(A|B|C)` made the engine match nothing in that branch and fail the whole alternation, so every braced import stopped parsing.
+   - Lesson: when editing one branch of an alternation, test the *other* branches too — a fix for one shape routinely breaks two others in a heuristic regex parser.

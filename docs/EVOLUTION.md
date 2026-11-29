@@ -2012,3 +2012,20 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `analyze.ts` (357 lines) has ~20 small `handle*` regex helpers, individually trivial, collectively untested — same pattern applies.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
 - Two high-complexity functions remain (`chains.ts:317` c=42, `buildOutput.ts` c=41) but both are ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
+
+---
+
+## 2026-11-29 — analyze Parser Fixes (trajectory)
+
+**Shift**: the test-then-fix pattern has now found **8 real defects** in one 357-line module — more than in all previous rounds combined. The heuristic parser was untested and silently wrong in the most common cases.
+
+**Completed this round**:
+- 50 tests over `analyzeContent`, the import/export/symbol parsers and `buildSummary`, on samples shaped like this repo.
+- Eight bugs fixed at the root cause, each recorded with its mechanism at the site. The two most damaging: imports reported `undefined` as their source, and every `export function/class/const` lost its symbol while recording the keyword as the export name.
+- On a real file (`ofm-provider/chains.ts`): 14 exports and 109 symbols now recognized, versus near-empty before.
+- One regression introduced by my own fix and caught by the new tests before commit.
+
+**Next anticipated debt**:
+- The remaining high-complexity functions are `chains.ts:317` (c=42) and `buildOutput.ts` (c=41), both ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
+- `provider-command.ts` and `benchmark.ts` still have no tests on their pure helpers (`getScenarioSLO`, `handleList`'s shape checks).
