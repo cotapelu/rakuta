@@ -6616,3 +6616,25 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   - the compliance and observability heuristics, both decided from **file names** rather than content — pinned explicitly because a caller who trusts a ticked checkbox deserves to know it came from a filename.
 - **Assertion style chosen deliberately**: the thresholds and arithmetic are asserted as *rules*, not as the specific counts this repo happens to produce, so the tests do not need updating every time the audit's own findings change.
 - **Method note**: one first-draft assertion was wrong (`typeof x === "array"` is never true), and one assumed `export const LIMIT = 5` was clean — which is how the round-15 regression surfaced rather than being carried forward silently.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Transport Stream Machinery
+- **Type**: Test Coverage
+- **Priority**: P1 — found by measuring, after the previous round declared the surface exhausted *again*
+- **Duration**: ~45 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +23 tests, 2545 pass (190 files) — from 2522/189
+- **Coverage**: `transport.ts` **42.17% → 95.91% lines / 75.86% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why this module mattered**: it is where the two worst transport failures live — a wedged turn that never ends, and a watchdog that reports *success* when it meant to fail.
+- **Pinned first, deliberately**: the watchdog must **reject before it cancels**. `cancel()` resolves the pending `reader.read()` with `{done:true}`, and `Promise.race` would then settle the idle timeout as a normal end-of-stream — the error never reaching the turn. That ordering is the whole point of the code and it is asserted as "rejected", not "resolved".
+- **Also pinned**:
+  - the deadline is reset **only** by a chunk carrying a `data:` line, so a gateway pinging keepalive comments cannot hold a token-less turn open — and a slow-but-alive stream survives;
+  - `readHead` stops the moment the head says SSE, so a mislabelled-SSE turn streams instead of buffering to its end before the first token;
+  - `replayStream` stitches the buffered head in front of the still-live reader and propagates a cancel to it;
+  - `readRemainder` continues the head decoder, so a multi-byte character split over the chunk boundary decodes instead of becoming a replacement character;
+  - `transportCause` walks the cause chain to the socket fact (ENOTFOUND, ECONNRESET) and dedupes.
+- **No production bugs found.** Seventh such round.
+- **Process note, recorded plainly**: the previous round ended by declaring the actionable surface exhausted — for the **second** time. Measuring disproved it immediately: `transport.ts` at 42%, `plugin-loader.ts` at 65%, `capability-system/extension.ts` at 63%, `team-manager.ts` at 83%. The lesson from round 14 was not learned the first time. The rule is now stated twice and this is the second violation, which is the actual finding of this round.
+- **Method note**: two first-draft failures were my harness fighting itself — fake timers conflicting with `setTimeout` inside the stream under test. Replaced with real timers at small values (20ms cadence against a 60ms deadline), which tests the same distinction without the interaction.

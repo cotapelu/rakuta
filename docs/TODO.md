@@ -72,6 +72,16 @@ Regex `^`-anchor không cho phép prefix `export` → bỏ sót đúng dạng ph
 
 ---
 
+### ⚠️ VI PHẠM QUY TĂC CỦA CHÍNH TÔI (2 lần)
+
+Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 2 lần (sau vòng 13 và sau vòng 20). Cả hai lần đo đều phủ định ngay.
+
+> **Quy tắc: đừng viết "không còn actionable item" nếu cùng câu đó không có một con số coverage.**
+
+**Còn đo được, chưa làm**: `plugin-loader.ts` 65.19% (204L), `capability-system/extension.ts` 63.42% (175L), `team-manager.ts` 82.84% (373L), `kilo.ts` 29% functions, `lane.ts` 48.71%, `runtime.ts` 52.94%, `searchList.ts` 37.5%, `gitLog.ts` 62.26%.
+
+---
+
 ## 📝 GHI CHÚ
 
 - **Team Manager**: file tại HEAD đã có `AgentWorkspace`, `AgentMessageBus`, `logger` — không cần sửa
@@ -125,6 +135,7 @@ Regex `^`-anchor không cho phép prefix `export` → bỏ sót đúng dạng ph
 | 18 | Test `buildOutput.ts` 4.28%→97.14% (27 test, 6 build dialect) | 2465 |
 | 19 | Test `opencode.ts` 9.52%→85.71% (26 test, cả lane streaming thứ 2) | 2491 |
 | 20 | Test `audit.ts` execute 0.91%→83.48% + **sửa regression vòng 15** (immutable const bị flag HIGH) | 2522 |
+| 21 | Test `transport.ts` stream machinery 42.17%→95.91% (23 test) — pin watchdog **reject trước cancel** | 2545 |
 
 **20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 

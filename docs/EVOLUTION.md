@@ -2234,3 +2234,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **The lesson worth keeping**: round 15's fix was correct in direction and incomplete in reach, and *its own tests did not catch what I broke* — because I added tests for the shape I was fixing (`export const cache`) and not for the shapes I was not thinking about (`export const LIMIT`). The regression surfaced only when a later round's fixture happened to use a constant. So: **when widening a matcher, test the near-miss shapes on both sides of the boundary**, not just the one you are reaching for.
 
 **Actionable surface is now exhausted**. What remains is the two parity-critical functions, which need a user decision rather than a test.
+
+---
+
+## 2026-11-29 — Transport Stream Machinery (trajectory)
+
+**Shift**: the transport path is at 95.91%, and the second false "surface exhausted" claim is on record.
+
+**Completed this round**:
+- 23 tests over `withIdleTimeout`, `readHead`, `replayStream`, `readRemainder` and `transportCause`.
+- `transport.ts` 42.17% → 95.91%.
+
+**The honest finding of this round is about my own process, not the code.** After round 20 I wrote that the actionable surface was exhausted. Round 14 had already taught me to measure rather than list, and I repeated the mistake anyway — a measurement would have shown four modules under 84%, including this one at 42%. The rule is now recorded as a rule with its violation count: **do not write "no actionable items remain" without a coverage number in the same sentence.**
+
+**What the measurement still shows as open**:
+- `plugin-loader.ts` 65.19% (204 lines) — the module that loads every capability plugin.
+- `capability-system/extension.ts` 63.42% (175 lines).
+- `team-manager.ts` 82.84% (373 lines, 64 uncovered).
+- `kilo.ts` 29.03% functions, `lane.ts` 48.71%, `runtime.ts` 52.94%, `searchList.ts` 37.5%, `gitLog.ts` 62.26%.
