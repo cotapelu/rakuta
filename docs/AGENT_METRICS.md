@@ -6786,3 +6786,23 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **No production bugs found.** Fourteenth such round.
 - **Method note**: one first-draft assertion assumed a bare path between two `- ` entries is kept; it is not, only `- ` lines are entries. And one assertion copied the header's total instead of counting what was grouped.
 - **Rule to carry forward**: **rank debt by percentage, not by absolute uncovered lines** — otherwise large files crowd out small ones that are barely covered at all.
+
+---
+
+## [2026-11-29] Cycle - Tests for System-Prompt Integration
+- **Type**: Test Coverage — the first item from the corrected (percentage-based) ranking
+- **Priority**: P1 (53.84%, 175 lines, the system-prompt guideline generator)
+- **Duration**: ~40 minutes
+- **Status**: ✅ Success — the corrected ranking paid off immediately
+- **Test Delta**: +29 tests, 2756 pass (197 files) — from 2727/196
+- **Coverage (scoped to the two suites): `prompt-integration.ts` 53.84% → 100% lines / 100% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why the ranking correction mattered**: this file was invisible to the absolute-line ranking for 29 rounds because it is 175 lines with 12 uncovered ones, while `team-manager.ts` had 64 uncovered lines. It is the module that decides **where in the user's own system prompt the capability section lands** — a spot where a wrong choice mangles the user's prompt rather than failing visibly.
+- **What the tests pin**:
+  - **The insertion point**: `## Guidelines` is preferred over `## Notes`, and the section lands *between* `## Notes` and `## Guidelines` (not above Notes) — inserting at the Notes marker would put the capabilities above a section the user wrote to follow them. An **empty section returns the base prompt byte-identical** rather than adding a blank one.
+  - **`parseSlashCommand`'s validation** — the regex that guards user input becoming a capability id. Seven rejected inputs pinned (`/git!status`, `/git status\$x`, `/git/status`, `/<script>`, …), and the whitespace→separator conversion.
+  - **The discovery capability** — the live capability the agent calls to see what exists: no filter lists everything, a tag **filters** rather than widens (the dangerous direction), an unknown tag yields an empty list, and the filter is reported in `details`.
+  - `generateSlashCommands` — the command is `/git.status`, with the internal dot preserved because it is the capability separator, and both sort orders.
+- **No production bugs found.** Fifteenth such round.
+- **Method note**: my first draft asserted the section lands *before* `## Notes` when both markers exist — the opposite of what the code does, and for a good reason I had not considered. A `vite-node` debug also produced a misleading result (duplicate module through `dist/`), which was resolved by probing from inside vitest, the environment the tests actually run in.
+- **Rule carried forward**: debug from inside the test runner, not from an ad-hoc script, when the two may resolve modules differently.
