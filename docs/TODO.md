@@ -145,6 +145,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 28 | Test `gitLog.ts` filter 62.26%→94.54% (20 test) + **bug #21**: `--graph` không strip decoration dù contract ghi rõ | 2707 |
 | 29 | Test `searchList.ts` 37.5%→**100%** (20 test) — phát hiện **cách xếp hạng debt sai**: theo % thay vì số dòng tuyệt đối | 2727 |
 | 30 | Test `prompt-integration.ts` 53.84%→**100%/100%** (29 test) — item đầu tiên từ bảng xếp mới, bị ẩn 29 vòng vì xếp theo số dòng | 2756 |
+| 31 | Test `capability-renderer.ts` 51.85%→94.44% (19 test) — pin preview cap + cache per-width + timing line trung thực | 2775 |
 
 **20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 

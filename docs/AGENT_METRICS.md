@@ -6806,3 +6806,21 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **No production bugs found.** Fifteenth such round.
 - **Method note**: my first draft asserted the section lands *before* `## Notes` when both markers exist — the opposite of what the code does, and for a good reason I had not considered. A `vite-node` debug also produced a misleading result (duplicate module through `dist/`), which was resolved by probing from inside vitest, the environment the tests actually run in.
 - **Rule carried forward**: debug from inside the test runner, not from an ad-hoc script, when the two may resolve modules differently.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Capability Result Renderer
+- **Type**: Test Coverage
+- **Priority**: P2 (51.85%, the second item from the corrected ranking)
+- **Duration**: ~35 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +19 tests, 2775 pass (198 files) — from 2756/197
+- **Coverage (scoped to the two suites): `capability-renderer.ts` 51.85% → 94.44% lines / 93.33% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why this file mattered**: it is the surface a *user* reads after every capability call, and three of its behaviours decide whether that read is honest:
+  1. **The preview is capped at five visual lines and says so** — a hint naming how many earlier lines were dropped, and naming the ways to expand. A silently truncated result reads as *"that is all the tool said"*, which is a different fact from a long one. The cap is on **visual** lines, so one 300-character line at width 40 counts as eight and is capped accordingly.
+  2. **The cache is per-width and invalidatable.** A re-render at the same width must not recompute (pinned by corrupting the cached lines and observing the corruption survive), a width change must recompute, and `invalidate()`-equivalent state clearing must drop it — otherwise a widened terminal shows the truncated preview forever.
+  3. **The timing line is honest about what it knows.** `startedAt === undefined` produces **no** timing line rather than a zero-second one, a finished turn says "Took", a partial one says "Elapsed" and reads the *current* time as its end because the turn is not finished.
+- **A stub pinned as a stub**: `keyHint` always returns its fallback, so the hint names a keybinding that is never actually resolved. Documented in the test rather than presented as a working affordance.
+- **No production bugs found.** Sixteenth such round.
+- **Method note**: two first-draft failures were both mine — I forgot the preview renderer always prepends a blank line, and I asserted the wrong visual-line arithmetic for a wrapped long line.
