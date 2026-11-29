@@ -138,6 +138,27 @@ describe("auditConcurrency", () => {
     expect(await auditConcurrency(dir, file("a.ts", content))).toEqual([]);
   });
 
+  it("does not flag an exported immutable constant, only a mutable container", async () => {
+    // Regression from the previous fix: widening the pattern to see `export`
+    // made every `export const LIMIT = 5` a HIGH unsynchronised-shared-state
+    // finding. `const` is only shared mutable state when it holds a container.
+    const immutable = "export const LIMIT = 5\nexport function f() { return LIMIT }";
+    expect(await auditConcurrency(dir, file("a.ts", immutable))).toEqual([]);
+  });
+
+  it("does flag an exported mutable container", async () => {
+    for (const init of ["new Map()", "new Set()", "[]", "{}", "new WeakMap()"]) {
+      const content = `export const cache = ${init}\nexport function f() { return cache }`;
+      const issues = await auditConcurrency(dir, file("a.ts", content));
+      expect(issues.some((i) => i.severity === "HIGH" && i.rootCause.includes("Module-level"))).toBe(true);
+    }
+  });
+
+  it("does flag a bare `let`, which is mutable by construction", async () => {
+    const issues = await auditConcurrency(dir, file("a.ts", "let counter = 0\nexport function bump() { counter += 1 }"));
+    expect(issues.some((i) => i.severity === "HIGH")).toBe(true);
+  });
+
   it("does not flag a module-level function or class", async () => {
     const content = "export function helper() { return 1 }\nexport class Widget {}";
     expect(await auditConcurrency(dir, file("a.ts", content))).toEqual([]);

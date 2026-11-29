@@ -153,12 +153,17 @@ export async function auditConcurrency(cwd: string, files: string[]): Promise<Au
       const absPath = join(cwd, relPath);
       const content = await fsp.readFile(absPath, 'utf-8');
 
-      // Detect shared mutable state (global variables, module-level vars)
-      // The pattern allows a leading `export` (and `default`), because
-      // `export const cache = new Map()` is *the* most common shape of
-      // module-level shared state. Anchoring at `^(?:let|var|const)` without it
-      // meant every exported module binding slipped past this check.
-      if (content.match(/^(?:export\s+(?:default\s+)?)?(?:let|var|const)\s+\w+\s*=\s*(?!function|class|arrow)/m)) {
+      // Detect shared mutable state (module-level mutable bindings).
+      //
+      // `let`/`var` are mutable by construction. `const` is only shared *mutable*
+      // state when it is initialised with a mutable container — `new Map()`, an
+      // array or object literal. Reporting every `export const LIMIT = 5` as
+      // unsynchronised shared state is a false positive on the most common
+      // binding shape in a source file, which is what the previous version of
+      // this check did after it was widened to see `export` at all.
+      const MUTABLE_BINDING = /^(?:export\s+(?:default\s+)?)?(?:let|var)\s+\w+\s*=/m
+      const MUTABLE_CONTAINER = /^(?:export\s+(?:default\s+)?)?const\s+\w+\s*=\s*(?:new\s+(?:Map|Set|WeakMap|WeakSet)\s*\(|[\[{])/m
+      if (MUTABLE_BINDING.test(content) || MUTABLE_CONTAINER.test(content)) {
         // Check if file is a module with exports (likely shared)
         if (content.includes('module.exports') || content.includes('export ')) {
           issues.push({

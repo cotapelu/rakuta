@@ -6596,3 +6596,23 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **No production bugs found.** Sixth such round.
 - **Testability notes**: the compat layer is mocked to capture the model and options it is handed, so assertions are about what *this module* decides. Both stores (`saver-store` via `OFM_DATA_DIR`, `saver-stats` via `OFM_STATS_DIR`) are redirected to a temp dir — without which the tests would write into the real home, which is the kind of test that looks green and quietly pollutes.
 - **Method note**: five first-draft failures were all in my test harness, not the product — a stream stub that ended before the wrapper pushed (fixed by not advancing the wait index), and reading `.model` off the options argument instead of the first argument.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Audit Assemble Path (+1 regression from round 15)
+- **Type**: Test Coverage + **Bug Fix (self-inflicted, from round 15)**
+- **Priority**: P1 (0.91% on the report a user reads as fact)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success
+- **Test Delta**: +31 tests (28 execute + 3 regression), 2522 pass (189 files) — from 2491/188
+- **Coverage**: `audit.ts` execute **0.91% → 83.48% lines / 92.85% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Bug #20 fixed — and it was mine.** Round 15 widened the shared-state pattern so `export` would be seen, which caught `export const cache = new Map()` — and also caught **every `export const LIMIT = 5`**, an immutable constant, as a HIGH "unsynchronised shared state" finding. I traded a false negative for a false positive. Fixed properly: `let`/`var` are mutable by construction, and `const` is only shared mutable state when initialised with a *mutable container* (`new Map()`, an array or object literal). Regression tests added for immutable const, each container shape, and bare `let`.
+- **What the new execute tests pin**:
+  - the file walker's exclusions (test files, `.d.ts`, and `node_modules`/`dist`/`coverage`/`llm-context`/`__tests__`) — what is audited *at all*;
+  - all ten dimensions run, each dimension's pass flag mirrored into `rawChecklist`;
+  - `overallRisk`'s thresholds and `checklistScore` as a percentage of ten;
+  - `estimatedFixTimeDays` from the priority map, `Math.ceil`'d;
+  - the compliance and observability heuristics, both decided from **file names** rather than content — pinned explicitly because a caller who trusts a ticked checkbox deserves to know it came from a filename.
+- **Assertion style chosen deliberately**: the thresholds and arithmetic are asserted as *rules*, not as the specific counts this repo happens to produce, so the tests do not need updating every time the audit's own findings change.
+- **Method note**: one first-draft assertion was wrong (`typeof x === "array"` is never true), and one assumed `export const LIMIT = 5` was clean — which is how the round-15 regression surfaced rather than being carried forward silently.

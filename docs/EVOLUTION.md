@@ -2219,3 +2219,18 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Remaining debt, deliberately**:
 - `audit.ts` execute path (a temp-repository fixture is needed).
 - The two parity-critical functions, which need a user decision to rewrite.
+
+---
+
+## 2026-11-29 — Audit Assemble Path (trajectory)
+
+**Shift**: the last actionable item is done, and it cost a defect of my own making.
+
+**Completed this round**:
+- 28 tests over the execute path: the walker, the ten-dimension dispatch, the summary arithmetic, the compliance and observability heuristics.
+- `audit.ts` 0.91% → 83.48%.
+- **A regression from round 15, found and fixed.** Round 15 widened a pattern to see `export`; the widening also caught immutable `export const LIMIT = 5`, turning every constant in a file into a HIGH finding. Fixed by requiring a mutable container for `const`.
+
+**The lesson worth keeping**: round 15's fix was correct in direction and incomplete in reach, and *its own tests did not catch what I broke* — because I added tests for the shape I was fixing (`export const cache`) and not for the shapes I was not thinking about (`export const LIMIT`). The regression surfaced only when a later round's fixture happened to use a constant. So: **when widening a matcher, test the near-miss shapes on both sides of the boundary**, not just the one you are reaching for.
+
+**Actionable surface is now exhausted**. What remains is the two parity-critical functions, which need a user decision rather than a test.
