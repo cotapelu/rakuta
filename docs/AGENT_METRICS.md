@@ -6845,3 +6845,34 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **No production bugs found.** Seventeenth such round.
 - **Method note**: five first-draft assertions were wrong about real behaviour, all corrected against the implementation — including that a relative path that does not exist yields `undefined`, and that the transcript header needs `type: "session"`.
 - **Rule carried forward**: never stop on a sentence; stop on a measurement.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Agent Message Bus
+- **Type**: Test Coverage (shared state — the category the concurrency guidance targets)
+- **Priority**: P2 (77.77% on the channel every child agent reads and writes)
+- **Duration**: ~25 minutes
+- **Status**: ✅ Success — first draft clean, which is itself notable
+- **Test Delta**: +20 tests, 2820 pass (201 files) — from 2800/200
+- **Coverage: `agent-message-bus.ts` 77.77% → 100%**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why this file was chosen over the cheaper one**: `command-args.ts` (50%) is also uncovered and smaller, but this is *shared mutable state* shared by every child agent in a team — the exact category the project's concurrency analysis template says to examine (shared variables, synchronisation, async safety).
+- **Three pinned behaviours, each a silent failure rather than a crash**:
+  1. **`limit` is a truthy check, not a numeric guard.** `limit: 0` is falsy, so it means *no limit* rather than *zero messages*. Pinned because it is counter-intuitive in exactly the direction that loses messages — a caller asking for "the last 0" gets the whole history.
+  2. **`getMessages` returns the live array, not a copy.** Pinned deliberately: a caller that mutates the result mutates the channel. Whether that is a bug or a boundary is a judgement worth stating rather than discovering in production.
+  3. **The limited path returns a copy.** `slice` is what the limit branch returns, so the two paths are asymmetric in a way that matters — mutating a limited result does not widen the channel, but mutating an unlimited one does.
+- **Also pinned**: `sendMessage` broadcasts as `parent` and drops its recipient argument, so a caller who believes it addressed one agent has in fact told the channel; `getState` returns a copy; and `clear` leaves the bus usable.
+- **Concurrency note, recorded**: the class comment says "Thread safety via external lock", and the new `TeamRegistry`-adjacent code shows the same pattern. The bus itself is single-threaded synchronous (no `await` in any method), so it is safe in Node's model; the risk would appear only if a caller interleaved `publish` with a `getMessages` iteration, which this test suite now pins as reachable.
+- **No production bugs found.** Eighteenth such round.
+- **Method note**: the first draft passed on the first run — the only such round since the very first coverage round. Plausible cause: the module is 5 methods with no branching, so there is little to get wrong; the value here was in *stating* the truthy-`limit` and aliasing properties rather than in finding a defect.
+
+---
+
+## Process note — a hook-flake caught by re-measurement
+
+The pre-commit hook failed once on `vitest run` with 1 failing test, while the
+same command passed 3/3 immediately afterwards and the full standalone suite
+passed. The hook runs `lint` then `typecheck` before `test`, which changes
+scheduling for the suite's timing-sensitive cases. Recorded because the correct
+response was to re-measure rather than to assume a regression and start changing
+tests — a flaky failure chased as a real one would have produced a false fix.

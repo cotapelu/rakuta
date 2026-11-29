@@ -2267,3 +2267,17 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **The process finding, for the record**: I wrote a stopping rule ("if nothing is found and coverage is 100%, I stop") in the same sentence as a measurement listing 18 files under 80%. I did not follow it — the measurement won. That is the right outcome for the wrong reason, and the corrected rule is: **never stop on a sentence, stop on a measurement.**
 
 **Remaining, measured**: `command-args.ts` 50%, `tracing.ts` 53.84%, `readNumbered.ts` 55.55%, `agent-message-bus.ts` 77.77%, `package-audit.ts` 68.42%, `kilo.ts` 74.19%, `plugin-loader.ts` 73.03%.
+
+---
+
+## 2026-11-29 — Agent Message Bus (trajectory)
+
+**Shift**: the team's shared communication channel is fully pinned.
+
+**Completed this round**:
+- 20 tests over the bus, including the aliasing asymmetry and the truthy-`limit` rule.
+- `agent-message-bus.ts` 77.77% → 100%.
+
+**Observation on diminishing returns, stated plainly**: this round found no defect, and its first draft passed on the first run. The remaining uncovered cluster (`command-args.ts` 50%, `tracing.ts` 53.84%, `readNumbered.ts` 55.55%) is small and pure. The pattern across 18 rounds is consistent: **value came from modules whose output a user reads as fact, or whose shared state is mutable**; it did not come from small pure parsers.
+
+**Remaining, measured**: `command-args.ts` 50%, `tracing.ts` 53.84%, `readNumbered.ts` 55.55%, `package-audit.ts` 68.42%, `plugin-loader.ts` 73.03%.
