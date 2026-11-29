@@ -75,7 +75,7 @@
 - [x] **3 bug fix** trong `quality_gate` measurement core, tất cả chiều false-negative: (1) `node.parent` chết → mọi hàm không tên đo là `<anonymous>`; (2) `p.catch()` không bao giờ được nhận là error handling; (3) `typeof x === 'string'` không được nhận là input validation. Xác nhận không test nào assert score → risk Low
 - [ ] Cùng pattern cho `analyze.ts` (357 dòng, ~20 regex helper nhỏ `handle*`, chưa có test)
 - [ ] Test cho `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts` (cần mock `fetch`)
-- [ ] `saver-stats.ts`: hoist `STATS_FILE` khỏi module scope để testable qua env
+- [x] `saver-stats.ts`: hoist path resolution khỏi module scope thành `statsFilePath()` đọc `OFM_STATS_DIR` mỗi lần gọi (trước đó path bị đóng băng suốt process, **không redirect được** kể cả cho test); sửa `persistStats` tự tính lại `homedir()` thay vì dùng directory của chính file (sau redirect hai chỗ lệch nhau); tách `parseReadings`/`serializeReadings`; 20 test
 
 ---
 
@@ -93,8 +93,9 @@
 | 8 | Test `analyze` parser + **8 bug fix** | 2082 |
 | 9 | Test + extract `benchmark` statistics | 2110 |
 | 10 | Test `/providers` + extract redaction/validators | 2137 |
+| 11 | Làm `saver-stats` testable (hoist path, sửa directory lệch) + 20 test | 2157 |
 
-**14 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo. Tất cả các code heuristic/SLO/reporting đều sai theo hướng *false-negative* — báo tốt hơn thực tế.
+**16 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
 
 ---
 
