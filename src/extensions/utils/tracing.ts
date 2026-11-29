@@ -1,0 +1,62 @@
+/**
+ * Lightweight distributed tracing using OpenTelemetry API.
+ *
+ * Tracing is enabled when PI_TRACE=1. By default a no-op tracer is used,
+ * so production overhead is negligible.
+ *
+ * Note: This is a no-op implementation. Install @opentelemetry/api to enable actual tracing.
+ */
+
+let tracer: any = null;
+let trace: any = null;
+let context: any = null;
+let SpanStatusCode: any = { OK: 0, ERROR: 1 };
+
+// Initialize tracer lazily on first use
+function initTracer(): void {
+  if (tracer || typeof window !== 'undefined') return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const otel = require("@opentelemetry/api");
+    tracer = otel.trace.getTracer("piclaw", "1.0.0");
+    trace = otel.trace;
+    context = otel.context;
+    SpanStatusCode = otel.SpanStatusCode;
+  } catch {
+    // @opentelemetry/api not installed - tracing disabled
+  }
+}
+
+export function getTracer(): any {
+  initTracer();
+  return tracer;
+}
+
+export function withSpan<T>(
+  name: string,
+  attributes: Record<string, string | number | boolean>,
+  fn: (span: any) => Promise<T> | T,
+): Promise<T> | T {
+  initTracer();
+  if (!tracer) {
+    // No-op: just run the function without tracing
+    return fn({} as any);
+  }
+
+  const span = tracer.startSpan(name, { attributes });
+  return context.with(trace.setSpan(context.active(), span), async () => {
+    try {
+      const result = await fn(span);
+      span.setStatus({ code: SpanStatusCode.OK });
+      return result;
+    } catch (err: unknown) {
+      span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
+      if (err instanceof Error) span.recordException(err);
+      throw err;
+    } finally {
+      span.end();
+    }
+  });
+}
+
+export { SpanStatusCode };

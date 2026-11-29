@@ -1,38 +1,33 @@
 # Project Profile
 
-**Generated**: 2026-11-27T13:37:29.548Z
+**Generated**: 2026-11-29T08:20:26.099Z
 **Source**: Auto-detected at startup
 
 ## Size
 - Category: **MEDIUM**
 - Evidence:
-  - LOC: 47156
-  - Files: 311
-  - Tests: 139
+  - LOC: 63906
+  - Files: 417
+  - Tests: 168
   - Dependencies: 26
-
 ## Risk
 - Category: **HIGH**
 - Evidence:
-  - High-risk keywords: 563
-  - Medium-risk keywords: 1554
-  - Low-risk keywords: 76
+  - High-risk keywords: 1060
+  - Medium-risk keywords: 1961
+  - Low-risk keywords: 109
 - ⚠️ High-risk keywords detected – full compliance scanning enabled
-
 
 ## Deployment
 - Category: **CLOUD**
 - Cloud provider: detected
-
-
-
 - Cost Optimization: Required
 
 ## Team
 - Category: **SOLO**
 - Evidence:
   - Authors (30d): 1
-  - Commits (30d): 5
+  - Commits (30d): 31
   - PR estimate: 0
   - CODEOWNERS: No
 - Process: Self-merge allowed
@@ -49,7 +44,6 @@
 | Compliance Matrix | Full | Yes | high risk |
 | PR Reviews Required | 1 | 0 | solo team |
 | SLA Initial Review | <24h | <168h | solo team |
-
 ## Manual Override
 
 To override auto-detected profile, create `docs/PROJECT_PROFILE_OVERRIDE.md`:

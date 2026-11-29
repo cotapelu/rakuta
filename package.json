@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "jf": "dist/cli.js"
+    "rakuta": "dist/cli.js"
   },
   "files": [
     "dist",

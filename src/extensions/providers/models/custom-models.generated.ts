@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-11-29T03:16:32.083Z
+// Generated: 2026-11-29T08:24:37.392Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1461,9 +1461,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.044,
-        output: 0.157,
-        cacheRead: 0.022,
+        input: 0.048,
+        output: 0.173,
+        cacheRead: 0.024,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -2589,7 +2589,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 131072,
-      maxTokens: 98304,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "moonshotai/kimi-k2-0905": {
       id: "moonshotai/kimi-k2-0905",
@@ -4997,9 +4997,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.0425,
-        output: 0.0625,
-        cacheRead: 0.03825,
+        input: 0.038,
+        output: 0.057,
+        cacheRead: 0.035,
         cacheWrite: 0,
       },
       contextWindow: 262144,

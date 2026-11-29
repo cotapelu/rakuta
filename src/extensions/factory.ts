@@ -8,6 +8,7 @@
  */
 
 import { registerKiloProvider } from "./providers/kilo-provider.js";
+import { registerOfmProvider } from "./providers/ofm-provider-provider.js";
 import { registerTodosTool, registerMemoryTool, registerBashAction } from "./tools/index.js";
 // Tools moved to plugins: git, test, format, audit, build, metrics, secret-scanner, scripts
 import { registerTeamTool } from "./team/index.js";
@@ -33,6 +34,7 @@ import { registerBranchSummaryRenderer } from "./renderers/branch-summary-render
 import { registerTeamOpsRenderer } from "./renderers/team-ops-renderer.js";
 
 import { registerTeamCommand } from "./commands/team-command.js";
+import { registerProviderCommand } from "./commands/provider-command.js";
 import { registerKeybindingExtension } from "./keybinding/keybinding-extension.js";
 
 /**
@@ -50,6 +52,12 @@ export default async function extensionsAggregator(api: import("@earendil-works/
 
   // Register providers
   registerKiloProvider(api);
+  try {
+    await registerOfmProvider(api);
+    logger.info('Registered ofm-provider extension');
+  } catch (err) {
+    logger.error('[Extensions] Failed to register ofm-provider:', err);
+  }
 
   // Register custom tools
   registerTodosTool(api);
@@ -75,6 +83,7 @@ export default async function extensionsAggregator(api: import("@earendil-works/
   // Register commands
 
   registerTeamCommand(api);
+  registerProviderCommand(api);
   // Register keybinding extension
   registerKeybindingExtension(api);
 

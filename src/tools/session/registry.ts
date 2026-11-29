@@ -163,6 +163,39 @@ export class SessionRegistry {
   }
 
   /**
+   * Load registry metadata from a JSON file. Session refs are set to null.
+   */
+  async loadFromFile(filePath: string): Promise<boolean> {
+    const fs = await import('node:fs/promises');
+    try {
+      const raw = await fs.readFile(filePath, 'utf-8');
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.sessions)) return false;
+      this.sessions.clear();
+      this.parentMap.clear();
+      this.activeSessionId = data.activeSessionId ?? null;
+      for (const s of data.sessions) {
+        const meta: SessionMetadata = {
+          id: s.id,
+          filePath: s.filePath,
+          parentId: s.parentId ?? null,
+          createdAt: new Date(s.createdAt),
+          name: s.name,
+          tags: s.tags ?? [],
+          state: s.state ?? SessionState.INACTIVE,
+          sessionRef: null,
+          isActive: s.isActive ?? false,
+        };
+        this.sessions.set(meta.id, meta);
+        this.parentMap.set(meta.id, meta.parentId);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Update metadata for an existing session
    */
   update(
