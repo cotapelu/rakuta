@@ -1149,3 +1149,16 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 5. **Round-robin semantics need `request.previous` to be tested honestly**:
    - The chain reads its own `lastPick` as dead when nothing confirms it answered, so a sticky window only rotates when `previous` (or the transcript) names the answering model. A test that omits it measures failover, not rotation.
    - Lesson: read the branch order in `decideLink` before assuming which branch a request lands in.
+
+---
+
+## Weaknesses Identified (2026-11-29, round 3)
+
+6. **Bulk regex rewrites of test files are unsafe**:
+   - Two attempts to mechanically rewrite `await command.handler(x)` → `await run(x)` mangled the destructuring (`const {harness([]), run} = command`) because the regex matched the `= harness(...)` clause rather than the binding list.
+   - Lesson: never rewrite a test file's call sites by regex when the shape varies. Write the file once, correctly, with the intended binding (`run`) already in the destructure. A mangled test file is not recoverable if untracked.
+   - Check: `grep -c "await run(" <file>` and eyeball the destructures before running.
+
+7. **`as const` on a discriminated return blocks narrowing**:
+   - Returning `{ error: \`...\` } as const` from `collectEdits` made `'error' in collected` fail to narrow, because the template-literal type widened the branch.
+   - Lesson: declare the union type explicitly (`type EditDraft = ...`) and annotate the return; let inference do the members, not the discrimination.

@@ -71,6 +71,7 @@
 ### ⏳ CÒN LẠI (round kế tiếp)
 
 - [ ] `ofm-provider/index.ts` handler ~250 dòng / complexity 86 → extract thành command modules
+- [ ] `provider-command.ts` và `prompt-integration.ts` copy từ vendor có cùng shape handler inline → extract y như củam provider
 - [ ] Test cho `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts` (cần mock `fetch`)
 - [ ] `saver-stats.ts`: hoist `STATS_FILE` khỏi module scope để testable qua env
 

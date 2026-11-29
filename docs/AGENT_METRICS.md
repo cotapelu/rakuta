@@ -6298,3 +6298,21 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Method note**: every assertion was verified against real behaviour before being written (e.g. real `git status` uses a TAB, not 16 spaces; the porcelain prefix regex eats space-indented long-form lines first). Two first-draft assertions were wrong guesses, not code defects — both corrected after confirming with the implementation.
 - **Regressions**: none
 - **Rollbacks**: none
+
+---
+
+## [2026-11-29] Cycle - Extract ofm Command Handler
+- **Type**: Refactor (extract, no behaviour change)
+- **Priority**: P1 (named in EVOLUTION.md as the largest remaining quality item)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success
+- **Test Delta**: +48 tests, 1906 pass (170 files) — from 1858/169
+- **Build**: ✅ pass · TSC: ✅ zero errors · ESLint: ✅ 0 errors
+- **Split**:
+  - `ofm-provider/index.ts` 398 → **72 lines** (wiring only)
+  - `ofm-provider/runtime.ts` **new** (114) — resolveLink, clampLevel, registerChain, registerChains, describeChains, unregisterChain
+  - `ofm-provider/commands.ts` **new** (386) — one named function per verb, 19 functions, no function over 40 lines
+- **Dedup**: the "write file → resync live list → re-register" dance appeared 5× near-identically; now once in `applyChainEdit`
+- **Defect removed**: 3 debug `fs.appendFileSync('/tmp/ofm-debug.log')` calls ran `factory/session_start/before_agent_start` on every session and leaked `systemPrompt.length` to a world-writable path
+- **Preserved**: every user-facing message string verbatim; `internals` export unchanged
+- **Method note**: the 48 new tests were written *after* the extraction and *before* trusting it — 8 of them failed on first run because the test called the command without its `chain` prefix, which is a test bug the suite then caught, not a product defect. One further assertion was wrong (a refused add writes no file at all) and was tightened to assert the absence.

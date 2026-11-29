@@ -1932,3 +1932,20 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `ofm-provider/index.ts` handler is still ~250 lines / complexity 86 — extraction into command modules remains the largest single quality item.
 - `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts` and `fingerprint.ts` remain untested because they are HTTP-shaped; they need mocked `fetch` rather than real network.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable; hoisting that resolution out of module scope would make it testable.
+
+---
+
+## 2026-11-29 — ofm Command Extraction (trajectory)
+
+**Shift**: the factory is now wiring, and the command is a module that can be read on its own.
+
+**Completed this round**:
+- `ofm-provider/index.ts` 398 → 72 lines. The `/ofm` handler is now one named function per verb in `commands.ts`, and the chain runtime (link resolution, registration, description) lives in `runtime.ts`.
+- Five near-identical copies of the persist/resync/re-register dance collapsed into one `applyChainEdit`.
+- Three debug `fs.appendFileSync('/tmp/ofm-debug.log')` calls removed — they ran on every session and wrote `systemPrompt.length` to a world-writable path.
+- 48 command tests now pin every message string and every early return, which is what makes the extraction safe to repeat elsewhere.
+
+**Next anticipated debt**:
+- `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts` remain untested because they are HTTP-shaped; they need a mocked `fetch` rather than a real network.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable; hoisting that resolution out of module scope would make it testable.
+- `provider-command.ts` and `prompt-integration.ts` were copied from vendor with the same inline-handler shape; the same extraction applies.
