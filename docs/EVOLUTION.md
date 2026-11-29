@@ -1964,3 +1964,19 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `audit.ts` (1654 lines, 7 functions at complexity 30–57) is now the highest-value extraction: split the ten `audit*` dimensions into one module each behind a shared `AuditIssue` type, leaving `execute` as composition. The detector tests above are the net.
 - `provider-command.ts` and `prompt-integration.ts` are already modular — removed from the debt list.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
+
+---
+
+## 2026-11-29 — audit.ts Extraction (trajectory)
+
+**Shift**: the largest single quality item in the repo is done, and the pattern for the rest of the vendor-copied capabilities is now proven.
+
+**Completed this round**:
+- `audit.ts` 1654 → 314 lines of composition. The ten dimensions live in `audit-dimensions.ts` and the five AST detectors in `audit-detectors.ts`, with a clean one-way dependency between them.
+- The previous round's 47 detector tests were the net that made this verifiable; they pass unchanged.
+- The dispatch table in `execute` is untouched, so every dimension still runs and reports identically.
+
+**Next anticipated debt**:
+- The same extract-and-then-test pattern now applies to the sibling vendor capabilities: `quality_gate.ts`, `benchmark.ts`, `analyze.ts`, `safe_edit.ts` each carry several complexity/length warnings.
+- `provider-command.ts` / `prompt-integration.ts` were re-checked and are already modular — off the list.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.

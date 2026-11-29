@@ -6329,3 +6329,19 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Surface covered**: the five exported pure detectors in `codebase.audit.ts` — `detectSqlInjection`, `detectCommandInjection`, `detectXSS`, `detectJwtVerification`, `detectIDOR`. Each gets a real positive, a real negative, the method roster, and malformed input that must yield null rather than throw.
 - **Why first**: `audit.ts` is 1654 lines / 7 functions at complexity 30–57, and it had **zero** tests. Extracting it blind would be the riskiest change in the repo; these tests are what makes the extraction verifiable.
 - **Method note**: three first-draft assertions were wrong about behaviour, not defects — an RS256 sign is *not* cleared without a matching verify, and when a file both signs and decodes the detector reports the **decode**, not the sign. Corrected against the implementation before committing, with the reasoning recorded in the test.
+
+---
+
+## [2026-11-29] Cycle - Extract audit.ts into Three Modules
+- **Type**: Refactor (extract, no behaviour change)
+- **Priority**: P1 (the largest single quality item named in EVOLUTION.md)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success
+- **Test Delta**: +0 tests, 1953 pass (171 files) — the 47 detector tests from the previous round are the net this refactor was verified against
+- **Build/TSC/ESLint**: ✅ all clean
+- **Split**:
+  - `audit.ts` 1654 → **314 lines** (schema, report assembly, dispatch table, `execute`)
+  - `audit-dimensions.ts` **new** (921) — the ten `audit*` dimension functions + the shared `AuditIssue` type
+  - `audit-detectors.ts` **new** (480) — the five `detect*` functions + `parseAST`/`walk`
+- **Anti-pattern avoided**: the first cut had `audit-dimensions.ts` importing the detectors out of `audit.ts`, which made the pair mutually dependent. Fixed by moving the detectors to their own module: `audit.ts → {dimensions, detectors}`, `dimensions → detectors`, `detectors → ∅`.
+- **Preserved**: the manifest still points at `capabilities/audit.ts`; `audit.ts` re-exports all five detectors so the 47 existing tests and any external caller are untouched.
