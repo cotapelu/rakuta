@@ -6638,3 +6638,21 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **No production bugs found.** Seventh such round.
 - **Process note, recorded plainly**: the previous round ended by declaring the actionable surface exhausted — for the **second** time. Measuring disproved it immediately: `transport.ts` at 42%, `plugin-loader.ts` at 65%, `capability-system/extension.ts` at 63%, `team-manager.ts` at 83%. The lesson from round 14 was not learned the first time. The rule is now stated twice and this is the second violation, which is the actual finding of this round.
 - **Method note**: two first-draft failures were my harness fighting itself — fake timers conflicting with `setTimeout` inside the stream under test. Replaced with real timers at small values (20ms cadence against a 60ms deadline), which tests the same distinction without the interaction.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Kilo Payload Normalisation
+- **Type**: Test Coverage (found by measuring, from the same untested-pure-surface lesson)
+- **Priority**: P2 (14 uncovered lines on the lane's only parameter rewrite)
+- **Duration**: ~25 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +14 tests, 2559 pass (191 files) — from 2545/190
+- **Coverage**: `kilo.ts` 29.03% lines / 50% funcs → **74.19% lines / 66.66% funcs** (measured over both kilo-related test files, not a scoped run)
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why this was missed twice**: `catalog.ts`/`kilo.ts` were listed as "HTTP-shaped, needs a mocked fetch" in the very first coverage round. `normalizeKiloPayload` is a **pure** transform and needed no mock at all — the same wrong-label mistake that deferred this surface for fourteen rounds.
+- **Both directions of the rewrite pinned as safety properties**:
+  - **What it deletes** — `store`, `stream_options`, `prompt_cache_key`, `prompt_cache_retention` are in no Kilo listing row's parameter set, and the gateway is listed OpenAI-compatible but is not OpenAI-complete. A field left behind is a turn that `400`s on a gateway that is otherwise up. Asserted to be dropped *even on a non-reasoning model*, because the deletion is about the gateway's validation, not about reasoning.
+  - **What it renames** — pi-ai sends `reasoning_effort`; the gateway's rows declare OpenRouter's `reasoning` object where the off rung is `{enabled:false}`, not an absent field. Asserted that `reasoning_effort` never survives on the wire (whatever the model supports), and that `off` becomes `{enabled:false}` without an `include_reasoning`.
+  - One end-to-end assertion pins a whole chat body against an exact expected object, which is the only way to see the two halves interact.
+- **No production bugs found.** Eighth such round.
+- **Measurement note recorded**: the first scoped coverage run reported 16.66% functions, which would have been a misleading claim, because `kiloModels`' degrade tests live in `ofm-listing.test.ts`. Re-measured over both files. A per-file number from a single test file is not a per-file coverage number.

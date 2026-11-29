@@ -45,7 +45,7 @@ const roster = createKiloRoster()
  * rather than through compat flags, which would apply to a provider pi shares
  * with other lanes.
  */
-function normalizeKiloPayload(params: any, model: Model<Api>) {
+export function normalizeKiloPayload(params: any, model: Model<Api>) {
   const effort = params.reasoning_effort
   delete params.reasoning_effort
   const supported = model.reasoning === true
