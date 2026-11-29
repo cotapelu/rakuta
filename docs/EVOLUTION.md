@@ -2119,3 +2119,20 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Debt remaining, deliberately**:
 - `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
 - Nothing else is listed. The actionable surface described in `AUTO-CONTINUE.md` is exhausted; the next round needs a decision from the user about whether parity-critical code may be rewritten.
+
+---
+
+## 2026-11-29 — Token-Saver Compression Core (trajectory)
+
+**Shift**: the actionable surface was **not** exhausted. Measuring found what listing could not.
+
+**Completed this round**:
+- 39 tests over `compressRequest`/`compressText`/`describeSavings`, pinning all four safety rules and the size gates.
+- The `compressText` vs `compressRequest` `saved` asymmetry is documented and pinned rather than left as a trap.
+
+**Process correction, recorded deliberately**: the previous round ended by claiming "no actionable TODO items". That was declared from a **list** of remaining items, not from a **measurement**. Running coverage found a 0%-coverage module sitting directly on the request path, two more at 0% (`audit-dimensions.ts` at 921 lines, `audit.ts`), and `buildOutput.ts`/`fingerprint.ts`/`opencode.ts` under 10%. The forward rule: **never claim the surface is exhausted without measuring it**; a TODO list only shows what someone thought to write down.
+
+**Still open, now with measurements**:
+- `audit-dimensions.ts` 0% (921 lines) — the largest zero-coverage module, and one I created in round 5.
+- `audit.ts` 0.91%, `buildOutput.ts` 4.28%, `fingerprint.ts` 7.2%, `opencode.ts` 9.52%, `prompts.ts` 65% lines / 0% functions.
+- `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity, rewrite risk unchanged.

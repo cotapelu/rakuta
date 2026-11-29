@@ -6486,3 +6486,22 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **1 real bug fixed**: `getJson` parsed the body **before** checking `response.ok`. A gateway answers a 429 or 503 in plain text, so those threw `"listing was not JSON"` and lost the **status code** — the one part of the message a user can act on. Both are caught by the degrade path, so behaviour was unchanged; only the diagnostic quality was, and it was silently worse.
 - **Testability fixes needed first**: the listing cache (`listingCache`) and the roster singleton are module state. `resetListingCache()` added (test-only, documented), and the tests re-import per test with `vi.resetModules()`. Without the reset, the first test's roster is handed to every later one — which defeats the degrade tests entirely.
 - **Method note**: six first-draft assertions were wrong guesses about real behaviour, all corrected against the implementation: `big-pickle` IS in `ALWAYS_FREE` (the lane's anonymous id carries no `free` marker, which is exactly why the set exists), and a `freeRow(..., { isFree: false })` spread order put the override *after* the default so it never took effect.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Token-Saver Compression Core (+ a real API trap pinned)
+- **Type**: Test Coverage — found by measuring, not by listing
+- **Priority**: P1 (0% line coverage on the module every request passes through)
+- **Duration**: ~45 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +39 tests, 2317 pass (183 files) — from 2278/182
+- **Build/TSC/ESLint**: ✅ all clean
+- **How this round was chosen**: the previous round declared the actionable surface exhausted. Running `--coverage` disproved it — `token-saver/index.ts` was at **0%** while being the module every request passes through. The lesson is recorded in EVOLUTION.md.
+- **Four safety rules now pinned**, all previously untested:
+  1. **Only tool output** — system prompts, user turns and assistant text (including its `tool_calls`) are asserted byte-identical after a pass.
+  2. **Errors never compacted** — an Anthropic `tool_result` with `is_error: true` is asserted untouched; the success case is asserted compacted.
+  3. **Only when strictly smaller** — the minimum boundary is asserted at exactly `MIN_COMPRESS_SIZE` (not compacted) and one byte over (compacted).
+  4. **Fail-open** — the stats invariant holds on the path where the walk throws, with the books put back in order.
+- **A real API trap pinned**: `compressText` mutates `bytesBefore`, `bytesAfter` and `hits` but does **not** compute `saved` — only `compressRequest` totals it. A caller reading `stats.saved` after calling `compressText` directly gets 0 while the byte counts say otherwise. Documented at the site and in the test.
+- **No production bugs found.** Recorded: the module was written defensively *and* the rules were stated in its header comment, which is the combination that has consistently predicted correctness across this run.
+- **Method note**: one first-draft assertion was my error — I asserted the `saved` invariant on the `compressText` path, which is where the API trap lives.

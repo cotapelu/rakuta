@@ -51,6 +51,19 @@
 
 ---
 
+## 🔬 ĐO ĐƯỜNG — 0% / THẤP COVERAGE (tìm bằng `--coverage`, không phải bằng list)
+
+- [ ] `audit-dimensions.ts` **0%** (921 dòng) — tách ra từ vòng 5, chưa từng test. Module 0%-coverage lớn nhất.
+- [ ] `audit.ts` 0.91% — `execute` và 10 dimension chưa test
+- [ ] `token-saver/filters/buildOutput.ts` 4.28% — filter duy nhất chưa có test
+- [ ] `fingerprint.ts` 7.2% — security-relevant, chưa test
+- [ ] `opencode.ts` 9.52% — `streamOpencode`/`opencodeModels` chưa test
+- [ ] `token-saver/prompts.ts` 65% lines / **0% functions** — `activePrompts` chưa test
+
+> **Bài học quy trình**: vòng 13 tuyên bố "không còn actionable item" dựa trên *list* chứ không *đo*. Chạy `--coverage` tìm ra module 0% nằm ngay trên đường request. Quy tắc: **đừng tuyên bố cạn surface nếu chưa đo**.
+
+---
+
 ## 📝 GHI CHÚ
 
 - **Team Manager**: file tại HEAD đã có `AgentWorkspace`, `AgentMessageBus`, `logger` — không cần sửa
@@ -97,8 +110,9 @@
 | 11 | Làm `saver-stats` testable (hoist path, sửa directory lệch) + 20 test | 2157 |
 | 12 | Test pure surface của 3 module HTTP-shaped ofm (`catalog`/`lane`/`transport`) + 86 test | 2243 |
 | 13 | Test fetch path + roster state machine + 1 bug fix (`getJson` mất status code) + 35 test | 2278 |
+| 14 | Test `token-saver/index.ts` (0% coverage!) — 4 luật an toàn + API trap `saved` + 39 test | 2317 |
 
-**17 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
+**17 defect thật đã tìm ra và sửa** (vòng 14 không tìm thêm — module này được viết phòng thủ và luật đã ghi trong header) ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
 
 ---
 
