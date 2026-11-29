@@ -1980,3 +1980,19 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - The same extract-and-then-test pattern now applies to the sibling vendor capabilities: `quality_gate.ts`, `benchmark.ts`, `analyze.ts`, `safe_edit.ts` each carry several complexity/length warnings.
 - `provider-command.ts` / `prompt-integration.ts` were re-checked and are already modular — off the list.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
+
+---
+
+## 2026-11-29 — safe_edit Core (trajectory)
+
+**Shift**: the second vendor capability follows the same test-then-extract pattern, and the pattern is now repeatable.
+
+**Completed this round**:
+- `safe_edit.ts` 240 → 187 lines of orchestration; the pure edit core and the `EditOperation` type moved to `safe-edit-operations.ts`.
+- 42 tests cover the range arithmetic (0-indexed, end-exclusive), the ordering of the replace/insert/delete splices, every guard that refuses an operation before a file is written, the diff shape, and the sequential-edit fold that `computeFinalContents` performs.
+- `computeDiff`'s positional nature is now documented by test rather than left as a trap.
+
+**Next anticipated debt**:
+- `quality_gate.ts` (758 lines) is the last sibling with no tests on its pure core — `countDecisions`, `collectFunctionStats`, `hasErrorHandling`, `hasInputValidation` — and would benefit from the same pattern.
+- `analyze.ts` (357 lines) has ~20 small `handle*` regex helpers, which are individually trivial but collectively untested.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.

@@ -6345,3 +6345,19 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   - `audit-detectors.ts` **new** (480) — the five `detect*` functions + `parseAST`/`walk`
 - **Anti-pattern avoided**: the first cut had `audit-dimensions.ts` importing the detectors out of `audit.ts`, which made the pair mutually dependent. Fixed by moving the detectors to their own module: `audit.ts → {dimensions, detectors}`, `dimensions → detectors`, `detectors → ∅`.
 - **Preserved**: the manifest still points at `capabilities/audit.ts`; `audit.ts` re-exports all five detectors so the 47 existing tests and any external caller are untouched.
+
+---
+
+## [2026-11-29] Cycle - Tests then Extract safe_edit Core
+- **Type**: Test Coverage + Refactor (same pattern as the audit round)
+- **Priority**: P1 (sibling vendor capability from the same copy)
+- **Duration**: ~45 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +42 tests, 1995 pass (172 files) — from 1953/171
+- **Build/TSC/ESLint**: ✅ all clean
+- **Split**:
+  - `safe_edit.ts` 240 → **187 lines** (schema, backup, write, validate, rollback orchestration)
+  - `safe-edit-operations.ts` **new** (76) — `EditOperation`, `validateEditOp`, `applyEditInMemory`, `computeDiff`, `groupOperationsByFile`
+- **Why this module**: it is the capability that writes to a user's working tree, so its pure core decides whether a bad range throws before a file is touched or corrupts it after. Those five functions had no tests.
+- **Behaviour documented, not changed**: `computeDiff` is *positional* (line N vs line N), not a real diff algorithm — inserting a line also names the line it shifted with `-`, so a caller must not read `-` as "deleted from the file". Recorded in a test rather than an assertion that would have hidden it.
+- **Method note**: five first-draft assertions were wrong guesses about real behaviour (an empty file is one blank line, not zero; the diff header itself contains `---`/`+++`). Each was corrected against the implementation with the reason written into the test.
