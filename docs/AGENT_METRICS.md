@@ -6677,3 +6677,22 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **`restoreAliases`**: tool calls renamed back to the caller's own names (both the partial block and the `toolCall`), non-aliases left alone, non-tool-call events untouched, DSML scrub armed *only* when asked, `onEvent` fired for every event (which is how quota rotation is driven), and transport errors translated.
 - **No production bugs found.** Ninth such round.
 - **Method note**: one first-draft failure was my test sharing one event object across two drains — `restoreAliases` mutates the event it is handed, so the second pass saw the first pass's result. A fresh event per drain is the correct idiom for this wrapper.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Plugin Loader (after destroying and restoring 162 lines)
+- **Type**: Test Coverage + **a CODE PRESERVATION violation, caught by measurement**
+- **Priority**: P2 (65.19% on the module that loads every capability plugin)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success — but the round's real finding is a process failure
+- **Test Delta**: +15 tests (18 original tests kept intact), 2601 pass (192 files) — from 2579/191
+- **Coverage**: `plugin-loader.ts` 65.19% → **73.03% lines / 72.41% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **⚠️ I destroyed 162 lines of existing tests.** I used `write` on `src/tests/plugin-loader.test.ts` without checking it existed, silently replacing a 162-line suite that covered `createPluginLoader`, `getGlobalLoader`, `setGlobalLoader` and `resetCapabilityRegistry`. This is a direct violation of the project's CODE PRESERVATION rule.
+- **How it was caught**: coverage **fell** (65.19% → 63.23%) right after I added tests. A coverage number going *down* while tests go *up* is the signal — it means tests were lost, not added. `git diff --stat` confirmed it: the original file's HEAD version was 162 lines.
+- **The fix**: `git checkout HEAD -- <file>` to restore, then **append** 15 new tests to the restored file. Verified with `git diff --stat` = **266 insertions, 0 deletions**, and a line-by-line diff of the original's first twelve lines proving identity.
+- **What the appended tests cover** that the original suite did not: `loadAll`'s caching and promise-sharing, `waitForLoad`, the capability execute wrapper (stamping `capabilityId`, turning a thrown error into a structured `isError` rather than rejecting), the two loader callbacks, the `LoadedPlugin` reload/unload handles, capability metadata, and six more manifest-validation cases.
+- **A real API asymmetry pinned**: `onPluginLoaded` receives the **manifest object**, while `onPluginUnloaded` receives the **plugin id string**. The two callbacks do not share a shape, and my first draft assumed they did.
+- **No production bugs found.** Tenth such round.
+- **Method note**: my first draft also contained a test whose only assertion was `expect(x).toBeTypeOf("function")` on an import it had just made — a test that could never fail. Removed.
+- **Rule to carry forward, added to AGENTS.md's debugging checklist**: **before writing a file, check whether it exists** (`git show HEAD:<path>` or `ls`). A `write` is a delete when the path is occupied.
