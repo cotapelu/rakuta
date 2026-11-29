@@ -6316,3 +6316,16 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Defect removed**: 3 debug `fs.appendFileSync('/tmp/ofm-debug.log')` calls ran `factory/session_start/before_agent_start` on every session and leaked `systemPrompt.length` to a world-writable path
 - **Preserved**: every user-facing message string verbatim; `internals` export unchanged
 - **Method note**: the 48 new tests were written *after* the extraction and *before* trusting it — 8 of them failed on first run because the test called the command without its `chain` prefix, which is a test bug the suite then caught, not a product defect. One further assertion was wrong (a refused add writes no file at all) and was tightened to assert the absence.
+
+---
+
+## [2026-11-29] Cycle - Detector Tests (Precondition for audit.ts Extraction)
+- **Type**: Test Coverage (safety net before the largest refactor left)
+- **Priority**: P1 (unblocks the audit.ts extraction)
+- **Duration**: ~45 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +47 tests, 1953 pass (171 files) — from 1906/170
+- **Build/TSC/ESLint**: ✅ all clean
+- **Surface covered**: the five exported pure detectors in `codebase.audit.ts` — `detectSqlInjection`, `detectCommandInjection`, `detectXSS`, `detectJwtVerification`, `detectIDOR`. Each gets a real positive, a real negative, the method roster, and malformed input that must yield null rather than throw.
+- **Why first**: `audit.ts` is 1654 lines / 7 functions at complexity 30–57, and it had **zero** tests. Extracting it blind would be the riskiest change in the repo; these tests are what makes the extraction verifiable.
+- **Method note**: three first-draft assertions were wrong about behaviour, not defects — an RS256 sign is *not* cleared without a matching verify, and when a file both signs and decodes the detector reports the **decode**, not the sign. Corrected against the implementation before committing, with the reasoning recorded in the test.

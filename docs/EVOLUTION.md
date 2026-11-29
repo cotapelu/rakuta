@@ -1949,3 +1949,18 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts` remain untested because they are HTTP-shaped; they need a mocked `fetch` rather than a real network.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable; hoisting that resolution out of module scope would make it testable.
 - `provider-command.ts` and `prompt-integration.ts` were copied from vendor with the same inline-handler shape; the same extraction applies.
+
+---
+
+## 2026-11-29 — Detector Safety Net (trajectory)
+
+**Shift**: the biggest refactor left is now safe to attempt.
+
+**Completed this round**:
+- The five pure detectors in `codebase.audit.ts` are measured: 47 tests pinning each positive, each negative, the method roster and the malformed-input path.
+- Contract confirmed for the extraction: `manifest.json` points at `capabilities/audit.ts` and the loader imports the module's `execute`, so the 10 private `audit*` dimension functions are free to move without touching the manifest.
+
+**Next anticipated debt**:
+- `audit.ts` (1654 lines, 7 functions at complexity 30–57) is now the highest-value extraction: split the ten `audit*` dimensions into one module each behind a shared `AuditIssue` type, leaving `execute` as composition. The detector tests above are the net.
+- `provider-command.ts` and `prompt-integration.ts` are already modular — removed from the debt list.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
