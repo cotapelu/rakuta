@@ -142,14 +142,16 @@ async function getJson(url: string, { headers = {}, signal }: { headers?: Record
     signal: signal ?? AbortSignal.timeout(LISTING_TIMEOUT_MS),
   })
   const text = await response.text()
-  let payload
+  // The status is checked before the body is parsed, because a gateway answers
+  // a refusal (429, 503) in plain text far more often than in JSON. Parsing
+  // first meant those answers threw "listing was not JSON" and lost the status
+  // entirely — which is the one part of the message a user can act on.
+  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, 200)}`)
   try {
-    payload = JSON.parse(text)
+    return JSON.parse(text)
   } catch {
     throw new Error(`listing was not JSON: ${text.slice(0, 200)}`)
   }
-  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, 200)}`)
-  return payload
 }
 
 /** Fetch the OpenCode free lane's listing, wearing the client fingerprint. */
@@ -166,6 +168,18 @@ function getCachedListing(url: string): unknown {
 
 function setCachedListing(url: string, data: any): void {
   listingCache.set(url, { data, expires: Date.now() + LISTING_CACHE_TTL_MS })
+}
+
+/**
+ * Empty the listing cache.
+ *
+ * Exported because the cache is a module-level `Map`, so without this a test that
+ * fetched once hands every later test the same roster for the next 30 seconds —
+ * including tests that specifically assert the degrade path. Nothing in production
+ * calls it; a refresh path that needs a forced re-fetch can wait out the TTL.
+ */
+export function resetListingCache(): void {
+  listingCache.clear()
 }
 
 /** Fetch the OpenCode free lane's listing, wearing the client fingerprint. */

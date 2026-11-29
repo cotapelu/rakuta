@@ -6469,3 +6469,20 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Two security-relevant behaviours now pinned**: the Authorization header is stripped from both a string-url request and a `Request` object (Kilо's free pool 401s on any credential), and `friendlyMessage` keeps the upstream's `FreeUsageLimitError` discriminator in its rewrite — losing it would move quota walls into the retryable set.
 - **No production bugs found.** Recorded honestly: this is the third round of eleven with no defect, and all three were on code that had already been reasoned about carefully in comments.
 - **Method note**: six first-draft assertions were wrong guesses about real behaviour — the DSML tag is `<｜DSML｜…>` with full-width bars (not `<invoke>`), a *closing*-form DSML tag is deliberately not stripped because the regex requires the marker directly after `<`, `flush()` withholds an incomplete opening rather than emitting it, and an empty content string is dropped from the delta while the role still ships.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Roster State Machine and the Listing Fetch
+- **Type**: Test Coverage + 1 real Bug Fix
+- **Priority**: P2 (the fetch path was the last genuinely untested surface)
+- **Duration**: ~50 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +35 tests, 2278 pass (182 files) — from 2243/180
+- **Build/TSC/ESLint**: ✅ all clean
+- **Two files**:
+  - `ofm-listing.test.ts` (14) — the fetch path with a mocked `fetch`: the no-credential request, `redirect: 'error'`, the 30s TTL cache, and the four degrade shapes (network refusal, HTTP 503, empty free slice, non-JSON).
+  - `ofm-roster.test.ts` (21) — `createKiloRoster`'s "never unlearn" invariant, and `isOpencodeFreeId`'s boundary rule.
+- **The invariant now pinned**: the wire-id map is seeded from the offline snapshot **before any fetch**, and a refresh that learned nothing keeps both the last live roster and every id already learned. Without that, a turn carries pi's safe id (`reflection-beam-free`) where the gateway routes `reflection/beam-free` — so a lane that is up answers "model not found".
+- **1 real bug fixed**: `getJson` parsed the body **before** checking `response.ok`. A gateway answers a 429 or 503 in plain text, so those threw `"listing was not JSON"` and lost the **status code** — the one part of the message a user can act on. Both are caught by the degrade path, so behaviour was unchanged; only the diagnostic quality was, and it was silently worse.
+- **Testability fixes needed first**: the listing cache (`listingCache`) and the roster singleton are module state. `resetListingCache()` added (test-only, documented), and the tests re-import per test with `vi.resetModules()`. Without the reset, the first test's roster is handed to every later one — which defeats the degrade tests entirely.
+- **Method note**: six first-draft assertions were wrong guesses about real behaviour, all corrected against the implementation: `big-pickle` IS in `ALWAYS_FREE` (the lane's anonymous id carries no `free` marker, which is exactly why the set exists), and a `freeRow(..., { isFree: false })` spread order put the override *after* the default so it never took effect.

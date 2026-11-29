@@ -75,7 +75,7 @@
 - [x] **3 bug fix** trong `quality_gate` measurement core, tất cả chiều false-negative: (1) `node.parent` chết → mọi hàm không tên đo là `<anonymous>`; (2) `p.catch()` không bao giờ được nhận là error handling; (3) `typeof x === 'string'` không được nhận là input validation. Xác nhận không test nào assert score → risk Low
 - [ ] Cùng pattern cho `analyze.ts` (357 dòng, ~20 regex helper nhỏ `handle*`, chưa có test)
 - [x] Test `catalog.ts` / `lane.ts` / `transport.ts` (86 test) — phần logic nặng của chúng là **pure**, không cần mock: `safeId`, `kiloModel`, `kiloEffortMap`, `fetchWithoutHeader`, `composeFetches`, `sniffBody`, `foldToSse`, `friendlyMessage`, `createDsmlScrubber`. Hai hành vi bảo mật giờ được pin: Authorization bị xoá khỏi cả string-url lẫn `Request`; `friendlyMessage` giữ lại discriminator `FreeUsageLimitError` (mất nó sẽ đẩy quota wall vào tập retryable — cùng một turn, trả tiền ba lần)
-- [ ] Chỉ còn **phần `fetch` thật** của 6 module (`getJson`, `fetchKiloListing`, `fetchOpencodeListing`, refresh trong `kiloModels`) là chưa test — đây mới là chỗ thực sự cần mock `fetch`
+- [x] Test phần `fetch` thật + roster state machine (35 test): 4 đường degrade (network/HTTP 503/free slice rỗng/non-JSON), TTL cache 30s, request không credential, và invariant **"không bao giờ unlearn"**. Kèm **1 bug fix**: `getJson` parse body *trước* khi check `response.ok` nên 429 plain-text mất hoàn toàn status code — phần actionable nhất của message.
 - [x] `saver-stats.ts`: hoist path resolution khỏi module scope thành `statsFilePath()` đọc `OFM_STATS_DIR` mỗi lần gọi (trước đó path bị đóng băng suốt process, **không redirect được** kể cả cho test); sửa `persistStats` tự tính lại `homedir()` thay vì dùng directory của chính file (sau redirect hai chỗ lệch nhau); tách `parseReadings`/`serializeReadings`; 20 test
 
 ---
@@ -96,8 +96,9 @@
 | 10 | Test `/providers` + extract redaction/validators | 2137 |
 | 11 | Làm `saver-stats` testable (hoist path, sửa directory lệch) + 20 test | 2157 |
 | 12 | Test pure surface của 3 module HTTP-shaped ofm (`catalog`/`lane`/`transport`) + 86 test | 2243 |
+| 13 | Test fetch path + roster state machine + 1 bug fix (`getJson` mất status code) + 35 test | 2278 |
 
-**16 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
+**17 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
 
 ---
 

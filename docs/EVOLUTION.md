@@ -2101,3 +2101,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Debt remaining, deliberately**:
 - `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
 - The six modules' actual `fetch` paths (`getJson`, `fetchKiloListing`, `fetchOpencodeListing`, `kiloModels`' refresh) remain untested, because they are the one part that genuinely needs a mocked `fetch`.
+
+---
+
+## 2026-11-29 — Roster & Listing Fetch (trajectory)
+
+**Shift**: the whole OFM surface is now measured, including the part that genuinely needed a mocked fetch.
+
+**Completed this round**:
+- The roster's "never unlearn" invariant is pinned, from before any fetch through a failure and across a later recovery. That property is what keeps a lane that is up from answering "model not found".
+- The four degrade shapes are pinned, and the offline snapshot is asserted to be served verbatim on each of them.
+- One real bug fixed in `getJson` (status lost on a plain-text refusal body) — the 17th defect of the run, and the first in this module.
+- Two pieces of module state given a documented test-only reset so they could be measured at all.
+
+**On yield**: the run is now 17 defects found over 13 rounds. The distribution is what matters — 11 of them in two heuristic modules a user reads as authoritative (`analyze`, `quality_gate`), and the rest scattered. The modules that were written with careful edge-case comments yielded almost nothing. The forward rule stands: test what has not been reasoned about; treat a careful comment as a weak signal, not a pass.
+
+**Debt remaining, deliberately**:
+- `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
+- Nothing else is listed. The actionable surface described in `AUTO-CONTINUE.md` is exhausted; the next round needs a decision from the user about whether parity-critical code may be rewritten.
