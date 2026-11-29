@@ -1119,3 +1119,20 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 - **Failure mode:** the router cast the raw model payload to a typed object and read `operation` from it; a `null` payload produced a raw `TypeError` message instead of an actionable one.
 - **Resolution:** `parseOperationParams` rejects non-objects and a missing operation with explicit messages, and every operation validates its own required fields.
 - **Rule for future changes:** model-supplied payloads are external input — validate before use, and keep the message actionable.
+
+---
+
+## Weaknesses Identified (2026-11-29)
+
+1. **Relative import depth errors when copying vendor files**: 
+   - Copied `token-saver/*.ts` from vendor (depth 4 in vendor tree) but src tree is shallower by one level → TS2307.
+   - Lesson: verify depth with `node -e path.resolve()` against the **actual target file**, and remember TS resolves `.js` specifier to `.ts` source.
+   - Check: `grep -n "utils/logger" <file>` then compare with a known-good sibling.
+
+2. **Vendor files carry direct `console.*` calls**:
+   - `logger-hygiene.test.ts` gate rejects any `console.(log|debug|info|warn|error)` in non-test src.
+   - Lesson: after copying vendor code, immediately scan: `grep -rn "console\.\(log\|warn\|error\)(" src --include=*.ts | grep -v test`.
+
+3. **Whole-file rewrite of large modules is risky**:
+   - Rewriting team-manager.ts (1066 lines) introduced duplicate identifiers and syntax errors.
+   - Lesson: prefer targeted `edit` on the existing file; use `git checkout HEAD -- <file>` to revert and re-approach.

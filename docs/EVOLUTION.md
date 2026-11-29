@@ -1898,3 +1898,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 ### Anticipated Debt
 - The multi-agent worker path is tested with a fake worker; the real `child-worker.js` still has no integration test, because spawning a real agent needs model credentials.
 - `awaitResult` still waits up to 120 s by default inside the worker runtime; the timeout is configurable per call but not bounded by a circuit breaker.
+
+---
+
+## 2026-11-29 — Vendor Merge into Src (trajectory)
+
+**Shift**: from "src has feature subsets" to "src has full vendor feature set".
+
+**Completed this round**:
+- OFM provider (keyless free-model lanes ofm-kilo / ofm-opencode + fallback chains + token saver) is now part of src.
+- Kilo provider gained live roster fetch (models.dev build-time snapshot + gateway listing merge).
+- Session handoff (prepare_child / child_read / child_write / parent_read / complete_child) fully wired.
+- Capability execution now traced via `withSpan`.
+- PII redaction active in context logger.
+
+**Next anticipated debt**:
+- `ofm-provider/index.ts` handler is ~250 lines / complexity 86 → needs extraction into command modules.
+- Capability plugins copied verbatim carry high complexity/length warnings (audit.ts, quality_gate.ts) — quality-budget ratchet should absorb these, not raise the budget.
+- No tests exist for the newly copied ofm-provider modules (vendor tests excluded by design) — coverage gap to close next round.

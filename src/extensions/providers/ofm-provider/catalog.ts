@@ -157,7 +157,7 @@ async function getJson(url: string, { headers = {}, signal }: { headers?: Record
 const LISTING_CACHE_TTL_MS = 30_000
 const listingCache = new Map<string, { data: any; expires: number }>()
 
-function getCachedListing(url: string): any | null {
+function getCachedListing(url: string): unknown {
   const entry = listingCache.get(url)
   if (entry && Date.now() < entry.expires) return entry.data
   if (entry) listingCache.delete(url)

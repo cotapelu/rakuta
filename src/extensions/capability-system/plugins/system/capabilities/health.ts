@@ -9,7 +9,7 @@ import { getSessionManager } from "../../../../../tools/session/index.js";
 
 export const schema = Type.Object({}, { additionalProperties: false });
 
-export async function execute(params: Record<string, never>, ctx: any): Promise<any> {
+export async function execute(_params: Record<string, never>, _ctx: any): Promise<any> {
   const checks: Record<string, { status: string; detail?: string }> = {};
   let overall = "healthy";
 

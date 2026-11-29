@@ -9,6 +9,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, Text, Spacer } from "@earendil-works/pi-tui";
 import { parseArgs } from "../utils/command-args.js";
+import { logger } from "../utils/logger.js";
 
 function buildProviderMap(models: any[]): Map<string, { name: string; baseUrl?: string; models: string[] }> {
   const map = new Map<string, { name: string; baseUrl?: string; models: string[] }>();
@@ -88,7 +89,7 @@ function handleAdd(ctx: any, args: string[]): void {
     const safeMsg = msg.split(apiKey).join("[REDACTED]");
     ctx.ui.notify(`Failed to add provider ${providerName}: ${safeMsg}`, "error");
     // Ensure apiKey is never logged
-    console.error(`[provider-command] Failed to add provider ${providerName} (apiKey redacted)`);
+    logger.error(`[provider-command] Failed to add provider ${providerName} (apiKey redacted)`);
   }
 }
 

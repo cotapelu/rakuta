@@ -80,6 +80,7 @@ export async function execute(params: { scenario: string; iterations?: number; w
   let peakMem = process.memoryUsage().heapUsed / 1024 / 1024;
 
   // Helper: run a scenario function repeatedly
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const runScenario = async (fn: () => Promise<any>): Promise<void> => {
     await fn(); // warmup runs already done outside loop
   };
@@ -256,6 +257,7 @@ async function runIteration(scenario: string, cwd: string, customCode?: string, 
     }
     case 'custom': {
       if (customCode) {
+        // eslint-disable-next-line @typescript-eslint/no-implied-eval
         const fn = new Function(customCode);
         await fn();
       }

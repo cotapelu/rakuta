@@ -16,6 +16,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { createCapabilityDiscoveryCapability } from "./prompt-integration.js";
 import { CapabilityResultRenderComponent, rebuildCapabilityRenderComponent } from "./capability-renderer.js";
 import { logger } from "../utils/logger.js";
+import { withSpan } from "../utils/tracing.js";
 
 // Helper for reducing execute complexity (Cycle 117)
 function populateResultDetails(result: any, cap: any): void {
@@ -300,7 +301,11 @@ interface CapabilityExecution {
 async function callCapability(execution: CapabilityExecution): Promise<any> {
   const { cap, capParams, api, registry, toolCallId, signal, onUpdate, ctx } = execution;
   const enhancedCtx = buildEnhancedContext(ctx, api, registry, cap, signal, toolCallId, onUpdate);
-  const result = await cap.execute(toolCallId, capParams, signal, onUpdate, enhancedCtx);
+  const result = await withSpan(
+    `capability.${cap.id}`,
+    { "capability.id": cap.id },
+    () => cap.execute(toolCallId, capParams, signal, onUpdate, enhancedCtx)
+  );
   populateResultDetails(result, cap);
   return result;
 }

@@ -29,23 +29,23 @@ import { readNumbered } from './filters/readNumbered.js'
 import { searchList } from './filters/searchList.js'
 
 const REGISTRY: Record<string, RtkFilter> = {
-  [FILTERS.GIT_DIFF]: gitDiff as RtkFilter,
-  [FILTERS.GIT_STATUS]: gitStatus as RtkFilter,
-  [FILTERS.GIT_LOG]: gitLog as RtkFilter,
-  [FILTERS.GREP]: grep as RtkFilter,
-  [FILTERS.FIND]: find as RtkFilter,
-  [FILTERS.DEDUP_LOG]: dedupLog as RtkFilter,
-  [FILTERS.LS]: ls as RtkFilter,
-  [FILTERS.TREE]: tree as RtkFilter,
-  [FILTERS.SMART_TRUNCATE]: smartTruncate as RtkFilter,
-  [FILTERS.READ_NUMBERED]: readNumbered as RtkFilter,
-  [FILTERS.SEARCH_LIST]: searchList as RtkFilter,
+  [FILTERS.GIT_DIFF]: gitDiff,
+  [FILTERS.GIT_STATUS]: gitStatus,
+  [FILTERS.GIT_LOG]: gitLog,
+  [FILTERS.GREP]: grep,
+  [FILTERS.FIND]: find,
+  [FILTERS.DEDUP_LOG]: dedupLog,
+  [FILTERS.LS]: ls,
+  [FILTERS.TREE]: tree,
+  [FILTERS.SMART_TRUNCATE]: smartTruncate,
+  [FILTERS.READ_NUMBERED]: readNumbered,
+  [FILTERS.SEARCH_LIST]: searchList,
 }
 
 // Rust resolve_filter aliases (pipe_cmd.rs): grep|rg, find|fd
 const ALIASES: Record<string, RtkFilter> = {
-  rg: grep as RtkFilter,
-  fd: find as RtkFilter,
+  rg: grep,
+  fd: find,
 }
 
 /** Resolve a filter by name or alias; null when the name is unknown. */

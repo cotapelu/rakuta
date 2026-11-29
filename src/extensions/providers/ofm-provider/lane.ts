@@ -132,7 +132,7 @@ export function composeFetches(base: typeof fetch = fetch, ...wrappers: any[]) {
  * placeholder token is a `401 INVALID_TOKEN` there, so the SDK's Authorization
  * header is dropped on the way out and everything else is left untouched.
  */
-export function fetchWithoutHeader(header: string, baseFetch: typeof fetch = fetch) {
+export function fetchWithoutHeader(header: string, _baseFetch: typeof fetch = fetch) {
   const name = header.toLowerCase()
   return (next: typeof fetch) => (input: any, init?: any) => {
     if (typeof input === 'string') {

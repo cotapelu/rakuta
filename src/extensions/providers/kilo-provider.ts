@@ -33,7 +33,8 @@ function perMillion(value: unknown): number {
 }
 
 /** Map one Kilo gateway listing row onto pi's model config. Paid rows only. */
-export function kiloRowToModel(row: any): any | null {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function kiloRowToModel(row: any): any {
   if (!row || typeof row.id !== "string" || row.id.trim() === "") return null;
   if (row.isFree === true) return null; // free pool belongs to ofm-kilo, not here
 
@@ -69,7 +70,7 @@ export function kiloRowToModel(row: any): any | null {
     },
     contextWindow,
     maxTokens,
-  } as any;
+  };
 }
 
 /** Fetch the paid roster live from Kilo's gateway. Throws on failure. */
@@ -87,6 +88,7 @@ export async function fetchKiloModels(signal?: AbortSignal): Promise<any[]> {
   }
   if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, 200)}`);
   const rows = Array.isArray(payload?.data) ? payload.data : [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return rows.map(kiloRowToModel).filter(Boolean) as any[];
 }
 

@@ -16,6 +16,8 @@
 /** A compactor: text in, text out. See `registry.js`. */
 export type RtkFilter = ((input: string) => string) & { filterName?: string }
 
+import { logger } from "../../../utils/logger.js";
+
 /**
  * Run `fn` over `text`, returning `text` unchanged when the filter throws or
  * answers something that is not a string.
@@ -34,7 +36,7 @@ export function safeApply(fn: RtkFilter, text: string): string {
   } catch (err) {
     // Rust: eprintln!("[rtk] warning: filter panicked — passing through raw output")
     const name = fn.filterName || fn.name || 'anonymous'
-    console.warn(`[rtk] warning: filter '${name}' panicked — passing through raw output: ${err instanceof Error ? err.message : String(err)}`)
+    logger.warn(`[rtk] warning: filter '${name}' panicked — passing through raw output: ${err instanceof Error ? err.message : String(err)}`)
     return text
   }
 }

@@ -6255,3 +6255,27 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Verification**: `npm run lint` → 0 errors, 182 warnings (down from 188); `npm run typecheck` → clean; 1536/1536 tests pass; `make all-gates` → exit 0 (72 ✓ lines); coverage 92.44/84.66/92.31/93.44; the quality budget reports 150/150 and 32/32 and the constants were lowered accordingly.
 - **System Audit (10 dimensions)**: Business logic — every operation keeps its original message, its original guard clauses and its original error text; the only new behaviour is the explicit rejection of a non-object parameter payload. E2E — the tool definition still exposes the same metadata and the same result shape. Concurrency — the runtime still owns one worker per child and one event handler per worker; the fake worker proves the handler wiring. DB — N/A. Cache — N/A. Idempotency — `spawnChild` still increments a counter and mints a unique id; `terminateChild` remains idempotent. Failure scenarios — unknown operations, missing parameters, worker errors and non-zero exits are all covered. Security — the tool parameters are now validated before they reach the runtime; no new external surface. Scalability — the operation handlers are independent, so a new operation only adds one entry to the handler map. Observability — the error result still carries the operation name and the message.
 - **Next**: continue the campaign with `src/extensions/prompt-hooks/prompt-hook-extension.ts` (63-line factory) and `src/project-profile.ts` (62-line `detectDeployment`), then lower the budget again.
+
+---
+
+## [2026-11-29] Cycle - Vendor Merge into Src
+- **Type**: Feature Merge (vendor/tau → src)
+- **Priority**: P0/P1
+- **Duration**: ~2 hours
+- **Status**: ✅ Success
+- **Test Delta**: +0 tests, 1707 tests pass (166 files)
+- **Build**: ✅ pass
+- **TSC**: ✅ zero errors
+- **Imports added** (vendor có, src không):
+  - ofm-provider (17 files): kilo, opencode, chains, token-saver, fingerprint, disclaimer, catalog, lane, transport
+  - provider-command.ts (/providers slash command)
+  - capability plugins: quality_gate, audit, benchmark, health, system.audit
+  - utils/tracing.ts (lazy no-op), utils/icons.ts, registry.ts
+- **Merges applied** (vendor tốt hơn, src là stub):
+  - context-logger.ts: PII redaction + async appendFile + mode 0o600
+  - kilo-provider.ts: live model fetch, pricing→perMillion, vision/reasoning, refreshModels
+  - session manager/router/index: persistPath, loadFromFile, getSessionManager, extension wrapper, handoff ops
+  - capability extension.ts: withSpan() tracing
+  - prompt-integration.ts: capability ID validation regex /^[a-zA-Z0-9._-]+$/
+- **Quality fix**: 5 file copied có console.* trực tiếp → migrate sang shared logger (logger-hygiene gate)
+- **Notes**: team-manager và multi-agent tại HEAD đã có đủ logic vendor; không cần merge lại

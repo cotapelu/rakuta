@@ -39,7 +39,7 @@ export function getSessionManager(): MultiSessionManager | null {
 
 // Extension wrapper
 export default function sessionToolExtension(api: ExtensionAPI) {
-  api.on('session_start', async (_event: unknown, ctx: any) => {
+  api.on('session_start', async (_event: unknown, _ctx: any) => {
     api.registerTool(createSessionTool());
   });
 }

@@ -57,14 +57,14 @@ export function autoDetectFilter(text: string): RtkFilter | null {
   // Rust: floor_char_boundary to avoid UTF-8 split — JS .slice() by char is safe
   const head = text.length > DETECT_WINDOW ? text.slice(0, DETECT_WINDOW) : text
 
-  if (RE_GIT_LOG.test(head)) return gitLog as RtkFilter
-  if (RE_GIT_DIFF.test(head) || RE_GIT_DIFF_HUNK.test(head)) return gitDiff as RtkFilter
-  if (RE_GIT_STATUS.test(head)) return gitStatus as RtkFilter
+  if (RE_GIT_LOG.test(head)) return gitLog
+  if (RE_GIT_DIFF.test(head) || RE_GIT_DIFF_HUNK.test(head)) return gitDiff
+  if (RE_GIT_STATUS.test(head)) return gitStatus
 
   // Build output BEFORE porcelain check: prevents cargo "Compiling" misdetection as git-status
-  if (RE_BUILD_OUTPUT.test(head)) return buildOutput as RtkFilter
+  if (RE_BUILD_OUTPUT.test(head)) return buildOutput
 
-  if (isMostlyPorcelain(head)) return gitStatus as RtkFilter
+  if (isMostlyPorcelain(head)) return gitStatus
 
   const lines = head.split('\n')
   const nonEmpty = lines.filter((l) => l.trim().length > 0)
@@ -87,31 +87,31 @@ export function autoDetectFilter(text: string): RtkFilter | null {
     return hit !== null && /^\d+$/.test(hit.line)
   })
   if (hasCandidate) {
-    return first5.some(isGrepHit) && parseGrepOutput(text) !== null ? (grep as RtkFilter) : null
+    return first5.some(isGrepHit) && parseGrepOutput(text) !== null ? (grep) : null
   }
 
   // Rust find rule: ALL non-empty lines path-like (no ':'), >=3 lines
-  if (nonEmpty.length >= 3 && nonEmpty.every(isPathLike)) return find as RtkFilter
+  if (nonEmpty.length >= 3 && nonEmpty.every(isPathLike)) return find
 
   // Tree: contains box-drawing glyphs typical of `tree` command
-  if (RE_TREE_GLYPH.test(head)) return tree as RtkFilter
+  if (RE_TREE_GLYPH.test(head)) return tree
 
   // ls -la: has "total N" header or >=3 rows starting with perms string
-  if (RE_LS_TOTAL.test(head) || countMatches(head, RE_LS_ROW) >= 3) return ls as RtkFilter
+  if (RE_LS_TOTAL.test(head) || countMatches(head, RE_LS_ROW) >= 3) return ls
 
   // Cursor Glob search list header
-  if (SEARCH_LIST_HEADER_RE.test(head)) return searchList as RtkFilter
+  if (SEARCH_LIST_HEADER_RE.test(head)) return searchList
 
   // Line-numbered file dump ("  N|content") — fire only if many lines match
   if (lines.length >= SMART_TRUNCATE_MIN_LINES && isLineNumbered(lines)) {
-    return readNumbered as RtkFilter
+    return readNumbered
   }
 
   // Fallback: dedupLog for generic multi-line noise with duplicates
-  if (nonEmpty.length >= 5) return dedupLog as RtkFilter
+  if (nonEmpty.length >= 5) return dedupLog
 
   // Last resort: big blob with no structure — smart truncate
-  if (text.split('\n').length >= SMART_TRUNCATE_MIN_LINES) return smartTruncate as RtkFilter
+  if (text.split('\n').length >= SMART_TRUNCATE_MIN_LINES) return smartTruncate
 
   return null
 }

@@ -23,9 +23,11 @@
 
 import { Type } from "typebox";
 import { promises as fsp } from "fs"; // async FS
-import { readFileSync, existsSync } from "fs"; // sync FS
-import { join, dirname } from "path";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { readFileSync, existsSync } from "fs";
+import { join } from "path";
 import { createRequire } from "module";
+import { logger } from "../../../../utils/logger.js";
 
 const require = createRequire(import.meta.url);
 
@@ -76,6 +78,7 @@ interface AuditReport {
 }
 
 // Helper to compute severity from impact and likelihood
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function assessSeverity(impact: string, likelihood: string): "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" {
   const impactScore = { "data loss": 3, "financial": 3, "security": 3, "performance": 2, "reliability": 2, "maintainability": 1 }[impact] || 1;
   const likelihoodScore = { "high": 3, "medium": 2, "low": 1 }[likelihood] || 1;
@@ -147,7 +150,7 @@ export function detectSqlInjection(content: string): { line: number; column: num
     if (found) {
       return { line: found.loc.start.line, column: found.loc.start.column };
     }
-  } catch (e) {
+  } catch {
     // ignore parse errors
   }
   return null;
@@ -197,7 +200,7 @@ export function detectCommandInjection(content: string): { line: number; column:
     if (found) {
       return { line: found.loc.start.line, column: found.loc.start.column };
     }
-  } catch (e) {
+  } catch {
     // ignore parse errors
   }
   return null;
@@ -266,7 +269,7 @@ export function detectXSS(content: string): { line: number; column: number } | n
     if (found) {
       return { line: found.loc.start.line, column: found.loc.start.column };
     }
-  } catch (e) {
+  } catch {
     // ignore parse errors
   }
   return null;
@@ -388,7 +391,7 @@ export function detectJwtVerification(content: string): { line: number; column: 
       }
     }
 
-  } catch (e) {
+  } catch {
     // ignore parse errors
   }
   return null;
@@ -542,7 +545,7 @@ export function detectIDOR(content: string): { line: number; column: number } | 
     if (found) {
       return { line: found.loc.start.line, column: found.loc.start.column };
     }
-  } catch (e) {
+  } catch {
     // ignore parse errors
   }
   return null;
@@ -556,6 +559,7 @@ async function auditBusinessLogicIntegrity(cwd: string, files: string[]): Promis
     try {
       const absPath = join(cwd, relPath);
       const content = await fsp.readFile(absPath, 'utf-8');
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const lines = content.split('\n');
 
       // Check for input validation bypasses: direct use of req.body without validation
@@ -628,7 +632,7 @@ async function auditBusinessLogicIntegrity(cwd: string, files: string[]): Promis
         }
       }
 
-    } catch (e) {
+    } catch {
       // Skip unreadable files
     }
   }
@@ -719,7 +723,7 @@ async function auditConcurrency(cwd: string, files: string[]): Promise<AuditIssu
         }
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -791,7 +795,7 @@ async function auditDatabaseIntegrity(cwd: string, files: string[]): Promise<Aud
         }
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -860,7 +864,7 @@ async function auditCaching(cwd: string, files: string[]): Promise<AuditIssue[]>
         }
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -912,7 +916,7 @@ async function auditIdempotency(cwd: string, files: string[]): Promise<AuditIssu
         }
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -997,7 +1001,7 @@ async function auditFailureScenarios(cwd: string, files: string[]): Promise<Audi
         }
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -1240,7 +1244,7 @@ async function auditSecurity(cwd: string, files: string[]): Promise<AuditIssue[]
         }
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -1337,7 +1341,7 @@ async function auditScalability(cwd: string, files: string[]): Promise<AuditIssu
         }
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -1379,7 +1383,7 @@ async function auditObservability(cwd: string, files: string[]): Promise<AuditIs
         missingAlerts.push(`${relPath}: No explicit health endpoint detected`);
       }
 
-    } catch (e) {
+    } catch {
       // skip
     }
   }
@@ -1494,14 +1498,14 @@ export async function execute(params: { includeTests?: boolean }, ctx: any): Pro
   for (const dim of dimensionAudits) {
     // Check timeout before each dimension
     if (Date.now() - startTime > AUDIT_TIMEOUT_MS) {
-      console.warn(`Audit timed out after ${AUDIT_TIMEOUT_MS}ms`);
+      logger.warn(`Audit timed out after ${AUDIT_TIMEOUT_MS}ms`);
       break;
     }
     let issues = [];
     try {
       issues = await dim.fn(cwd, files);
     } catch (e) {
-      console.error(`Audit error in ${dim.name}:`, e);
+      logger.error(`Audit error in ${dim.name}:`, e);
       issues = [];
     }
     allIssues.push(...issues);

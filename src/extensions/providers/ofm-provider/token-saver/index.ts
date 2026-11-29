@@ -41,6 +41,7 @@
 import { RAW_CAP, MIN_COMPRESS_SIZE } from './constants.js'
 import { autoDetectFilter } from './autodetect.js'
 import { safeApply } from './applyFilter.js'
+import { logger } from '../../../utils/logger.js'
 
 /** One recorded compaction: which wire shape, which filter, how many bytes. */
 export interface RtkHit {
@@ -144,7 +145,7 @@ export function compressRequest(
     else if (wire === 'messages') compressMessagesPayload(payload as Record<string, unknown>, stats)
     else if (wire === 'responses') compressResponsesPayload(payload as Record<string, unknown>, stats)
   } catch (error) {
-    console.warn(`[rtk] compressRequest error: ${error instanceof Error ? error.message : String(error)}`)
+    logger.warn(`[rtk] compressRequest error: ${error instanceof Error ? error.message : String(error)}`)
     // A blob whose walk threw was counted as "before" but never as "after";
     // putting the books back in order keeps the stats invariant true even on
     // the failure path (the blob is treated as passed through untouched).

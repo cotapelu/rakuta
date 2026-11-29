@@ -369,7 +369,7 @@ export default async function (pi: any) {
             notify(`usage: /ofm saver ${verb} ${levels.join('|')}`)
             return
           }
-          const stored = writeSaver({ [verb]: level } as any)
+          writeSaver({ [verb]: level })
           notify(level === OFF
             ? `${verb} off — the prompt family is no longer added to the system prompt`
             : `${verb} ${level} — its prompt is added to the system prompt from the next turn. It changes how the model writes; your own instructions are left intact.`)

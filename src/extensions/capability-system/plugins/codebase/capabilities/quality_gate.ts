@@ -11,8 +11,9 @@
 import { Type } from "typebox";
 import { promises as fsp } from "fs"; // async FS
 import { readFileSync, existsSync } from "fs"; // sync FS
-import { join, dirname } from "path";
+import { join } from "path";
 import { createRequire } from "module";
+import { logger } from "../../../../utils/logger.js";
 
 const require = createRequire(import.meta.url);
 
@@ -40,6 +41,7 @@ interface CategoryScore {
   percent?: number;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface QualityGateReport {
   scores: {
     functionSize: CategoryScore;
@@ -94,7 +96,7 @@ function countDecisions(node: any): number {
 }
 
 // Parse AST
-function parseAST(content: string, filename: string): any {
+function parseAST(content: string, _filename: string): any {
   const parser = require('@typescript-eslint/parser');
   const { parse } = parser;
   return parse(content, { sourceType: "module", ecmaVersion: "latest", ts: true, jsx: true, errorOnUnknownVersion: false });
@@ -126,6 +128,7 @@ async function discoverSourceFiles(cwd: string): Promise<string[]> {
   const excludeDirs = new Set(['node_modules', 'dist', 'coverage', 'llm-context', '__tests__', '__mocks__', '__fixtures__']);
   const excludeExts = ['.test.ts', '.spec.ts', '.d.ts', '.test.js', '.spec.js', '.d.js', '.test.tsx', '.spec.tsx'];
   // Files/dirs to exclude from size/complexity analysis (infra, analysis tools)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const excludeFromAnalysis = new Set([
     'quality_gate.ts', // self
     'analyze_ast.ts', 'analyze.ts', 'complexity.ts', 'metrics.ts', 'dependency_tree.ts', 'call_graph.ts', 'safe_edit.ts', // codebase analysis
@@ -182,7 +185,7 @@ async function analyzeFiles(cwd: string, files: string[]): Promise<AnalysisFile[
       });
       results.push({ path: relPath, functions: funcs, imports });
     } catch (e: any) {
-      console.error(`[quality_gate] Skipping ${relPath}: ${e.message}`);
+      logger.error(`[quality_gate] Skipping ${relPath}: ${e.message}`);
     }
   }
   return results;
@@ -272,8 +275,8 @@ async function computeDuplicationScore(cwd: string, files: string[], windowSize:
           blockMap.set(block, locs);
         }
       }
-    } catch (e) {
-      // skip
+    } catch {
+      // ignore
     }
   }
 
@@ -339,8 +342,8 @@ async function computeSecretsScore(cwd: string, files: string[]): Promise<Catego
           return { score: 0, max: 10, details: `High-entropy secret-like string found in ${relPath}` };
         }
       }
-    } catch (e) {
-      // skip
+    } catch {
+      // ignore
     }
   }
 
@@ -348,7 +351,7 @@ async function computeSecretsScore(cwd: string, files: string[]): Promise<Catego
 }
 
 // Testable architecture placeholder
-async function computeTestableArchitectureScore(analysis: AnalysisFile[]): Promise<CategoryScore> {
+async function computeTestableArchitectureScore(_analysis: AnalysisFile[]): Promise<CategoryScore> {
   // Future: enforce layering, no direct DB/network in core business modules.
   return { score: 10, max: 10, details: 'Testable architecture check not fully implemented (assumed pass)' };
 }
@@ -404,8 +407,8 @@ async function computeErrorHandlingScore(cwd: string, files: string[]): Promise<
           }
         }
       });
-    } catch (e) {
-      // skip
+    } catch {
+      // ignore
     }
   }
 
@@ -501,8 +504,8 @@ async function computeInputValidationScore(cwd: string, files: string[]): Promis
           }
         }
       });
-    } catch (e) {
-      // skip
+    } catch {
+      // ignore
     }
   }
 
@@ -525,7 +528,7 @@ function computeCoverageScore(cwd: string): CategoryScore {
     const summaryPath = join(cwd, 'coverage', 'coverage-summary.json');
     if (existsSync(summaryPath)) {
       const summaryContent = readFileSync(summaryPath, 'utf-8');
-      const summary = JSON.parse(summaryContent) as any;
+      const summary = JSON.parse(summaryContent);
       // Expected structure: { total: { branches: { pct: number, ... }, ... } }
       const total = summary.total || summary; // depending on format
       const branches = total.branches || total;
@@ -541,10 +544,11 @@ function computeCoverageScore(cwd: string): CategoryScore {
       return { score: 0, max: 10, details: 'No coverage data found (run npm test)', percent: 0 };
     }
     const content = readFileSync(covPath, 'utf-8');
-    const cov = JSON.parse(content) as any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cov = JSON.parse(content) as Record<string, any>;
     let totalBranches = 0;
     let coveredBranches = 0;
-    for (const file of Object.values(cov) as any[]) {
+    for (const file of Object.values(cov)) {
       const branchMap = file.branchMap ?? {};
       const b = file.b ?? {};
       for (const key of Object.keys(branchMap)) {
@@ -748,7 +752,7 @@ export async function execute(params: { threshold?: number }, ctx: any): Promise
 
   return {
     content,
-    report: { scores, total, maxTotal, pass, summary } as QualityGateReport,
+    report: { scores, total, maxTotal, pass, summary },
     isError: false
   };
 }
