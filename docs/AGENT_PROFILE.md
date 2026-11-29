@@ -1162,3 +1162,16 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 7. **`as const` on a discriminated return blocks narrowing**:
    - Returning `{ error: \`...\` } as const` from `collectEdits` made `'error' in collected` fail to narrow, because the template-literal type widened the branch.
    - Lesson: declare the union type explicitly (`type EditDraft = ...`) and annotate the return; let inference do the members, not the discrimination.
+
+---
+
+## Weaknesses Identified (2026-11-29, round 4)
+
+8. **Dead property references survive when a walker passes context as an argument**:
+   - `collectFunctionStats` read `node.parent`, but `walk(node, visitor, parent)` hands the parent as the visitor's second argument and never writes onto the node. The result was not a crash — it was every unnamed function silently measuring as `<anonymous>`.
+   - Lesson: when a helper walks a tree and passes context, confirm *how* the context is delivered before reading it off the node. A dead reference in a measuring function produces confident wrong numbers, not an error.
+   - Check: `grep -n "node.parent\|\.parent\?\." <file>` then read the walker's signature.
+
+9. **A callee's name is on `.name` or `.property`, never only `.name`**:
+   - `node.callee.name === 'catch'` never matched `p.catch(h)`, because that callee is a MemberExpression.
+   - Lesson: for any `CallExpression` name check, read `callee?.name ?? callee?.property?.name` unless the node type is known to be an Identifier. Two of the three bugs this round were this same shape.

@@ -1996,3 +1996,19 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `quality_gate.ts` (758 lines) is the last sibling with no tests on its pure core — `countDecisions`, `collectFunctionStats`, `hasErrorHandling`, `hasInputValidation` — and would benefit from the same pattern.
 - `analyze.ts` (357 lines) has ~20 small `handle*` regex helpers, which are individually trivial but collectively untested.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
+
+---
+
+## 2026-11-29 — quality_gate Analysis Core + 3 Bug Fixes (trajectory)
+
+**Shift**: the test-then-extract pattern has now paid for itself twice, and this round it found real defects rather than only confirming behaviour.
+
+**Completed this round**:
+- `quality_gate.ts` 758 → 617 lines; the AST measurement core moved to `quality-gate-analysis.ts`.
+- 37 tests over the measurement functions, including the false-negative cases the gate must not miss.
+- **Three real bugs fixed**, all of which made the gate report a better project than it is: dead `node.parent` reference (every unnamed function anonymous), MemberExpression callee never matched for `.catch()`, and `typeof` guards never recognised as input validation.
+
+**Next anticipated debt**:
+- `analyze.ts` (357 lines) has ~20 small `handle*` regex helpers, individually trivial, collectively untested — same pattern applies.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
+- Two high-complexity functions remain (`chains.ts:317` c=42, `buildOutput.ts` c=41) but both are ported-for-parity code where a rewrite risks diverging from the shape it reproduces.

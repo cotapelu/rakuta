@@ -12,21 +12,22 @@ import { Type } from "typebox";
 import { promises as fsp } from "fs"; // async FS
 import { readFileSync, existsSync } from "fs"; // sync FS
 import { join } from "path";
-import { createRequire } from "module";
 import { logger } from "../../../../utils/logger.js";
 
-const require = createRequire(import.meta.url);
+import type { FunctionStat } from "./quality-gate-analysis.js";
+import {
+  collectFunctionStats,
+  hasErrorHandling,
+  hasInputValidation,
+  parseAST,
+  walk,
+} from "./quality-gate-analysis.js";
 
+export type { FunctionStat } from "./quality-gate-analysis.js";
 export const schema = Type.Object({
   threshold: Type.Number({ minimum: 0, maximum: 100, description: "Passing threshold (default 90)" })
 }, { additionalProperties: false });
 
-interface FunctionStat {
-  name: string;
-  startLine: number;
-  endLine: number;
-  complexity: number;
-}
 
 interface AnalysisFile {
   path: string;
@@ -57,69 +58,6 @@ interface QualityGateReport {
   maxTotal: number;
   pass: boolean;
   summary: string;
-}
-
-// AST walker
-function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
-  if (!node || typeof node !== 'object') return;
-  visitor(node, parent);
-  for (const key in node) {
-    if (node[key] && typeof node[key] === 'object') {
-      if (Array.isArray(node[key])) {
-        node[key].forEach((child: any) => walk(child, visitor, node));
-      } else {
-        walk(node[key], visitor, node);
-      }
-    }
-  }
-}
-
-// Cyclomatic complexity decision point counters
-const DECISION_HANDLERS: Record<string, (n: any) => number> = {
-  IfStatement: () => 1,
-  ConditionalExpression: () => 1,
-  SwitchStatement: (n: any) => Math.max(0, n.cases.length - 1),
-  ForStatement: () => 1,
-  WhileStatement: () => 1,
-  DoWhileStatement: () => 1,
-  LogicalExpression: (n: any) => (n.operator === '&&' || n.operator === '||') ? 1 : 0,
-  CatchClause: () => 1,
-};
-
-function countDecisions(node: any): number {
-  let count = 0;
-  walk(node, (n: any) => {
-    const handler = DECISION_HANDLERS[n.type];
-    if (handler) count += handler(n);
-  });
-  return count;
-}
-
-// Parse AST
-function parseAST(content: string, _filename: string): any {
-  const parser = require('@typescript-eslint/parser');
-  const { parse } = parser;
-  return parse(content, { sourceType: "module", ecmaVersion: "latest", ts: true, jsx: true, errorOnUnknownVersion: false });
-}
-
-// Collect function statistics from AST
-function collectFunctionStats(ast: any): FunctionStat[] {
-  const funcs: FunctionStat[] = [];
-  walk(ast, (node: any) => {
-    if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
-      // Derive a name
-      let name = '<anonymous>';
-      if (node.id?.name) name = node.id.name;
-      else if (node.parent?.type === 'AssignmentExpression' && node.parent.left?.type === 'Identifier') name = node.parent.left.name;
-      else if (node.parent?.type === 'VariableDeclarator' && node.parent.id?.type === 'Identifier') name = node.parent.id.name;
-
-      const startLine = node.loc.start.line;
-      const endLine = node.loc.end.line;
-      const complexity = 1 + countDecisions(node.body);
-      funcs.push({ name, startLine, endLine, complexity });
-    }
-  });
-  return funcs;
 }
 
 // Discover source files (exclude tests, d.ts, analysis capabilities)
@@ -356,29 +294,6 @@ async function computeTestableArchitectureScore(_analysis: AnalysisFile[]): Prom
   return { score: 10, max: 10, details: 'Testable architecture check not fully implemented (assumed pass)' };
 }
 
-// Error handling scoring: ensure exported async functions have try/catch or error boundaries
-function hasErrorHandling(ast: any): boolean {
-  let hasTryCatch = false;
-  let hasCatchInAsync = false;
-  walk(ast, (node: any) => {
-    if (node.type === 'TryStatement') {
-      hasTryCatch = true;
-    }
-    if (node.type === 'FunctionDeclaration' && node.async === true) {
-      // Check if body contains try/catch
-      if (node.body && node.body.type === 'BlockStatement') {
-        walk(node.body, (n: any) => {
-          if (n.type === 'CatchClause') hasCatchInAsync = true;
-        });
-      }
-    }
-    if (node.type === 'CallExpression' && node.callee.name === 'catch') {
-      hasCatchInAsync = true;
-    }
-  });
-  return hasTryCatch || hasCatchInAsync;
-}
-
 async function computeErrorHandlingScore(cwd: string, files: string[]): Promise<CategoryScore> {
   let missingCount = 0;
   let totalPublicAsync = 0;
@@ -422,62 +337,6 @@ async function computeErrorHandlingScore(cwd: string, files: string[]): Promise<
     max: 20,
     details: `${missingCount}/${totalPublicAsync} public async functions missing error handling`
   };
-}
-
-// Input validation scoring: check that external inputs are validated
-function hasInputValidation(node: any): boolean {
-  // Look for parameter checks: type checks, range checks, default values, validation libraries
-  if (node.type !== 'FunctionDeclaration' && node.type !== 'FunctionExpression' && node.type !== 'ArrowFunctionExpression') return false;
-
-  const params = node.params || [];
-  if (params.length === 0) return true; // no inputs to validate
-
-  let hasValidation = false;
-
-  // Check body for validation patterns
-  const checkBody = (n: any) => {
-    if (!n || typeof n !== 'object') return;
-
-    // Look for if statements checking params
-    if (n.type === 'IfStatement') {
-      const test = n.test;
-      if (test && (test.type === 'BinaryExpression')) {
-        // Simple checks: param === undefined, param === null, param === ''
-        if (test.left && (test.left.name || test.left.type === 'Identifier')) {
-          const paramName = test.left.name;
-          if (paramName && params.some((p: any) => p.name === paramName)) {
-            hasValidation = true;
-          }
-        }
-      }
-    }
-
-    // Look for calls to validation libraries: zod.parse, yup.validate, class-validator, Joi
-    if (n.type === 'CallExpression') {
-      const callee = n.callee;
-      const name = callee.name || (callee.member && callee.property.name);
-      if (name && ['parse', 'validate', 'check', 'sanitize', 'isValid'].includes(name)) {
-        // Also check if called on a validation schema
-        if (callee.object && (callee.object.name === 'zod' || callee.object.name === 'yup' || callee.object.name === 'Joi')) {
-          hasValidation = true;
-        }
-      }
-    }
-
-    // Recurse
-    for (const key in n) {
-      if (n[key] && typeof n[key] === 'object') {
-        if (Array.isArray(n[key])) {
-          for (const child of n[key]) checkBody(child);
-        } else {
-          checkBody(n[key]);
-        }
-      }
-    }
-  };
-
-  checkBody(node.body);
-  return hasValidation;
 }
 
 async function computeInputValidationScore(cwd: string, files: string[]): Promise<CategoryScore> {

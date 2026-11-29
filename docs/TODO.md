@@ -72,7 +72,8 @@
 
 - [ ] `ofm-provider/index.ts` handler ~250 dòng / complexity 86 → extract thành command modules
 - [x] **Extract `audit.ts`** 1654 → 314: `audit-dimensions.ts` (10 dimension + `AuditIssue`) + `audit-detectors.ts` (5 detector + `parseAST`/`walk`), dependency một chiều, manifest không đổi, 47 detector test pass nguyên vẹn
-- [ ] Cùng pattern cho `quality_gate.ts` (758 dòng — sibling lớn nhất, pure core `countDecisions`/`collectFunctionStats`/`hasErrorHandling`/`hasInputValidation` chưa có test) và `analyze.ts` (357 dòng, ~20 regex helper nhỏ)
+- [x] **3 bug fix** trong `quality_gate` measurement core, tất cả chiều false-negative: (1) `node.parent` chết → mọi hàm không tên đo là `<anonymous>`; (2) `p.catch()` không bao giờ được nhận là error handling; (3) `typeof x === 'string'` không được nhận là input validation. Xác nhận không test nào assert score → risk Low
+- [ ] Cùng pattern cho `analyze.ts` (357 dòng, ~20 regex helper nhỏ `handle*`, chưa có test)
 - [ ] Test cho `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts` (cần mock `fetch`)
 - [ ] `saver-stats.ts`: hoist `STATS_FILE` khỏi module scope để testable qua env
 

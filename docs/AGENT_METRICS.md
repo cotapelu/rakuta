@@ -6361,3 +6361,22 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Why this module**: it is the capability that writes to a user's working tree, so its pure core decides whether a bad range throws before a file is touched or corrupts it after. Those five functions had no tests.
 - **Behaviour documented, not changed**: `computeDiff` is *positional* (line N vs line N), not a real diff algorithm — inserting a line also names the line it shifted with `-`, so a caller must not read `-` as "deleted from the file". Recorded in a test rather than an assertion that would have hidden it.
 - **Method note**: five first-draft assertions were wrong guesses about real behaviour (an empty file is one blank line, not zero; the diff header itself contains `---`/`+++`). Each was corrected against the implementation with the reason written into the test.
+
+---
+
+## [2026-11-29] Cycle - Tests then Extract quality_gate Analysis Core (+ 3 real bug fixes)
+- **Type**: Test Coverage → Refactor → **Bug Fixes**
+- **Priority**: P1 (largest sibling capability)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success
+- **Test Delta**: +37 tests, 2032 pass (173 files) — from 1995/172
+- **Build/TSC/ESLint**: ✅ all clean
+- **Split**:
+  - `quality_gate.ts` 758 → **617 lines** (file discovery + scoring orchestration)
+  - `quality-gate-analysis.ts` **new** (182) — `walk`, `DECISION_HANDLERS`, `countDecisions`, `parseAST`, `collectFunctionStats`, `FunctionStat`, `hasErrorHandling`, `hasInputValidation`
+- **3 real bugs found by the new tests, all false-negative direction** (the one a quality gate must never be wrong in):
+  1. `collectFunctionStats` read `node.parent`, which the walker never writes — it passes the parent as the visitor's *second argument*. Every unnamed function measured as `<anonymous>`, so the per-function lines report could not name the function to shorten. Fixed to use the walker's parent argument.
+  2. `hasErrorHandling` checked `node.callee.name === 'catch'`, but the callee of `p.catch(h)` is a MemberExpression whose name lives on `.property` — no promise error boundary was ever recognised. Fixed to read either.
+  3. `hasInputValidation` claims "type checks" in its comment but only matched `x === y` / `x !== y`. A `typeof x === 'string'` guard is a UnaryExpression on the left, so it was invisible. Fixed to unwrap the argument.
+- **Risk assessed**: Low — verified no test asserts a quality_gate *score* (`quality-gates.test.ts` covers the Makefile pipeline, not these functions), and the full suite passed before and after.
+- **Method note**: 3 of my first-draft assertions were wrong guesses (a 3-decision body scores 4 not 1; a 4-decision body scores 5 not >10; `names an arrow` needed the parent fix to be true). Each corrected against the implementation.
