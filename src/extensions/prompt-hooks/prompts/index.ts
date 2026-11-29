@@ -61,6 +61,4 @@ export function hasBuiltinPrompt(name: string): boolean {
 }
 
 // Export individual prompts for direct access if needed
-export { defaultAssistantPrompt };
-// export { codeReviewPrompt };
-// export { testPrompt };
+export { defaultAssistantPrompt, codeReviewPrompt };
