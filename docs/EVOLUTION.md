@@ -2029,3 +2029,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - The remaining high-complexity functions are `chains.ts:317` (c=42) and `buildOutput.ts` (c=41), both ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
 - `provider-command.ts` and `benchmark.ts` still have no tests on their pure helpers (`getScenarioSLO`, `handleList`'s shape checks).
+
+---
+
+## 2026-11-29 — benchmark Statistics (trajectory)
+
+**Shift**: the sibling-capability list is now cleared, and the pattern has run six times.
+
+**Completed this round**:
+- `benchmark.ts` 269 → 184 lines; the statistics, SLO evaluation and report formatting moved to `benchmark-stats.ts`.
+- 28 tests pin the percentile policy, the SLO thresholds (including the wider budget for `dependency_tree_deep` and the default-not-zero fallback for an unknown scenario), and the exact report rendering.
+- Output confirmed byte-identical to the previous inline code for a fixed sample.
+
+**Observation**: two consecutive rounds found 11 real defects in untested heuristic modules; this round found none. The pattern is worth repeating on the remaining untested helpers (`provider-command.ts`), but the yield is now demonstrably uneven — an untested module is not automatically a broken one.
+
+**Remaining debt**:
+- `provider-command.ts` shape checks still untested.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
+- `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) are ported-for-parity code where a rewrite risks diverging from the shape it reproduces.

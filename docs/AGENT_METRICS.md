@@ -6403,3 +6403,19 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **Bug I created and then removed**: `(\w+)\s+` in an alternation branch made the whole alternation prefer the empty match and broke every braced/star import; reverted to `(\w+)` since `\s*from` already consumes the space.
 - **Contract respected**: the existing test pins `const x` as kind `variable` and type/interface exports as `type: "named"` — both kept, so nothing published changed.
 - **Proof on real code**: `ofm-provider/chains.ts` now yields 14 exports and 109 symbols (previously nearly empty).
+
+---
+
+## [2026-11-29] Cycle - Tests then Extract benchmark Statistics
+- **Type**: Test Coverage + Refactor (same pattern)
+- **Priority**: P2 (last capability on the sibling list)
+- **Duration**: ~40 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +28 tests, 2110 pass (175 files) — from 2082/174
+- **Build/TSC/ESLint**: ✅ all clean
+- **Split**:
+  - `benchmark.ts` 269 → **184 lines** (schema + the scenario runner only)
+  - `benchmark-stats.ts` **new** (178) — `BenchmarkResult`, `DEFAULT_SLOs`, `getScenarioSLO`, `percentile`, `statsFromSortedTimes`, `evaluateSLO`, `buildBenchmarkResult`, `formatBenchmarkReport`
+- **Why it mattered**: these functions produce `passSLO`, the decision a benchmark run exists to make, and they had no tests. The percentile policy (`floor(n * fraction)` into the ascending sample) was previously written out four times inline and pinned nowhere.
+- **Output verified identical**: the formatted report for a known sample matches the previous inline rendering byte-for-byte (line, spacing, emoji, label wording), so nothing a user reads changed.
+- **No bugs found this round** — worth recording honestly: after two rounds that found 11 defects, an untested module with none is the exception, and the tests still have value as a regression net.

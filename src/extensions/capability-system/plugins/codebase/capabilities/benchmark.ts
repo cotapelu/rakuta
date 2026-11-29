@@ -18,6 +18,11 @@ import { join, relative } from "path";
 import { createRequire } from "module";
 import type { EditOperation } from "./safe_edit.ts";
 import { performance } from "perf_hooks";
+import {
+  buildBenchmarkResult,
+  formatBenchmarkReport,
+} from "./benchmark-stats.js";
+export type { BenchmarkResult } from "./benchmark-stats.js";
 
 const require = createRequire(import.meta.url);
 
@@ -35,37 +40,10 @@ export const schema = Type.Object({
   customCode: Type.String({ description: "If scenario=custom, code to benchmark (must define benchmark function)" })
 }, { additionalProperties: false });
 
-interface BenchmarkResult {
-  scenario: string;
-  totalIterations: number;
-  totalTimeMs: number;
-  avgMs: number;
-  p50Ms: number;
-  p90Ms: number;
-  p99Ms: number;
-  minMs: number;
-  maxMs: number;
-  throughputOpsPerSec: number;
-  memoryPeakMB: number;
-  passSLO: boolean;
-  sLOResults: Array<{ metric: string; target: number; actual: number; pass: boolean }>;
-}
 
-// SLO targets (from GOAL.md and AGENTS.md)
-const SLOs = {
-  p50: 100, // ms UI response
-  p99: 200, // ms
-  memoryOp: 50, // ms for memory operations
-};
-
-// Scenario-specific SLO overrides (certain scenarios have heavier workloads)
-const scenarioSLOs: Record<string, { p50: number; p99: number }> = {
-  dependency_tree_deep: { p50: 500, p99: 1000 }, // graph construction is heavyweight
-};
-
-function getScenarioSLO(scenario: string): { p50: number; p99: number } {
-  return scenarioSLOs[scenario] || { p50: SLOs.p50, p99: SLOs.p99 };
-}
+// Statistics, SLO evaluation and report formatting live in benchmark-stats.js so
+// the numbers a pass/fail decision is made from are testable without running a
+// benchmark. The scenario runner below is the only thing that needs timing.
 
 export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string }, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
@@ -108,74 +86,11 @@ export async function execute(params: { scenario: string; iterations?: number; w
   }
   const total = performance.now() - start;
 
-  // Compute statistics
+  // Statistics, SLO evaluation, report assembly and formatting are pure and
+  // tested in benchmark-stats.js; this is only the data they need.
   times.sort((a, b) => a - b);
-  const avg = times.reduce((a, b) => a + b, 0) / times.length;
-  const p50 = times[Math.floor(times.length * 0.5)];
-  const p90 = times[Math.floor(times.length * 0.9)];
-  const p99 = times[Math.floor(times.length * 0.99)];
-  const min = times[0];
-  const max = times[times.length - 1];
-  const throughput = (iterations / total) * 1000; // ops per second
-
-  // Check SLO compliance (latency only; memory is informational)
-  const sloLimits = getScenarioSLO(scenario);
-  const sLOResults = [
-    { metric: 'p50 latency (ms)', target: sloLimits.p50, actual: p50, pass: p50 <= sloLimits.p50 },
-    { metric: 'p99 latency (ms)', target: sloLimits.p99, actual: p99, pass: p99 <= sloLimits.p99 },
-  ];
-  // Memory is reported but not counted as failure for now
-
-  const passSLO = sLOResults.every(r => r.pass);
-
-  const result: BenchmarkResult = {
-    scenario,
-    totalIterations: iterations,
-    totalTimeMs: total,
-    avgMs: avg,
-    p50Ms: p50,
-    p90Ms: p90,
-    p99Ms: p99,
-    minMs: min,
-    maxMs: max,
-    throughputOpsPerSec: throughput,
-    memoryPeakMB: peakMem,
-    passSLO,
-    sLOResults
-  };
-
-  // Format output
-  const lines: string[] = [
-    `📈 Benchmark: ${scenario}`,
-    `Iterations: ${iterations} (warmup: ${warmup})`,
-    `Total Time: ${total.toFixed(2)} ms`,
-    `Throughput: ${throughput.toFixed(2)} ops/sec`,
-    "",
-    "Latency (ms):",
-    `  Avg:  ${avg.toFixed(3)}`,
-    `  p50:  ${p50.toFixed(3)}`,
-    `  p90:  ${p90.toFixed(3)}`,
-    `  p99:  ${p99.toFixed(3)}`,
-    `  Min:  ${min.toFixed(3)}`,
-    `  Max:  ${max.toFixed(3)}`,
-    `Memory: ${peakMem.toFixed(2)} MB`,
-    "",
-    "SLO Compliance:",
-  ];
-
-  for (const r of sLOResults) {
-    const status = r.pass ? '✅' : '❌';
-    lines.push(`  ${status} ${r.metric}: ${r.actual.toFixed(3)} (target ≤${r.target})`);
-  }
-
-  lines.push("");
-  if (passSLO) {
-    lines.push("🎉 All SLOs met!");
-  } else {
-    lines.push("⚠️ Some SLOs failed. Review performance.");
-  }
-
-  const content = [{ type: "text" as const, text: lines.join("\n") }];
+  const result = buildBenchmarkResult({ scenario, iterations, totalTimeMs: total, times, memoryPeakMB: peakMem });
+  const content = [{ type: "text" as const, text: formatBenchmarkReport(result, warmup) }];
 
   return {
     content,
