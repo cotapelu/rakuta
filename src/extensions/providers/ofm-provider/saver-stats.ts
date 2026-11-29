@@ -7,6 +7,11 @@
  * machinery a usage dashboard would need. One slot per provider, overwritten on
  * each turn — a stale reading is not a wrong one, it is an old one.
  *
+ * The file is resolved through `statsFilePath()` on each use rather than once at
+ * import, so a caller — a test, or a user pointing the extension at a different
+ * home — can redirect it with `OFM_STATS_DIR`. Resolving it at module scope
+ * would have frozen the path for the life of the process.
+ *
  * @module pi-extension/saver-stats.js
  */
 
@@ -14,7 +19,7 @@ import type { RtkStats } from './token-saver/index.js'
 import { PROVIDER_ID as OPENECODE_ID } from './opencode.js'
 import { PROVIDER_ID as KILO_ID } from './kilo.js'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 
 /** What one lane last reported. */
@@ -23,7 +28,50 @@ export interface LaneSavings {
   stats: RtkStats
 }
 
-const STATS_FILE = join(homedir(), '.piclaw', 'saver-stats.json')
+const FILE_NAME = 'saver-stats.json'
+
+/**
+ * `<statsDir or $OFM_STATS_DIR or ~/.piclaw>/saver-stats.json`.
+ *
+ * The environment variable is read on every call rather than cached, so the
+ * module is testable without forking a process or stubbing `homedir()`.
+ */
+export function statsFilePath(): string {
+  return join(process.env.OFM_STATS_DIR ?? join(homedir(), '.piclaw'), FILE_NAME)
+}
+
+/**
+ * Parse a persisted file into readings, dropping anything malformed.
+ *
+ * A file a user has hand-edited is untrusted input: a reading without a numeric
+ * `at` or without `stats` is dropped rather than carried into `allSavings`,
+ * which would make `/ofm saver stats` report garbage for a lane.
+ */
+export function parseReadings(raw: string): Record<string, LaneSavings> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return {}
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+  const out: Record<string, LaneSavings> = {}
+  for (const [provider, reading] of Object.entries(parsed as Record<string, unknown>)) {
+    if (reading === null || typeof reading !== 'object') continue
+    const candidate = reading as Record<string, unknown>
+    if (typeof candidate.at !== 'number' || !Number.isFinite(candidate.at)) continue
+    if (candidate.stats === null || typeof candidate.stats !== 'object') continue
+    out[provider] = { at: candidate.at, stats: candidate.stats as RtkStats }
+  }
+  return out
+}
+
+/** Serialize the readings for the file, in the stable order they were added. */
+export function serializeReadings(readings: Map<string, LaneSavings>): string {
+  const obj: Record<string, LaneSavings> = {}
+  for (const [provider, reading] of readings) obj[provider] = reading
+  return JSON.stringify(obj, null, 2)
+}
 
 /** `provider id -> last reading`. */
 const readings = new Map<string, LaneSavings>()
@@ -31,12 +79,8 @@ const readings = new Map<string, LaneSavings>()
 /** Load persisted stats from disk (best-effort). */
 function loadPersisted(): void {
   try {
-    const raw = readFileSync(STATS_FILE, 'utf8')
-    const parsed = JSON.parse(raw) as Record<string, LaneSavings>
-    for (const [provider, reading] of Object.entries(parsed)) {
-      if (reading && typeof reading.at === 'number' && reading.stats) {
-        readings.set(provider, reading)
-      }
+    for (const [provider, reading] of Object.entries(parseReadings(readFileSync(statsFilePath(), 'utf8')))) {
+      readings.set(provider, reading)
     }
   } catch {
     // No file or invalid — start empty
@@ -46,12 +90,11 @@ function loadPersisted(): void {
 /** Persist stats to disk (best-effort). */
 function persistStats(): void {
   try {
-    const obj: Record<string, LaneSavings> = {}
-    for (const [provider, reading] of readings) {
-      obj[provider] = reading
-    }
-    mkdirSync(join(homedir(), '.piclaw'), { recursive: true })
-    writeFileSync(STATS_FILE, JSON.stringify(obj, null, 2), 'utf8')
+    // The directory is derived from the file's own path, not recomputed from
+    // homedir(): the two could disagree after a redirect, and the file would be
+    // written to one location while its directory was created at another.
+    mkdirSync(dirname(statsFilePath()), { recursive: true })
+    writeFileSync(statsFilePath(), serializeReadings(readings), 'utf8')
   } catch {
     // Best-effort; don't crash on write failure
   }
@@ -79,4 +122,20 @@ export function allSavings(): Array<{ provider: string; reading: LaneSavings }> 
     if (reading !== undefined) out.push({ provider, reading })
   }
   return out
+}
+
+/** Every reading keyed by any provider, including lanes this extension no longer registers. */
+export function allReadings(): Map<string, LaneSavings> {
+  return readings
+}
+
+/**
+ * Drop every in-memory reading.
+ *
+ * Exported because the map is a module singleton, so without this a test that
+ * records one lane cannot observe the "no request measured yet" state that a
+ * fresh process starts in. Nothing in production calls it.
+ */
+export function resetReadings(): void {
+  readings.clear()
 }

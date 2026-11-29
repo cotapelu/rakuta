@@ -6435,3 +6435,19 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **What the tests pin**: every sub-command's message and severity, the apiKey never reaching the TUI notification *or* the log on a registration error (the case a thrown options-quoting error would leak in one step), and the redaction of a key containing regex/split metacharacters.
 - **No production bugs found.** The redaction was already correct; it was simply unverified, and a credential path is worth verifying rather than assuming.
 - **Two harness bugs of my own, both caught before commit**: the fake ctx closed over a `harness` binding before it existed, and `getProviderInfo` reads `modelRegistry.getAll()` — not `getAvailable()` — so the fake's empty `getAll` made `list` report empty forever.
+
+---
+
+## [2026-11-29] Cycle - Make saver-stats Testable
+- **Type**: Refactor (testability) + Test Coverage
+- **Priority**: P2 (the last structural debt: an untestable module)
+- **Duration**: ~40 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +20 tests, 2157 pass (177 files) — from 2137/176
+- **Build/TSC/ESLint**: ✅ all clean
+- **The structural defect, and the fix**: `STATS_FILE` was resolved from `homedir()` **at module scope**, so the path was frozen for the life of the process and the module could not be redirected — not by a test, not by a user pointing the extension at a different home. Now `statsFilePath()` reads `OFM_STATS_DIR ?? ~/.piclaw` on each call.
+- **Second defect fixed**: `persistStats` recomputed the directory with `mkdirSync(join(homedir(), '.piclaw'))` rather than deriving it from the file's own path. After a redirect the two disagreed — the file would be written to one place while its directory was created at another. Now `dirname(statsFilePath())`.
+- **Extracted two pure functions** so the real logic is testable without any I/O: `parseReadings` (a hand-edited file is untrusted input — a reading without a finite `at` or without a `stats` object is dropped, and `/ofm saver stats` would otherwise report garbage for a lane) and `serializeReadings`.
+- **`resetReadings()` added** because the readings map is a module singleton: without it, a test that records one lane can never observe the "no request measured yet" state a fresh process starts in. Exported for tests only, documented as such.
+- **No behavioural bugs found** — this module was correct. The defects were that it could not be measured and that its two path computations could disagree.
+- **Method note**: three first-run failures were the module singleton shared across tests, not logic errors. `vi.resetModules()` per test plus `resetReadings()` is the fix; a `?reload=` query-string import was the wrong tool.

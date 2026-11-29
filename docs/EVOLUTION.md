@@ -2065,3 +2065,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable.
 - `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) are ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
 - HTTP-shaped ofm modules (`catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts`) untested because they need a mocked `fetch`.
+
+---
+
+## 2026-11-29 — saver-stats Testability (trajectory)
+
+**Shift**: the last structural item on the debt list is closed — every module in the merged surface is now measurable.
+
+**Completed this round**:
+- `saver-stats.ts` path resolution hoisted out of module scope into `statsFilePath()`, injectable via `OFM_STATS_DIR`. This was the one thing that made the module untestable by design.
+- The directory is now derived from the file path rather than recomputed from `homedir()` — they could disagree after a redirect.
+- `parseReadings`/`serializeReadings` extracted as pure functions, with the untrusted-file path covered.
+- 20 tests; `resetReadings()` added and documented as test-only.
+
+**No behavioural defects found here.** Recorded for the pattern: the previous rounds showed untested code is *often* wrong; this round shows it is not *always* wrong. Both facts matter — the first justifies the effort, the second keeps the expectation honest.
+
+**Debt remaining, deliberately**:
+- `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
+- HTTP-shaped ofm modules need a mocked `fetch` before they can be measured.
