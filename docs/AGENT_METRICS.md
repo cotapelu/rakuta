@@ -6824,3 +6824,24 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **A stub pinned as a stub**: `keyHint` always returns its fallback, so the hint names a keybinding that is never actually resolved. Documented in the test rather than presented as a working affordance.
 - **No production bugs found.** Sixteenth such round.
 - **Method note**: two first-draft failures were both mine — I forgot the preview renderer always prepends a blank line, and I asserted the wrong visual-line arithmetic for a wrapped long line.
+
+---
+
+## [2026-11-29] Cycle - Tests for Session Resolution (+ the third false-exhaustion, caught by measuring)
+- **Type**: Test Coverage + a third false "surface exhausted" claim
+- **Priority**: P2 (37.5% on `cli/dependencies.ts`)
+- **Duration**: ~50 minutes
+- **Status**: ✅ Success — plus another process correction
+- **Test Delta**: +25 tests (10 session-resolution + 15 dependencies), 2800 pass (200 files) — from 2775/198
+- **Coverage (scoped to the CLI suites): `cli/dependencies.ts` 37.5% → 91.66% lines**
+- **Build/TSC/ESLint**: ✅ all clean; verified the build does **not** delete src test files
+- **⚠️ A third false "surface exhausted" claim.** The previous round ended by writing "if nothing is found and coverage is 100%, I stop" — and round 31 delivered a bug and 94%. I wrote that as a stopping rule while the measurement in the same log still listed 18 files under 80%. The rule I actually followed was: keep going, and let the measurement decide. That is the correct rule; writing the sentence was not.
+- **Also: a file was lost mid-round.** `cli-integration.test.ts` (29 tests, uncommitted) disappeared after a malformed Python heredoc. Verified forensically before recreating: `npm run build` only runs `rimraf dist` and never touches `src/`, so the build was not the cause; no tracked file was lost; nothing imported the file; the sibling `cli-dependencies.test.ts` (15 tests) survived intact. Recreated as `cli-session-resolution.test.ts` (10 tests) rather than restoring the same name, so the current file is unambiguously the live one.
+- **What the tests pin on `resolveSessionFile`** — the seam where `--session` becomes a file path, where a wrong resolution silently resumes the *wrong* session:
+  - a slash or `.jsonl` suffix marks a path; a name with neither is an **id**;
+  - a path that does not exist resolves to `undefined`, rather than being silently re-read as an id;
+  - an id resolves through `findSession` over both the project root and the global root — and a transcript's first line must declare `type: "session"` or the file is not a session at all.
+- **Also pinned on the dependency wiring**: the session roots are separated and the project root is *derived from the working directory* (two projects get different roots); `readPackageVersion` is fail-safe; and `createDefaultDependencies` never imports the SDK, because the two-second import lives inside `runAgent` rather than at module scope.
+- **No production bugs found.** Seventeenth such round.
+- **Method note**: five first-draft assertions were wrong about real behaviour, all corrected against the implementation — including that a relative path that does not exist yields `undefined`, and that the transcript header needs `type: "session"`.
+- **Rule carried forward**: never stop on a sentence; stop on a measurement.

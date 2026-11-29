@@ -2252,3 +2252,18 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `capability-system/extension.ts` 63.42% (175 lines).
 - `team-manager.ts` 82.84% (373 lines, 64 uncovered).
 - `kilo.ts` 29.03% functions, `lane.ts` 48.71%, `runtime.ts` 52.94%, `searchList.ts` 37.5%, `gitLog.ts` 62.26%.
+
+---
+
+## 2026-11-29 — Session Resolution + a Third False Exhaustion (trajectory)
+
+**Shift**: the CLI dependency wiring is at 91.66%, and the last low-coverage cluster is closed.
+
+**Completed this round**:
+- 25 tests over `resolveSessionFile` (through `runAgent`), the session roots, `readPackageVersion` and the lazy-SDK seam.
+- `cli/dependencies.ts` 37.5% → 91.66%.
+- A file was lost to a malformed heredoc and forensically diagnosed before recreation: the build was exonerated (it only runs `rimraf dist`), and the loss was mine.
+
+**The process finding, for the record**: I wrote a stopping rule ("if nothing is found and coverage is 100%, I stop") in the same sentence as a measurement listing 18 files under 80%. I did not follow it — the measurement won. That is the right outcome for the wrong reason, and the corrected rule is: **never stop on a sentence, stop on a measurement.**
+
+**Remaining, measured**: `command-args.ts` 50%, `tracing.ts` 53.84%, `readNumbered.ts` 55.55%, `agent-message-bus.ts` 77.77%, `package-audit.ts` 68.42%, `kilo.ts` 74.19%, `plugin-loader.ts` 73.03%.
