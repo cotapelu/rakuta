@@ -60,6 +60,22 @@
 
 ---
 
+## 🔄 PHẦN 3: POST-MERGE QUALITY (SAU KHI MERGE)
+
+- [x] **ofm token-saver filters** — 32 test (git-status/diff, dedup-log, ls, smart-truncate, read-numbered, grep, find, git-log, search-list, tree)
+- [x] **ofm registry + autodetect + safeApply** — 24 test (name/alias resolution, routing, failure degradation)
+- [x] **ofm chains** — 95 test (trust boundary, parsers, capabilities intersection, decideLink 5 strategies, disclaimer ack, chain-store round-trip)
+- [x] ESLint 0 errors trên toàn src (340 warnings còn lại là length/complexity, không phải lỗi)
+- [x] TSC zero errors; 1858/1858 test pass (169 file)
+
+### ⏳ CÒN LẠI (round kế tiếp)
+
+- [ ] `ofm-provider/index.ts` handler ~250 dòng / complexity 86 → extract thành command modules
+- [ ] Test cho `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts`, `fingerprint.ts` (cần mock `fetch`)
+- [ ] `saver-stats.ts`: hoist `STATS_FILE` khỏi module scope để testable qua env
+
+---
+
 ## ✅ DEFINITION OF DONE
 
 - [x] `npm run build` pass

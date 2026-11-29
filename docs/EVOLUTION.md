@@ -1916,3 +1916,19 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `ofm-provider/index.ts` handler is ~250 lines / complexity 86 → needs extraction into command modules.
 - Capability plugins copied verbatim carry high complexity/length warnings (audit.ts, quality_gate.ts) — quality-budget ratchet should absorb these, not raise the budget.
 - No tests exist for the newly copied ofm-provider modules (vendor tests excluded by design) — coverage gap to close next round.
+
+---
+
+## 2026-11-29 — OFM Test Coverage (post-vendor-merge)
+
+**Shift**: the ofm-provider modules copied into src are now measured, not just present.
+
+**Completed this round**:
+- 151 new tests over the token-saver filters, the routing registry, `safeApply`, the fallback chains and the disclaimer/chain-store persistence.
+- Coverage gap named in the previous round is closed for the pure-logic surface.
+- Two behaviours were *documented by test* rather than changed, because they are the intended conservative paths: a blank name is dropped by `normalizeChains` (an unaddressable chain is worse than a missing one), and a chain whose pick nobody confirmed advances rather than trusting its sticky window.
+
+**Next anticipated debt**:
+- `ofm-provider/index.ts` handler is still ~250 lines / complexity 86 — extraction into command modules remains the largest single quality item.
+- `catalog.ts`, `kilo.ts`, `lane.ts`, `opencode.ts`, `transport.ts` and `fingerprint.ts` remain untested because they are HTTP-shaped; they need mocked `fetch` rather than real network.
+- `saver-stats.ts` resolves `STATS_FILE` from `homedir()` at import time, so it is not env-injectable; hoisting that resolution out of module scope would make it testable.

@@ -6279,3 +6279,22 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   - prompt-integration.ts: capability ID validation regex /^[a-zA-Z0-9._-]+$/
 - **Quality fix**: 5 file copied có console.* trực tiếp → migrate sang shared logger (logger-hygiene gate)
 - **Notes**: team-manager và multi-agent tại HEAD đã có đủ logic vendor; không cần merge lại
+
+---
+
+## [2026-11-29] Cycle - OFM Token-Saver & Chains Test Coverage
+- **Type**: Test Coverage (close the vendor-merge gap)
+- **Priority**: P1 (post-merge debt, named in EVOLUTION.md)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success
+- **Test Delta**: +151 tests, 1858 pass (169 files) — from 1707/166
+- **Build**: ✅ pass
+- **TSC**: ✅ zero errors
+- **ESLint**: ✅ 0 errors on src (340 warnings, unchanged)
+- **New test files**:
+  - `src/tests/ofm-token-saver-filters.test.ts` (32) — 11 RTK filters: git-status, git-diff, dedup-log, ls, smart-truncate, read-numbered, grep, find, git-log, search-list, tree
+  - `src/tests/ofm-token-saver-registry.test.ts` (24) — registry name/alias resolution, key↔filterName agreement, autoDetectFilter routing + detect-window bound, safeApply failure/non-string/non-function degradation
+  - `src/tests/ofm-chains.test.ts` (95) — chainId/normalizeChains/chainByName as the trust boundary, parseChainAdd/parseChainSetLinks/buildChainEdit, evaluateAdd live/dead, intersectCapabilities (intersection not union), decideLink all strategies + quota staleness, isAdvanceable, disclaimer ack, chain-store round-trip
+- **Method note**: every assertion was verified against real behaviour before being written (e.g. real `git status` uses a TAB, not 16 spaces; the porcelain prefix regex eats space-indented long-form lines first). Two first-draft assertions were wrong guesses, not code defects — both corrected after confirming with the implementation.
+- **Regressions**: none
+- **Rollbacks**: none

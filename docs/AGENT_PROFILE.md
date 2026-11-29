@@ -1136,3 +1136,16 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 3. **Whole-file rewrite of large modules is risky**:
    - Rewriting team-manager.ts (1066 lines) introduced duplicate identifiers and syntax errors.
    - Lesson: prefer targeted `edit` on the existing file; use `git checkout HEAD -- <file>` to revert and re-approach.
+
+---
+
+## Weaknesses Identified (2026-11-29, round 2)
+
+4. **Writing assertions from expectation instead of from observed output**:
+   - First draft of the ofm tests guessed 5 shapes wrong (`Clean working tree` vs `clean — nothing to commit`, `[smart truncate]` vs `... +N lines truncated`, grep/find summary wording, and space-indented long-form `git status` that the porcelain prefix regex legitimately consumes first).
+   - Lesson: for a port that advertises byte-for-byte parity, run one real sample through the filter first (`npx vite-node`), then assert the emitted shape. Guessing invents a spec the port never had.
+   - Check: `npx vite-node` one-liner before each new `expect`.
+
+5. **Round-robin semantics need `request.previous` to be tested honestly**:
+   - The chain reads its own `lastPick` as dead when nothing confirms it answered, so a sticky window only rotates when `previous` (or the transcript) names the answering model. A test that omits it measures failover, not rotation.
+   - Lesson: read the branch order in `decideLink` before assuming which branch a request lands in.
