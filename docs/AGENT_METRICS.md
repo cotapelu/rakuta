@@ -6696,3 +6696,26 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **No production bugs found.** Tenth such round.
 - **Method note**: my first draft also contained a test whose only assertion was `expect(x).toBeTypeOf("function")` on an import it had just made — a test that could never fail. Removed.
 - **Rule to carry forward, added to AGENTS.md's debugging checklist**: **before writing a file, check whether it exists** (`git show HEAD:<path>` or `ls`). A `write` is a delete when the path is occupied.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Capability Context (the first check applied)
+- **Type**: Test Coverage
+- **Priority**: P2 (63.42% on the extension every capability runs through)
+- **Duration**: ~45 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +22 tests (9 original tests kept intact), 2623 pass (192 files) — from 2601/191
+- **Coverage**: `extension.ts` 63.42% → **82.28% lines / 80.35% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **The round-24 lesson applied, and it paid**: I checked `git show HEAD:<path>` **before** writing. `capability-system-extension.test.ts` already existed at 177 lines with 9 tests. Appended instead of replacing; verified with `git diff --stat` = **379 insertions, 0 deletions** and a line-by-line diff proving the original's 177 lines identical.
+- **What the appended tests cover** that the original suite did not — the **contract every capability depends on**, so a regression there breaks all of them at once rather than one:
+  - `ctx.getCurrentCapability()` returns the capability's own registry entry;
+  - `ctx.getCapability(id)` resolves another capability and `undefined` for an absent one;
+  - `ctx.listCapabilitiesByTag(tag)` filters through the registry;
+  - `ctx.exec` frames the call with the capability's cwd (falling back to the context cwd) and propagates the abort signal;
+  - `ctx.callCapability` runs a nested capability with its **own** enhanced context, names the capability it could not find, and refuses a *second* level of nesting rather than recursing unbounded;
+  - the result renderer delegates to a capability's own renderer, and **falls back** when that renderer throws (a broken renderer must not fail the turn's rendering);
+  - discovery-capability idempotency (registered once, not twice);
+  - dev-mode detection via either `NODE_ENV` or `PICLAW_DEV`.
+- **No production bugs found.** Eleventh such round.
+- **Method note**: six first-draft failures were my test registering the plain capability instead of the recording one, so the recorded context was never populated. A test that records through a fixture must register the fixture.

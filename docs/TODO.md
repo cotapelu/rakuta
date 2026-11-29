@@ -138,6 +138,8 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 21 | Test `transport.ts` stream machinery 42.17%→95.91% (23 test) — pin watchdog **reject trước cancel** | 2545 |
 | 22 | Test `normalizeKiloPayload` (pure, bị gắn nhãn sai "HTTP-shaped" 14 vòng) + 14 test | 2559 |
 | 23 | Test `lane.ts` `sseGuard` 4 nhánh + `restoreAliases` 48.71%→88.46% (20 test) | 2579 |
+| 24 | Test `plugin-loader.ts` 65.19%→73.03% (15 test mới + 18 test gốc giữ nguyên — **sau khi đã phá 162 dòng**) | 2601 |
+| 25 | Test `extension.ts` context contract 63.42%→82.28% (22 test mới, kiểm file tồn tại TRƯỚC — **0 deletion**) | 2623 |
 
 **20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
