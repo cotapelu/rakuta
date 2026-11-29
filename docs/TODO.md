@@ -126,7 +126,7 @@ Regex `^`-anchor không cho phép prefix `export` → bỏ sót đúng dạng ph
 | 19 | Test `opencode.ts` 9.52%→85.71% (26 test, cả lane streaming thứ 2) | 2491 |
 | 20 | Test `audit.ts` execute 0.91%→83.48% + **sửa regression vòng 15** (immutable const bị flag HIGH) | 2522 |
 
-**20 defect thật đã tìm ra và sửa** (1 trong số đó là regression do chính fix vòng 15 gây ra) (vòng 14 không tìm thêm — module này được viết phòng thủ và luật đã ghi trong header) ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
+**20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
 ---
 
