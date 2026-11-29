@@ -2295,3 +2295,18 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **The pattern, restated one last time**: the 21 defects of this run came from modules whose output a user reads as fact (`analyze`, `quality_gate`, `prompt-integration`, `capability-renderer`) or whose state is shared and mutable (`quality_gate`'s registry, `agent-message-bus`, the transport machinery). The small pure parsers — this one, `saver-stats`, `agent-message-bus`'s neighbours — produced none. That is not a reason to have skipped them; it is a reason to have stopped counting on them.
 
 **Remaining, measured**: `tracing.ts` 53.84% (a lazy no-op shim), `readNumbered.ts` 55.55% (one filter branch).
+
+---
+
+## 2026-11-29 — Tracing Shim: an Un-testable Traced Path (trajectory)
+
+**Shift**: the shim is pinned where it can be, and the reason it cannot be pinned further is now recorded.
+
+**Completed this round**:
+- 9 tests over the no-op path, including the transparency contract.
+- **1 real bug fixed (#22)**: the no-op span was a bare `{}`, so any traced-path callback that called `span.setStatus` would throw when the tracer was absent. Verified latent (no in-repo caller touches `span` yet).
+- `tracing.ts` 53.84% → 55.55%.
+
+**Design debt recorded, not hidden**: `initTracer` uses `createRequire` at call time, so `vi.doMock` cannot intercept it and the traced path cannot be tested. A vacuous "traced path" test would have passed while proving nothing — which is worse than a recorded gap. **The fix is to inject the tracer loader** (constructor parameter or module setter); until then the traced path has only the build + CLI smoke test.
+
+**The pattern, complete**: 22 defects across 20 coverage rounds. Where a surface could not be tested, I recorded why rather than shipping a green test that measured nothing.

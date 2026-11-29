@@ -6894,3 +6894,20 @@ tests — a flaky failure chased as a real one would have produced a false fix.
   3. **`requireArgs`'s default usage message names only `parsed.action`**, which is the first word. Pinned so a caller relying on it sees a usable message rather than the whole typed command.
 - **No production bugs found.** Nineteenth such round.
 - **Method note**: three first-draft assertions were wrong about real behaviour, all in my test. The negative-index finding is the interesting one — it is a latent sharp edge in a three-line utility that every caller shares, and it is now stated rather than assumed.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Tracing Shim (+1 real bug fixed)
+- **Type**: Test Coverage + **Bug Fix #22**
+- **Priority**: P2 (53.84% on the shim every capability call runs inside)
+- **Duration**: ~40 minutes
+- **Status**: ✅ Success — but the coverage number did not move, and that is the finding
+- **Test Delta**: +9 tests, 2855 pass (203 files) — from 2846/202
+- **Coverage: `tracing.ts` 53.84% → 55.55%** — almost unchanged, for a reason worth recording
+- **Build/TSC/ESLint**: ✅ all clean
+- **Bug #22 fixed — a latent contract break.** The no-op path passed a bare `{}` as the span, so `span.setStatus(...)`, `span.recordException(...)` and `span.end()` all threw on `undefined`. Any traced-path callback that touches its span — which the traced path itself requires — would fail when the tracer is absent. Now a real no-op span object is passed. **Verified latent, not active**: no in-repo caller touches `span` inside `withSpan`; only `tests/tracing.test.ts` did.
+- **Why the coverage barely moved**: `initTracer` loads the tracer with `createRequire` at call time, and `vi.doMock` intercepts ESM `import` only. So the mocked module is never reached and `tracer` stays `null`, which silently makes every "traced path" test exercise the no-op path instead — **a passing test that proves nothing**. Recorded rather than worked around, because the fix is a production change (inject the loader via a constructor parameter or a module-level setter) and that is a design decision, not a test fix.
+- **What is pinned**: `withSpan` is transparent (returns what `fn` returns, throws what `fn` throws), works for both sync and async `fn`, never swallows an error, and never runs `fn` lazily — it runs immediately.
+- **No other production bugs found.** Twentieth such round.
+- **Process note**: this is the second round where I recorded *why* a surface cannot be tested rather than shipping a test that passes vacuously. The traced path is the first such case in this run.
+- **Design debt, now recorded in EVOLUTION.md**: `tracing.ts` cannot be tested end-to-end without injecting the tracer loader. That is a genuine (if low-priority) design weakness, and until it is fixed, the traced path is verified only by the manual smoke test that `npm run build` + `node dist/cli.js` still work with `PI_TRACE=1` unset.

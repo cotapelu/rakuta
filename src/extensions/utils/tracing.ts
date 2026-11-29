@@ -32,6 +32,13 @@ export function getTracer(): any {
   return tracer;
 }
 
+/** The span the no-op path hands a callback: every method tolerates being called. */
+const NOOP_SPAN = {
+  setStatus: () => {},
+  recordException: () => {},
+  end: () => {},
+};
+
 export function withSpan<T>(
   name: string,
   attributes: Record<string, string | number | boolean>,
@@ -39,8 +46,12 @@ export function withSpan<T>(
 ): Promise<T> | T {
   initTracer();
   if (!tracer) {
-    // No-op: just run the function without tracing
-    return fn({} as any);
+    // No-op: just run the function without tracing. The stub is a real object,
+    // not a bare `{}`, because the callback's contract is a span — a caller that
+    // calls `span.setStatus(...)` (which any traced-path code does) would throw
+    // on `undefined`. The no-op path must be indistinguishable from the traced
+    // one except for the absence of the exporter.
+    return fn(NOOP_SPAN as any);
   }
 
   const span = tracer.startSpan(name, { attributes });

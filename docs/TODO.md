@@ -149,6 +149,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 32 | Test `cli/dependencies.ts` 37.5%→91.66% (25 test) — session resolution, roots tách biệt, lazy SDK seam | 2800 |
 | 33 | Test `agent-message-bus.ts` 77.77%→**100%** (20 test) — pin truthy-`limit`, aliasing, broadcast-drop-recipient | 2820 |
 | 34 | Test `command-args.ts` 50%→**100%** (26 test) — đóng cụm low-coverage cuối | 2846 |
+| 35 | Test `tracing.ts` + **bug #22** (no-op span là `{}` → mọi `span.setStatus` throw) — traced path không test được, đã ghi lý do | 2855 |
 
 **20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
