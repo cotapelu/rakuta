@@ -2168,3 +2168,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Still open**:
 - `buildOutput.ts` (4.28%), `opencode.ts` (9.52%), `prompts.ts` (0% functions), `audit.ts` execute path.
 - The two parity-critical functions, which need a user decision to rewrite.
+
+---
+
+## 2026-11-29 — Prompt Families (trajectory)
+
+**Shift**: the last 0%-function-coverage module is at 100%/100%.
+
+**Completed this round**:
+- 29 tests pinning the two `null` invariants and the safety boundaries every level must carry.
+- `prompts.ts` 0% functions → 100% lines and functions.
+
+**A comment that promises something it does not do**: the header promises exact-length checks "so a paraphrase cannot slip in unnoticed", and no such check or table exists. Fixed by pinning the invariant from outside rather than by inventing a table — but the gap between the comment and the code is now recorded.
+
+**Yield, and what it means for the remaining work**: four of the last five rounds found no defects, and all four were modules whose comments named specific constraints. The earlier rounds found 11 defects in two heuristic modules that produced *reports* — code whose output a user reads as authoritative and whose failure is silent. That is the real pattern: **a defect is likely where output is displayed as fact and verified by nothing**. Coverage is now high on the mechanisms; the remaining debt is in `audit.ts`'s execute path and two parity-critical functions.
+
+**Still open**:
+- `buildOutput.ts` (4.28%), `opencode.ts` (9.52%), `audit.ts` execute path.
+- The two parity-critical functions, which need a user decision to rewrite.

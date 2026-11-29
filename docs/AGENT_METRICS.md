@@ -6542,3 +6542,20 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   5. **`tool_choice: 'none'` is never emitted** — v2 refuses it outright.
 - **No production bugs found.** This module was written with the gate's requirements stated in comments *and* the byte-for-byte constraint called out at the data. Same combination that predicted correctness in round 14.
 - **Method note**: five first-draft assertions were my errors, all in the test rather than the product: the timestamp half is its own inverse rather than decodable by bitwise arithmetic beyond 48 bits; `appendSystemNote` prepends a system message so the assistant turn must be found by role, not index; and the tool-alias rename is keyed on the current request's declarations, which pi sends every turn.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Prompt Families
+- **Type**: Test Coverage (safety invariants)
+- **Priority**: P1 (0% function coverage on what every system prompt is built from)
+- **Duration**: ~30 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +29 tests, 2438 pass (186 files) — from 2409/185
+- **Coverage**: `prompts.ts` **0% functions → 100% lines / 100% functions**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Two safety invariants pinned**, both silent if wrong:
+  1. **`off` → `null`, never `''`** — appending an empty string to a system message still adds a separator and a blank line to the request. An `off` that leaked through as `''` would ship a malformed prompt on every turn instead of shipping nothing.
+  2. **Unknown level → `null`, never `"undefined"`** — the settings layer hands over a half-filled object, and a level it does not recognise must not be injected as the literal string "undefined".
+- **Also pinned**: every level of both families carries the same safety boundaries (code-exactness, security-warning, language-preservation, no-self-reference; and for ponytail the never-simplify-away rule and the build ladder). A level that dropped one would save tokens by making answers wrong or unsafe — which is the exact trade a "terse response" prompt is most likely to make.
+- **No production bugs found.** Fourth round of the run.
+- **One discrepancy found and pinned from the outside**: the module's header states "the unit checks pin every level's exact length, so a paraphrase cannot slip in unnoticed" — but no length table is exported, so no unit check could do that. Rather than inventing a table to satisfy the comment, the invariant is pinned from outside (every non-off level resolves, off resolves to null), and the comment's claim is recorded here as unmet.

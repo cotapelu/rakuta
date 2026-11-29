@@ -58,7 +58,7 @@
 - [ ] `token-saver/filters/buildOutput.ts` 4.28% — filter duy nhất chưa có test
 - [x] `fingerprint.ts` **7.2% → 84%** (39 test, security-relevant): pin session stability (mint bằng `Date.now()` thật, không phải hash pseudo-ts — hash bị 429 ngay turn đầu), 4 header fingerprint đồng thời mang session, tool rename **không bao giờ mất tool**, prior-turn call rename đúng alias, `tool_choice:'none'` không bao giờ emit
 - [ ] `opencode.ts` 9.52% — `streamOpencode`/`opencodeModels` chưa test
-- [ ] `token-saver/prompts.ts` 65% lines / **0% functions** — `activePrompts` chưa test
+- [x] `token-saver/prompts.ts` **0% functions → 100%/100%** (29 test): pin 2 invariant an toàn (`off`→`null` không phải `''` vì `''` vẫn thêm separator+blank line; level lạ→`null` không phải `"undefined"`), và mọi level mang safety boundaries. Phát hiện header hứa "pin every level's exact length" nhưng không có bảng length nào tồn tại — pin từ bên ngoài thay vì bịa bảng.
 
 > **Bài học quy trình**: vòng 13 tuyên bố "không còn actionable item" dựa trên *list* chứ không *đo*. Chạy `--coverage` tìm ra module 0% nằm ngay trên đường request. Quy tắc: **đừng tuyên bố cạn surface nếu chưa đo**.
 
@@ -121,6 +121,7 @@ Regex `^`-anchor không cho phép prefix `export` → bỏ sót đúng dạng ph
 | 14 | Test `token-saver/index.ts` (0% coverage!) — 4 luật an toàn + API trap `saved` + 39 test | 2317 |
 | 15 | Test `audit-dimensions.ts` 0%→80.78% + **2 bug fix** (export prefix, lock case) + 53 test | 2370 |
 | 16 | Test `fingerprint.ts` 7.2%→84% (39 test, gate của cả lane keyless) | 2409 |
+| 17 | Test `prompts.ts` 0% funcs → 100%/100% (29 test, 2 invariant `null`) | 2438 |
 
 **19 defect thật đã tìm ra và sửa** (vòng 14 không tìm thêm — module này được viết phòng thủ và luật đã ghi trong header) ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
 
