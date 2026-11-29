@@ -6656,3 +6656,24 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   - One end-to-end assertion pins a whole chat body against an exact expected object, which is the only way to see the two halves interact.
 - **No production bugs found.** Eighth such round.
 - **Measurement note recorded**: the first scoped coverage run reported 16.66% functions, which would have been a misleading claim, because `kiloModels`' degrade tests live in `ofm-listing.test.ts`. Re-measured over both files. A per-file number from a single test file is not a per-file coverage number.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Transport Guard and Response Wrapper
+- **Type**: Test Coverage
+- **Priority**: P2 (48.71% on the lane's only response-side decisions)
+- **Duration**: ~40 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +20 tests, 2579 pass (192 files) — from 2559/191
+- **Coverage**: `lane.ts` 48.71% → **88.46% lines / 88.23% functions** (over both lane test files)
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why round 12 left this uncovered**: round 12 pinned the pure helpers (`fetchWithoutHeader`, `composeFetches`, `sessionSeedOf`, `isQuotaExhausted`) and stopped. The two pieces that decide what a *turn sees* — `sseGuard` and `restoreAliases` — were left, which is the half that matters.
+- **`sseGuard`'s four branches, each a different way a turn survives or dies**:
+  1. already SSE → passed through, byte-identical;
+  2. **mislabelled SSE** → sniffed, and only the head replayed in front of the still-live reader, so a live stream is never buffered to its end before the first token. Asserted with a stream whose pulls are counted, so "not drained" is a real measurement and not a hope;
+  3. one JSON document answering a stream request → folded, with **usage preserved** (the part a naive fold drops);
+  4. markup or an empty body → a typed error, because a silent empty turn is the failure a user cannot diagnose.
+  Plus the one case that must pass through **untouched**: an error response, whose envelope the SDK's error path needs verbatim.
+- **`restoreAliases`**: tool calls renamed back to the caller's own names (both the partial block and the `toolCall`), non-aliases left alone, non-tool-call events untouched, DSML scrub armed *only* when asked, `onEvent` fired for every event (which is how quota rotation is driven), and transport errors translated.
+- **No production bugs found.** Ninth such round.
+- **Method note**: one first-draft failure was my test sharing one event object across two drains — `restoreAliases` mutates the event it is handed, so the second pass saw the first pass's result. A fresh event per drain is the correct idiom for this wrapper.
