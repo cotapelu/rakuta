@@ -2083,3 +2083,21 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **Debt remaining, deliberately**:
 - `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
 - HTTP-shaped ofm modules need a mocked `fetch` before they can be measured.
+
+---
+
+## 2026-11-29 — HTTP-shaped OFM Modules (trajectory)
+
+**Shift**: the last deferred debt item is closed, and the note that made it deferred was wrong.
+
+**Completed this round**:
+- 86 tests over `catalog.ts`, `lane.ts` and `transport.ts`. Their *listing fetch* needs a mock, but their load-bearing logic is pure — the row→model mapping, the header strip, the SSE fold, the error rewrite — so no mock was needed and the item had been postponed for no reason.
+- The Authorization strip is pinned against both a string-url request and a `Request` object, in both wrapper orders.
+- `friendlyMessage`'s retention of the `FreeUsageLimitError` discriminator is pinned, with the reason in the test: a bare "429" would move quota walls into the retryable set.
+- `foldToSse`'s preservation of the usage block is pinned, since that is the part a naive fold drops.
+
+**Observation on yield**: three of the last four rounds found no defects, and all three were on modules whose comments already explained their constraints. Untested code is *often* wrong — the eleven earlier rounds proved that — but the modules written with the most care about their edge cases were the ones already correct. The pattern to carry forward is not "test everything equally" but "test what has not been reasoned about, and treat careful comments as a weak (not zero) signal".
+
+**Debt remaining, deliberately**:
+- `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity code where a rewrite risks diverging from the shape it reproduces.
+- The six modules' actual `fetch` paths (`getJson`, `fetchKiloListing`, `fetchOpencodeListing`, `kiloModels`' refresh) remain untested, because they are the one part that genuinely needs a mocked `fetch`.

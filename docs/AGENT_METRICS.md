@@ -6451,3 +6451,21 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **`resetReadings()` added** because the readings map is a module singleton: without it, a test that records one lane can never observe the "no request measured yet" state a fresh process starts in. Exported for tests only, documented as such.
 - **No behavioural bugs found** — this module was correct. The defects were that it could not be measured and that its two path computations could disagree.
 - **Method note**: three first-run failures were the module singleton shared across tests, not logic errors. `vi.resetModules()` per test plus `resetReadings()` is the fix; a `?reload=` query-string import was the wrong tool.
+
+---
+
+## [2026-11-29] Cycle - Tests for the HTTP-shaped OFM Modules
+- **Type**: Test Coverage (closed the "needs a mocked fetch" debt)
+- **Priority**: P2 — the debt item said these needed mocking; in fact their pure surface needed none
+- **Duration**: ~50 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +86 tests, 2243 pass (180 files) — from 2157/177
+- **Build/TSC/ESLint**: ✅ all clean
+- **Three modules covered**:
+  - `ofm-catalog.test.ts` (26) — `safeId`, `kiloEffortMap`, `kiloModel`, the offline snapshot and its wire-id map
+  - `ofm-lane.test.ts` (21) — `fetchWithoutHeader`, `composeFetches` ordering, `sessionSeedOf`, `isQuotaExhausted`
+  - `ofm-transport.test.ts` (39) — `sniffBody`, `foldToSse`, `friendlyMessage`, `createDsmlScrubber`
+- **The debt item was wrong, and usefully so**: `catalog.ts`/`lane.ts`/`transport.ts` were listed as "HTTP-shaped, needs mocked fetch". Their *listing fetch* does need mocking, but their load-bearing logic is pure — the row→model mapping, the header strip, the SSE fold, the error rewrite. None of that needed a mock, so the item was deferred for no reason.
+- **Two security-relevant behaviours now pinned**: the Authorization header is stripped from both a string-url request and a `Request` object (Kilо's free pool 401s on any credential), and `friendlyMessage` keeps the upstream's `FreeUsageLimitError` discriminator in its rewrite — losing it would move quota walls into the retryable set.
+- **No production bugs found.** Recorded honestly: this is the third round of eleven with no defect, and all three were on code that had already been reasoned about carefully in comments.
+- **Method note**: six first-draft assertions were wrong guesses about real behaviour — the DSML tag is `<｜DSML｜…>` with full-width bars (not `<invoke>`), a *closing*-form DSML tag is deliberately not stripped because the regex requires the marker directly after `<`, `flush()` withholds an incomplete opening rather than emitting it, and an empty content string is dropped from the delta while the role still ships.
