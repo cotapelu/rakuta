@@ -6505,3 +6505,20 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **A real API trap pinned**: `compressText` mutates `bytesBefore`, `bytesAfter` and `hits` but does **not** compute `saved` — only `compressRequest` totals it. A caller reading `stats.saved` after calling `compressText` directly gets 0 while the byte counts say otherwise. Documented at the site and in the test.
 - **No production bugs found.** Recorded: the module was written defensively *and* the rules were stated in its header comment, which is the combination that has consistently predicted correctness across this run.
 - **Method note**: one first-draft assertion was my error — I asserted the `saved` invariant on the `compressText` path, which is where the API trap lives.
+
+---
+
+## [2026-11-29] Cycle - Tests for the Audit Dimensions (+ 2 real fixes)
+- **Type**: Test Coverage + Bug Fixes
+- **Priority**: P1 (0% coverage on the 921-line module round 5 created)
+- **Duration**: ~1 hour
+- **Status**: ✅ Success
+- **Test Delta**: +53 tests, 2370 pass (184 files) — from 2317/183
+- **Coverage**: `audit-dimensions.ts` **0% → 80.78%**
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why these tests were worth writing**: a dimension's output is `severity`/`priority`/`fix` — a claim strong enough that "you have a HIGH" changes what someone ships. So the tests assert a finding is raised *once*, at the right severity, with the file location the user is told to go to, and that every finding carries an actionable `fix`.
+- **2 real bugs fixed**:
+  1. **`export` defeated the shared-state pattern** — it anchored at `^(?:let|var|const)`, so `export const cache = new Map()` — the most common form of module-level shared state — was never flagged. *The same root cause as the `analyze.ts` bug found in round 8*, which is now twice in this repo.
+  2. **The lock guard was case-sensitive** — it matched lowercase `lock` only, so `withLock(...)` and `acquireLock()` still produced a MEDIUM "non-atomic increment" finding on code that was already synchronised.
+- **One limitation documented rather than changed**: the observability health rule keys on the *file name* containing health/ready/live, never on the routes the file registers, so an `app.ts` that does define `/health/ready` is still reported. Pinned in a test with the reason, because changing it is a judgement about intent and this round's scope was measurement.
+- **Method note**: six first-draft assertions were wrong guesses about real behaviour, all corrected against the implementation — including that a parameterised query still fires the *pagination* rule (correct separation, not an injection), and that the bounds-check regex wants `MAX_SAFE_INTEGER` directly after the operator.

@@ -154,7 +154,11 @@ export async function auditConcurrency(cwd: string, files: string[]): Promise<Au
       const content = await fsp.readFile(absPath, 'utf-8');
 
       // Detect shared mutable state (global variables, module-level vars)
-      if (content.match(/^(?:let|var|const)\s+\w+\s*=\s*(?!function|class|arrow)/m)) {
+      // The pattern allows a leading `export` (and `default`), because
+      // `export const cache = new Map()` is *the* most common shape of
+      // module-level shared state. Anchoring at `^(?:let|var|const)` without it
+      // meant every exported module binding slipped past this check.
+      if (content.match(/^(?:export\s+(?:default\s+)?)?(?:let|var|const)\s+\w+\s*=\s*(?!function|class|arrow)/m)) {
         // Check if file is a module with exports (likely shared)
         if (content.includes('module.exports') || content.includes('export ')) {
           issues.push({
@@ -172,8 +176,13 @@ export async function auditConcurrency(cwd: string, files: string[]): Promise<Au
       }
 
       // Check for lack of locking around critical sections (e.g., counter increments)
+      // The lock guard is case-insensitive, because a caller who writes
+      // `withLock(...)` or `acquireLock()` has already synchronised — matching
+      // only the lowercase `lock` missed every camelCase lock helper and reported
+      // a MEDIUM finding on code that was already correct.
+      const guarded = /(?:lock|mutex|atomic)/i.test(content)
       if (content.includes('++') || content.includes('--')) {
-        if (!content.includes('lock') && !content.includes('Mutex') && !content.includes('atomic')) {
+        if (!guarded) {
           issues.push({
             dimension: "Concurrency & Race Condition",
             severity: "MEDIUM",

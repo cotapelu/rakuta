@@ -2136,3 +2136,19 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `audit-dimensions.ts` 0% (921 lines) — the largest zero-coverage module, and one I created in round 5.
 - `audit.ts` 0.91%, `buildOutput.ts` 4.28%, `fingerprint.ts` 7.2%, `opencode.ts` 9.52%, `prompts.ts` 65% lines / 0% functions.
 - `chains.ts:317` (c=42) and `buildOutput.ts` (c=41) — ported-for-parity, rewrite risk unchanged.
+
+---
+
+## 2026-11-29 — Audit Dimensions (trajectory)
+
+**Shift**: the module round 5 created and never measured is now at 81%, and it held two real defects.
+
+**Completed this round**:
+- 53 tests over all ten dimensions, each asserting severity, priority, location and an actionable fix, plus the unreadable-file skip path.
+- `audit-dimensions.ts` 0% → 80.78%.
+
+**The recurring root cause, now twice**: an anchored regex that does not allow a leading `export` silently misses the most common form of the thing it looks for. Round 8 hit it in `analyze.ts` (every `export function` lost its symbol); this round hit it in `auditConcurrency` (every `export const` map escaped the shared-state finding). The forward rule: **when reading a `^`-anchored pattern in a TS file, check it against the `export`ed form first** — exported declarations are what a source file is mostly made of.
+
+**Still open, now with measurements**:
+- `audit.ts` execute path and `buildOutput.ts` (4.28%), `fingerprint.ts` (7.2%), `opencode.ts` (9.52%), `prompts.ts` (0% functions).
+- The two parity-critical functions, which need a user decision to rewrite.

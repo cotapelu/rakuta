@@ -53,7 +53,7 @@
 
 ## 🔬 ĐO ĐƯỜNG — 0% / THẤP COVERAGE (tìm bằng `--coverage`, không phải bằng list)
 
-- [ ] `audit-dimensions.ts` **0%** (921 dòng) — tách ra từ vòng 5, chưa từng test. Module 0%-coverage lớn nhất.
+- [x] `audit-dimensions.ts` **0% → 80.78%** (53 test, 10 dimension). Kèm **2 bug fix**: (1) `export const x = …` không bị flag là module-level shared state vì regex anchor `^(?:let|var|const)` không cho phép prefix `export` — **cùng root cause với bug round 8 ở `analyze.ts`**; (2) guard `lock` case-sensitive nên `withLock(...)` vẫn bị flag MEDIUM non-atomic dù đã synchronise.
 - [ ] `audit.ts` 0.91% — `execute` và 10 dimension chưa test
 - [ ] `token-saver/filters/buildOutput.ts` 4.28% — filter duy nhất chưa có test
 - [ ] `fingerprint.ts` 7.2% — security-relevant, chưa test
@@ -61,6 +61,14 @@
 - [ ] `token-saver/prompts.ts` 65% lines / **0% functions** — `activePrompts` chưa test
 
 > **Bài học quy trình**: vòng 13 tuyên bố "không còn actionable item" dựa trên *list* chứ không *đo*. Chạy `--coverage` tìm ra module 0% nằm ngay trên đường request. Quy tắc: **đừng tuyên bố cạn surface nếu chưa đo**.
+
+---
+
+### 🔁 ROOT CAUSE LẶP LẠI (2 lần trong repo)
+
+Regex `^`-anchor không cho phép prefix `export` → bỏ sót đúng dạng phổ bi nhất nhất của thứ nó tìm. Round 8: `analyze.ts` (`export function` mất symbol). Round 15: `auditConcurrency` (`export const` trốn khỏi shared-state check).
+
+> Quy tắc: khi đọc pattern anchor `^` trong file TS, **test nó với dạng `export` trước** — exported declaration mới là thứ chiếm phần lớn source file.
 
 ---
 
@@ -111,8 +119,9 @@
 | 12 | Test pure surface của 3 module HTTP-shaped ofm (`catalog`/`lane`/`transport`) + 86 test | 2243 |
 | 13 | Test fetch path + roster state machine + 1 bug fix (`getJson` mất status code) + 35 test | 2278 |
 | 14 | Test `token-saver/index.ts` (0% coverage!) — 4 luật an toàn + API trap `saved` + 39 test | 2317 |
+| 15 | Test `audit-dimensions.ts` 0%→80.78% + **2 bug fix** (export prefix, lock case) + 53 test | 2370 |
 
-**17 defect thật đã tìm ra và sửa** (vòng 14 không tìm thêm — module này được viết phòng thủ và luật đã ghi trong header) ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
+**19 defect thật đã tìm ra và sửa** (vòng 14 không tìm thêm — module này được viết phòng thủ và luật đã ghi trong header) ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
 
 ---
 
