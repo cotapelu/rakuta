@@ -140,6 +140,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 23 | Test `lane.ts` `sseGuard` 4 nhánh + `restoreAliases` 48.71%→88.46% (20 test) | 2579 |
 | 24 | Test `plugin-loader.ts` 65.19%→73.03% (15 test mới + 18 test gốc giữ nguyên — **sau khi đã phá 162 dòng**) | 2601 |
 | 25 | Test `extension.ts` context contract 63.42%→82.28% (22 test mới, kiểm file tồn tại TRƯỚC — **0 deletion**) | 2623 |
+| 26 | Test `validateOptions` + `TeamRegistry` (29 test) — coverage chỉ 82.84%→**83.1%**, vì 64 dòng còn lại cần runtime | 2652 |
 
 **20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 

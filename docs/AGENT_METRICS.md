@@ -6719,3 +6719,21 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
   - dev-mode detection via either `NODE_ENV` or `PICLAW_DEV`.
 - **No production bugs found.** Eleventh such round.
 - **Method note**: six first-draft failures were my test registering the plain capability instead of the recording one, so the recorded context was never populated. A test that records through a fixture must register the fixture.
+
+---
+
+## [2026-11-29] Cycle - Tests for validateOptions and the Team Registry
+- **Type**: Test Coverage — measured honestly, and the number is small
+- **Priority**: P2 (82.84% baseline, the largest absolute gap left)
+- **Duration**: ~40 minutes
+- **Status**: ✅ Success — but the coverage gain is nearly nil, and that is the finding
+- **Test Delta**: +29 tests, 2652 pass (193 files) — from 2623/192
+- **Coverage (full-suite, not scoped): `team-manager.ts` 82.84% → 83.1%** — a 0.26pp gain, not the jump the 82.84% headline implied
+- **Build/TSC/ESLint**: ✅ all clean
+- **Why I am not claiming a coverage win**: the 82.84% was a full-suite number, so the only comparable measurement is the full suite. Run that way, the gain is 0.26pp — the remaining 64 uncovered lines are `bootPiclawTeam`, `executeTeamTasks` and `startCompletionMonitor`, which need a real agent runtime. A scoped run over the three team test files would have shown a *fall* to 23%, which would have been a misleading claim in the other direction; measuring both ways, and reporting the honest one, is the point.
+- **What the 29 tests do pin**, and why they are still worth having:
+  - **`validateOptions`** — user input becomes team shape here. A size above `MAX_TEAM_SIZE` is **clamped**, not spawned (a size of 99 must not start 99 agents); a size below one becomes exactly one; and a missing role is filled with a deterministic `agent-N` name rather than left `undefined` for a scheduler to trip over. Extra roles beyond the clamped size are dropped with it.
+  - **`TeamRegistry`** — the singleton every runtime looks a team up through: `getAll()` returns a **copy** so a caller cannot mutate the registry through it; `waitForTeam` **names** the team when it is absent rather than hanging a caller forever; a team with `0` of `0` tasks is **not** treated as complete (a team with no work must not read as finished, or a caller stops waiting before any task is assigned); and an idle team is auto-disposed, with the timer reset on every query.
+  - A failed `dispose()` leaves the team in the map and logs the failure, rather than silently dropping it.
+- **No production bugs found.** Twelfth such round.
+- **Method note**: the round's honest output is a coverage number barely moved, which is exactly what "the largest absolute gap" turned out to be — a gap that is *large in lines* but *unreachable without a runtime*. The lesson: **an absolute line count is not the same as an actionable gap**. `bootPiclawTeam` needs an `AgentSessionRuntime`; without one, 64 lines stay dark no matter how many tests are added.
