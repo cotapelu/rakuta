@@ -2203,3 +2203,19 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 - `opencode.ts` (9.52%) — needs a mocked `fetch` for `streamOpencode`, the one place a lane's stream can be observed without a network.
 - `audit.ts` execute path — needs a temp repository fixture.
 - The two parity-critical functions, which need a user decision to rewrite.
+
+---
+
+## 2026-11-29 — OpenCode Lane Streaming Path (trajectory)
+
+**Shift**: both free lanes' streaming paths are now measured. `opencode.ts` 9.52% → 85.71%.
+
+**Completed this round**:
+- 26 tests pinning what the lane puts on the wire (headers, fingerprint in `onPayload`, saver accounting) and what it does with what comes back (un-aliasing passthrough, error translation, DSML scrub selectivity).
+- The compatibility layer is mocked rather than reached for, so the tests never need a network and never touch the real home.
+
+**Yield**: six of the last seven rounds found no defects. The two that did were heuristic modules producing reports. The remaining actionable surface is `audit.ts`'s execute path, which is a file walker + report assembler of exactly the "output the user reads as fact" kind — so it is the one remaining place worth a round.
+
+**Remaining debt, deliberately**:
+- `audit.ts` execute path (a temp-repository fixture is needed).
+- The two parity-critical functions, which need a user decision to rewrite.

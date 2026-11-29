@@ -123,6 +123,7 @@ Regex `^`-anchor không cho phép prefix `export` → bỏ sót đúng dạng ph
 | 16 | Test `fingerprint.ts` 7.2%→84% (39 test, gate của cả lane keyless) | 2409 |
 | 17 | Test `prompts.ts` 0% funcs → 100%/100% (29 test, 2 invariant `null`) | 2438 |
 | 18 | Test `buildOutput.ts` 4.28%→97.14% (27 test, 6 build dialect) | 2465 |
+| 19 | Test `opencode.ts` 9.52%→85.71% (26 test, cả lane streaming thứ 2) | 2491 |
 
 **19 defect thật đã tìm ra và sửa** (vòng 14 không tìm thêm — module này được viết phòng thủ và luật đã ghi trong header) ở code có trước nhưng chưa từng được đo. Phần lớn là lỗi logic theo hướng *false-negative* — báo tốt hơn thực tế; 2 defect cuối là *cấu trúc*: module không redirect được và hai đường dẫn có thể lệch nhau.
 

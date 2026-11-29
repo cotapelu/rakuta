@@ -6577,3 +6577,22 @@ Result: All major test files now have all it blocks ≤20 lines. Total tests: 13
 - **All six dialects covered**: npm (both `npm ERR!` and `npm error` spellings), yarn, cargo, rustc, maven `[ERROR]`/`[WARNING]`, gradle `ERROR:`/`BUILD FAILED`.
 - **No production bugs found.** Fifth such round.
 - **Method note**: three first-draft assertions were wrong guesses about real behaviour, all in my test: `npm warn deprecated-old-thing` matches the *deprecation* prefix rather than the warning regex; my count arithmetic missed the two extra `Compiling` lines; and the progress path produces a count so it never returns the original.
+
+---
+
+## [2026-11-29] Cycle - Tests for the OpenCode Lane's Streaming Path
+- **Type**: Test Coverage (with a mocked compat layer)
+- **Priority**: P2 (9.52% on the second lane's whole stream path)
+- **Duration**: ~50 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +26 tests, 2491 pass (188 files) — from 2465/187
+- **Coverage**: `opencode.ts` **9.52% → 85.71% lines / 100% functions**
+- **Build/TSC/ESLint**: ✅ all clean; verified the tests do **not** write to the real home
+- **What is pinned**, all previously unmeasured:
+  1. **The fingerprint riders on the request** — `Bearer public`, the v2 UA, the four session headers, and `accept: text/event-stream` because this is a stream request.
+  2. **The payload fingerprint is applied in `onPayload`**, and the caller's own `onPayload` runs *first* with its result used — so a caller's marker survives into the fingerprinted body.
+  3. **The token saver records only when the user switched it on**, and a saver-off run still applies the fingerprint (only the accounting is skipped).
+  4. **The response side**: events pass through; a `403 FreeTierError` is translated into an actionable message rather than a bare status; DSML markup is left alone for a model that does not leak it.
+- **No production bugs found.** Sixth such round.
+- **Testability notes**: the compat layer is mocked to capture the model and options it is handed, so assertions are about what *this module* decides. Both stores (`saver-store` via `OFM_DATA_DIR`, `saver-stats` via `OFM_STATS_DIR`) are redirected to a temp dir — without which the tests would write into the real home, which is the kind of test that looks green and quietly pollutes.
+- **Method note**: five first-draft failures were all in my test harness, not the product — a stream stub that ended before the wrapper pushed (fixed by not advancing the wait index), and reading `.model` off the options argument instead of the first argument.
