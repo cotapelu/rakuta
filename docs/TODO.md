@@ -82,8 +82,8 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 
 | File | Branch gap | Ghi chú |
 |---|---|---|
-| `audit-detectors.ts` | 82 (76.77%) | 5 detector AST; đã có 47 test, phần còn lại là nhánh parse lỗi |
 | `ofm-provider/chains.ts` | 66 (78.14%) | trust boundary + 5 strategy |
+| `audit-detectors.ts` | 49 (86.27%) | 5 detector AST; vòng 38 đóng 82→49, phần còn lại là nhánh parse lỗi + `findJwtCall` bất khả thi |
 | `capability-system/plugin-loader.ts` | 43 (60.9%) | 204 dòng, round 24 đóng ở 73.03% rồi tăng trở lại |
 | `ofm-provider/fingerprint.ts` | 42 (69.78%) | security-relevant, round 16 |
 | `ofm-provider/commands.ts` | 36 (75.83%) | |
@@ -91,7 +91,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | `todos-tool.ts` | 36 (88.67%) | |
 | `guideline-generator.ts` | 32 (66.31%) | chưa từng có test |
 
-> Toàn repo: branch 81.78% (6135/7501), statement 90.08%, functions 91.73%, lines 91.53%. `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
+> Toàn repo: branch 82.23% (6172/7505), statement 90.17%, functions 91.73%, lines 91.64%. `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
 
 ---
 
@@ -165,8 +165,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 35 | Test `tracing.ts` + **bug #22** (no-op span là `{}` → mọi `span.setStatus` throw) — traced path không test được, đã ghi lý do | 2855 |
 | 36 | Test `readNumbered.ts` (11 test) — **danh sách debt từ bảng xếp góc % đã xong** | 2865 |
 | 37 | Test `audit-dimensions.ts` 64.15%→**95.72%** (61 test mới, 3 bug fix) + sửa 4 checkbox stale + đo lại toàn bộ debt | 3138 |
+| 38 | Test `audit-detectors.ts` 76.77%→**86.27%** (66 test mới) + **1 bug fix P0**: HS256 sign không bao giờ được phát hiện | 3204 |
 
-**23 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
+**24 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
 ---
 

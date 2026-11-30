@@ -204,6 +204,22 @@ export function detectXSS(content: string): { line: number; column: number } | n
 }
 
 // Detect JWT verification issues: sign with HS256, missing verify with RS256, and use of decode
+/**
+ * The options argument of a `jwt.sign`/`jwt.verify` call.
+ *
+ * `sign` accepts it either as `arguments[1]` (the two-argument shorthand where
+ * the payload is the only thing before it) or as the trailing argument. `verify`
+ * always takes three. Taking the last object-or-literal-looking argument makes
+ * both sign shapes work without guessing from the arity.
+ */
+function pickOptionsArg(args: any[]): any {
+  for (let i = args.length - 1; i >= 1; i--) {
+    const arg = args[i];
+    if (arg?.type === 'ObjectExpression' || arg?.type === 'Literal') return arg;
+  }
+  return undefined;
+}
+
 export function detectJwtVerification(content: string): { line: number; column: number } | null {
   try {
     const ast = parseAST(content);
@@ -231,7 +247,17 @@ export function detectJwtVerification(content: string): { line: number; column: 
         if (methodName === 'sign') {
           jwtUsed = true;
           if (!firstSignNode) firstSignNode = node;
-          const optionsArg = node.arguments[1];
+          // `sign` has two documented shapes and the options are the LAST
+          // argument in the one that matters:
+          //   jwt.sign(payload, { algorithm })            -- 2-arg shorthand
+          //   jwt.sign(payload, secret, { algorithm })    -- the jsonwebtoken
+          //                                                    form, ~all usage
+          // Reading only arguments[1] meant the second form handed us the
+          // *secret*, an Identifier, so the HS256 check never ran and a
+          // CRITICAL finding was reported as clean -- including the exact case
+          // this whole detector exists for: a weakly-signed token next to a
+          // correctly-verified one.
+          const optionsArg = pickOptionsArg(node.arguments);
           if (optionsArg) {
             if (optionsArg.type === 'ObjectExpression') {
               for (const prop of optionsArg.properties) {
@@ -251,6 +277,7 @@ export function detectJwtVerification(content: string): { line: number; column: 
             }
           }
         } else if (methodName === 'verify') {
+          // verify(token, key, options): three arguments, options last.
           const optionsArg = node.arguments[2];
           let hasRS256 = false;
           if (optionsArg?.type === 'ObjectExpression') {
