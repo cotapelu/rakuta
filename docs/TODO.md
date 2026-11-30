@@ -82,15 +82,15 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 
 | File | Branch gap | Ghi chú |
 |---|---|---|
-| `capability-system/plugin-loader.ts` | 43 (60.9%) | 204 dòng, round 24 đóng ở 73.03% rồi tăng trở lại |
 | `ofm-provider/fingerprint.ts` | 42 (69.78%) | security-relevant, round 16 |
 | `ofm-provider/commands.ts` | 36 (75.83%) | |
 | `team-manager.ts` | 36 (78.69%) | 373 dòng, phần còn lại cần runtime thật |
 | `todos-tool.ts` | 36 (88.67%) | |
-| `guideline-generator.ts` | 32 (66.31%) | chưa từng có test |
 | `capability-system/.../dependency_tree.ts` | 32 (77.93%) | |
+| `ofm-provider/token-saver/index.ts` | 32 (71.92%) | |
+| `sub-tools/computer-use.ts` | 32 (39.62%) | % thấp nhất phần còn lại |
 
-> Toàn repo: branch 83.04% (6216/7485), statement 90.46%, functions 91.81%, lines 91.86%. `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
+> Toàn repo: branch 83.50% (6250/7485), statement 90.98%, functions 92.38%, lines 92.38%. `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
 
 ---
 
@@ -167,6 +167,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 38 | Test `audit-detectors.ts` 76.77%→**86.27%** (66 test mới) + **1 bug fix P0**: HS256 sign không bao giờ được phát hiện | 3204 |
 | 39 | Test `ofm-provider/chains.ts` 78.14%→**90.39%** (44 test mới) — toàn bộ scoring smart/usage/pace + bookkeeping | 3248 |
 | 40 | `audit-detectors.ts` 86.27%→**93.47%** (4 test mới) — **xoá 47 dòng dead code** (`findJwtCall`) + **bug #25**: `req[user]` computed bị coi là `req.user` | 3252 |
+| 41 | `plugin-loader.ts` 60.9%→**89.09%** (19 test mới) — toàn bộ watch mode + renderer branch chưa từng chạy | 3272 |
 
 **25 defect thật đã tìm ra và sửa** (trong đó 2 là bug bảo mật false-negative ở detector) + 2 nhánh bất khả thi đã xoá ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
