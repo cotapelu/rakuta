@@ -148,6 +148,13 @@ describe("detectXSS — the extra sinks and the branch that must stay quiet", ()
     expect(detectXSS("el.innerHTML = a + b;")).toBeNull();
   });
 
+  it("fires when only the right side of the concatenation is a string", () => {
+    // `leftString || rightString` is a short-circuit: the right operand only
+    // decides the question when the left one is not string-shaped.
+    expect(detectXSS("el.innerHTML = userInput + '</b>';")).not.toBeNull();
+    expect(detectXSS("el.innerHTML = '</b>' + userInput;")).not.toBeNull();
+  });
+
   it("does not fire on an assignment whose left side is not member access", () => {
     // `innerHTML = x` as a bare identifier assignment is not a DOM sink.
     expect(detectXSS("let innerHTML = userInput;")).toBeNull();
@@ -174,7 +181,10 @@ describe("detectJwtVerification — sign shapes", () => {
   });
 
   it("fires when the algorithm is passed as a bare literal", () => {
+    // The `optionsArg.type === 'Literal'` arm, for every weak algorithm it lists.
     expect(detectJwtVerification("jwt.sign(payload, secret, 'HS256');")).not.toBeNull();
+    expect(detectJwtVerification("jwt.sign(payload, secret, 'HS384');")).not.toBeNull();
+    expect(detectJwtVerification("jwt.sign(payload, secret, 'HS512');")).not.toBeNull();
   });
 
   it("reports the sign line", () => {
@@ -370,6 +380,38 @@ describe("detectIDOR — the request-object and filter shapes", () => {
     // `find(...)` written outside a member expression is never matched.
     const src = ["function load(req) {", "  const t = find('order');", "  return t;", "}"].join("\n");
     expect(detectIDOR(src)).toBeNull();
+  });
+
+  it("treats a computed `req[user]` as a variable read, not an ownership check", () => {
+    // `computed: true` means the property node is the *variable* `user`, not the
+    // word "user". Accepting it let an unrelated `user` in scope silence the
+    // finding, so the chain fell through and the IDOR was reported clean.
+    const src = ["app.get('/x', (req, res) => {", "  db.findById(id, { where: { userId: req[user] } });", "});"].join("\n");
+    expect(detectIDOR(src)).not.toBeNull();
+  });
+
+  it("still accepts the dot-access spellings", () => {
+    const deep = ["app.get('/x', (req, res) => {", "  db.findById(id, { where: { userId: req.user.id } });", "});"].join("\n");
+    expect(detectIDOR(deep)).toBeNull();
+    const shallow = ["app.get('/x', (req, res) => {", "  db.findById(id, { where: { userId: req.user } });", "});"].join("\n");
+    expect(detectIDOR(shallow)).toBeNull();
+  });
+
+  it("rejects every near-miss shape of the req.user reference", () => {
+    // The nested chain has the same guards as the shallow one, and each needs
+    // its own shape to short-circuit at a different point.
+    for (const value of ["req[body].userId", "req.user[0]", "req[`user`].id", "req?.user.id"]) {
+      const src = ["app.get('/x', (req, res) => {", `  db.findById(id, { where: { userId: ${value} } });`, "});"].join("\n");
+      expect(detectIDOR(src), value).not.toBeNull();
+    }
+  });
+
+  it("rejects the remaining near-miss shapes of the req.user reference", () => {
+    // Each of these reaches isReqUserRef and must return false.
+    for (const value of ["req['user']", "req.body.userId", "req.userId.id", "ctx.user.id", "someFn()", "7"]) {
+      const src = ["app.get('/x', (req, res) => {", `  db.findById(id, { where: { userId: ${value} } });`, "});"].join("\n");
+      expect(detectIDOR(src), value).not.toBeNull();
+    }
   });
 
   it("collects arrow functions and function expressions as handlers", () => {

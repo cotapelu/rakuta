@@ -336,46 +336,23 @@ export function detectJwtVerification(content: string): { line: number; column: 
     }
 
     // If JWT is used (sign or decode) but no proper verify (RS256) present, flag the earliest usage node.
+    //
+    // This used to end with a `findJwtCall(ast)` fallback. That helper is gone
+    // because it was unreachable: `jwtUsed` is only ever set inside the sign and
+    // decode branches, and both of those record the very node they are standing
+    // on, so one of the two returns above always fires first. The helper also
+    // matched shapes (`jwt(...)` bare, `foo.jwt(...)`) that the walk above skips
+    // by design, so it could not have answered a question this walk poses.
+    // 29 branches and 17 statements lived there and could never run.
     if (jwtUsed && !hasProperVerify) {
       if (firstDecodeNode) return { line: firstDecodeNode.loc.start.line, column: firstDecodeNode.loc.start.column };
       if (firstSignNode) return { line: firstSignNode.loc.start.line, column: firstSignNode.loc.start.column };
-      // Fallback: find any jwt-related call
-      const anyJwtNode = findJwtCall(ast);
-      if (anyJwtNode) {
-        return { line: anyJwtNode.loc.start.line, column: anyJwtNode.loc.start.column };
-      }
     }
 
   } catch {
     // ignore parse errors
   }
   return null;
-}
-
-function findJwtCall(ast: any): any {
-  let found: any = null;
-  walk(ast, (node) => {
-    if (found) return;
-    if (node.type === 'CallExpression') {
-      const callee = node.callee;
-      if (callee.type === 'MemberExpression') {
-        const obj = callee.object;
-        if (obj.type === 'Identifier' && (obj.name === 'jwt' || obj.name === 'JWT')) {
-          found = node;
-          return;
-        }
-        if (callee.property?.type === 'Identifier' && (callee.property.name === 'jwt' || callee.property.name === 'JWT')) {
-          found = node;
-          return;
-        }
-      }
-      if (callee.type === 'Identifier' && (callee.name === 'jwt' || callee.name === 'JWT')) {
-        found = node;
-        return;
-      }
-    }
-  });
-  return found;
 }
 
 // Detect IDOR (Broken Access Control): missing ownership checks on data access
@@ -385,15 +362,23 @@ export function detectIDOR(content: string): { line: number; column: number } | 
     let found: any = null;
 
     // Helper: check if a node references req.user, req.userId, or req.user.id
+    //
+    // `computed` on the MemberExpression is what separates a property read from
+    // a variable read. Without it, `req[user]` -- a computed access whose
+    // property node is the *variable* `user`, not the word "user" -- satisfied
+    // `property.name === 'user'` and was accepted as an ownership check, so a
+    // tenant id pulled out of an unrelated scope silenced a finding that should
+    // have fired. (The flag lives on the outer node; `property.computed` is
+    // always undefined.)
     const isReqUserRef = (node: any): boolean => {
       if (!node) return false;
-      if (node.type === 'MemberExpression') {
+      if (node.type === 'MemberExpression' && node.computed !== true) {
         // req.user or req.userId
         if (node.object?.type === 'Identifier' && node.object.name === 'req' && node.property?.type === 'Identifier' && (node.property.name === 'user' || node.property.name === 'userId')) {
           return true;
         }
         // req.user.id (nested)
-        if (node.object?.type === 'MemberExpression' && node.object.object?.type === 'Identifier' && node.object.object.name === 'req' && node.object.property?.type === 'Identifier' && node.object.property.name === 'user' && node.property?.type === 'Identifier') {
+        if (node.object?.type === 'MemberExpression' && node.object.computed !== true && node.object.object?.type === 'Identifier' && node.object.object.name === 'req' && node.object.property?.type === 'Identifier' && node.object.property.name === 'user' && node.property?.type === 'Identifier') {
           return true;
         }
       }
