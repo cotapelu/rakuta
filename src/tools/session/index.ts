@@ -1,7 +1,7 @@
 import type { ToolDefinition, ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { MultiSessionManager } from './manager.js';
 import { createSessionToolRouter } from './router.js';
-import { getCurrentRuntime } from '../../runtime-context.js';
+import { getCurrentRuntime } from '../../runtime/context.js';
 import { logger } from '../../logger.js';
 
 let manager: MultiSessionManager | null = null;

@@ -144,7 +144,7 @@ function matchRule(rule: SecretRule, line: string, filePath: string, lineNumber:
 export function scanText(content: string, filePath: string): SecretFinding[] {
   const findings: SecretFinding[] = [];
   content.split(/\r?\n/).forEach((line, index) => {
-    if (line.includes("jf-allow-secret")) {
+    if (line.includes("rakuta-allow-secret")) {
       return;
     }
     for (const rule of SECRET_RULES) {
@@ -233,7 +233,15 @@ export async function main(argv: string[]): Promise<number> {
 
 const invokedPath = process.argv[1];
 if (invokedPath && import.meta.url === pathToFileURL(invokedPath).href) {
-  main(process.argv.slice(2)).then((code) => {
-    process.exitCode = code;
-  });
+  // The process exit code is how this CLI reports findings -- a rejection here
+  // is a crash, so surface it on stderr and exit non-zero instead of leaving an
+  // unhandled rejection behind.
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((err) => {
+      process.stderr.write(`❌ secret-scan failed: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.exitCode = 1;
+    });
 }

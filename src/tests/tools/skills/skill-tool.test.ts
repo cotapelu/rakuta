@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { skillTool, listAvailableSkills } from '../../../tools/skills/skill-tool.js';
-import { getCurrentCwd, getCurrentResourceLoader } from '../../../runtime-context.js';
+import { getCurrentCwd, getCurrentResourceLoader } from '../../../runtime/context.js';
 
 // Mock fs/promises
 vi.mock('fs/promises', () => ({
@@ -15,7 +15,7 @@ vi.mock('fs/promises', () => ({
 import { readdir, readFile } from 'fs/promises';
 
 // Mock runtime-context
-vi.mock('../../../runtime-context.js', () => ({
+vi.mock('../../../runtime/context.js', () => ({
   getCurrentCwd: vi.fn().mockReturnValue('/test/cwd'),
   getCurrentResourceLoader: vi.fn(),
 }));

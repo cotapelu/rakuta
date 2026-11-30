@@ -1,0 +1,123 @@
+/**
+ * Runtime factory for rakuta.
+ *
+ * Builds a `CreateAgentSessionRuntimeFactory` used by `createAgentSessionRuntime`
+ * from `@earendil-works/pi-coding-agent`.
+ *
+ * Extracted from `src/main.ts` into `src/runtime/` so all runtime-related
+ * code lives in one place.
+ */
+
+import {
+  createAgentSessionServices,
+  createAgentSessionFromServices,
+  SessionManager,
+  type AgentSessionRuntime,
+  type CreateAgentSessionRuntimeFactory,
+  type CreateAgentSessionServicesOptions,
+  type CreateAgentSessionFromServicesOptions,
+  type CreateAgentSessionResult,
+  type AgentSessionRuntimeDiagnostic,
+} from '@earendil-works/pi-coding-agent';
+
+import { defaultAssistantPrompt } from '../prompts/index.js';
+import { logger } from '../logger.js';
+
+/** The extension factories of the resource loader. */
+type ExtensionFactories = NonNullable<
+  NonNullable<CreateAgentSessionServicesOptions['resourceLoaderOptions']>['extensionFactories']
+>;
+
+/** Detect the project profile and record it (never fatal). */
+async function detectAndWriteProfile(cwd: string): Promise<void> {
+  try {
+    // Circular import avoided: project-profile is imported lazily here.
+    const { detectProjectProfile, writeProjectProfile } = await import('../project-profile.js');
+    const profile = await detectProjectProfile(cwd);
+    await writeProjectProfile(profile);
+    logger.info('Project profile detected', {
+      size: profile.size,
+      risk: profile.risk,
+      deployment: profile.deployment,
+      team: profile.team,
+    });
+  } catch (err) {
+    logger.warn('Project profile detection failed', { error: String(err) });
+  }
+}
+
+/** The options of the SDK service creation. */
+function buildServicesOptions(
+  cwd: string,
+  agentDir: string | undefined,
+  addonExtensions: ExtensionFactories
+): CreateAgentSessionServicesOptions {
+  return {
+    cwd,
+    agentDir,
+    resourceLoaderOptions: {
+      promptsOverride: () => ({ prompts: [defaultAssistantPrompt], diagnostics: [] }),
+      extensionFactories: [...addonExtensions],
+    },
+  };
+}
+
+/** The services returned by the SDK. */
+type AgentServices = Awaited<ReturnType<typeof createAgentSessionServices>>;
+
+/** The options of the SDK session creation. */
+function buildSessionOptions(
+  services: AgentServices,
+  sessionManager: SessionManager,
+  sessionStartEvent: CreateAgentSessionFromServicesOptions['sessionStartEvent'],
+  tools: CreateAgentSessionFromServicesOptions['customTools']
+): CreateAgentSessionFromServicesOptions {
+  return {
+    services,
+    sessionManager,
+    sessionStartEvent,
+    customTools: tools,
+  };
+}
+
+/** Assemble the runtime result of the factory. */
+function assembleRuntime(result: CreateAgentSessionResult, services: AgentServices) {
+  if (!result?.session) {
+    throw new Error('createAgentSessionFromServices returned invalid result (missing session)');
+  }
+
+  const diagnostics: AgentSessionRuntimeDiagnostic[] = services.diagnostics || [];
+
+  return {
+    session: result.session,
+    services,
+    extensionsResult: result.extensionsResult,
+    diagnostics,
+    modelFallbackMessage: result.modelFallbackMessage,
+  };
+}
+
+/**
+ * Tạo runtime factory sử dụng addon đã đăng ký.
+ */
+export function createRuntimeFactory(): CreateAgentSessionRuntimeFactory {
+  return async (options) => {
+    const { cwd, agentDir, sessionManager, sessionStartEvent } = options;
+
+    // 1. Detect and record project profile (for quality thresholds)
+    await detectAndWriteProfile(cwd);
+
+    // Deferred import to avoid circular dependency with extensions registry.
+    const { registerAllAddon } = await import('../index.js');
+    const { tools, extensions: addonExtensions } = registerAllAddon(cwd);
+    const servicesOptions = buildServicesOptions(cwd, agentDir, addonExtensions);
+    const services = await createAgentSessionServices(servicesOptions);
+    const sessionOptions = buildSessionOptions(services, sessionManager, sessionStartEvent, tools);
+    const result: CreateAgentSessionResult = await createAgentSessionFromServices(sessionOptions);
+
+    return assembleRuntime(result, services);
+  };
+}
+
+export type { AgentSessionRuntime };
+export { createAgentSessionServices, createAgentSessionFromServices };

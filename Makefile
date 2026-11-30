@@ -61,10 +61,10 @@ unit-tests: ## Gate 7: All unit tests pass
 	@npm test
 	@echo "✓ All unit tests passed"
 
-coverage-gate: ## Gate 8: Coverage >= 80% (statements, branches, functions, lines)
+coverage-gate: ## Gate 8: Coverage >= thresholds declared in vitest.config.ts
 	@echo "=== Gate 8: Coverage Gate ==="
 	@npm run test:coverage
-	@node -e "const fs=require('fs');const path='coverage/coverage-summary.json';if(!fs.existsSync(path)){console.error('❌ Coverage summary not found');process.exit(1)};const cov=JSON.parse(fs.readFileSync(path,'utf8')).total;const s=cov.statements.pct,b=cov.branches.pct,f=cov.functions.pct,l=cov.lines.pct;const ok=s>=80&&b>=80&&f>=80&&l>=80;if(!ok){console.error('❌ Coverage below threshold:',{statements:s,branches:b,functions:f,lines:l});process.exit(1)};console.log('✓ Coverage OK:',{statements:s+'%',branches:b+'%',functions:f+'%',lines:l+'%'});"
+	@npm run coverage-gate
 
 # ========================================
 # TIER 2: INTEGRATION & CONTRACT

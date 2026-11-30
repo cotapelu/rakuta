@@ -10,6 +10,7 @@ import { Type } from "typebox";
 import { promises as fs } from "fs";
 import path, { join } from "path";
 import { Worker } from "worker_threads";
+import { shutdownWorker } from "../../../../../utils/worker-cleanup.js";
 import { fileURLToPath } from "url";
 
 // __filename unused
@@ -196,18 +197,18 @@ function parseAST(content: string): any {
   return new Promise((resolve, reject) => {
     const worker = new Worker(workerPath, { workerData: { content } });
     const timeout = setTimeout(() => {
-      worker.terminate();
+  void shutdownWorker(worker);
       reject(new Error('Parser timeout after 10000ms'));
     }, 10000);
     worker.on('message', (msg: any) => {
       clearTimeout(timeout);
-      worker.terminate();
+  void shutdownWorker(worker);
       if (msg.error) reject(new Error(msg.error));
       else resolve(msg.ast);
     });
     worker.on('error', (err) => {
       clearTimeout(timeout);
-      worker.terminate();
+  void shutdownWorker(worker);
       reject(new Error(String(err)));
     });
     worker.on('exit', (code) => {

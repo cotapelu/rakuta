@@ -1,7 +1,7 @@
 import type { AgentToolResult, AgentToolUpdateCallback, ExtensionContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { multiAgentRuntime } from './runtime.js';
 import { setRuntime } from './parent-tools.js';
-import { getCurrentRuntime } from '../../runtime-context.js';
+import { getCurrentRuntime } from '../../runtime/context.js';
 import { executeOperation, parseOperationParams } from './operations.js';
 import {
 	MULTI_AGENT_TOOL_DESCRIPTION,

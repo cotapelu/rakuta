@@ -1,11 +1,32 @@
+# Development files to exclude from npm package
 src/
 tests/
-coverage/
-node_modules/
+llm-context/
 .git/
 .github/
 .gitignore
+.gitmodules
+coverage/
+benchmarks/
+docs/
 *.log
+*.md
+!README.md
+!CHANGELOG.md
+!RELEASE_NOTES.md
+ LICENSE
+.env
+.env.local
+.DS_Store
 .vscode/
 .idea/
-*.tsbuildinfo
+*.test.ts
+*.config.ts
+tsconfig*.json
+eslint.config.js
+.prettierrc
+.mocharc*
+.nyc_output
+.tmp/
+--version/
+vendor/

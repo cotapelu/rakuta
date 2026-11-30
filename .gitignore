@@ -1,5 +1,4 @@
-vendor/
-# Dependencies
+evo-test-metrics-*/
 node_modules/
 npm-debug.log
 yarn-debug.log
@@ -11,104 +10,41 @@ build/
 out/
 *.tsbuildinfo
 
+# Vendored source trees (checked out locally, never committed)
+vendor/
+
+# Scratch dirs produced by refactoring sessions / accidental CLI runs.
+# The `--version` entry is the stray directory a mis-parsed `--version` flag
+# creates; it contains a full duplicate husky install.
+.tmp/
+--version/
+**/__tests__/temp/
+**/__tests__/fixtures/
+
+# Editor data (AI harness + IDE state must never be tracked)
+.pi/
+.piclaw/
+.senpi/
+
+# Generated snapshots
+/PROJECT_PROFILE.md
+
 llm-context/
 
-# IDE & Editor files
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-.DS_Store
+# Test artifacts
+coverage/
+/test-results/
+/playwright-report/
+
+# Logs
+logs/
+*.log
 
 # Environment variables
 .env
 .env.local
 .env.*.local
 
-# Logs
-logs/
-*.log
-
-# Runtime data
-pids/
-*.pid
-*.seed
-*.pid.lock
-
-# Coverage directory used by tools like istanbul
-coverage/
-.nyc_output
-
-# Dependency directories
-jspm_packages/
-
-# Optional npm cache directory
-.npm
-
-# Optional REPL history
-.node_repl_history
-
-# Output of 'npm pack'
-*.tgz
-
-# Yarn Integrity file
-.yarn-integrity
-
-# parcel-bundler cache (https://parceljs.org/)
-.cache
-.parcel-cache
-
-# Next.js build output
-.next
-
-# Nuxt.js build output
-.nuxt
-
-# Vuepress build output
-.vuepress/dist
-
-# Serverless directories
-.serverless/
-
-# FuseBox cache
-.fusebox/
-
-# DynamoDB Local files
-.dynamodb/
-
-# TernJS port file
-.tern-port
-
-# Stores VSCode versions used for testing VSCode extensions
-.vscode-test
-
-# yarn v2
-.pnp.*
-.yarn/cache
-.yarn/unplugged
-.yarn/build-state.yml
-.yarn/install-state.gz
-.yarn/versions
-
-# TypeScript cache
-*.tsbuildinfo
-
-# Optional ESLint cache
-.eslintcache
-
-# Micro Coach environment
-.env.microcoach
-
-# Testing
-/test-results/
-/playwright-report/
-/playwright/.cache/
-
-# Evolution test metrics (auto-generated)
-evo-test-metrics-*/
-
-.piclaw/
-
-# Test scratch files
-**/__tests__/temp/
+# OS files
+.DS_Store
+Thumbs.db

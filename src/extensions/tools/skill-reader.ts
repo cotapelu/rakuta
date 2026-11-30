@@ -1,4 +1,4 @@
-import { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 // import type { Static } from "typebox"; // unused
 import * as fs from "fs";

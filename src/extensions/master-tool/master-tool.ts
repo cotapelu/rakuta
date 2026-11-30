@@ -374,10 +374,17 @@ function handleStatsCommand(registry: CommandRegistry): AgentToolResult<any> {
 
 function handleReloadCommand(registry: CommandRegistry): AgentToolResult<any> {
   registry.clearCache();
-  // Re-scan commands
-  registry.ensureInitialized().then(() => {
-    logger.info("Commands reloaded");
-  });
+  // Re-scan commands. The reload is intentionally fire-and-forget here: the
+  // user-facing result below is already correct, and a failure to rescan only
+  // means the old cache survives. Swallow the rejection so it cannot surface as
+  // an unhandled rejection and take the host down.
+  void registry.ensureInitialized()
+    .then(() => {
+      logger.info("Commands reloaded");
+    })
+    .catch((err) => {
+      logger.warn(`Command reload failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
 
   return {
     content: [{ type: "text", text: "✅ Command cache cleared. New commands will be loaded on next execution." }],

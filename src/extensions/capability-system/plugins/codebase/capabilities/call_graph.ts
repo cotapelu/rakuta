@@ -12,6 +12,7 @@ import path, { dirname, resolve } from "path";
 import { Worker } from "worker_threads";
 import { fileURLToPath } from "url";
 import { logger } from "../../../../utils/logger.js";
+import { shutdownWorker } from "../../../../../utils/worker-cleanup.js";
 
 // __filename unused
 // __dirname unused
@@ -148,12 +149,12 @@ async function parseFile(cwd: string, fileRel: string): Promise<ParsedFile | nul
 
       const timeout = setTimeout(() => {
         logger.warn('Parser timeout triggered');
-        worker.terminate();
+  void shutdownWorker(worker);
         reject(new Error('Parser timeout after 10000ms'));
       }, 10000);
       worker.on('message', (msg: any) => {
         clearTimeout(timeout);
-        worker.terminate();
+  void shutdownWorker(worker);
         if (msg.error) reject(new Error(msg.error));
         else {
           resolve(msg.ast);

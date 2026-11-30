@@ -638,15 +638,37 @@ function formatResultSummary(session: TodoSessionState, errors: string[]): strin
   return formatSummary(session.state.getPhases(), errors);
 }
 
-async function maybeSendSystemMessage(api: ExtensionAPI, op: string, summaryText: string): Promise<void> {
+/**
+ * pi's ExtensionAPI gains `sendMessage` at runtime but does not declare it on
+ * the type. This structural assertion is the honest replacement for the old
+ * `@ts-ignore`: the compiler still checks the call shape.
+ */
+type SendMessageCapable = {
+  // Declared as Promise<void> but the runtime hook is not always async; the
+  // wrapper below normalises both shapes so `await` stays meaningful.
+  sendMessage(
+    message: { customType: string; content: string; display: boolean },
+    options: { triggerTurn: boolean }
+  ): Promise<void> | void;
+};
+
+/** Normalise a sync-or-async send into a Promise so callers can await it. */
+async function sendSystemMessage(api: ExtensionAPI, op: string, summaryText: string): Promise<void> {
+  const send = (api as ExtensionAPI & SendMessageCapable).sendMessage.bind(api as ExtensionAPI & SendMessageCapable);
   try {
-    // @ts-ignore - api has sendMessage
-    await api.sendMessage(
-      { customType: "todo_update", content: `[System: Todo ${op}] ${summaryText.split("\n")[0]}`, display: false },
-      { triggerTurn: false }
+    // Promise.resolve() collapses the sync-or-async hook into one awaitable
+    // shape, so an implementation that returns void cannot trip await-thenable.
+    await Promise.resolve(
+      send(
+        { customType: "todo_update", content: `[System: Todo ${op}] ${summaryText.split("\n")[0]}`, display: false },
+        { triggerTurn: false }
+      )
     );
   } catch {}
 }
+
+// Kept as the historical name so existing call sites and tests are unchanged.
+const maybeSendSystemMessage = sendSystemMessage;
 
 function buildResult(session: TodoSessionState, errors: string[], summaryText: string): AgentToolResult<TodoToolDetails> {
   return {

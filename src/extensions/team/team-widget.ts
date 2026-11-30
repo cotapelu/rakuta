@@ -8,6 +8,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
+import { logger } from "../utils/logger.js";
 import { TeamRegistry } from "./team-manager.js";
 import type { AgentTeam } from "./team-manager.js"; // Added for type
 
@@ -105,7 +106,9 @@ function refreshWidget(ui: ExtensionUIContext): Promise<void> {
         resolve();
         return;
       }
-      processTeams(ui, teams, lines).then(() => { ui.setWidget("team", lines); resolve(); });
+      processTeams(ui, teams, lines)
+        .then(() => { ui.setWidget("team", lines); resolve(); })
+        .catch((err) => { logger.warn(`team widget render failed: ${err instanceof Error ? err.message : String(err)}`); resolve(); });
     } catch { resolve(); }
   });
 }

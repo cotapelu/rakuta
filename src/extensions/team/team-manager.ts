@@ -119,7 +119,7 @@ export class AgentTeam implements AgentTeamRuntime {
   }
 
   private async performDispose(): Promise<void> {
-    await this.abortControllers();
+    this.abortControllers();
     await this.waitForChildPromises();
     this.clearCollections();
     await this.disposeRuntimes();
@@ -916,7 +916,11 @@ export class TeamRegistry {
     const team = this.teams.get(teamId);
     if (team) {
       const timer = setTimeout(() => {
-        this.autoDisposeTeam(teamId);
+        // Timer-driven cleanup: already late by definition, so a rejection here
+        // has nothing to report to and must not escape the timer callback.
+        void this.autoDisposeTeam(teamId).catch((err) => {
+          logger.warn(`auto-dispose failed for team ${teamId}: ${err instanceof Error ? err.message : String(err)}`);
+        });
       }, this.AUTO_DISPOSE_DELAY).unref?.();
       if (timer) {
         this.autoDisposeTimers.set(teamId, timer);

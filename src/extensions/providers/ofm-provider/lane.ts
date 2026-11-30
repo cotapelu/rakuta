@@ -38,7 +38,10 @@ export function restoreAliases(inner: any, aliases: any, { onEvent, scrubDsml = 
   // so the block is written from this accumulator rather than by editing out a
   // suffix: `block.text = cleanSoFar` is right however much the SDK has appended.
   let cleanSoFar = ''
-  ;(async () => {
+  // The async part of this transformer is deliberately started and not awaited:
+  // the caller gets `outer` back immediately and drains it. Rejections are
+  // funnelled into the stream via the catch below, so nothing escapes.
+  void (async () => {
     try {
       for await (const event of inner) {
         if (aliases && aliases.size > 0 && typeof event?.type === 'string' && event.type.startsWith('toolcall')) {

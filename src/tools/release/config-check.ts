@@ -6,6 +6,61 @@ export interface ConfigFinding {
   detail: string;
 }
 
+/**
+ * tsconfig files are JSONC: comments are the only way to document *why* a
+ * compiler option is set (or deliberately not set). `JSON.parse` alone chokes
+ * on those, so strip them first.
+ *
+ * Done with a character scanner rather than a regex: glob values such as
+ * "at-extensions" paths contain a slash-star sequence, so a naive block-comment
+ * regex deletes real content. The scanner below only treats comment tokens as
+ * comments when they appear outside JSON strings.
+ */
+function stripJsonc(text: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/** Trailing commas are legal in tsconfig but not in JSON.
+ */
+function stripTrailingCommas(text: string): string {
+  return text.replace(/,(\s*[}\]])/g, "$1");
+}
+
+function parseJsonc(text: string): unknown {
+  return JSON.parse(stripTrailingCommas(stripJsonc(text)));
+}
+
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 /**
@@ -19,7 +74,7 @@ export function validateProjectConfig(root: string): ConfigFinding[] {
   if (!existsSync(manifestPath)) {
     return [{ check: "package.json", detail: "missing" }];
   }
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+  const manifest = parseJsonc(readFileSync(manifestPath, "utf8")) as {
     name?: string;
     version?: string;
     bin?: Record<string, string>;
@@ -57,7 +112,9 @@ function validateTsConfig(root: string): ConfigFinding[] {
   if (!existsSync(path)) {
     return [{ check: "tsconfig.json", detail: "missing" }];
   }
-  const config = JSON.parse(readFileSync(path, "utf8")) as { compilerOptions?: { strict?: boolean } };
+  const config = parseJsonc(readFileSync(path, "utf8")) as {
+    compilerOptions?: { strict?: boolean };
+  };
   if (config.compilerOptions?.strict !== true) {
     return [{ check: "tsconfig.strict", detail: "strict mode must be enabled" }];
   }

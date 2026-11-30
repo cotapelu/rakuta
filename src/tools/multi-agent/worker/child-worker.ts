@@ -86,4 +86,10 @@ function handleError(port: any, err: any): void {
   process.exit(1);
 }
 
-main();
+// Worker entrypoint. main() already reports through the port and exits non-zero
+// on its own failure path; catch here only so a rejection cannot escape as an
+// unhandled rejection and terminate the worker before the message is flushed.
+void main().catch((err) => {
+  process.stderr.write(`child-worker crashed: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(1);
+});

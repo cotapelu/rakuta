@@ -98,8 +98,8 @@ describe("secret scanner", () => {
     expect(scanText(content, "config.ts")).toEqual([]);
   });
 
-  it("honours the jf-allow-secret marker", () => {
-    const content = `const token = "${GITHUB_TOKEN}"; // jf-allow-secret`;
+  it("honours the rakuta-allow-secret marker", () => {
+    const content = `const token = "${GITHUB_TOKEN}"; // rakuta-allow-secret`;
 
     expect(scanText(content, "fixture.ts")).toEqual([]);
   });

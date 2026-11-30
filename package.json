@@ -1,8 +1,12 @@
 {
-  "name": "jf-pi-sdk",
-  "version": "0.0.12",
+  "name": "rakuta-pi-sdk",
+  "version": "0.1.0",
+  "description": "Rakuta Coding Agent CLI/SDK - Professional AI coding assistant",
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "bin": {
     "rakuta": "dist/cli.js"
   },
@@ -13,8 +17,7 @@
   "scripts": {
     "start": "tsx --tsconfig ./tsconfig.json src/main.ts",
     "generate-custom-models": "tsx scripts/generate-custom-models.ts",
-    "prebuild": "rimraf dist && mkdir -p dist/tools/skills dist/extensions",
-    "build": "npm run generate-custom-models && tsc && tsx src/tools/release/copy-runtime-assets.ts && node -e \"const fs=require('fs');const f='dist/main.js';const c=fs.readFileSync(f,'utf8');if(!c.startsWith('#!')) fs.writeFileSync(f,'#!/usr/bin/env node\\n'+c);\" && chmod +x dist/cli.js",
+    "build": "npm run generate-custom-models && npm run prepare-build && tsc -p tsconfig.build.json && tsx src/tools/release/copy-runtime-assets.ts && node -e \"const fs=require('fs');const f='dist/main.js';const c=fs.readFileSync(f,'utf8');if(!c.startsWith('#!')) fs.writeFileSync(f,'#!/usr/bin/env node\\\\n'+c);\" && chmod +x dist/cli.js",
     "test": "vitest run",
     "test:run": "vitest run",
     "test:coverage": "vitest --coverage",
@@ -27,11 +30,16 @@
     "observability-check": "tsx src/tools/release/observability-check.ts",
     "cli-smoke": "tsx src/tools/release/cli-smoke.ts",
     "lint": "eslint src --ext .ts",
+    "coverage-gate": "tsx src/tools/release/coverage-gate.ts",
     "quality-budget": "tsx src/tools/release/quality-budget.ts",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
     "typecheck": "tsc --noEmit",
-    "prepare": "husky"
+    "typecheck:tools": "tsc -p tsconfig.tools.json --noEmit",
+    "check": "npm run typecheck && npm run typecheck:tools",
+    "clean": "rimraf dist coverage",
+    "prepare": "husky",
+    "prepare-build": "rimraf dist && mkdir -p dist/tools/skills dist/extensions"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.7.0",
@@ -64,8 +72,8 @@
     "vitest": "^4.1.12"
   },
   "piConfig": {
-    "configDir": ".jf",
-    "name": "jf"
+    "configDir": ".rakuta",
+    "name": "rakuta"
   },
   "overrides": {
     "chokidar": "^3.6.0"

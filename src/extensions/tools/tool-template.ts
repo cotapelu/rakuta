@@ -30,7 +30,7 @@
  * ============================================================================
  */
 
-import { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Static } from "typebox";
 import { Type } from "typebox";
 import { schema as exampleSchema } from './tool-template/example-command.js';

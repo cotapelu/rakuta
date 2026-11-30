@@ -67,12 +67,14 @@ async function loadModelsDevData(): Promise<Model<any>[]> {
   console.log("Fetching models from models.dev API...");
   const response = await fetch("https://models.dev/api.json");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const data = await response.json();
+  // Shape is a provider-keyed record; the API has no published types, so we
+  // assert once here and use the typed view below.
+  const data = (await response.json()) as Record<string, ModelsDevProvider | undefined>;
 
   const models: Model<any>[] = [];
 
   for (const key of CUSTOM_PROVIDER_KEYS) {
-    const provider = data[key] as ModelsDevProvider | undefined;
+    const provider = data[key];
 
     if (!provider?.models || !provider.api) {
       console.log(`  ⚠️  ${key}: Missing provider data or api field in models.dev`);

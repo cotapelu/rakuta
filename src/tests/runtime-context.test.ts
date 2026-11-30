@@ -26,7 +26,7 @@ import {
   getCurrentModelRegistry,
   getCurrentResourceLoader,
   clearCurrentRuntime,
-} from '../runtime-context.js';
+} from '../runtime/context.js';
 
 import type {
   AgentSessionRuntime,

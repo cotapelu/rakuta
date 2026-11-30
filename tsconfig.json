@@ -1,29 +1,72 @@
 {
+  // Base compiler config shared by every consumer in the repo.
+  //
+  // - `tsc --noEmit`        -> typecheck of src/ (npm run typecheck)
+  // - tsconfig.build.json   -> emit to dist/ (npm run build)
+  // - tsconfig.tools.json   -> typecheck of scripts/, vitest.config.ts
+  //
+  // Emission flags (declaration/declarationMap/sourceMap) deliberately live in
+  // tsconfig.build.json so tool typechecks never try to emit artifacts.
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "esModuleInterop": true,
-    "strict": true,
-    "skipLibCheck": true,
+    "lib": ["ES2022"],
+
+    // ---- entry / output (overridden by tsconfig.build.json) ----
     "outDir": "./dist",
     "rootDir": "./src",
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
+
+    // ---- maps & declaration: only on the emit path (tsconfig.build.json) ----
+
+    // ---- module resolution ----
     "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "forceConsistentCasingInFileNames": true,
     "paths": {
       "@extensions/*": ["src/plugin/extensions/*"],
+      // Lets sources import the emitted sibling ("./x.js") while the workspace
+      // only ever checks out "./x.ts".
       "*.js": ["*.ts"]
-    }
+    },
+
+    // ---- types ----
+    // Deliberately NOT ["node"]-pinned here: each project file pins its own
+    // `types` so test-only globals cannot leak into the production build.
+    "types": ["node"],
+
+    // ---- strictness ----
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": false,
+    "useUnknownInCatchVariables": true,
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
+
+    // ---- performance / safety ----
+    "skipLibCheck": true,
+    "ignoreDeprecations": "6.0",
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+
+    // ---- deferred debt (NOT enabled: pre-existing violations, not config debt) ----
+    // noUnusedLocals            -> 47 sites across 30 files
+    // noUnusedParameters        -> same sites, mostly (err, _unused) in signatures
+    // noUncheckedIndexedAccess  -> 103 sites (array/record indexing)
+    // exactOptionalPropertyTypes -> 64 sites (optional props assigned undefined)
+    // Track these in a dedicated slice; do not silently flip them on here.
   },
   "include": ["src/**/*"],
   "exclude": [
     "node_modules",
     "dist",
+    "coverage",
     "tests",
     "**/*.test.ts",
-    "**/__tests__/**"
+    "**/__tests__/**",
+    "vendor"
   ]
 }

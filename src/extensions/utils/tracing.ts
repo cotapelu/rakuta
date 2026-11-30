@@ -14,7 +14,11 @@ let SpanStatusCode: any = { OK: 0, ERROR: 1 };
 
 // Initialize tracer lazily on first use
 function initTracer(): void {
-  if (tracer || typeof window !== 'undefined') return;
+  if (tracer) return;
+  // This package is a Node CLI/SDK. A `window` global means we have been loaded
+  // into a DOM host (iframe/worker), where the Node-only OTel SDK must stay off.
+  // Resolved through globalThis so it type-checks without a DOM lib.
+  if (typeof (globalThis as { window?: unknown }).window !== "undefined") return;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const otel = require("@opentelemetry/api");

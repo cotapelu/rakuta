@@ -7,8 +7,8 @@
  * Usage: LLM calls this tool with skill name → returns file content.
  */
 
-import { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { getCurrentCwd, getCurrentResourceLoader } from '../../runtime-context.js';
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { getCurrentCwd, getCurrentResourceLoader } from '../../runtime/context.js';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { logger } from "../../logger.js";

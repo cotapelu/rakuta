@@ -1,0 +1,31 @@
+{
+  // Emit path. Everything that ships to npm goes through this config, so it is
+  // the only place declaration/map emission is turned on. Keeping the flags
+  // out of tsconfig.json means `tsc --noEmit` and the tooling typecheck never
+  // try to write artifacts.
+  //
+  //   npm run build -> tsc -p tsconfig.build.json
+  //
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    // The published package is a library: consumers need types to compile
+    // against us, and maps to debug us.
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  },
+  // Test and helper files are excluded here and in the base config. The second
+  // `__tests__/temp/**` entry is a scratch area that some suites write into at
+  // runtime; compiling it would fail the build when the directory is absent.
+  "exclude": [
+    "node_modules",
+    "dist",
+    "coverage",
+    "tests",
+    "vendor",
+    "**/*.test.ts",
+    "**/__tests__/**",
+    "**/__tests__/temp/**"
+  ]
+}

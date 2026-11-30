@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import { shutdownWorker } from '../../utils/worker-cleanup.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ChildConfig, ChildInfo, ChildStatus, ChildType, ParentToChildMessage, ParentConfig } from './types.js';
@@ -197,12 +198,12 @@ export class MultiAgentRuntime {
 
     if (instance.worker) {
       if (force) {
-        instance.worker.terminate();
+        void shutdownWorker(instance.worker);
       } else {
         instance.worker.postMessage({ type: 'cancel' });
         await new Promise((resolve) => setTimeout(resolve, 1000));
         if ((instance.worker as any).threadId) {
-          instance.worker.terminate();
+          void shutdownWorker(instance.worker);
         }
       }
     }

@@ -28,7 +28,8 @@ vi.mock("@earendil-works/pi-coding-agent", () => sdkMocks);
 vi.mock("../project-profile.js", () => profileMocks);
 vi.mock("../index.js", () => addonMocks);
 
-import { createRuntimeFactory, createRuntime } from "../main.js";
+import { createRuntimeFactory } from "../runtime/factory.js";
+import { createRuntime } from "../runtime/lifecycle.js";
 
 /** A successful result of the SDK session creation. */
 function sdkResult(session: unknown = { id: "session-1" }) {

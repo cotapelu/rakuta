@@ -1,13 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-interface CoverageData {
-  [filepath: string]: {
-    s: { [k: string]: number };
-    b: { [k: string]: [number, number] };
-    // maybe other fields
-  };
+interface FileCoverage {
+  /** statement id -> [hitCount, total]
+ */
+  s: Record<string, [number, number]>;
+  /** branch id -> [coveredCount, total]
+ */
+  b: Record<string, [number, number]>;
 }
+
+type CoverageData = Record<string, FileCoverage>;
 
 async function main() {
   const data = await readFile('coverage/coverage-final.json', 'utf-8');
@@ -16,12 +19,12 @@ async function main() {
   const fileStats: Array<{ file: string; statements: { covered: number; total: number }; branches: { covered: number; total: number } }> = [];
 
   for (const [fullPath, cov] of Object.entries(coverage)) {
-    const s = cov.s;
-    const b = cov.b;
-    const statementCovered = Object.values(s).reduce((sum, val) => sum + val[0], 0);
-    const statementTotal = Object.values(s).reduce((sum, val) => sum + val[1], 0);
-    const branchCovered = Object.values(b).reduce((sum, [c]) => sum + c, 0);
-    const branchTotal = Object.values(b).reduce((sum, [, t]) => sum + t, 0);
+    const s = cov.s ?? {};
+    const b = cov.b ?? {};
+    const statementCovered = Object.values(s).reduce((sum: number, val) => sum + (val?.[0] ?? 0), 0);
+    const statementTotal = Object.values(s).reduce((sum: number, val) => sum + (val?.[1] ?? 0), 0);
+    const branchCovered = Object.values(b).reduce((sum: number, val) => sum + (val?.[0] ?? 0), 0);
+    const branchTotal = Object.values(b).reduce((sum: number, val) => sum + (val?.[1] ?? 0), 0);
     fileStats.push({
       file: fullPath.split('/').slice(-2).join('/') + '/' + fullPath.split('/').pop()?.split('.')[0] + '.ts', // simplified
       statements: { covered: statementCovered, total: statementTotal },

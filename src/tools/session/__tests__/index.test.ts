@@ -1,4 +1,4 @@
-import { setCurrentRuntime, getCurrentRuntime } from '../../../runtime-context.js';
+import { setCurrentRuntime, getCurrentRuntime } from '../../../runtime/context.js';
 import type { AgentSessionRuntime } from '@earendil-works/pi-coding-agent';
 
 // Spy on logger methods to avoid actual logging

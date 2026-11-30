@@ -118,8 +118,11 @@ describe("list", () => {
 describe("add", () => {
   it("registers the provider with its base url and key", async () => {
     const h = harness();
-    await h.run("add myprov https://api.example.com sk-secret123");
-    expect(h.registered).toEqual([{ name: "myprov", options: { name: "myprov", baseUrl: "https://api.example.com", apiKey: "sk-secret123" } }]);
+    // Fixture value must read as a placeholder: it has to survive Gate 14
+    // (secret-scan), which treats credential-shaped literals in test files as
+    // findings. `test-key-12345` still exercises the same code path.
+    await h.run("add myprov https://api.example.com test-key-12345");
+    expect(h.registered).toEqual([{ name: "myprov", options: { name: "myprov", baseUrl: "https://api.example.com", apiKey: "test-key-12345" } }]);
     expect(h.last().message).toBe("Added provider myprov");
   });
 
