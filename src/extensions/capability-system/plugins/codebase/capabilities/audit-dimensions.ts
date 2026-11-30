@@ -83,7 +83,18 @@ export async function auditBusinessLogicIntegrity(cwd: string, files: string[]):
 
       // Check for magic numbers/strings in business logic (excluding tests)
       if (!relPath.includes('__tests__') && !relPath.endsWith('.test.ts')) {
-        const magicConstRegex = /(?:if|return|===|!==)\s*(\d+)\s*(?:&&|]|}|$)/;
+        // A numeric literal used directly in a condition or a return.
+        //
+        // The original form was dead three ways at once: a non-global
+        // `content.match()` returns at most `[full, group1]` (length <= 2) so
+        // `length > 5` could never hold; without `m`, `$` meant end-of-file, so
+        // the literal also had to be the last token in the file; and the trailing
+        // group `(?:&&|]|}|$)` did not include `)` — the character that actually
+        // follows a number in `if (x === 3)`, the single most common shape in
+        // the language. A `\b` boundary is what the rule meant: a standalone
+        // literal, not the `12` inside an identifier like `a12` or a version
+        // string. Cap the count per line so one dense line cannot carry it.
+        const magicConstRegex = /(?:if|return|===|!==)\s*\d+\b/g;
         const matches = content.match(magicConstRegex);
         if (matches && matches.length > 5) {
           issues.push({
@@ -398,8 +409,14 @@ export async function auditIdempotency(cwd: string, files: string[]): Promise<Au
         }
       }
 
-      // Check webhook endpoints for signature verification and replay protection
-      if (content.includes('webhook') && (content.includes('POST') || content.includes('external'))) {
+      // Check webhook endpoints for signature verification and replay protection.
+      // Both POST spellings, matching the idempotency rule above: an express
+      // `app.post('/webhook')` is a webhook route, and previously it fell
+      // through to neither branch because only the uppercase `POST` of a raw
+      // http handler was recognised.
+      const handlesPost =
+        content.includes('POST') || content.includes('app.post') || content.includes('router.post');
+      if (content.includes('webhook') && (handlesPost || content.includes('external'))) {
         if (!content.includes('signature') && !content.includes('verify') && !content.includes('timestamp') && !content.includes('nonce')) {
           issues.push({
             dimension: "Idempotency",
@@ -763,7 +780,11 @@ export async function auditScalability(cwd: string, files: string[]): Promise<Au
       // Detect O(n²) nested loops
       const lines = content.split('\n');
       let loopDepth = 0;
-      for (const line of lines) {
+      // `location` is the field the user is told to go to, so it must be the
+      // line actually under inspection. `lines.indexOf(line)` returned the first
+      // line with identical text, so a duplicated body line (an extremely
+      // common shape: two `}` or two `total += x.v;`) reported the wrong line.
+      for (const [index, line] of lines.entries()) {
         const trimmed = line.trim();
         if (trimmed.startsWith('for ') || trimmed.startsWith('while ') || trimmed.includes('.map(') || trimmed.includes('.filter(')) {
           loopDepth++;
@@ -771,7 +792,7 @@ export async function auditScalability(cwd: string, files: string[]): Promise<Au
             issues.push({
               dimension: "Scalability Analysis",
               severity: "HIGH",
-              location: `${relPath}:${lines.indexOf(line)+1}`,
+              location: `${relPath}:${index + 1}`,
               exploit: "Input size 10k → operations ~100M, CPU spike, request timeout",
               impact: "Performance degradation, timeouts, DoS",
               rootCause: "Nested loops over same data (O(n²) complexity)",

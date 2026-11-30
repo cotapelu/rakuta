@@ -53,11 +53,11 @@
 
 ## 🔬 ĐO ĐƯỜNG — 0% / THẤP COVERAGE (tìm bằng `--coverage`, không phải bằng list)
 
-- [x] `audit-dimensions.ts` **0% → 80.78%** (53 test, 10 dimension). Kèm **2 bug fix**: (1) `export const x = …` không bị flag là module-level shared state vì regex anchor `^(?:let|var|const)` không cho phép prefix `export` — **cùng root cause với bug round 8 ở `analyze.ts`**; (2) guard `lock` case-sensitive nên `withLock(...)` vẫn bị flag MEDIUM non-atomic dù đã synchronise.
-- [ ] `audit.ts` 0.91% — `execute` và 10 dimension chưa test
+- [x] `audit-dimensions.ts` **0% → 95.72%** (114 test, 10 dimension — vòng 15 đóng ở 80.78%, vòng 37 đóng nốt 133 branch còn lại). Kèm **2 bug fix**: (1) `export const x = …` không bị flag là module-level shared state vì regex anchor `^(?:let|var|const)` không cho phép prefix `export` — **cùng root cause với bug round 8 ở `analyze.ts`**; (2) guard `lock` case-sensitive nên `withLock(...)` vẫn bị flag MEDIUM non-atomic dù đã synchronise.
+- [x] `audit.ts` **0.91% → 83.48%** (vòng 20, `execute` + toàn bộ dispatch — kèm sửa regression vòng 15)
 - [x] `buildOutput.ts` **4.28% → 97.14%** (27 test, 12/12 filter giờ đã pin): rustc continuation lines giữ verbatim (file/span/note), progress đếm không liệt kê, fallthrough chỉ fire khi output rỗng
 - [x] `fingerprint.ts` **7.2% → 84%** (39 test, security-relevant): pin session stability (mint bằng `Date.now()` thật, không phải hash pseudo-ts — hash bị 429 ngay turn đầu), 4 header fingerprint đồng thời mang session, tool rename **không bao giờ mất tool**, prior-turn call rename đúng alias, `tool_choice:'none'` không bao giờ emit
-- [ ] `opencode.ts` 9.52% — `streamOpencode`/`opencodeModels` chưa test
+- [x] `opencode.ts` **9.52% → 85.71%** (vòng 26, cả lane streaming thứ 2)
 - [x] `token-saver/prompts.ts` **0% functions → 100%/100%** (29 test): pin 2 invariant an toàn (`off`→`null` không phải `''` vì `''` vẫn thêm separator+blank line; level lạ→`null` không phải `"undefined"`), và mọi level mang safety boundaries. Phát hiện header hứa "pin every level's exact length" nhưng không có bảng length nào tồn tại — pin từ bên ngoài thay vì bịa bảng.
 
 > **Bài học quy trình**: vòng 13 tuyên bố "không còn actionable item" dựa trên *list* chứ không *đo*. Chạy `--coverage` tìm ra module 0% nằm ngay trên đường request. Quy tắc: **đừng tuyên bố cạn surface nếu chưa đo**.
@@ -78,7 +78,20 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 
 > **Quy tắc: đừng viết "không còn actionable item" nếu cùng câu đó không có một con số coverage.**
 
-**Còn đo được, chưa làm**: `plugin-loader.ts` 65.19% (204L), `capability-system/extension.ts` 63.42% (175L), `team-manager.ts` 82.84% (373L), `kilo.ts` 29% functions, `lane.ts` 48.71%, `runtime.ts` 52.94%, `searchList.ts` 37.5%, `gitLog.ts` 62.26%.
+**Còn đo được, chưa làm** *(đo lại 2026-11-30, sau khi `tsconfig.tools.json`/`coverage-gate` đi vào CI — con số cũ trong file này cũ hơn 10 vòng)*:
+
+| File | Branch gap | Ghi chú |
+|---|---|---|
+| `audit-detectors.ts` | 82 (76.77%) | 5 detector AST; đã có 47 test, phần còn lại là nhánh parse lỗi |
+| `ofm-provider/chains.ts` | 66 (78.14%) | trust boundary + 5 strategy |
+| `capability-system/plugin-loader.ts` | 43 (60.9%) | 204 dòng, round 24 đóng ở 73.03% rồi tăng trở lại |
+| `ofm-provider/fingerprint.ts` | 42 (69.78%) | security-relevant, round 16 |
+| `ofm-provider/commands.ts` | 36 (75.83%) | |
+| `team-manager.ts` | 36 (78.69%) | 373 dòng, phần còn lại cần runtime thật |
+| `todos-tool.ts` | 36 (88.67%) | |
+| `guideline-generator.ts` | 32 (66.31%) | chưa từng có test |
+
+> Toàn repo: branch 81.78% (6135/7501), statement 90.08%, functions 91.73%, lines 91.53%. `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
 
 ---
 
@@ -101,10 +114,10 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 
 ### ⏳ CÒN LẠI (round kế tiếp)
 
-- [ ] `ofm-provider/index.ts` handler ~250 dòng / complexity 86 → extract thành command modules
+- [x] `ofm-provider/index.ts` **398 → 72 dòng** (vòng 3, đã extract thành `commands.ts` + handler, bỏ 3 debug leak)
 - [x] **Extract `audit.ts`** 1654 → 314: `audit-dimensions.ts` (10 dimension + `AuditIssue`) + `audit-detectors.ts` (5 detector + `parseAST`/`walk`), dependency một chiều, manifest không đổi, 47 detector test pass nguyên vẹn
 - [x] **3 bug fix** trong `quality_gate` measurement core, tất cả chiều false-negative: (1) `node.parent` chết → mọi hàm không tên đo là `<anonymous>`; (2) `p.catch()` không bao giờ được nhận là error handling; (3) `typeof x === 'string'` không được nhận là input validation. Xác nhận không test nào assert score → risk Low
-- [ ] Cùng pattern cho `analyze.ts` (357 dòng, ~20 regex helper nhỏ `handle*`, chưa có test)
+- [x] Cùng pattern cho `analyze.ts` — parser đã test ở vòng 8 (**8 bug fix**), hiện **98.07% statement / 87.27% branch**
 - [x] Test `catalog.ts` / `lane.ts` / `transport.ts` (86 test) — phần logic nặng của chúng là **pure**, không cần mock: `safeId`, `kiloModel`, `kiloEffortMap`, `fetchWithoutHeader`, `composeFetches`, `sniffBody`, `foldToSse`, `friendlyMessage`, `createDsmlScrubber`. Hai hành vi bảo mật giờ được pin: Authorization bị xoá khỏi cả string-url lẫn `Request`; `friendlyMessage` giữ lại discriminator `FreeUsageLimitError` (mất nó sẽ đẩy quota wall vào tập retryable — cùng một turn, trả tiền ba lần)
 - [x] Test phần `fetch` thật + roster state machine (35 test): 4 đường degrade (network/HTTP 503/free slice rỗng/non-JSON), TTL cache 30s, request không credential, và invariant **"không bao giờ unlearn"**. Kèm **1 bug fix**: `getJson` parse body *trước* khi check `response.ok` nên 429 plain-text mất hoàn toàn status code — phần actionable nhất của message.
 - [x] `saver-stats.ts`: hoist path resolution khỏi module scope thành `statsFilePath()` đọc `OFM_STATS_DIR` mỗi lần gọi (trước đó path bị đóng băng suốt process, **không redirect được** kể cả cho test); sửa `persistStats` tự tính lại `homedir()` thay vì dùng directory của chính file (sau redirect hai chỗ lệch nhau); tách `parseReadings`/`serializeReadings`; 20 test
@@ -151,8 +164,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 34 | Test `command-args.ts` 50%→**100%** (26 test) — đóng cụm low-coverage cuối | 2846 |
 | 35 | Test `tracing.ts` + **bug #22** (no-op span là `{}` → mọi `span.setStatus` throw) — traced path không test được, đã ghi lý do | 2855 |
 | 36 | Test `readNumbered.ts` (11 test) — **danh sách debt từ bảng xếp góc % đã xong** | 2865 |
+| 37 | Test `audit-dimensions.ts` 64.15%→**95.72%** (61 test mới, 3 bug fix) + sửa 4 checkbox stale + đo lại toàn bộ debt | 3138 |
 
-**20 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
+**23 defect thật đã tìm ra và sửa** ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
 ---
 
