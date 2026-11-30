@@ -518,8 +518,8 @@ export class TodoState {
   async loadFromFile(cwd: string): Promise<boolean> { const fileData = await loadTodoFromFile(cwd); if (!fileData) { this.phases = []; this.nextTaskId = 1; this.nextPhaseId = 1; this.storageType = "file"; return false; } this.phases = clonePhases(fileData.phases); this.nextTaskId = fileData.nextTaskId; this.nextPhaseId = fileData.nextPhaseId; this.storageType = "file"; this.notify(); return true; }
   async saveToFile(cwd: string): Promise<void> { const ids = getNextIds(this.phases); await saveTodoToFile(cwd, { phases: clonePhases(this.phases), nextTaskId: ids.nextTaskId, nextPhaseId: ids.nextPhaseId }); }
   reconstructFromEntries(entries: any[]): boolean { let found = false; for (let i = entries.length - 1; i >= 0; i--) { const e = entries[i]; if (e.type !== "message") continue; const m = e.message; if (m.role !== "toolResult" || (m.toolName !== "todos" && m.toolName !== "todo_write")) continue; const d = (m).details; if (d?.phases) { this.phases = clonePhases(d.phases); const ids = getNextIds(this.phases); this.nextTaskId = ids.nextTaskId; this.nextPhaseId = ids.nextPhaseId; found = true; break; } } return found; }
-  addPhase(name: string, tasks?: any[]): TodoPhase { const phaseId = `phase-NaN`; const { phase, nextTaskId } = buildPhaseFromInput({ name, tasks }, phaseId, this.nextTaskId); this.nextTaskId = nextTaskId; this.phases.push(phase); normalizeInProgress(this.phases); this.notify(); return phase; }
-  addTask(phaseId: string, content: string, notes?: string, details?: string): TodoItem | null { const phase = this.phases.find(p => p.id === phaseId); if (!phase) return null; phase.tasks.push({ id: `task-NaN`, content, status: "pending", notes, details }); normalizeInProgress(this.phases); this.notify(); return phase.tasks[phase.tasks.length - 1]; }
+  addPhase(name: string, tasks?: any[]): TodoPhase { const phaseId = `phase-${this.nextPhaseId++}`; const { phase, nextTaskId } = buildPhaseFromInput({ name, tasks }, phaseId, this.nextTaskId); this.nextTaskId = nextTaskId; this.phases.push(phase); normalizeInProgress(this.phases); this.notify(); return phase; }
+  addTask(phaseId: string, content: string, notes?: string, details?: string): TodoItem | null { const phase = this.phases.find(p => p.id === phaseId); if (!phase) return null; const taskId = `task-${this.nextTaskId++}`; phase.tasks.push({ id: taskId, content, status: "pending", notes, details }); normalizeInProgress(this.phases); this.notify(); return phase.tasks[phase.tasks.length - 1]; }
   updateTask(taskId: string, updates: Partial<Pick<TodoItem, "status" | "content" | "notes" | "details">>): TodoItem | null { const task = findTask(this.phases, taskId); if (!task) return null; if (updates.status !== undefined) task.status = updates.status; if (updates.content !== undefined) task.content = updates.content; if (updates.notes !== undefined) task.notes = updates.notes; if (updates.details !== undefined) task.details = updates.details; normalizeInProgress(this.phases); this.notify(); return task; }
   removeTask(taskId: string): boolean { for (const phase of this.phases) { const idx = phase.tasks.findIndex(t => t.id === taskId); if (idx !== -1) { phase.tasks.splice(idx, 1); normalizeInProgress(this.phases); this.notify(); return true; } } return false; }
   replacePhases(phases: TodoPhase[]): void { this.phases = clonePhases(phases); normalizeInProgress(this.phases); const ids = getNextIds(this.phases); this.nextTaskId = ids.nextTaskId; this.nextPhaseId = ids.nextPhaseId; this.notify(); }
@@ -654,8 +654,13 @@ type SendMessageCapable = {
 
 /** Normalise a sync-or-async send into a Promise so callers can await it. */
 async function sendSystemMessage(api: ExtensionAPI, op: string, summaryText: string): Promise<void> {
-  const send = (api as ExtensionAPI & SendMessageCapable).sendMessage.bind(api as ExtensionAPI & SendMessageCapable);
   try {
+    // The extension host may not implement `sendMessage` at all, and its
+    // return type varies (Promise or void) -- both have to be tolerated, which
+    // is why this whole body stays inside the try.
+    const send = (api as ExtensionAPI & SendMessageCapable).sendMessage.bind(
+      api as ExtensionAPI & SendMessageCapable,
+    );
     // Promise.resolve() collapses the sync-or-async hook into one awaitable
     // shape, so an implementation that returns void cannot trip await-thenable.
     await Promise.resolve(

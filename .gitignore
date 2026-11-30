@@ -29,6 +29,10 @@ vendor/
 # Generated snapshots
 /PROJECT_PROFILE.md
 
+# Test-artifact scratch dirs (capability metrics/complexity runs)
+evo-test-metrics-*/
+evo-test-complexity-*/
+
 llm-context/
 
 # Test artifacts

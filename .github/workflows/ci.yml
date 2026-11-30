@@ -17,7 +17,10 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '20'
+        # Reads .nvmrc. Pinned because package.json declares engines.node >= 22.19.0
+        # and the @earendil-works/pi-* packages warn (EBADENGINE) on anything older;
+        # node 20 was still configured here after the identity rename.
+        node-version-file: '.nvmrc'
         cache: 'npm'
 
     - name: Install dependencies
@@ -26,11 +29,26 @@ jobs:
     - name: Lint
       run: npm run lint
 
+    - name: Type check (src)
+      run: npm run typecheck
+
+    - name: Type check (tooling)
+      run: npm run typecheck:tools
+
+    - name: Secret scan
+      run: npm run secret-scan
+
     - name: Build
       run: npm run build
 
     - name: Test
       run: npm run test -- --coverage
+
+    - name: Coverage gate
+      run: npm run coverage-gate
+
+    - name: Config validation
+      run: npm run config-check
 
     - name: Audit
       run: npm audit --audit-level=moderate
