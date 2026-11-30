@@ -1,4 +1,4 @@
-import { CircuitBreaker } from '../circuit-breaker.js';
+import { CircuitBreaker, getGlobalCircuitBreaker, resetGlobalCircuitBreaker } from '../circuit-breaker.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 describe('CircuitBreaker', () => {
@@ -118,5 +118,34 @@ describe('CircuitBreaker', () => {
     expect(breaker.getState()).toBe('open');
     // Further calls should throw immediately with OPEN error
     await expect(breaker.execute(async () => 'ok')).rejects.toThrow('Circuit breaker is OPEN - service unavailable');
+  });
+});
+
+describe('global circuit breaker', () => {
+  afterEach(() => { resetGlobalCircuitBreaker(); });
+
+  it('shares state across calls instead of resetting every time', () => {
+    const first = getGlobalCircuitBreaker({ failureThreshold: 2, timeoutMs: 60_000 });
+    expect(first).toBe(getGlobalCircuitBreaker({ failureThreshold: 5, timeoutMs: 10 }));
+    // The second call's options are ignored: the instance was already created.
+    expect(first.getFailureCount()).toBe(0);
+  });
+
+  it('accumulates failures across calls, which a per-call breaker cannot', () => {
+    const breaker = getGlobalCircuitBreaker({ failureThreshold: 2, timeoutMs: 60_000 });
+    breaker.onFailure();
+    // A fresh breaker would still show state 'closed' here.
+    breaker.onFailure();
+    expect(breaker.getState()).toBe('open');
+  });
+
+  it('starts a fresh instance after a reset', () => {
+    const before = getGlobalCircuitBreaker({ failureThreshold: 1, timeoutMs: 60_000 });
+    before.onFailure();
+    expect(before.getState()).toBe('open');
+    resetGlobalCircuitBreaker();
+    const after = getGlobalCircuitBreaker({ failureThreshold: 1, timeoutMs: 60_000 });
+    expect(after).not.toBe(before);
+    expect(after.getState()).toBe('closed');
   });
 });

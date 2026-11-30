@@ -6,16 +6,57 @@
 
 ## Current Iteration Summary
 
-**Date:** 2026-07-15 (Cycle 36 - Test Compression Complete)
-**Iteration:** 36 (Test Compression Campaign)
-**Focus:** Ensure all test functions ≤20 lines and maintain production-quality metrics.
+**Date:** 2026-07-15 (Cycle 40 - Security Gap Closure)
+**Iteration:** 40 (Security Gap Closure)
+**Focus:** File-by-file comparison of `src/` vs `vendor/` in the files where src
+already has the code but a weaker version of it. Close the missing safety
+mechanisms, then fix the defects the newly written tests exposed.
 
 **Results:**
-- Statement coverage: **93.9%** (3942/4198)
-- Branch coverage: **86.68%** (2135/2463)
-- Function coverage: **92.87%** (887/955)
-- Line coverage: **95.22%** (3388/3558)
-- Test count: **1318** (passing) – 135 test files
+- Statement coverage: **90.35%** (9231/10216)
+- Branch coverage: **80.6%** (5487/6807)
+- Function coverage: **91.88%** (1936/2107)
+- Line coverage: **91.77%** (8263/9004)
+- Test count: **2942** (passing) – 207 test files
+- All tests pass
+- Build/TypeScript: **clean**
+- Lint: **0 errors** (344 warnings)
+- Quality Gate Score: **95/100** (5 warnings above ≤20-line functions remain)
+
+**Key Achievements:**
+- **Security**: `resolveSecurePath` compared the LEXICAL path against the cwd, so
+  a symlink inside the working directory pointing outside it passed the
+  containment check. Ported the vendor `realpathSync` comparison (canonicalised
+  cwd, path, and — for a path that does not exist yet — parent directory plus
+  re-attached basename, so a write through a symlinked parent also fails).
+- **Security**: `Mutex` had a queue but no timeout — a holder that never released
+  wedged the mutex for the process lifetime, and every agent sharing the
+  workspace with it. Ported the lock timeout and force-release.
+- **Availability**: auto-compaction at 85% had no cooldown and no re-entrancy
+  guard, so an agent above the threshold for 20 turns compacts 20 times, each a
+  full transcript rewrite plus a model call. Ported the vendor cooldown.
+- **Defect 23 found while writing the tests**: `skill-reader` returned
+  `result.stdout` for every result, so any `code!==0` failure — invalid skill
+  name, unreadable file — handed the model an EMPTY text block. Vendor had the
+  same defect. Fixed.
+- **Defect 24 found while testing the vendor port**: the vendor
+  `sanitizeForTerminal` regex stripped an OSC introducer but left the payload
+  and the BEL, and never handled two-character escapes. Rewrote as four named
+  patterns, ordered block-before-catch-all.
+- **Defect 25**: the vendor `sanitizeErrorMessage` path pattern ate the `/` of a
+  relative path (`src/a.ts` → `srca.ts`). Fixed with a boundary lookbehind.
+- **Tests written first, then the fix**: 25 security/concurrency tests, 19
+  terminal/path-sanitize tests, 4 skills-directory failure tests.
+- **Coverage closed to 100%** on the three files touched this round:
+  `render-utils.ts`, `read-skill.ts`, and kept `path-security.ts`/`mutex.ts`
+  above 90%.
+
+**Regression Notes:**
+- Two test drafts asserted vendor behaviour that was itself wrong (the OSC strip
+  and the path mangling) — caught by measuring real output before editing code,
+  per the round-24 lesson of verifying before writing.
+- One test asserted a command name spelled `load_skill` when the tool only
+  accepts `read_skill`; measured the actual output rather than assuming.
 - All tests pass
 - Build/TypeScript: **clean**
 - Lint: **0 errors**

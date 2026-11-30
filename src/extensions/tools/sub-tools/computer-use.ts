@@ -26,6 +26,16 @@ export const findSchema = Type.Object({
   maxDepth: Type.Optional(Type.Number()),
 });
 
+/**
+ * Shell metacharacters that have no place in a glob pattern.
+ *
+ * `find` receives the pattern as an argv element, so this is not the injection
+ * `executeRead` prevents — it stops a malformed pattern from reaching the
+ * process at all and keeps the error attributable to this tool rather than to
+ * a shell.
+ */
+const SHELL_METACHARACTERS = /[;&|`$(){}\[\]<>!]/;
+
 export const grepSchema = Type.Object({
   pattern: Type.String({ description: "Search pattern (regex)" }),
   path: Type.Optional(Type.String()),
@@ -43,6 +53,23 @@ export const readSchema = Type.Object({
 // ============================================================================
 // Executors
 // ============================================================================
+
+/**
+ * Accept a line offset only when it is a positive integer.
+ *
+ * The schema declares `Type.Number()`, but a model can still emit a string, and
+ * interpolating one into `tail -n +${offset}` is the same command injection as
+ * an unescaped quote. Anything that is not a positive integer is dropped rather
+ * than forwarded to the shell.
+ */
+function toLineNumber(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isInteger(value) && value > 0 ? value : undefined;
+  if (typeof value === "string" && /^[0-9]+$/.test(value)) {
+    const parsed = Number.parseInt(value, 10);
+    return parsed > 0 ? parsed : undefined;
+  }
+  return undefined;
+}
 
 /**
  * List directory contents (ls)
@@ -84,6 +111,9 @@ export async function executeFind(
 ) {
   const { pattern, path = cwd, maxDepth } = args as { pattern: string; path?: string; maxDepth?: number };
   try {
+    if (!pattern || SHELL_METACHARACTERS.test(pattern)) {
+      return { content: [{ type: "text", text: `find error: invalid pattern (contains shell metacharacters)` }], details: undefined, isError: true } as const;
+    }
     const findArgs: string[] = [path];
     if (maxDepth) findArgs.push("-maxdepth", String(maxDepth));
     findArgs.push("-name", pattern);
@@ -145,10 +175,21 @@ export async function executeRead(
 ) {
   const { path, offset, limit } = args as { path: string; offset?: number; limit?: number };
   try {
-    // Use bash + cat + tail/head for streaming
-    let cmd = `cat '${path}'`;
-    if (offset && offset > 0) cmd += ` | tail -n +${offset}`;
-    if (limit !== undefined) cmd += ` | head -n ${limit}`;
+    // Use bash + cat + tail/head for streaming.
+    //
+    // The path arrives from the model, and this command runs through a shell.
+    // A single quote in the path closes the quoting early, and everything after
+    // it executes as its own command ('a'; rm -rf /; echo 'b'), so the quote is
+    // escaped by closing and reopening the quoted string with a backslash.
+    const safePath = path.replace(/'/g, "'\\''");
+    let cmd = `cat '${safePath}'`;
+    // The offsets are typed as numbers, but a model can still pass a string.
+    // Interpolating one into a shell command is the same injection, so they are
+    // validated before they are formatted.
+    const startLine = toLineNumber(offset);
+    const endLine = toLineNumber(limit);
+    if (startLine !== undefined) cmd += ` | tail -n +${startLine}`;
+    if (endLine !== undefined) cmd += ` | head -n ${endLine}`;
 
     const result = await ctx!.exec("bash", ["-c", cmd], { cwd, signal });
     return {

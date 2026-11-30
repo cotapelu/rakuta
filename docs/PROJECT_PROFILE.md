@@ -1,21 +1,21 @@
 # Project Profile
 
-**Generated**: 2026-11-29T08:26:30.188Z
+**Generated**: 2026-11-30T11:58:04.162Z
 **Source**: Auto-detected at startup
 
 ## Size
-- Category: **MEDIUM**
+- Category: **LARGE**
 - Evidence:
-  - LOC: 63709
-  - Files: 416
-  - Tests: 168
+  - LOC: 75948
+  - Files: 464
+  - Tests: 209
   - Dependencies: 26
 ## Risk
 - Category: **HIGH**
 - Evidence:
-  - High-risk keywords: 1062
-  - Medium-risk keywords: 1958
-  - Low-risk keywords: 109
+  - High-risk keywords: 1372
+  - Medium-risk keywords: 2143
+  - Low-risk keywords: 146
 - ⚠️ High-risk keywords detected – full compliance scanning enabled
 
 ## Deployment
@@ -27,7 +27,7 @@
 - Category: **SOLO**
 - Evidence:
   - Authors (30d): 1
-  - Commits (30d): 32
+  - Commits (30d): 72
   - PR estimate: 0
   - CODEOWNERS: No
 - Process: Self-merge allowed
@@ -36,8 +36,8 @@
 
 | Metric | Standard | Adjusted | Reason |
 |--------|----------|----------|--------|
-| Max Function Lines | 20 | 20 | medium size |
-| Min Coverage | 80% | 80% | medium size |
+| Max Function Lines | 20 | 15 | large size |
+| Min Coverage | 80% | 85% | large size |
 | Complexity Limit | 10 | 10 | Default |
 | Security Scan | HIGH | CRITICAL | high risk |
 | Performance Gates | Required | Yes | high risk |

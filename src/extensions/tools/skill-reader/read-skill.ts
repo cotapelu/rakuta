@@ -78,6 +78,26 @@ async function readSkillFile(filePath: string): Promise<string | {stdout:"",stde
   }
 }
 
+/** Skill names a skill directory can produce: letters, digits, hyphen, underscore. */
+const SKILL_NAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+/**
+ * Reject a skill name that could address anything but a skill file.
+ *
+ * The read path below resolves a skill only through the directory listing
+ * (`skillMap.get(skill)`), so a traversal name cannot reach the filesystem today.
+ * This check makes that property independent of the read path: if the lookup is
+ * ever changed to join the skills directory with the caller's string, the
+ * traversal is still refused here, before any I/O happens.
+ */
+function invalidSkillName(skill: unknown): {stdout:"",stderr:string,code:1} | null {
+  if (skill && (typeof skill !== 'string' || !SKILL_NAME_PATTERN.test(skill))) {
+    const shown = typeof skill === 'string' ? skill : typeof skill;
+    return { stdout:"", stderr:`Invalid skill name: ${shown}. Only alphanumeric, hyphen, and underscore allowed.`, code:1 };
+  }
+  return null;
+}
+
 export async function executeLoadSkill(
   args: any,
   _cwd: string,
@@ -85,6 +105,9 @@ export async function executeLoadSkill(
   _ctx?: any
 ) {
   const { skill } = args; const skillsDir = getSkillsDir();
+
+  const rejected = invalidSkillName(skill); if (rejected) return rejected;
+
   const dirCheck = await ensureSkillsDir(skillsDir); if (dirCheck) return dirCheck;
   const mapResult = await buildSkillMap(skillsDir); if (!(mapResult instanceof Map)) return mapResult;
   const skillMap = mapResult;

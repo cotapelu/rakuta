@@ -159,6 +159,17 @@ function getSkillParameters(): any {
   };
 }
 
+/**
+ * Text to show for a command result.
+ *
+ * A command that failed reports WHY on stderr. Returning stdout alone left the
+ * content empty for every code!==0 result — the model saw a blank error.
+ */
+function commandText(command: string, result: { code: number; stdout: string; stderr: string }): string {
+  if (result.code === 0) return result.stdout;
+  return result.stderr || result.stdout || `skill_reader ${command} failed with code ${result.code}`;
+}
+
 async function skillLoaderExecute(_toolCallId: string, params: any, signal?: AbortSignal, _onUpdate?: any, ctx?: any): Promise<any> {
   const { command, args } = params;
   const loader = commands[command];
@@ -170,7 +181,7 @@ async function skillLoaderExecute(_toolCallId: string, params: any, signal?: Abo
     }
     const cwd = ctx?.session?.cwd ?? process.cwd();
     const result = await executeCommand(loader, args, cwd, signal, ctx);
-    return { content: [{ type: 'text', text: result.stdout }], details: result, isError: result.code !== 0 };
+    return { content: [{ type: 'text', text: commandText(command, result) }], details: result, isError: result.code !== 0 };
   } catch (error: any) {
     return { content: [{ type: 'text', text: `skill_reader ${command} error: ${error.message}` }], details: { error: error.message, command }, isError: true };
   }

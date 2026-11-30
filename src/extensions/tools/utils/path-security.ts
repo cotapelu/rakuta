@@ -8,6 +8,37 @@
 import { resolve, dirname, basename, sep } from "path";
 import { realpathSync, existsSync } from "fs";
 
+/** Append the platform separator so `startsWith` never matches a sibling directory. */
+function withSeparator(path: string): string {
+  return path.endsWith(sep) ? path : path + sep;
+}
+
+/**
+ * Collapse symlinks in `path`.
+ *
+ * The lexical `resolve()` result alone is not a containment check: a symlink
+ * inside the working directory can point outside it, and the lexical path still
+ * starts with the cwd. `realpathSync` collapses the symlink so callers compare
+ * where the file *actually* is. A path that does not exist yet is resolved via
+ * its parent directory with the basename re-attached, so a file cannot be created
+ * through a symlinked parent either.
+ */
+function canonicalize(path: string): string {
+  try {
+    if (existsSync(path)) return realpathSync(path);
+    const parent = dirname(path);
+    if (existsSync(parent)) return resolve(realpathSync(parent), basename(path));
+    return path;
+  } catch {
+    return path;
+  }
+}
+
+/** Only a slash at a boundary starts an absolute path; `src/a.ts` does not. */
+function hasNoParentReference(canonicalPath: string): boolean {
+  return !canonicalPath.split(sep).includes("..");
+}
+
 /**
  * Normalizes and validates that a user-provided path resolves within the cwd.
  *
@@ -21,64 +52,21 @@ export function resolveSecurePath(cwd: string, userPath: string): string {
     throw new Error("Invalid path: must be a non-empty string");
   }
 
-  // Resolve to absolute path
   const absoluteCwd = resolve(cwd);
-  let absolutePath: string;
+  const absolutePath = resolve(absoluteCwd, userPath);
 
-  try {
-    absolutePath = resolve(absoluteCwd, userPath);
-  } catch {
-    throw new Error(`Invalid path: ${userPath}`);
-  }
+  // Containment is decided on the canonicalised paths, not the lexical ones.
+  const realCwd = canonicalize(absoluteCwd);
+  const realPath = canonicalize(absolutePath);
 
-  // Resolve symlinks: use realpathSync on the existing portion of the path.
-  //
-  // The lexical `resolve()` check alone is not a containment check: a symlink
-  // inside the working directory can point outside it, and the lexical path
-  // still starts with the cwd. `realpathSync` collapses the symlink so the
-  // comparison is made against where the file *actually* is. For a path that
-  // does not exist yet (a new file write), the parent directory is canonicalised
-  // and the basename re-attached, so an attacker cannot create the file through
-  // a symlinked parent.
-  let realCwd: string;
-  let realPath: string;
-  try {
-    realCwd = realpathSync(absoluteCwd);
-  } catch {
-    realCwd = absoluteCwd;
-  }
-  try {
-    if (existsSync(absolutePath)) {
-      realPath = realpathSync(absolutePath);
-    } else {
-      // File doesn't exist yet (e.g., new file write): resolve parent dir
-      const parentDir = dirname(absolutePath);
-      if (existsSync(parentDir)) {
-        realPath = resolve(realpathSync(parentDir), basename(absolutePath));
-      } else {
-        realPath = absolutePath;
-      }
-    }
-  } catch {
-    realPath = absolutePath;
-  }
-
-  // Compare against the canonicalised cwd, using the platform separator rather
-  // than a hardcoded '/' — a POSIX-only check silently breaks on Windows.
-  const normalizedCwd = realCwd.endsWith(sep) ? realCwd : realCwd + sep;
-  const normalizedPath = realPath.endsWith(sep) ? realPath : realPath + sep;
-
-  if (!normalizedPath.startsWith(normalizedCwd)) {
+  if (!withSeparator(realPath).startsWith(withSeparator(realCwd))) {
     throw new Error(`Access denied: path '${userPath}' is outside working directory`);
   }
 
   // Defense in depth: no parent-directory reference survives canonicalisation,
   // so one that does is a sign something bypassed the checks above.
-  const pathSegments = realPath.split(sep);
-  for (const segment of pathSegments) {
-    if (segment === "..") {
-      throw new Error(`Access denied: path '${userPath}' contains parent directory reference`);
-    }
+  if (!hasNoParentReference(realPath)) {
+    throw new Error(`Access denied: path '${userPath}' contains parent directory reference`);
   }
 
   return absolutePath;

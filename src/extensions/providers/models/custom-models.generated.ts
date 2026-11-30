@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-11-29T23:14:47.611Z
+// Generated: 2026-11-30T12:10:45.745Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -900,7 +900,7 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.89,
+        input: 0.888188,
         output: 1.5069,
         cacheRead: 0.2,
         cacheWrite: 0,
@@ -1461,9 +1461,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.05,
-        output: 0.18,
-        cacheRead: 0.025,
+        input: 0.047,
+        output: 0.17,
+        cacheRead: 0.024,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -4997,9 +4997,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.0425,
-        output: 0.0625,
-        cacheRead: 0.03825,
+        input: 0.037,
+        output: 0.054,
+        cacheRead: 0.033,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -5696,7 +5696,7 @@ export const CUSTOM_MODELS = {
       cost: {
         input: 0.02625,
         output: 0.105,
-        cacheRead: 0.013125,
+        cacheRead: 0.01176,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -6136,12 +6136,12 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.6,
-        output: 2.2,
-        cacheRead: 0.11,
+        input: 0.4,
+        output: 1.75,
+        cacheRead: 0.08,
         cacheWrite: 0,
       },
-      contextWindow: 204800,
+      contextWindow: 202752,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-4.7-flash": {
@@ -6311,8 +6311,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.03,
         cacheWrite: 0,
       },
-      contextWindow: 1048575,
-      maxTokens: 943717,
+      contextWindow: 1048576,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5.3-flashx": {
       id: "z-ai/glm-5.3-flashx",
@@ -6499,7 +6499,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 131072,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~google/gemini-flash-latest": {
       id: "~google/gemini-flash-latest",
@@ -6686,7 +6686,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 943718,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
   },
 } as const;
