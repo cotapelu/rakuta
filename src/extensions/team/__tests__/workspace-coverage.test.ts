@@ -63,3 +63,36 @@ describe('SharedWorkspace coverage gaps', () => {
     expect(ws.delete('missing')).toBe(false);
   });
 });
+
+describe('SharedWorkspace — snapshot isolation', () => {
+  it('does not hand out the live reference of a stored object', () => {
+    const ws = new SharedWorkspace();
+    const shared = { tasks: ['a'], nested: { done: false } };
+    ws.set('plan', shared, 'agent-1');
+
+    const snapshot = ws.toObject() as { plan: { tasks: string[]; nested: { done: boolean } } };
+    expect(snapshot.plan).not.toBe(shared);
+
+    // Mutating the snapshot must not corrupt what the store hands to the next
+    // reader — this is a workspace shared by every team member.
+    snapshot.plan.tasks.push('injected');
+    snapshot.plan.nested.done = true;
+
+    expect(ws.get('plan')).toEqual({ tasks: ['a'], nested: { done: false } });
+    expect(shared).toEqual({ tasks: ['a'], nested: { done: false } });
+  });
+
+  it('keeps a value that cannot be cloned instead of dropping the snapshot', () => {
+    const ws = new SharedWorkspace();
+    ws.set('fn', () => 'noop', 'agent-1');
+    ws.set('plain', 1, 'agent-1');
+
+    const snapshot = ws.toObject();
+    expect(snapshot.plain).toBe(1);
+    expect(typeof snapshot.fn).toBe('function');
+  });
+
+  it('still returns an empty object for an empty workspace', () => {
+    expect(new SharedWorkspace().toObject()).toEqual({});
+  });
+});

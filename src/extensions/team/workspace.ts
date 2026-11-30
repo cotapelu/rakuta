@@ -66,12 +66,22 @@ export class SharedWorkspace {
   }
 
   /**
-   * Get all entries as plain object
+   * Get all entries as plain object.
+   *
+   * Every value is deep-cloned. The workspace is shared by all team members,
+   * so handing out the live reference lets one agent's `result.data.tasks`
+   * write corrupt the store every other member reads. A value that cannot be
+   * cloned (a function, a proxy) falls back to the reference rather than
+   * throwing away the whole snapshot.
    */
   toObject(): Record<string, unknown> {
     const obj: Record<string, unknown> = {};
     for (const [key, entry] of this.data) {
-      obj[key] = entry.value;
+      try {
+        obj[key] = structuredClone(entry.value);
+      } catch {
+        obj[key] = entry.value;
+      }
     }
     return obj;
   }
