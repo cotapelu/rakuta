@@ -157,3 +157,83 @@ describe('logger', () => {
     expect(writtenText(stderr)).toBe('[TRACE] trace-msg\n');
   });
 });
+
+// ---------------------------------------------------------------------------
+// JSON channel and Errors
+//
+// `JSON.stringify` cannot serialise an Error: `message` and `stack` are
+// non-enumerable prototype own of Error.prototype, so an Error becomes `{}`.
+// Every `logger.error('...', err)` in the codebase therefore produced a
+// structured record with no diagnostic content — the exact channel an operator
+// reads when something has already gone wrong. Measured before the fix:
+//   {"meta":[{}]}
+// ---------------------------------------------------------------------------
+
+describe('JSON logging of thrown errors', () => {
+  beforeEach(() => {
+    // A write spy left installed by an earlier test would otherwise capture
+    // that test's output too, and the parse below would see a non-JSON line.
+    vi.restoreAllMocks();
+    process.env.PI_LOG_FORMAT = 'json';
+    process.env.PI_LOG_LEVEL = 'error';
+  });
+  afterEach(() => { process.env.PI_LOG_FORMAT = 'pretty'; process.env.PI_LOG_LEVEL = 'error'; vi.restoreAllMocks(); });
+
+  it('keeps the message and the stack in the structured record', async () => {
+    const { logger: reloadedLogger } = await importLogger();
+    const { stderr } = captureWrites();
+
+    reloadedLogger.error('registration failed', new Error('the actual failure message'));
+
+    const entry = JSON.parse(writtenText(stderr));
+    expect(entry.meta[0].message).toBe('the actual failure message');
+    expect(entry.meta[0].stack).toContain('the actual failure message');
+    expect(entry.meta[0].name).toBe('Error');
+  });
+
+  it('keeps the errno code, which is the field the caller branches on', async () => {
+    const { logger: reloadedLogger } = await importLogger();
+    const { stderr } = captureWrites();
+
+    const err = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    reloadedLogger.error('read failed', err);
+
+    const entry = JSON.parse(writtenText(stderr));
+    expect(entry.meta[0].code).toBe('EACCES');
+  });
+
+  it('keeps the cause chain rather than truncating at the outer error', async () => {
+    const { logger: reloadedLogger } = await importLogger();
+    const { stderr } = captureWrites();
+
+    const err = new Error('outer', { cause: new Error('inner cause') });
+    reloadedLogger.error('nested failed', err);
+
+    const entry = JSON.parse(writtenText(stderr));
+    expect(entry.meta[0].cause.message).toBe('inner cause');
+  });
+
+  it('renders a non-serialisable value instead of dropping it', async () => {
+    const { logger: reloadedLogger } = await importLogger();
+    const { stderr } = captureWrites();
+
+    // A cyclic object throws inside JSON.stringify, which the old code let
+    // escape the logging call.
+    const cyclic: Record<string, unknown> = { name: 'cyclic' };
+    cyclic.self = cyclic;
+    expect(() => reloadedLogger.error('cycle failed', cyclic)).not.toThrow();
+
+    const entry = JSON.parse(writtenText(stderr));
+    expect(entry.meta[0]).toBeDefined();
+  });
+
+  it('leaves an ordinary object untouched', async () => {
+    const { logger: reloadedLogger } = await importLogger();
+    const { stderr } = captureWrites();
+
+    reloadedLogger.error('plain failed', { requestId: 'r-1', userId: 7 });
+
+    const entry = JSON.parse(writtenText(stderr));
+    expect(entry.meta[0]).toEqual({ requestId: 'r-1', userId: 7 });
+  });
+});

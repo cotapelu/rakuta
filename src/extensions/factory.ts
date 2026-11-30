@@ -38,6 +38,28 @@ import { registerProviderCommand } from "./commands/provider-command.js";
 import { registerKeybindingExtension } from "./keybinding/keybinding-extension.js";
 
 /**
+ * Register one extension in isolation.
+ *
+ * An extension that throws during registration is logged and skipped. Without
+ * this, a single failing registration aborts the aggregator and every extension
+ * registered after it never loads — the failure then surfaces much later, as
+ * "tool not found" at the moment the model calls it, with no hint that the
+ * cause was a startup error several lines earlier.
+ */
+async function safeRegister(
+  label: string,
+  register: (api: import("@earendil-works/pi-coding-agent").ExtensionAPI) => unknown,
+  api: import("@earendil-works/pi-coding-agent").ExtensionAPI,
+): Promise<void> {
+  try {
+    await register(api);
+    logger.info(`Registered ${label}`);
+  } catch (err) {
+    logger.error(`[Extensions] Failed to register ${label}:`, err);
+  }
+}
+
+/**
  * Main extension aggregator function
  *
  * Registers all custom extensions for Piclaw.
@@ -48,67 +70,57 @@ export default async function extensionsAggregator(api: import("@earendil-works/
   // 1. CAPABILITY SYSTEM (Plugin Architecture)
   // ============================================================================
   // Loads plugins from ./plugins folder and registers capability router tool
-  await capabilitySystemExtension(api);
+  await safeRegister('capability-system', capabilitySystemExtension, api);
 
   // Register providers
-  registerKiloProvider(api);
-  try {
-    await registerOfmProvider(api);
-    logger.info('Registered ofm-provider extension');
-  } catch (err) {
-    logger.error('[Extensions] Failed to register ofm-provider:', err);
-  }
+  await safeRegister('kilo-provider', registerKiloProvider, api);
+  await safeRegister('ofm-provider', registerOfmProvider, api);
 
   // Register custom tools
-  registerTodosTool(api);
-  registerMemoryTool(api);
-  registerTeamTool(api);
-  registerToolTemplate(api);
-  registerSkillReaderExtension(api);
+  await safeRegister('todos-tool', registerTodosTool, api);
+  await safeRegister('memory-tool', registerMemoryTool, api);
+  await safeRegister('team-tool', registerTeamTool, api);
+  await safeRegister('tool-template', registerToolTemplate, api);
+  await safeRegister('skill-reader', registerSkillReaderExtension, api);
 
   // Register universal tool
   // registerUniversalTool(api); // DEPRECATED - removed
   // Register sub-tool loader
-  registerSubToolLoaderExtension(api);
+  await safeRegister('subtool-loader', registerSubToolLoaderExtension, api);
   // Register Bash Action (shell + glob)
-  registerBashAction(api);
+  await safeRegister('bash-action', registerBashAction, api);
 
   // Register custom message renderers
-  registerTodosRenderer(api);
-  registerMemoryRenderer(api);
-  registerTeamWidget(api);
-  registerBranchSummaryRenderer(api);
-  registerTeamOpsRenderer(api);
+  await safeRegister('todos-renderer', registerTodosRenderer, api);
+  await safeRegister('memory-renderer', registerMemoryRenderer, api);
+  await safeRegister('team-widget', registerTeamWidget, api);
+  await safeRegister('branch-summary-renderer', registerBranchSummaryRenderer, api);
+  await safeRegister('team-ops-renderer', registerTeamOpsRenderer, api);
 
   // Register commands
 
-  registerTeamCommand(api);
-  registerProviderCommand(api);
+  await safeRegister('team-command', registerTeamCommand, api);
+  await safeRegister('provider-command', registerProviderCommand, api);
   // Register keybinding extension
-  registerKeybindingExtension(api);
+  await safeRegister('keybinding', registerKeybindingExtension, api);
 
   // Register Auto Continue Extension
-  autoContinueExtension(api);
+  await safeRegister('auto-continue', autoContinueExtension, api);
 
   // Register Auto Compact at 75% Extension
-  autoCompact85Extension(api);
+  await safeRegister('auto-compact-85', autoCompact85Extension, api);
 
   // Register Piclaw Header
-  piclawHeader(api);
+  await safeRegister('piclaw-header', piclawHeader, api);
 
   // Register Context Logger Extension
-  contextLoggerExtension(api);
+  await safeRegister('context-logger', contextLoggerExtension, api);
 
   // Register Prompt Hooks Extension
-  promptHookExtension(api);
+  await safeRegister('prompt-hooks', promptHookExtension, api);
 
   // Register master-tool extension
-  try {
-    registerMasterTool(api);
-    logger.info('Registered master-tool extension');
-  } catch (err) {
-    logger.error('[Extensions] Failed to register master-tool:', err);
-  }
+  await safeRegister('master-tool', registerMasterTool, api);
 
   // Return an empty object to satisfy extension discovery requirements
   return {};

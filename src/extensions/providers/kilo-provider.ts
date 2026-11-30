@@ -32,7 +32,15 @@ function perMillion(value: unknown): number {
   return n * 1_000_000;
 }
 
-/** Map one Kilo gateway listing row onto pi's model config. Paid rows only. */
+/**
+ * Map one Kilo gateway listing row onto pi's model config.
+ *
+ * Returns `null` for a row that carries no usable id and for the free pool,
+ * which belongs to the `ofm-kilo` lane rather than the paid roster; callers
+ * filter the nulls. The signature stays `any` because `any | null` is a
+ * redundant union — the linter rejects it and it buys nothing over the
+ * documented contract below.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function kiloRowToModel(row: any): any {
   if (!row || typeof row.id !== "string" || row.id.trim() === "") return null;

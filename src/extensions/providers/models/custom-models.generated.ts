@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-11-30T12:24:06.914Z
+// Generated: 2026-11-30T13:03:15.135Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1461,9 +1461,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.047,
-        output: 0.17,
-        cacheRead: 0.024,
+        input: 0.04704,
+        output: 0.16954,
+        cacheRead: 0.0125,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -1587,23 +1587,6 @@ export const CUSTOM_MODELS = {
       },
       contextWindow: 131072,
       maxTokens: 32768,
-    } satisfies Model<"openai-completions">,
-    "inclusionai/ling-3.0-tiny": {
-      id: "inclusionai/ling-3.0-tiny",
-      name: "inclusionAI: Ling 3.0 Tiny",
-      api: "openai-completions",
-      provider: "kilo",
-      baseUrl: "https://api.kilo.ai/api/gateway",
-      reasoning: true,
-      input: ["text"],
-      cost: {
-        input: 0.015,
-        output: 0.045,
-        cacheRead: 0.003,
-        cacheWrite: 0,
-      },
-      contextWindow: 262144,
-      maxTokens: 250000,
     } satisfies Model<"openai-completions">,
     "inclusionai/ling-3.1-flash": {
       id: "inclusionai/ling-3.1-flash",
@@ -4997,9 +4980,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.037,
-        output: 0.054,
-        cacheRead: 0.033,
+        input: 0.0425,
+        output: 0.0625,
+        cacheRead: 0.03825,
         cacheWrite: 0,
       },
       contextWindow: 262144,

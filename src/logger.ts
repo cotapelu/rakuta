@@ -56,6 +56,39 @@ function isJsonFormat(): boolean {
   return (process.env.PI_LOG_FORMAT ?? "").trim().toLowerCase() === "json";
 }
 
+/**
+ * Render one logged value for the JSON channel.
+ *
+ * `JSON.stringify` cannot serialise an `Error`: `message` and `stack` live on
+ * the prototype and are non-enumerable, so an Error becomes `{}` and the
+ * structured log — the one an operator greps at 3am — carries no diagnostic
+ * information at all. Errors are flattened into their fields instead, and any
+ * other value that JSON cannot represent falls back to its string form rather
+ * than silently disappearing.
+ */
+function toJsonValue(value: unknown): unknown {
+  if (value instanceof Error) {
+    const rendered: Record<string, unknown> = {
+      name: value.name,
+      message: value.message,
+    };
+    if (value.stack) rendered.stack = value.stack;
+    const code = (value as NodeJS.ErrnoException).code;
+    if (code !== undefined) rendered.code = code;
+    const cause = (value as { cause?: unknown }).cause;
+    if (cause !== undefined) rendered.cause = toJsonValue(cause);
+    return rendered;
+  }
+  if (typeof value === "function") return `[function ${value.name || "anonymous"}]`;
+  if (typeof value === "symbol") return value.toString();
+  if (typeof value === "bigint") return value.toString();
+  try {
+    return JSON.parse(JSON.stringify(value)) ?? value;
+  } catch {
+    return format(value);
+  }
+}
+
 function buildJsonEntry(level: LogLevel, tag: string | undefined, args: unknown[]): string {
   const [first, ...rest] = args;
   const message = typeof first === "string" || first === undefined ? first : format(first);
@@ -65,7 +98,7 @@ function buildJsonEntry(level: LogLevel, tag: string | undefined, args: unknown[
     message,
   };
   if (tag) entry.tag = tag;
-  if (rest.length > 0) entry.meta = rest;
+  if (rest.length > 0) entry.meta = rest.map(toJsonValue);
   return JSON.stringify(entry);
 }
 
