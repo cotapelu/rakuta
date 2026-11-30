@@ -82,14 +82,14 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 
 | File | Branch gap | Ghi chú |
 |---|---|---|
-| `team-manager.ts` | 36 (78.69%) | 373 dòng, phần còn lại cần runtime thật |
 | `todos-tool.ts` | 36 (88.67%) | |
 | `capability-system/.../dependency_tree.ts` | 32 (77.93%) | |
 | `ofm-provider/token-saver/index.ts` | 32 (71.92%) | |
 | `sub-tools/computer-use.ts` | 32 (39.62%) | % thấp nhất phần còn lại |
 | `capability-system/extension.ts` | 30 (69.38%) | |
+| `team-manager.ts` | 23 (86.39%) | vòng 44 đóng 36→23; phần còn lại là agent loop, cần runtime thật |
 
-> Toàn repo: branch 84.18% (6301/7485), statement 91.54%, functions 92.51%, lines 92.89%. `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
+> Toàn repo: branch 84.38% (6316/7485), statement 91.85%, functions 93.21%, lines 93.20%. `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
 
 ---
 
@@ -169,6 +169,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | 41 | `plugin-loader.ts` 60.9%→**89.09%** (19 test mới) — toàn bộ watch mode + renderer branch chưa từng chạy | 3272 |
 | 42 | `fingerprint.ts` 69.78%→**92.8%** (36 test mới) — guard chống double-declare + 2 nhánh tool_choice + `<env>` fast path | 3308 |
 | 43 | `ofm-provider/commands.ts` 75.83%→**88.59%** (15 test mới) — 5 điểm huỷ wizard + `/ofm refresh` + usage arm | 3323 |
+| 44 | `team-manager.ts` 78.69%→**86.39%** (32 test mới) — wrapper workspace + `bootPiclawTeam` qua mock SDK seam | 3355 |
 
 **25 defect thật đã tìm ra và sửa** (trong đó 2 là bug bảo mật false-negative ở detector) + 2 nhánh bất khả thi đã xoá ở code có trước nhưng chưa từng được đo — trong đó 1 là regression do chính fix vòng 15 gây ra. Phần lớn là lỗi logic theo hướng *false-negative* (báo tốt hơn thực tế); 2 defect là *cấu trúc* (module không redirect được, hai đường dẫn có thể lệch nhau).
 
