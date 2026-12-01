@@ -15,6 +15,17 @@ export const schema = Type.Object({
 export async function execute(params: any, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
 
+  // Every check below shells out through ctx.exec; a host without it gets an
+  // actionable message instead of a TypeError stack (Cycle 170 — the audit
+  // reported itself as "FAIL" with `ctx.exec is not a function`).
+  if (typeof ctx?.exec !== 'function') {
+    return {
+      content: [{ type: 'text' as const, text: '[ERROR] system.audit requires a host context with exec() — this capability shells out to npm run lint/check. Run it inside an agent session, not standalone.' }],
+      isError: true,
+      details: { error: 'missing_ctx_exec' },
+    };
+  }
+
   try {
     // Run lint
     let lintResult: { code: number; stdout: string; stderr: string };
@@ -24,7 +35,11 @@ export async function execute(params: any, ctx: any): Promise<any> {
       lintResult = { code: err.code || 1, stdout: err.stdout || '', stderr: err.stderr || String(err) };
     }
     const lintOutput = (lintResult.stdout + lintResult.stderr).trim();
-    const hasLintErrors = lintResult.code !== 0 || /\berror\b/i.test(lintOutput);
+    // Exit code is the signal: vp lint exits 0 with warnings and its summary
+    // line reads "Found 0 errors and 21 warnings" — the old bare-word grep for
+    // /error/ matched that line itself and reported errors on a clean tree
+    // (defect #30, Cycle 170).
+    const hasLintErrors = lintResult.code !== 0;
     const lintSummary = hasLintErrors
       ? `❌ Lint errors detected:\n${lintOutput || 'See output'}`
       : `✅ No lint errors`;
