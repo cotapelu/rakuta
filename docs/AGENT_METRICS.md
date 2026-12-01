@@ -4,6 +4,50 @@
 
 ---
 
+## [2026-12-01] Cycle 154 - tsc Removed Everywhere; vp pack Emits the Package
+
+- **Type**: M (Modernization) — build + gates, measured before/after
+- **Status**: ✅ Success — full verification green
+- **Build**: `vp pack` (rolldown), **0.8s** (tsc emit trước đó ~40s pipeline).
+  dist: 75 file .mjs / 1.34MB; `dist/cli.mjs` có shebang tự động.
+- **Typecheck**: `vp check` (oxlint + tsrs type phase), **1.4s / 0 errors** —
+  thay 2 script tsc (typecheck + typecheck:tools), cả hai đã xoá cùng
+  `tsconfig.build.json` / `tsconfig.tools.json`. Điều kiện: tsconfig bỏ
+  `baseUrl`, paths relative (oxc tsgolint từ chối baseUrl).
+- **Nợ kỹ thuật đóng** (tìm ra khi chuyển, tất cả đều silent-failure):
+  1. `--version` in ra "unknown": `readPackageVersion()` dùng
+     `../../package.json` relative to `import.meta.url` — bundle gộp mọi
+     thứ vào `dist/cli.mjs` nên path trỏ ra ngoài repo. Fix: walk-up
+     `findPackageRoot()` (vendor/dsh làm Y HỆT — `version.ts` của họ walk-up
+     6 cấp, comment ghi rõ "works from dist/cli.mjs").
+  2. Capability system load **0 plugin** im lặng: `getPluginsPath()` =
+     `join(__dirname, "plugins")` — bundle `__dirname` = dist/ nên trỏ
+     `dist/plugins` trong khi assets nằm `dist/extensions/capability-
+     system/plugins`. Fix: candidate list + existsSync.
+  3. bundling TypeScript compiler API (ast-scanner import `typescript`)
+     vào ESM chunk → Node ERR "both require() and top-level await
+     present". Fix: `external: ['typescript']` + chuyển sang dependencies
+     (runtime dependency thật). Bundle 8.98MB → 1.34MB.
+- **Vấn đề kiến trúc làm nản tay với bundler** (đã solve, ghi lại):
+  plugin-loader + command-registry import module **theo path từ
+  manifest/registry lúc runtime** — bundler bình thường gộp file là mất.
+  Solution: pack entry = toàn bộ cây runtime-load
+  (`plugins/**/capabilities/*.ts`, `renderers`, `master-tool/commands/**`)
+  + `entryFileNames: '[dir]/[name].mjs'` giữ đúng layout src-relative mà
+  loader resolve; `resolveRuntimeModulePath` thêm fallback `.mjs`.
+  So sánh vendor/lazydsh: họ pack 3 entry được vì dynamic import của họ
+  (`./runtime/catalog.ts`) resolvable lúc build — repo mình khác.
+- **Gates repointed**: pre-commit = `check` → `test:run`; Makefile Gate 6 +
+  CI = `npm run check`; config-check yêu cầu script `check`; capability
+  `system.audit` chạy `npm run check` (không còn `typecheck`).
+- **Verification**: check/lint 0 errors; **3443 tests / 225 files**;
+  `--help/--version/session list/--mode json` xanh; capability + command
+  module import trực tiếp từ dist (chứng minh không phải silent skip);
+  cli-smoke 5/5; package-audit exit 0; config-check pass.
+- **Docs quá khứ** giữ nguyên (lịch sử), entry mới ghi ở đây.
+
+---
+
 ## [2026-12-01] Cycle 153 - Vite+ (vp) Toolchain Adoption
 
 - **Type**: M (Modernization) — DX, measured before/after

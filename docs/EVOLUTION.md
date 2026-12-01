@@ -4,6 +4,18 @@
 
 ---
 
+## Cycle 154 (2026-12-01): tsc Out, vp pack In — Package Migrates to Pure Vite+
+
+**Final toolchain state:** lint/check = oxlint+tsrs (0.6-1.9s), test = vitest 5 via vp (~3min full, ~2s scoped), build = vp pack (0.8s), pre-commit = check → test:run, CI = check → secret-scan → build → test+coverage → coverage-gate → config-check → audit. No tsc script, no tsconfig.build/tools.
+
+**Build dimensions verified:** dist/cli.mjs --help/--version/session list/--mode json all green; capability + command modules importable directly from dist; cli-smoke 5/5; package-audit exit 0; 3443 tests green.
+
+**Three silent failures fixed on the way** (all `import.meta.url`-layout assumptions): version printed `unknown`; zero plugins loaded with no error; TypeScript compiler API broke the whole ESM bundle. Each pinned by a lesson in AGENT_PROFILE.
+
+**Revisit triggers:** (a) tsrs leaves beta → re-enable `lint.options.typeCheck` for `vp lint` too; (b) rolldown gains stable per-file emit → simplify the pack entry list; (c) plugin loader redesign → revisit third-party plugin loading contract.
+
+---
+
 ## Cycle 153 (2026-12-01): Vite+ Toolchain — Adopted Where Measured Honest
 
 **Adopted (measured):**

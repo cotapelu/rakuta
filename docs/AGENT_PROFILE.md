@@ -2,6 +2,21 @@
 
 ---
 
+## Cycle 154 Weakness Updates (2026-12-01)
+
+### Bundling Broke Silent Path Assumptions (3 defects, all found only by running)
+- **Severity:** HIGH (all fixed this cycle)
+- **Failure modes:** (1) `readPackageVersion` resolved `../../package.json` from `import.meta.url` — correct only while the module sits at `src/cli/`; bundled, it points above the repo and printed `unknown`. (2) `getPluginsPath` resolved `join(__dirname, "plugins")` — correct only in the source tree; bundled, `__dirname` is `dist/` so it found zero plugins with **no error at all** (capabilities silently absent). (3) bundling the TypeScript compiler API into an ESM chunk made Node reject the whole file's format.
+- **Common shape:** every one was a path derived from the module's own location, valid in exactly one layout.
+- **Rule for future changes:** any `import.meta.url`/`__dirname`-relative path must be walked up to a stable anchor (package.json) or resolved through an ordered candidate list with existsSync — and must be exercised from the BUILT artifact, not only from source. A green `npm start` (tsx) proves nothing about the package.
+
+### Path-Based Runtime Loading Is Bundler-Hostile (architectural constraint)
+- **Shape:** manifests/registries list capability and command modules as file paths, imported at runtime. Any bundler collapses those files; the published package then cannot load its own plugins.
+- **Resolution this cycle:** emit the runtime-loaded subtrees as per-file entries with `entryFileNames: '[dir]/[name].mjs'`, and teach `resolveRuntimeModulePath` about `.mjs`.
+- **Rule for future changes:** do not "simplify" the plugin loader into static imports without deciding what happens to third-party plugins dropped into the directory; and do not remove the per-file pack entries — the CLI starts fine without them and loses every capability silently.
+
+---
+
 ## Cycle 153 Weakness Updates (2026-12-01)
 
 ### Beta Type-Checker Produces False Positives
