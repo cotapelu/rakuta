@@ -84,7 +84,7 @@ export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
         continue
       }
       // embedded diff header — one-line marker
-      if (/^diff --git /.test(trimmed)) {
+      if (trimmed.startsWith('diff --git ')) {
         pushLine('  ... diff body omitted')
         continue
       }

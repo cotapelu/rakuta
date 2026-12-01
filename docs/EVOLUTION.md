@@ -4,6 +4,24 @@
 
 ---
 
+## Cycle 153 (2026-12-01): Vite+ Toolchain — Adopted Where Measured Honest
+
+**Adopted (measured):**
+- `vite-plus@1.8.0`; vitest family upgraded 4.1.12 → 5.1.2 to satisfy peers (no `--force`/`--legacy-peer-deps`).
+- Single config: `vitest.config.ts` → `vite.config.ts` (`defineConfig` from vite-plus: test/lint/fmt/staged/check), thresholds + exclusions ported verbatim, fmt settings from `.prettierrc`.
+- Scripts: test/lint/fmt/check/staged/ci now vp-backed. **vp lint: 0.55s vs 7.4s.**
+
+**Not adopted (with evidence, not opinion):**
+- Build stays `tsc -p tsconfig.build.json` — `vp pack` emits hashed `.mjs` chunks; no `dist/cli.js`/`dist/main.js`, breaking the bin, path-based plugin/asset loading, and the package-audit file contract.
+- Typecheck stays `tsc` — tsrs (beta) reported 732 false diagnostics incl. a used parameter flagged unused.
+- `check.fmt: false` — oxfmt diverges from Prettier on 516 files; Prettier remains the enforced format gate.
+
+**Vitest 5 migration cost:** 6 test files (`vi.unmock` inside describe → error) fixed via `vi.doUnmock`/top-level `vi.mock`; `config-check` + `quality-gates` suite repointed to `vite.config.ts`.
+
+**Trajectory:** local loop now lint 0.6s + targeted test ~2s; full gate suite ~3m remains the commit gate. Revisit tsrs when it leaves beta and rolldown when stable-path multi-entry emit exists.
+
+---
+
 ## Cycle 152 (2026-12-01): Lowest-Coverage Shell Module Closed
 
 - Ranked by absolute uncovered branches (repo's own lesson), `computer-use.ts` was 2nd by count but 1st by risk-adjusted priority: 39.62% branch / 47.61% statements on the module that shells out for every ls/find/grep/read.

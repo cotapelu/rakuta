@@ -3,6 +3,7 @@
  * Capability System Extension
  */
 
+import { existsSync } from "node:fs";
 import { join, dirname } from "path";
 import type { Component } from "@earendil-works/pi-tui";
 import { Text } from "@earendil-works/pi-tui";
@@ -14,6 +15,7 @@ import type { CapabilityContext } from "./types.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import { createCapabilityDiscoveryCapability } from "./prompt-integration.js";
+import { findPackageRoot } from "../../utils/package-root.js";
 import { CapabilityResultRenderComponent, rebuildCapabilityRenderComponent } from "./capability-renderer.js";
 import { logger } from "../utils/logger.js";
 import { withSpan } from "../utils/tracing.js";
@@ -422,8 +424,16 @@ function createCapabilityRouterTool(api: any): ToolDefinition {
 function getPluginsPath(): string {
   const env = process.env.PICLAW_PLUGINS_DIR;
   if (env) return env;
-  // Default: plugins/ folder alongside this extension
-  return join(__dirname, "plugins");
+  // Source layout: plugins/ alongside this module. After `vp pack` the module
+  // is inlined into dist/cli.mjs, so __dirname is dist/ and the copied assets
+  // live at <pkgRoot>/dist/extensions/capability-system/plugins (Cycle 154:
+  // the bundle silently loaded zero plugins from the wrong path).
+  const pkgRoot = findPackageRoot(__dirname);
+  const candidates = [
+    join(__dirname, "plugins"),
+    join(pkgRoot, "dist", "extensions", "capability-system", "plugins"),
+  ];
+  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
 }
 
 function isDevMode(): boolean {

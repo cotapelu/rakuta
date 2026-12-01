@@ -81,9 +81,9 @@ export function runCliInvocation(cliPath: string, invocation: CliInvocation): Cl
 
 export async function main(suite?: string): Promise<number> {
   const root = process.cwd();
-  const cliPath = join(root, "dist", "cli.js");
+  const cliPath = join(root, "dist", "cli.mjs");
   if (!existsSync(cliPath)) {
-    process.stderr.write("❌ dist/cli.js missing – run `npm run build` before the integration gate\n");
+    process.stderr.write("❌ dist/cli.mjs missing – run `npm run build` before the integration gate\n");
     return 1;
   }
   const requested = suite ?? process.argv.find((argument) => argument.startsWith("--suite="))?.split("=")[1];

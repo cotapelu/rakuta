@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 interface FileCoverage {
   /** statement id -> [hitCount, total]

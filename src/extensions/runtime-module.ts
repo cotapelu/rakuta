@@ -16,6 +16,14 @@ export function resolveRuntimeModulePath(modulePath: string): string {
   if (existsSync(modulePath)) {
     return modulePath;
   }
-  const compiledPath = join(dirname(modulePath), `${basename(modulePath, ".ts")}.js`);
-  return existsSync(compiledPath) ? compiledPath : modulePath;
+  const dir = dirname(modulePath);
+  const base = basename(modulePath, ".ts");
+  // Emitted siblings in resolution order: tsc emit (.js, pre-Cycle-154) first,
+  // then the vp pack emit (.mjs). First existing wins; source path is the
+  // last resort (tsx / Node type stripping in dev).
+  for (const ext of [".js", ".mjs"]) {
+    const compiled = join(dir, `${base}${ext}`);
+    if (existsSync(compiled)) return compiled;
+  }
+  return modulePath;
 }

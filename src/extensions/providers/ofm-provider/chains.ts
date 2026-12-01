@@ -318,7 +318,7 @@ export function decideLink({ chain, members, request }: any) {
   const total = members.length
   const address = (model: any) => `${model?.provider}/${model?.id}`
   const bare = { index: 0, cursor: 0, windowTurn: 0, turn: 0, walks: 0, failures: {} as Record<string, number> }
-  let state = { ...bare, ...(request.state ?? {}) }
+  let state = { ...bare, ...request.state }
   const positionOf = (wanted: string) => members.findIndex((model: any) => address(model) === wanted)
   // `previous` is pi's own view of the latest successful answer, but it is not
   // populated on every path (measured: undefined for print-mode turns). The
@@ -338,7 +338,7 @@ export function decideLink({ chain, members, request }: any) {
   // The chain's own last pick answered, so the failure streak is over.
   if (typeof state.lastPick === 'string' && state.lastPick !== '' && previousAddress === state.lastPick) {
     state = { ...state, walks: 0 }
-    const failures = { ...(state.failures || {}) };
+    const failures = { ...state.failures };
     if (failures[state.lastPick]) delete failures[state.lastPick];
     state = { ...state, failures };
   }
@@ -361,7 +361,7 @@ export function decideLink({ chain, members, request }: any) {
   } else if (request.reason === 'user' && dead !== undefined) {
     // A failure pi will not retry (quota, region) still costs this turn; the
     // next one starts past the wall.
-    const failures = { ...(state.failures || {}) };
+    const failures = { ...state.failures };
     failures[dead] = (failures[dead] || 0) + 1;
     state = { ...advanceFrom(dead), turn: 0, failures };
   } else if (request.reason === 'user' && ['smart','usage','pace'].includes(chain.strategy)) {

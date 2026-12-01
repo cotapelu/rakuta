@@ -67,7 +67,7 @@
 | `make quick` | Fast local loop without coverage |
 | `npm test` | Unit test suite (Vitest) |
 | `npm run test:coverage` | Tests with coverage report |
-| `npm run lint` / `npm run typecheck` | ESLint / TypeScript strict checks |
+| `npm run lint` / `npm run check` | oxlint / oxlint + tsrs type phase (Vite+) |
 | `npm run build` | Production build (regenerates `custom-models.generated.ts`) |
 | `npm run secret-scan` | Hardcoded-secret scanner (Gate 14) |
 | `npm run compliance-check` | Compliance matrix validator (Gate 15) |

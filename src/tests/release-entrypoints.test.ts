@@ -13,7 +13,7 @@ import { main as cliSmokeMain } from "../tools/release/cli-smoke.js";
 import { main as chaosMain } from "../tools/release/chaos-check.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const hasBuild = existsSync(join(root, "dist", "cli.js"));
+const hasBuild = existsSync(join(root, "dist", "cli.mjs"));
 
 function tempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));

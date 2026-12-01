@@ -4,6 +4,42 @@
 
 ---
 
+## [2026-12-01] Cycle 153 - Vite+ (vp) Toolchain Adoption
+
+- **Type**: M (Modernization) — DX, measured before/after
+- **Priority**: MEDIUM (velocity), verified by full gate run
+- **Status**: ✅ Success — với 2 ngoại lệ có evidence (build, typecheck)
+- **Install**: `vite-plus@1.8.0`; bắt buộc upgrade `vitest 4.1.12 → 5.1.2` +
+  `@vitest/coverage-v8 5.1.2` để khớp peer family (KHÔNG dùng --force/
+  --legacy-peer-deps — rule Cycle 143).
+- **Speed đo được** (máy 4 core):
+  - `vp lint`: **0.55s** vs eslint cached 7.4s (13x)
+  - `vp check`: **0.6s / 0 errors** (fmt tắt, typeCheck tắt — xem dưới)
+  - `vp test run`: 2m53s — bằng vitest cũ (170s); vp không làm test nhanh hơn,
+    giá trị là single config + cache
+- **Ngoại lệ 1 — build giữ `tsc -p tsconfig.build.json`**: `vp pack` phát ra
+  hashed `.mjs` chunks, KHÔNG có `dist/main.js`/`dist/cli.js` → phá bin entry,
+  phá dynamic loading của runtime assets/plugins (path-based), phá contract
+  369-entry của `package-audit`. Đo bằng cách chạy: ENOENT dist/main.js.
+- **Ngoại lệ 2 — typecheck giữ `tsc`**: engine `tsrs@7.1.0-beta` báo false
+  positive (param `current` đang dùng ở dòng 41-46 bị báo unused; 732
+  diagnostic trong file mà tsconfig cố tình exclude — tests). tsc clean.
+- **Vitest 5 migration (bắt buộc)**: 6 file dùng `vi.unmock` lồng trong
+  describe — vitest 5 nâng thành ERROR → chuyển `vi.doUnmock` (runtime,
+  không hoisted) / `vi.mock` lên top-level; `quality-gates.test.ts` +
+  `config-check` gate repoint từ `vitest.config.ts` sang `vite.config.ts`.
+- **Config consolidation**: `vitest.config.ts` → `vite.config.ts`
+  (`defineConfig` từ `vite-plus`: test + lint + fmt + staged + check),
+  port nguyên coverage thresholds/exclusions (gate 8 phụ thuộc), fmt
+  settings từ `.prettierrc`. `check.fmt: false` — oxfmt diverge prettier
+  516 file, prettier vẫn là gate (`format:check`).
+- **Final state**: 3443 tests / 225 files green; lint 0 errors; tsc clean;
+  build + package-audit + cli-smoke (5 invocations) green. Scripts: test,
+  test:run/test:ui/test:cov, lint, lint:fix, fmt, check, check:fix, staged,
+  ci = vp; `:clean`/`:legacy` giữ tsc/eslint làm chuẩn thay thế.
+
+---
+
 ## [2026-12-01] Cycle 152 - computer-use Executor Coverage
 
 - **Type**: Proactive Improvement (Coverage) — module an ninh (shell wrappers)

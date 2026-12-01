@@ -40,8 +40,8 @@ clean-build: ## Gate 3: Production build succeeds
 artifact-verify: ## Gate 4: Verify build artifacts (dist/)
 	@echo "=== Gate 4: Artifact Verification ==="
 	@test -d dist || (echo "❌ dist/ directory missing"; exit 1)
-	@test -f dist/main.js || (echo "❌ dist/main.js missing"; exit 1)
-	@test -f dist/cli.js || (echo "❌ dist/cli.js missing"; exit 1)
+	@test -f dist/main.mjs || (echo "❌ dist/main.mjs missing"; exit 1)
+	@test -f dist/cli.mjs || (echo "❌ dist/cli.mjs missing"; exit 1)
 	@! find dist -name '*.ts' ! -name '*.d.ts' -print -quit | grep -q . || (echo "❌ TypeScript sources shipped in dist/"; exit 1)
 	@echo "✓ Artifacts verified"
 
@@ -51,9 +51,9 @@ static-analysis: ## Gate 5: ESLint passes (0 errors) and the quality budget is r
 	@npm run quality-budget
 	@echo "✓ Lint and quality budget passed"
 
-typecheck: ## Gate 6: TypeScript strict mode passes
+typecheck: ## Gate 6: TypeScript strict mode passes (vp check = oxlint + tsrs type phase)
 	@echo "=== Gate 6: Type/Schema Verification ==="
-	@npm run typecheck
+	@npm run check
 	@echo "✓ Type checking passed"
 
 unit-tests: ## Gate 7: All unit tests pass

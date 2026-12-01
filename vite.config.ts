@@ -11,6 +11,31 @@
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
+  // 0. Pack config (vp pack) — replaces the tsc emit for the published
+  //    artifact. Entries cover the bin targets PLUS every module the runtime
+  //    loads by path: capability plugins (manifest.json -> capabilities/*.ts)
+  //    and master-tool commands (command-registry directory scan). Each entry
+  //    keeps a fixed .mjs name at its source-relative directory, which is the
+  //    layout the path-based loaders resolve against.
+  pack: {
+    entry: [
+      'src/cli.ts',
+      'src/main.ts',
+      'src/extensions/capability-system/plugins/**/capabilities/*.ts',
+      'src/extensions/capability-system/plugins/**/renderers/*.ts',
+      'src/extensions/master-tool/commands/**/*.ts',
+    ],
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    clean: true,
+    entryFileNames: '[dir]/[name].mjs',
+    // The TypeScript compiler API (src/tools/indexer/ast-scanner.ts) is CJS
+    // with require() calls; bundling it into an ESM chunk breaks Node's module
+    // format detection ("both require() and top-level await are present").
+    // Keep it external — it ships as a runtime dependency.
+    external: ['typescript'],
+  },
   // 2. Test config (vp test) — ported verbatim from vitest.config.ts.
   //    Tests spawn worker threads and child processes; a surviving handle would
   //    keep the run alive after the summary prints. `teardownTimeout` +
@@ -76,7 +101,14 @@ export default defineConfig({
   //    eslint.config.js ignores exactly: tests are excluded from lint in this
   //    repo by deliberate decision (they were never covered by the typed
   //    eslint pass either).
+  //
+  //    options.typeAware + typeCheck: the guide's setting. tsconfig.json was
+  //    made oxc-compatible (baseUrl removed, paths relative) for this.
   lint: {
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
     ignorePatterns: [
       'dist/**',
       'coverage/**',
@@ -85,7 +117,17 @@ export default defineConfig({
       'src/**/__tests__/**',
       'src/**/*.test.ts',
       'src/**/*.js',
+      // Not code; oxc's stricter tsconfig stance false-positives on them.
+      'tsconfig*.json',
+      '*.config.ts',
     ],
+    rules: {
+      // Unused params: underscore prefix marks intentional non-use (the Pi
+      // SDK tool interface requires params some tools don't read).
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      'eqeqeq': 'error',
+    },
   },
 
   // 4. Format config (vp fmt) — ported from .prettierrc.

@@ -63,7 +63,7 @@ export function readPackageLicense(packageJsonPath: string): string {
 }
 
 export function collectDependencyNames(manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> }): string[] {
-  return Object.keys({ ...(manifest.dependencies ?? {}), ...(manifest.devDependencies ?? {}) });
+  return Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
 }
 
 export function scanDependencyLicenses(

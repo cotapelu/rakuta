@@ -102,9 +102,9 @@ async function buildCorruptedSessionScenario(): Promise<ChaosScenario[]> {
 
 export async function main(): Promise<number> {
   const root = process.cwd();
-  const cliPath = join(root, "dist", "cli.js");
+  const cliPath = join(root, "dist", "cli.mjs");
   if (!existsSync(cliPath)) {
-    process.stderr.write("❌ dist/cli.js missing – run `npm run build` before the chaos gate\n");
+    process.stderr.write("❌ dist/cli.mjs missing – run `npm run build` before the chaos gate\n");
     return 1;
   }
   const scenarios = [...buildScenarios(), ...(await buildCorruptedSessionScenario())];

@@ -8,34 +8,32 @@
     "node": ">=22.19.0"
   },
   "bin": {
-    "rakuta": "dist/cli.js"
+    "rakuta": "dist/cli.mjs"
   },
   "files": [
     "dist",
     "!dist/**/*.map"
   ],
   "scripts": {
-    "start": "tsx --tsconfig ./tsconfig.json src/main.ts",
+    "start": "node dist/cli.mjs",
     "dev": "vp dev",
     "preview": "vp preview",
+    "build": "npm run generate-custom-models && npm run prepare-build && vp pack && tsx src/tools/release/copy-runtime-assets.ts",
     "generate-custom-models": "tsx scripts/generate-custom-models.ts",
-    "build": "npm run generate-custom-models && npm run prepare-build && tsc -p tsconfig.build.json && tsx src/tools/release/copy-runtime-assets.ts && node -e \"const fs=require('fs');const f='dist/main.js';const c=fs.readFileSync(f,'utf8');if(!c.startsWith('#!')) fs.writeFileSync(f,'#!/usr/bin/env node\\\\n'+c);\" && chmod +x dist/cli.js",
-    "ci": "vp check && vp test run && npm run build",
+    "prepare-build": "rimraf dist && mkdir -p dist/tools/skills dist/extensions",
     "test": "vp test run",
     "test:run": "vp test run",
     "test:ui": "vp test --ui",
     "test:cov": "vp test --coverage",
+    "test:coverage": "vp test --coverage",
     "test:file": "vitest run --reporter=dot",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
-    "lint:clean": "eslint src --ext .ts --cache --cache-location .eslintcache",
     "fmt": "vp fmt",
     "check": "vp check",
     "check:fix": "vp check --fix",
-    "check:clean": "tsc --noEmit && npm run typecheck:tools",
-    "check:fast": "tsc --noEmit --incremental --tsBuildInfoFile .tsbuildinfo",
     "staged": "vp staged",
-    "test:coverage": "vitest --coverage",
+    "ci": "vp check && vp test run && npm run build",
     "secret-scan": "tsx src/tools/security/secret-scan.ts",
     "compliance-check": "tsx src/tools/security/compliance-check.ts",
     "package-audit": "tsx src/tools/release/package-audit.ts",
@@ -44,22 +42,18 @@
     "config-check": "tsx src/tools/release/config-check.ts",
     "observability-check": "tsx src/tools/release/observability-check.ts",
     "cli-smoke": "tsx src/tools/release/cli-smoke.ts",
-    "lint": "vp lint",
     "coverage-gate": "tsx src/tools/release/coverage-gate.ts",
     "quality-budget": "tsx src/tools/release/quality-budget.ts",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
-    "typecheck": "tsc --noEmit",
-    "typecheck:tools": "tsc -p tsconfig.tools.json --noEmit",
-    "check:fast": "tsc --noEmit --incremental --tsBuildInfoFile .tsbuildinfo",
     "clean": "rimraf dist coverage",
-    "prepare": "husky",
-    "prepare-build": "rimraf dist && mkdir -p dist/tools/skills dist/extensions"
+    "prepare": "husky"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.7.0",
     "@earendil-works/pi-coding-agent": "^1.7.0",
-    "@earendil-works/pi-tui": "^1.7.0"
+    "@earendil-works/pi-tui": "^1.7.0",
+    "typescript": "^6.0.3"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
@@ -73,7 +67,6 @@
     "prettier": "^3.8.4",
     "rimraf": "^6.1.3",
     "tsx": "^4.19.0",
-    "typescript": "^6.0.3",
     "typescript-eslint": "^8.61.0",
     "vite-plus": "^1.8.0",
     "vitest": "^5.1.2"

@@ -95,7 +95,7 @@ export function validateProjectConfig(root: string): ConfigFinding[] {
       findings.push({ check: `package.bin.${name}`, detail: `target missing: ${target}` });
     }
   }
-  const requiredScripts = ["build", "test", "lint", "typecheck", "secret-scan", "compliance-check", "package-audit"];
+  const requiredScripts = ["build", "test", "lint", "check", "secret-scan", "compliance-check", "package-audit"];
   for (const script of requiredScripts) {
     if (!manifest.scripts?.[script]) {
       findings.push({ check: `scripts.${script}`, detail: "missing" });

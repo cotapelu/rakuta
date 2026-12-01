@@ -1,5 +1,26 @@
 # Agent Capability Profile & Weaknesses
 
+---
+
+## Cycle 153 Weakness Updates (2026-12-01)
+
+### Beta Type-Checker Produces False Positives
+- **Severity:** HIGH (toolchain risk, mitigated)
+- **Failure mode:** `vp check` with type-check enabled (tsrs@7.1.0-beta) reported 732 errors on a tree tsc calls clean. Two root causes: (1) it type-checks files tsconfig.json deliberately excludes (tests) — scope expansion, not findings; (2) genuine false positives — a parameter used two lines below was reported unused (src/cli/session-store.ts `collectSessionFiles`).
+- **Mitigation:** `check.typeCheck` off; tsc stays the type authority. The speed win was retained where it is real: oxlint 0.55s vs 7.4s.
+- **Rule for future changes:** a replacement tool only earns gate status after its diagnostics match the reference implementation on the same tree. "0.6s and 732 errors" is not "faster".
+
+### Bundler Output Contract vs Path-Based Runtime
+- **Severity:** HIGH (build risk, avoided)
+- **Failure mode:** `vp pack` (rolldown) emits hashed `.mjs` chunks — no `dist/main.js`, no `dist/cli.js`. This package's bin, its dynamic plugin/asset loads (manifest → relative paths into dist), and the package-audit 369-entry contract all depend on tsc's stable per-file layout.
+- **Resolution:** build keeps `tsc -p tsconfig.build.json`; the emit layout is a runtime contract, not a build detail.
+- **Rule for future changes:** before replacing an emitter, diff the artifact layout against every consumer (bin, dynamic imports, published-files gates).
+
+### [RESOLVED] Test Suite Was One Major Behind The Toolchain
+- Vitest 5 rejects `vi.unmock` inside describe blocks (hoisting contract) — 6 files failed on upgrade. Fixed with `vi.doUnmock` / top-level `vi.mock`; the failures were loud and immediate, which is the correct behavior for the linter.
+
+---
+
 *Auto-identified through continuous evolution*
 
 ---

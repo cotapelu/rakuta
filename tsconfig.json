@@ -20,15 +20,17 @@
     // ---- maps & declaration: only on the emit path (tsconfig.build.json) ----
 
     // ---- module resolution ----
-    "baseUrl": ".",
+    // baseUrl removed: oxc's tsgolint rejects it outright ("Option 'baseUrl'
+    // has been removed"). Paths are relative from the config file, which is
+    // also what moduleResolution: bundler expects.
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "paths": {
-      "@extensions/*": ["src/plugin/extensions/*"],
+      "@extensions/*": ["./src/plugin/extensions/*"],
       // Lets sources import the emitted sibling ("./x.js") while the workspace
       // only ever checks out "./x.ts".
-      "*.js": ["*.ts"]
+      "*.js": ["./*.ts"]
     },
 
     // ---- types ----

@@ -192,4 +192,5 @@ async function generate(): Promise<void> {
   }
 }
 
-generate();
+// void: top-level entry of a CLI script; failures exit(1) inside generate().
+void generate();

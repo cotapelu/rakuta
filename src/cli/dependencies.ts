@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findPackageRoot } from "../utils/package-root.js";
 import { type CliOptions } from "./args.js";
 import { agentDir } from "./agent-dir.js";
 import { type CliDependencies, type SessionOperations } from "./run.js";
@@ -18,7 +19,10 @@ export function currentProjectSessionRoot(): string {
 
 export function readPackageVersion(): string {
   try {
-    const packagePath = fileURLToPath(new URL("../../package.json", import.meta.url));
+    // Walk up to the package root instead of a fixed `../../` hop: bundlers
+    // inline this module into dist/cli.mjs, where the fixed hop would point
+    // above the repository (Cycle 154: --version printed "unknown").
+    const packagePath = join(findPackageRoot(dirname(fileURLToPath(import.meta.url))), "package.json");
     const content = readFileSync(packagePath, "utf8");
     return (JSON.parse(content) as { version?: string }).version ?? "unknown";
   } catch {

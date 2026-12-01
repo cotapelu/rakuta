@@ -29,10 +29,11 @@ export async function execute(params: any, ctx: any): Promise<any> {
       ? `❌ Lint errors detected:\n${lintOutput || 'See output'}`
       : `✅ No lint errors`;
 
-    // Run typecheck
+    // Run check (oxlint + tsrs type phase — replaced the standalone tsc
+    // // typecheck script in Cycle 154).
     let typecheckResult: { code: number; stdout: string; stderr: string };
     try {
-      typecheckResult = await ctx.exec('npm', ['run', 'typecheck'], { cwd });
+      typecheckResult = await ctx.exec('npm', ['run', 'check'], { cwd });
     } catch (err: any) {
       typecheckResult = { code: err.code || 1, stdout: err.stdout || '', stderr: err.stderr || String(err) };
     }

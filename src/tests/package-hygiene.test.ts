@@ -92,8 +92,8 @@ describe("auditPackageFiles", () => {
       "package.json",
       "README.md",
       "LICENSE",
-      "dist/cli.js",
-      "dist/main.js",
+      "dist/cli.mjs",
+      "dist/main.mjs",
     ]);
     expect(result.forbiddenFiles).toEqual([]);
     expect(result.tooLarge).toBe(false);
@@ -102,7 +102,7 @@ describe("auditPackageFiles", () => {
 
   it("flags test sources, fixtures and dev directories", () => {
     const result = auditPackageFiles([
-      "dist/cli.js",
+      "dist/cli.mjs",
       "src/main.ts",
       "src/tests/cli.test.ts",
       "src/extensions/__tests__/foo.test.ts",

@@ -110,14 +110,16 @@ Toàn bộ gate (`npm test`, ~3-4 phút với 3400+ test) chỉ cần cho
 pre-commit/CI. Khi đang sửa một module, dùng các lệnh scope bằng cache:
 
 ```bash
-npm run lint          # ESLint có cache: ~33s lần đầu, ~7s các lần sau
-npm run check:fast    # tsc --incremental: ~22s lần đầu, ~8s các lần sau
+npm run check                                   # vp check: lint + type ~0.6-1.4s
 npm run test:file -- src/tests/extensions/context-logger.test.ts   # ~2-3s
 ```
 
+Toolchain là Vite+ (`vp`): `lint`/`check` = oxlint + tsrs, `test` =
+vitest 5 qua vp, `build` = `vp pack`. Toàn bộ gate (~3 phút) chỉ chạy ở
+pre-commit/CI.
+
 Lưu ý: KHÔNG dùng `vitest --no-isolate` hay `--pool=threads` để "cho
 nhanh" — cả hai làm leak state giữa các test file và fail 9-25 test giả.
-File `.eslintcache`/`.tsbuildinfo` đã được gitignore.
 
 ## API Compatibility
 

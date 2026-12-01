@@ -26,14 +26,8 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
-    - name: Lint
-      run: npm run lint
-
-    - name: Type check (src)
-      run: npm run typecheck
-
-    - name: Type check (tooling)
-      run: npm run typecheck:tools
+    - name: Check (lint + type)
+      run: npm run check
 
     - name: Secret scan
       run: npm run secret-scan
