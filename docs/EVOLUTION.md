@@ -4,6 +4,22 @@
 
 ---
 
+## Session 2026-12-01 (Cycles 151-162) — Toolchain Migration + Defect Harvest
+
+**Shape of the session:** started as a coverage-debt campaign, turned into a toolchain migration (Cycles 153-154), then a defect-harvest on the modules the migration and the coverage work exposed.
+
+**Delivered:**
+- Vite+ (vp) toolchain adopted: lint 7.4s→0.6s, build 40s→0.8s, check (lint+type) 1.4s. tsc removed from every gate; `vp pack` emits the published package (per-file `.mjs` entries preserving the path-based plugin/command layout). vitest 4→5 migration.
+- 4 real defects fixed (#23-25 context-logger contract + redaction, #26 boolean example casing, #27 `.js`-specifier graph blind spot, #28 dead observability classification).
+- Coverage: global branches 84.57% → **86.64%**, statements 92.05% → 93.29%; tests 3414 → 3527 (232 files).
+- Debt table (absolute uncovered branches) shrank at the top: context-logger 27→~1, computer-use 32→3, token-saver 32→4, extension.ts 32→16, guideline-generator 29→3, keybinding 25→7.
+
+**Process lessons encoded in AGENT_PROFILE:** bundle-safe path resolution; convention-aware resolvers; consolidated-placeholder consumers; aggregate-delta over line-maps for test targeting; absence-case assertions for report sections.
+
+**Next session's ranked queue** (handler-targeted fixtures, not declaration shapes): `ast_query.ts` (27 — specifier-map arms L133-140, container guard L166-173, formatter L229), `chains.ts` (27 — strategy comparator arms in the quota scorer), `dependency_tree.ts` (26 — defensive guards, mostly unreachable from a real parse; consider deleting with justification), `todos-tool.ts` (25).
+
+---
+
 ## Cycle 154 (2026-12-01): tsc Out, vp pack In — Package Migrates to Pure Vite+
 
 **Final toolchain state:** lint/check = oxlint+tsrs (0.6-1.9s), test = vitest 5 via vp (~3min full, ~2s scoped), build = vp pack (0.8s), pre-commit = check → test:run, CI = check → secret-scan → build → test+coverage → coverage-gate → config-check → audit. No tsc script, no tsconfig.build/tools.
