@@ -128,6 +128,15 @@ export default defineConfig({
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       'eqeqeq': 'error',
     },
+    // Dev scripts print their report to stdout by design; the rule that fires
+    // on production paths has nothing to say there (same layering the vp
+    // guide's eslint example uses for scripts/ and test/).
+    overrides: [
+      {
+        files: ['scripts/**/*.ts', 'scripts/**/*.cjs', 'scripts/**/*.mjs'],
+        rules: { 'no-console': 'off' },
+      },
+    ],
   },
 
   // 4. Format config (vp fmt) — ported from .prettierrc.

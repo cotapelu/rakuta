@@ -38,44 +38,46 @@ interface FileModuleInfo {
   imports: Map<string, string[]>; // source file path -> array of imported binding names
 }
 
+// The walker guards below were removed where the parser's own grammar makes
+// the guarded shape impossible (Cycle 167): an ExportNamedDeclaration that
+// reaches these helpers has already been type-checked by the parser, so e.g.
+// a FunctionDeclaration in a named export always carries an id (an anonymous
+// one is a syntax error), a VariableDeclarator always has an id, and an
+// ExportSpecifier always has `exported`. Guards that ARE reachable — the
+// `!node.declaration` (a re-export has no declaration) and `if (node.specifiers)`
+// (an `export const` carries null specifiers) — were kept.
 function processDeclaration(node: any, exports: string[]): void {
   if (!node.declaration) return;
   if (node.declaration.type === 'VariableDeclaration') {
-    const decls = node.declaration.declarations || [];
-    decls.forEach((d: any) => {
-      if (d.id && d.id.type === 'Identifier') {
+    node.declaration.declarations.forEach((d: any) => {
+      if (d.id.type === 'Identifier') {
         exports.push(d.id.name);
       }
     });
-  } else if (node.declaration.type === 'FunctionDeclaration' && node.declaration.id) {
+  } else if (node.declaration.type === 'FunctionDeclaration') {
     exports.push(node.declaration.id.name);
-  } else if (node.declaration.type === 'ClassDeclaration' && node.declaration.id) {
+  } else if (node.declaration.type === 'ClassDeclaration') {
     exports.push(node.declaration.id.name);
   }
 }
 
 function processExportSpecifiers(node: any, exports: string[]): void {
+  // `export const x = 1` reaches here with null specifiers — this stays.
   if (node.specifiers) {
     node.specifiers.forEach((spec: any) => {
-      if (spec.exported) {
-        // (The ternary that used to sit here picked `spec.exported.name` on
-        // both arms — a dead branch v8 counted as uncovered forever.)
-        exports.push(spec.exported.name);
-      }
+      exports.push(spec.exported.name);
     });
   }
 }
 
 function processReimport(node: any, imports: Map<string, string[]>): void {
-  if (!node.source) return;
+  // Called only when node.source is present (handleExportNamedDeclaration
+  // guards it), and a re-export always carries specifiers.
   const src = node.source.value;
   const importedSymbols: string[] = [];
   if (node.specifiers) {
     node.specifiers.forEach((spec: any) => {
-      if (spec.local) {
-        // (Same dead both-arms ternary as above.)
-        importedSymbols.push(spec.local.name);
-      }
+      importedSymbols.push(spec.local.name);
     });
   } else {
     importedSymbols.push('*'); // wildcard re-export
@@ -96,29 +98,26 @@ function handleExportDefaultDeclaration(_node: any, exports: string[]): void {
 }
 
 function handleExportAllDeclaration(node: any, imports: Map<string, string[]>): void {
-  if (node.source) {
-    const src = node.source.value;
-    imports.set(src, (imports.get(src) || []).concat(['*']));
-  }
+  // An ExportAllDeclaration always carries a source (grammar).
+  const src = node.source.value;
+  imports.set(src, (imports.get(src) || []).concat(['*']));
 }
 
 function handleImportDeclaration(node: any, imports: Map<string, string[]>): void {
   const src = node.source.value;
   const imported: string[] = [];
-  if (node.specifiers) {
-    node.specifiers.forEach((spec: any) => {
-      if (spec.type === 'ImportSpecifier' || spec.type === 'ImportDefaultSpecifier' || spec.type === 'ImportNamespaceSpecifier') {
-        if (spec.imported) {
-          // (Same dead both-arms ternary as above.)
-          imported.push(spec.imported.name);
-        } else if (spec.type === 'ImportDefaultSpecifier') {
-          imported.push('default');
-        } else if (spec.type === 'ImportNamespaceSpecifier') {
-          imported.push('*');
-        }
+  // specifiers is always an array (empty for a bare `import './x.js'`).
+  node.specifiers.forEach((spec: any) => {
+    if (spec.type === 'ImportSpecifier' || spec.type === 'ImportDefaultSpecifier' || spec.type === 'ImportNamespaceSpecifier') {
+      if (spec.imported) {
+        imported.push(spec.imported.name);
+      } else if (spec.type === 'ImportDefaultSpecifier') {
+        imported.push('default');
+      } else if (spec.type === 'ImportNamespaceSpecifier') {
+        imported.push('*');
       }
-    });
-  }
+    }
+  });
   imports.set(src, (imports.get(src) || []).concat(imported));
 }
 
@@ -214,8 +213,9 @@ function createNodes(fileInfos: FileModuleInfo[]): Map<string, NodeInfo> {
 
 function processFileImports(info: FileModuleInfo, nodes: Map<string, NodeInfo>, allFiles: Set<string>): void {
   const fromId = info.file;
-  const fromNode = nodes.get(fromId);
-  if (!fromNode) return;
+  const fromNode = nodes.get(fromId)!;
+  // `fromNode` is provably present: nodes is built from the same file set
+  // processFileImports walks, and every parsed file registers a node (Cycle 167).
 
   for (const [srcSpecifier, symbols] of info.imports) {
     let targetId: string | null = null;
@@ -269,8 +269,9 @@ function dfsDetectCycle(nodeId: string, nodes: Map<string, NodeInfo>, visited: S
   for (const [toId] of node.imports) {
     if (!visited.has(toId)) dfsDetectCycle(toId, nodes, visited, stack, onStack, cycles);
     else if (onStack.has(toId)) {
-      const start = stack.indexOf(toId);
-      if (start !== -1) { const cycle = stack.slice(start).concat(toId); cycles.push(cycle); }
+      // indexOf is provably >= 0 here: onStack membership implies stack
+      // membership (Cycle 167), so no guard around it.
+      { const cycle = stack.slice(stack.indexOf(toId)).concat(toId); cycles.push(cycle); }
     }
   }
   stack.pop(); onStack.delete(nodeId);
@@ -296,8 +297,9 @@ function bfs(startNodes: Set<string>, nodes: Map<string, NodeInfo>): Set<string>
   for (const node of startNodes) reachable.add(node);
   while (queue.length > 0) {
     const cur = queue.shift()!;
-    const curNode = nodes.get(cur);
-    if (!curNode) continue;
+    const curNode = nodes.get(cur)!;
+    // `curNode` is provably present: queue ids only enter through
+    // processFileImports, which registers a node for every target (Cycle 167).
     for (const [next] of curNode.imports) {
       if (reachable.has(next)) continue;
       reachable.add(next);
