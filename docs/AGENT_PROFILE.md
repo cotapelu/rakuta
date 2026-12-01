@@ -2,6 +2,19 @@
 
 ---
 
+## Cycle 170 Weakness Updates (2026-12-01)
+
+### Word-Grep Detection On Tool Output
+- **Severity:** HIGH (fixed this cycle)
+- **Failure mode:** `system.audit` decided "lint FAIL" with a bare-word regex over the linter's output. The clean-run summary line ("Found 0 errors and 21 warnings") contains the word, so the gate reported failure on a green tree — and, inverted, any tool whose error text avoids the literal word would be reported clean.
+- **Rule for future changes:** a check's verdict is the tool's EXIT CODE, parsed structure, or nothing. Never a substring match over human-readable output that the tool also uses to summarize success. And a tool whose pass/fail detection is a heuristic MUST have a test feeding it the real summary of a passing run.
+
+### Name-Sibling Modules Confuse Test Coverage Accounting
+- `capabilities/audit.ts` exists twice (`codebase/` and `system/`). The `audit*.test.ts` files covered one; the other had zero tests, and the gap was invisible because grep for "audit" found plenty of activity.
+- **Rule:** when two modules share a basename, coverage accounting must name the path, not the basename. Scheduled: audit the debt table for other same-basename blind spots (e.g. `index.ts`, `registry.ts`).
+
+---
+
 ## Cycle 169 Weakness Updates (2026-12-01)
 
 ### Linter Feature Parity Is Not A Given

@@ -4,6 +4,27 @@
 
 ---
 
+## [2026-12-01] Cycle 170 - Mở Dimension Mới: system.audit Chạy Thật + Bug #30
+
+- **Mở dimension mới** (theo checkpoint cycle 169): chạy system audit (GOAL §11)
+  của chính repo end-to-end qua host ctx thật (execFile).
+- **Bug thật #30** rơi ra ngay: capability quyết định lint FAIL bằng grep
+  `/\berror\b/i` trên output — mà dòng summary của run SẠCH đọc
+  "Found 0 errors and 21 warnings" → báo lỗi trên tree sạch. Đây là lỗi
+  detection của chính công cụ audit, không phải của repo. Fix: exit-code.
+- **Bug phụ**: host thiếu `ctx.exec` nhận TypeError stack thô làm report →
+  error actionable (GOAL §4.5 format).
+- **Root cause của việc bug sống sót**: system.audit **không có test nào**
+  (tests `audit*.test.ts` đều cover `codebase.audit` — filenamesibling).
+- **Tests**: 8 test — PASS cho warning-only run (regression test #30), FAIL
+  theo exit code, type + security PASS/FAIL, đúng 3 command chạy, thrown-exec
+  fallback, isError semantics.
+- **Coverage Delta**: system/audit.ts 0 test → branches 51% → **84.44%**
+  (isolated). Global branches 86.94% (denominator +50 do quality-budget native
+  rewrite cycle 169). Tests 3581 → 3589 (237 files).
+
+---
+
 ## [2026-12-01] Cycle 169 - Toolchain Migration Hoàn Tất: eslint Removed
 
 - **Câu hỏi từ cycle 168**: 4 budget rules có khôi phục được trong vp không?
