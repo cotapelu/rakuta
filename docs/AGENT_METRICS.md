@@ -4,6 +4,28 @@
 
 ---
 
+## [2026-12-01] Cycle 169 - Toolchain Migration Hoàn Tất: eslint Removed
+
+- **Câu hỏi từ cycle 168**: 4 budget rules có khôi phục được trong vp không?
+  **Trả lời bằng positive control**: oxlint KHÔNG implement
+  max-lines-per-function / complexity / max-depth / require-await — plant
+  function 34 dòng + decision points >10 → 0 diagnostics. Không khôi phục
+  được trong vp.
+- **Hệ quả**: eslint có đúng 1 consumer còn lại — quality-budget gate
+  (ESLint API). Port gate sang **native analyser**
+  (`quality-gate-analysis.ts`, cùng parser `codebase.quality_gate` đang
+  dùng): đo function >20 dòng + complexity >10 trên src/**/*.ts (trừ tests/
+  declarations).
+- **Re-baseline có biện chứng**: 212 length / 66 complexity. Delta semantics
+  ghi rõ: eslint skip blanks/comments → 164; native raw line span → 212;
+  decision counting khác nhau → 66 vs 80.
+- **Xoá**: eslint + @typescript-eslint/* + globals devDeps +
+  `eslint.config.js`. Repo giờ **đúng một toolchain**.
+- **Verify**: budget 212/212 + 66/66 pass; vp check 0 errors; 3581 tests
+  (236 files) xanh.
+
+---
+
 ## [2026-12-01] Cycle 168 - Gate Regression Caught: Rules Mất Khi Migration
 
 - **Audit migration (cycle 153/154) và phát hiện regression thật**: rebuild

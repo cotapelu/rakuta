@@ -2,6 +2,19 @@
 
 ---
 
+## Cycle 169 Weakness Updates (2026-12-01)
+
+### Linter Feature Parity Is Not A Given
+- **Severity:** MEDIUM (resolved)
+- **Finding:** four ESLint-core budget rules (complexity, max-lines-per-function, max-depth, require-await) have NO oxlint equivalent in this vp version — proven with a planted violating function producing zero diagnostics, not inferred from the rule list.
+- **Consequence handled:** the quality-budget gate moved from the ESLint API to the repository's own native analyser, and eslint left the dependency tree entirely.
+- **Rule for future changes:** before promising a rule set survives a toolchain swap, plant one violation per rule and watch the new tool flag it. Rules the new linter cannot express are not "warnings to restore later" — they are a measurement decision (find a native measurer or drop the rule).
+
+### Semantic Delta When Swapping A Measurer
+- The native analyser and ESLint count the same violations differently (raw line span vs skip-blank/comments; different decision-point sets). A budget re-baseline under a new measurer MUST document the delta, or the next reader cannot tell debt-growth from definition-change.
+
+---
+
 ## Cycle 168 Weakness Updates (2026-12-01)
 
 ### Toolchain Migration Silently Dropped The Rule Set
