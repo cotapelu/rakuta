@@ -176,7 +176,15 @@ async function parseFile(cwd: string, fileRel: string): Promise<ParsedFile | nul
 function resolveCallee(call:{callerKey:string;calleeLocal:string},callerPF:ParsedFile,imports:Map<string,{source:string;original:string}>,absToFuncs:Map<string,Map<string,CallGraphNode>>):CallGraphNode|null{
   const imp=imports.get(call.calleeLocal);
   if(imp){
-    const callerDir=dirname(callerPF.fileAbs),base=resolve(callerDir,imp.source),candidates=[base,base+'.ts',base+'.tsx',base+'.js',base+'.jsx',resolve(base,'index.ts'),resolve(base,'index.js')];
+    const callerDir=dirname(callerPF.fileAbs),base=resolve(callerDir,imp.source);
+    // TS/NodeNext convention: `import './lib.js'` names the compiled sibling, so
+    // in a source tree the file is './lib.ts'. Without probing the extension-
+    // stripped stem first, every .js-specifier import resolved to nothing and
+    // the graph lost all cross-file edges for the repo's import style
+    // (defect #29 — the same blind spot as dependency_tree's #27).
+    const jsExt=/\.(js|jsx)$/.exec(imp.source);
+    const stem=jsExt?base.slice(0,-jsExt[1].length-1):base;
+    const candidates=[stem+'.ts',stem+'.tsx',base,base+'.ts',base+'.tsx',base+'.js',base+'.jsx',resolve(base,'index.ts'),resolve(base,'index.js')];
     for(const cand of candidates){ const funcs=absToFuncs.get(cand); if(!funcs) continue; const found=[...funcs.values()].find(node=>node.name===imp.original)||null; if(found) return found; }
     return null;
   }
@@ -209,7 +217,12 @@ async function collectAllFiles(cwd:string,roots:string[],depth:number,includeCro
     if(includeCrossFile&&currentDepth>0){
       const nextDepth=currentDepth-1;
       for(const imp of pf.imports.values()){
-        const callerDir=dirname(pf.fileAbs), base=resolve(callerDir,imp.source), candidates=[base,base+'.ts',base+'.tsx',base+'.js',base+'.jsx',resolve(base,'index.ts'),resolve(base,'index.js')];
+        const callerDir=dirname(pf.fileAbs), base=resolve(callerDir,imp.source);
+        // .js specifiers name compiled siblings; probe the .ts source first
+        // (defect #29 — without this the traversal never visits the target).
+        const jsExt=/\.(js|jsx)$/.exec(imp.source);
+        const stem=jsExt?base.slice(0,-jsExt[1].length-1):base;
+        const candidates=[stem+'.ts',stem+'.tsx',base,base+'.ts',base+'.tsx',base+'.js',base+'.jsx',resolve(base,'index.ts'),resolve(base,'index.js')];
         await processCandidates(candidates,cwd,visited,visitFile,nextDepth);
       }
     }
