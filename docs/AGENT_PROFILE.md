@@ -2,6 +2,19 @@
 
 ---
 
+## Cycle 166 Weakness Updates (2026-12-01)
+
+### Duplicated Resolution Logic — Fix One, Miss The Other
+- **Severity:** HIGH (fixed this cycle)
+- **Failure mode:** defect #29 lived in TWO copies of the same candidate list (`resolveCallee` and `collectAllFiles`). Fixing the first left every cross-file edge broken; only the test run — not the code review — proved the second copy existed.
+- **Rule for future changes:** when a defect is a *pattern* (specifier resolution, path walking, escape handling), grep the whole codebase for the pattern before writing the fix, and make the red test exercise every call path (resolution AND traversal), not just the one you found first.
+
+### Feature Tested Only In Its Convenient Shape
+- `call_graph`'s main suite used extensionless imports; `dependency_tree`'s original suite avoided `.js` specifiers. Both capabilities were blind for the repo's own import convention for months. A fixture written the way the *test author* writes imports is not a fixture written the way the *codebase* imports.
+- Rule: for any code that resolves module specifiers, the fixture MUST use `.js` specifiers — that is the convention the shipped code and its consumers use.
+
+---
+
 ## Cycle 160 Weakness Updates (2026-12-01)
 
 ### Branch-Site Maps Lie; Aggregates Don't

@@ -4,6 +4,25 @@
 
 ---
 
+## [2026-12-01] Cycle 166 - Defect #29: call_graph .js Specifier (2 chỗ) + 80.34%→85.95%
+
+- **Bug thật #29** (cùng lớp #27, và có **2** chỗ chứa candidate list):
+  `resolveCallee` VÀ `collectAllFiles` đều probe specifier literal → import
+  `./lib.js` không resolve → graph mất toàn bộ cross-file edge. Main suite chỉ
+  dùng import extensionless nên không bắt được. Fix cả 2 chỗ: probe stem `.ts`/
+  `.tsx` trước, probe literal giữ lại cho file .js thật.
+- **Tests**: 9 — method-body calls, named function expressions (arrow gán
+  const KHÔNG có tên → call quy cho function encloses — pin limitation, cùng
+  shape ast_query parent filter), computed method keys, aliased/default
+  imports, .js edge, callee-name filter, limit, entry-point prune.
+- **Coverage Delta**: call_graph branches 80.34% → **85.95%** (gap 23 → 17);
+  global 86.90% → **86.99%**. Tests 3576 → 3585 (236 files).
+- **Quy trình**: red trước (3 cross-file test fail) → fix chỗ 1 → vẫn fail →
+  đọc traversal → phát hiện chỗ 2 → green. Lesson: grep toàn bộ call-site
+  của pattern, đừng fix chỗ đầu tiên tìm thấy.
+
+---
+
 ## [2026-12-01] Cycle 165 - todos-tool 92.13%→93.39%
 
 - **Task**: `todos-tool.ts` — 25 gap (92.13%). 2 suite cũ để hở: state class
