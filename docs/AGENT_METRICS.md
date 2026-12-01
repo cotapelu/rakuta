@@ -4,6 +4,22 @@
 
 ---
 
+## [2026-12-01] Cycle 157 - guideline-generator 69.47%→96.84% (+1 bug)
+
+- **Task**: `capability-system/guideline-generator.ts` — 29 gap (69.47%),
+  "chưa từng có test riêng" (TODO ghi từ nhiều vòng). Module pure: schema →
+  prompt guidelines.
+- **Bug thật #26** rơi ra khi viết test: `getBooleanExample` so khớp
+  case-sensitive — `"Watch mode"` → false nhưng `"watch mode"` → true,
+  trong khi `getStringExample` đã lowercase. Example sai hướng còn tệ hơn
+  không có. Fix: lowercase trước so khớp; pin cả 2 dạng.
+- **Coverage Delta**: module branches 69.47% → **96.84%**; global branches
+  85.88% → **86.23%**, stmts 92.89%. Tests 3477 → 3496 (228 files).
+- **Quy trình**: 2 fail đầu — 1 do test sai (variations cap 3 = a:true,
+  a:false, b:[] chứ không phải cả enum), 1 là bug thật ở trên.
+
+---
+
 ## [2026-12-01] Cycle 156 - token-saver Wire Walkers 71.92%→96.49%
 
 - **Task**: `ofm-provider/token-saver/index.ts` — 32 gap (71.92%), top bảng

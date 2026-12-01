@@ -91,7 +91,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 
 > **Cycle 155 (done):** pin vitest/coverage-v8 5.1.1 — `vp test --coverage` chết từ cycle 153 do mismatch version với bản vite-plus bundle. `capability-system/extension.ts` 68% → **84%** branch (15 test). Global branch 85.29% → **85.51%**.
 >
-> **Cycle 156 (done):** `token-saver/index.ts` 71.92% → **96.49%** (19 test, mock filter deterministic, cover messages/responses wire guards). Global branch 85.51% → **85.88%**. Bảng xếp gap tuyệt đối còn: guideline-generator.ts (29, chưa từng có test riêng), dependency_tree.ts (29), audit.ts (28), ast_query.ts (27), chains.ts (27), keybinding-extension.ts (25).
+> **Cycle 156 (done):** `token-saver/index.ts` 71.92% → **96.49%** (19 test, mock filter deterministic, cover messages/responses wire guards). Global branch 85.51% → **85.88%**.
+>
+> **Cycle 157 (done):** `guideline-generator.ts` 69.47% → **96.84%** (19 test, suite riêng đầu tiên) + **bug #26**: getBooleanExample case-sensitive. Global branch 85.88% → **86.23%**. Bảng xếp gap tuyệt đối còn: dependency_tree.ts (29), audit.ts (28), ast_query.ts (27), chains.ts (27), keybinding-extension.ts (25).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 
