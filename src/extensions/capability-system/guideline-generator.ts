@@ -242,9 +242,13 @@ function getStringExample(prop: any, description: string): any {
 }
 
 function getBooleanExample(description: string): boolean {
-  // Common boolean defaults from description
-  if (description.includes("enable") || description.includes("watch") || description.includes("verbose")) return true;
-  if (description.includes("dry run") || description.includes("quiet")) return false;
+  // Common boolean defaults from description. Lowercased first: getStringExample
+  // already does this, and a schema author writing "Watch mode" (natural
+  // capitalisation) got the opposite default from "watch mode" — an example
+  // arguing for the wrong value is worth less than none.
+  const lower = description.toLowerCase();
+  if (lower.includes("enable") || lower.includes("watch") || lower.includes("verbose")) return true;
+  if (lower.includes("dry run") || lower.includes("quiet")) return false;
   return false;
 }
 
