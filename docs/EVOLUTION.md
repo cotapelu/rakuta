@@ -4,6 +4,19 @@
 
 ---
 
+## Cycle 151 (2026-12-01): Security-Coverage Gap — Context-Logger
+
+**Method change:** the debt list was ranked by *percentage* for many rounds, which hid `context-logger.ts` (27 uncovered branches at 3.57%) behind a module that looked "mostly done" by line count. Ranking by **absolute uncovered branch count** surfaced it.
+
+- Ported the vendor `context-logger` test suite that src never carried over (9 tests, fs + SDK faked so no real file is written and the home dir is untouched).
+- Module: 3.57% → 96.42% branch, 20% → 100% statement. Global branches 84.57% → 84.91%.
+- Tests 3414 → 3423 (224 files), all green; lint 0 errors; typecheck clean.
+- **Discovered contract defect (documented, not fixed):** the extension reads `event.payload.context`, but the SDK's `before_provider_request` payload is the provider request params — so the logged `"context"` is `null` in practice. Fixing it changes the log format; scheduled as the next cycle's decision item (root cause + restore plan recorded in AGENT_PROFILE.md, Cycle 151).
+
+**Trajectory:** security-relevant modules get tests before further feature work; remaining ranked gaps: token-saver/index.ts (32), computer-use.ts (32), extension.ts (30), guideline-generator.ts (29), dependency_tree.ts (29), chains.ts (29), audit.ts (28).
+
+---
+
 ## Current State (Phases 1-27 Complete)
 
 **All Core Phases 1-20 (Complete):

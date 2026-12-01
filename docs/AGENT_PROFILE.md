@@ -802,6 +802,19 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 - **Resolution:** Gate 18 runs 500 concurrent registrations/updates/reads and fails on inconsistency.
 - **Rule for future changes:** every shared registry needs a concurrency assertion in the gate pipeline.
 
+## Cycle 151 Weakness Updates (2026-12-01)
+
+### Vendor Tests Not Ported To Src
+- **Severity:** HIGH (resolved in Cycle 151)
+- **Failure mode:** `vendor/tau/addon/extensions/__tests__/context-logger.test.ts` existed and pinned the PII-redaction contract, but `src/extensions/context-logger.ts` (ported logic) shipped without it, leaving the module at 3.57% branch / 20% statement coverage — the one module on the request path whose correctness is a security control.
+- **Resolution:** ported the suite (9 tests) with two adaptations: fake the SDK so `getAgentDir()` cannot reach the machine home dir, and assert the failure path through `logger.error` (src already migrated off `console.error`). Module now 96.42% branch / 100% statement.
+- **Rule for future changes:** when porting a vendor module, port its `__tests__` in the same change. A security-relevant module without its tests is unverified code by definition.
+
+### Context-Logger Payload Contract (observed, not fixed)
+- **Severity:** MEDIUM
+- **Observation:** the extension casts `event.payload` to `{ model, context, options }`, but the SDK's `before_provider_request` event payload is the provider request params (e.g. `{ model, messages, tools }` for anthropic/openai paths in pi-ai) — `payload.context` is undefined for essentially every provider, so the log line writes `"context": null` and never captures the system prompt/messages/tools the extension exists to capture.
+- **Status:** NOT FIXED this cycle — pinning the current (broken) observable behaviour is the honest first step; a fix changes the log format and needs a decision on whether to log the full provider params instead. Logged here per GOAL §5.1 (preserve, document root cause, plan restore) and tracked for the next cycle.
+
 ## Cycle 150 Weakness Updates (2026-11-27)
 
 ### Session Management Was Only Reachable From The TUI

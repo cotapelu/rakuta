@@ -4,6 +4,37 @@
 
 ---
 
+## [2026-12-01] Cycle 151 - Context-Logger Security Tests
+
+- **Type**: Violation Fix (Security) + Proactive Improvement (Coverage)
+- **Priority**: CRITICAL (PII redaction module at 3.57% branch coverage)
+- **Duration**: ~15 minutes
+- **Status**: ✅ Success
+- **Test Delta**: +9 tests (total 3423, 224 files)
+- **Coverage Delta**:
+  - `context-logger.ts`: branches 3.57% → **96.42%**, statements 20% → **100%**, functions 100%
+  - Global branches: 84.57% → **84.91%** (6374/7506)
+  - Global statements: 92.05% → **92.30%**
+  - Global functions: 93.31% → **93.39%**
+  - Global lines: 93.35% → **93.62%**
+- **Security**: PII redaction behaviour now pinned by tests — emails, SSNs,
+  10+ digit phone numbers, quoted `api_key/token/secret/password` values,
+  and secret-named object keys are all asserted to be redacted before any
+  context reaches the log file; write failures are asserted to stay
+  non-fatal (request flow never breaks).
+- **Method**: vendor (`tau/addon`) had a test suite for this module that src
+  never ported; ported it with two adaptations — the SDK is faked so
+  `getAgentDir()` cannot touch the machine home dir, and the failure path
+  asserts `logger.error` (src already migrated off `console.error`).
+  fs is faked so the relative default log path never writes into the repo.
+- **Notes**: 1 branch left uncovered (`|| ".pi"` fallback on line 10) — same
+  class of unreachable-or-default guard accepted in prior rounds.
+  Remaining largest absolute branch gaps: token-saver/index.ts (32),
+  computer-use.ts (32), extension.ts (30), guideline-generator.ts (29),
+  dependency_tree.ts (29), chains.ts (29), audit.ts (28).
+
+---
+
 ## Current Iteration Summary
 
 **Date:** 2026-07-15 (Cycle 40 - Security Gap Closure)
