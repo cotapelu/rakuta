@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import vitestConfig from "../../vitest.config.js";
+import viteConfig from "../../vite.config.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const makefile = readFileSync(join(root, "Makefile"), "utf8");
@@ -92,7 +92,7 @@ describe("quality gate pipeline", () => {
   });
 
   it("enforces at least 80 percent coverage on every metric", () => {
-    const thresholds = vitestConfig.test?.coverage?.thresholds?.global as
+    const thresholds = viteConfig.test?.coverage?.thresholds?.global as
       | Record<string, number>
       | undefined;
 

@@ -148,6 +148,6 @@ describe('Codebase Indexer Tool', () => {
     const { codebaseIndexTool } = await import('../../tools/indexer/index.js');
     const result: any = await codebaseIndexTool.execute('call', { query: 'anything' }, undefined, undefined, undefined);
     expect(result.details?.status).toBe('success');
-    vi.unmock('../../tools/indexer/ast-scanner.js');
+    vi.doUnmock('../../tools/indexer/ast-scanner.js');
   });
 });

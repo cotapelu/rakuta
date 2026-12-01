@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-01T12:02:59.819Z
+// Generated: 2026-12-01T15:41:43.458Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1461,9 +1461,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.041,
-        output: 0.148,
-        cacheRead: 0.021,
+        input: 0.04704,
+        output: 0.16954,
+        cacheRead: 0.0125,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -4946,9 +4946,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.03,
-        output: 0.044,
-        cacheRead: 0.027,
+        input: 0.0425,
+        output: 0.0625,
+        cacheRead: 0.03825,
         cacheWrite: 0,
       },
       contextWindow: 262144,

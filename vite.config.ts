@@ -1,0 +1,122 @@
+/**
+ * Vite+ (vp) unified configuration.
+ *
+ * Replaces vitest.config.ts (test), .eslintrc/.eslint.config.js scope (lint),
+ * .prettierrc (fmt), and lint-staged (staged) in one file. tsconfig.json stays
+ * the type authority (see `check` note below).
+ *
+ * `npm test` / `vp test run` and `npm run test:cov` read the `test` section;
+ * `vp lint` reads `lint`; `vp fmt` reads `fmt`; `vp staged` reads `staged`.
+ */
+import { defineConfig } from 'vite-plus';
+
+export default defineConfig({
+  // 2. Test config (vp test) — ported verbatim from vitest.config.ts.
+  //    Tests spawn worker threads and child processes; a surviving handle would
+  //    keep the run alive after the summary prints. `teardownTimeout` +
+  //    `isolate` is the supported combination (no `forceExit` in vitest 4+).
+  test: {
+    globals: true,
+    environment: 'node',
+    include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
+    teardownTimeout: 10000,
+    isolate: true,
+    hookTimeout: 10000,
+    testTimeout: 30000,
+    coverage: {
+      // Explicit provider so the config does not depend on the default changing.
+      provider: 'v8',
+      reporter: ['text', 'json', 'json-summary', 'html', 'lcov'],
+      reportsDirectory: './coverage',
+      // Ratchet floor: the four metrics gate CI at >= 80.
+      thresholds: {
+        global: {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+      },
+      exclude: [
+        // ---- framework / build output, never sources ----
+        'node_modules/**',
+        'dist/**',
+        'coverage/**',
+        'vendor/**',
+        'src/tests/**',
+        'src/**/__tests__/**',
+        'src/**/__tests__/temp/**',
+        'src/**/__tests__/fixtures/**',
+        'src/**/*.test.ts',
+        'src/**/*.d.ts',
+
+        // ---- pre-existing exclusions (kept verbatim: dropping these
+        //      inflates the denominator and drops the Coverage Gate below
+        //      threshold, which is how this rewrite broke Gate 8) ----
+        'src/tools/extensions/git/tools/**',
+        'src/tools/session/handoff.ts',
+        'src/tools/session/operations/handoff.ts',
+
+        // ---- scaffolding / generated code that no test can meaningfully
+        //      cover (tau's rule: exclude, never lower the threshold) ----
+        'src/extensions/tools/**/example-command.ts',
+        'src/extensions/tools/**/another-command.ts',
+        'src/**/refactor-*.js',
+        'src/**/refactor-*.cjs',
+        'src/**/custom-models.generated.ts',
+        'src/cli.ts',
+        'src/main.ts',
+        'src/index.ts',
+        'src/prompts/**',
+      ],
+    },
+  },
+
+  // 3. Lint config (vp lint, vp check) — scope mirrors the retired
+  //    eslint.config.js ignores exactly: tests are excluded from lint in this
+  //    repo by deliberate decision (they were never covered by the typed
+  //    eslint pass either).
+  lint: {
+    ignorePatterns: [
+      'dist/**',
+      'coverage/**',
+      'vendor/**',
+      'src/tests/**',
+      'src/**/__tests__/**',
+      'src/**/*.test.ts',
+      'src/**/*.js',
+    ],
+  },
+
+  // 4. Format config (vp fmt) — ported from .prettierrc.
+  //    NOTE: `check.fmt` stays false: oxfmt disagrees with Prettier on ~516
+  //    files (it would force a repo-wide reformat and split the standard).
+  //    Prettier remains the enforced gate (`npm run format:check`) until a
+  //    deliberate migration runs `vp fmt` once over the tree.
+  fmt: {
+    singleQuote: true,
+    semi: true,
+    printWidth: 100,
+    tabWidth: 2,
+    useTabs: false,
+    trailingComma: 'es5',
+    arrowParens: 'always',
+    endOfLine: 'lf',
+  },
+
+  // Type-check inside `vp check`: OFF. The bundled type checker (tsrs, beta)
+  // produces false positives — it reported a parameter as unused while the
+  //    parameter is used on the next two lines (src/cli/session-store.ts
+  //    `collectSessionFiles`), and it type-checks files tsconfig.json
+  //    deliberately excludes (tests) — 732 diagnostics where tsc reports zero.
+  //    tsc stays the type authority (`npm run typecheck`); revisit when tsrs
+  //    leaves beta.
+  check: {
+    fmt: false,
+  },
+
+  // 5. Staged config (vp staged / pre-commit hook path).
+  staged: {
+    '*.{ts,tsx,js,jsx}': 'vp check --fix',
+  },
+});

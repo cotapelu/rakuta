@@ -10,6 +10,6 @@ describe('Codebase Indexer Error Handling', () => {
     const result = await codebaseIndexTool.execute('call', { query: 'test' }, undefined, undefined, { cwd: process.cwd() });
     expect(result.details?.status).toBe('error');
     expect(result.content[0].text).toContain('Error: scan failure');
-    vi.unmock('../../tools/indexer/ast-scanner.js');
+    vi.doUnmock('../../tools/indexer/ast-scanner.js');
   });
 });

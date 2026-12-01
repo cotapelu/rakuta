@@ -102,7 +102,7 @@ export function validateProjectConfig(root: string): ConfigFinding[] {
     }
   }
   findings.push(...validateTsConfig(root));
-  findings.push(...validateVitestConfig(root));
+  findings.push(...validateViteConfig(root));
   findings.push(...validateMakefile(root));
   return findings;
 }
@@ -121,10 +121,12 @@ function validateTsConfig(root: string): ConfigFinding[] {
   return [];
 }
 
-function validateVitestConfig(root: string): ConfigFinding[] {
-  const path = join(root, "vitest.config.ts");
+function validateViteConfig(root: string): ConfigFinding[] {
+  // Coverage thresholds now live in vite.config.ts (vite-plus consolidates
+  // vitest/eslint/prettier/staged config); the check moved with them.
+  const path = join(root, "vite.config.ts");
   if (!existsSync(path)) {
-    return [{ check: "vitest.config.ts", detail: "missing" }];
+    return [{ check: "vite.config.ts", detail: "missing" }];
   }
   const content = readFileSync(path, "utf8");
   const thresholds = ["statements", "branches", "functions", "lines"];
