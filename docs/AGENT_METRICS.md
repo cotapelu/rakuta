@@ -4,6 +4,28 @@
 
 ---
 
+## [2026-12-01] Cycle 163 - ast_query Handler Arms 82.11%→89.92%
+
+- **Task**: quay lại `ast_query.ts` với phương pháp ĐÚNG (lesson vòng 160):
+  nhắm handler sites aggregate báo (export-name derivation, container
+  climb, matcher guards) thay vì declaration shapes.
+- **Refactor**: xoá 3 arm unreachable trong `getExportNameFromDeclaration`
+  (TSTypeAlias/Interface/Enum nằm SAU `if (dec.id) return` — cả 3 loại node
+  đều có `id`). -6 branch sites.
+- **Tests**: 11 test — multi-declarator join, destructured-empty fallback,
+  literal default short-circuit, MethodDefinition→ClassBody→class climb,
+  class-expression container, matcher guards (name/parent/limit).
+- **2 giả định sai bị bắt** (pin hành vi thật): literal default export tên
+  `'default'` không qua derivation; parent filter CHỈ match class members
+  vì walker container = AST parent (function trong body có container =
+  BlockStatement).
+- **Coverage Delta**: module branches 82.11% → **89.92%** (gap 27 → 12);
+  global branches 86.64% → **86.79%**. Tests 3527 → 3538 (233 files).
+- **Còn lại của module**: 12 gap — FunctionExpression/Arrow container arms
+  (gần unreachable qua AST-parent walker), formatter line arms (L229).
+
+---
+
 ## [2026-12-01] Cycle 161 - keybinding Wiring 65.75%→90.41%
 
 - **Task**: chọn `keybinding-extension.ts` thay vì `chains.ts` dù cùng 25-27

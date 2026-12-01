@@ -101,7 +101,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 >
 > **Cycle 160 (done):** `ast_query.ts` — 11 test pin declaration shapes, **aggregate không đổi** (82.11%): mọi nhánh chạm đã cover; lesson: chọn target từ aggregate delta, không từ line map.
 >
-> **Cycle 161 (done):** `keybinding-extension.ts` — chọn theo statement coverage (60.6%) thay vì gap count; 10 test drive toàn bộ wiring (loadKeybindings/buildKeyToCmd/handleInputData/register). Module 65.75% → **90.41%** branch, 60.6% → 93.93% stmt. Global branch 86.40% → **86.64%**. Bảng xếp gap tuyệt đối còn: ast_query.ts (27), chains.ts (27), dependency_tree.ts (26), todos-tool.ts (25).
+> **Cycle 161 (done):** `keybinding-extension.ts` — chọn theo statement coverage (60.6%) thay vì gap count; 10 test drive toàn bộ wiring (loadKeybindings/buildKeyToCmd/handleInputData/register). Module 65.75% → **90.41%** branch, 60.6% → 93.93% stmt.
+>
+> **Cycle 163 (done):** `ast_query.ts` — nhắm handler sites (lesson vòng 160): export-name derivation, container climb, matcher guards; xoá 3 arm unreachable. Module 82.11% → **89.92%** (gap 27 → 12), ra khỏi top debt. Global branch 86.64% → **86.79%**. Bảng xếp gap tuyệt đối còn: chains.ts (27), dependency_tree.ts (26), todos-tool.ts (25), call_graph.ts (23), transport.ts (23).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 
