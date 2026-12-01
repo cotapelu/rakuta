@@ -207,14 +207,19 @@ export async function execute(params: { includeTests?: boolean }, ctx: any): Pro
     soc2: hasSOC2 ? ('compliant' as const) : ('gap' as const)
   } as const;
 
-  // Observability gaps (reuse from auditObservability)
+  // Observability gaps (reuse from auditObservability). Classify by the
+  // issue's own text: every issue this dimension emits carries the
+  // consolidated location "multiple files", so matching on location made all
+  // three branches dead and the report's Observability Gaps section never
+  // rendered (defect #28).
   const observability: AuditReport['observabilityGaps'] = { missingLogs: [], missingMetrics: [], missingAlerts: [] };
   for (const dim of dimensions) {
     if (dim.name === "Observability & Monitoring") {
       for (const issue of dim.issues) {
-        if (issue.location.includes('logs')) observability.missingLogs.push(issue.location);
-        if (issue.location.includes('metrics')) observability.missingMetrics.push(issue.location);
-        if (issue.location.includes('health')) observability.missingAlerts.push(issue.location);
+        const text = `${issue.rootCause} ${issue.fix} ${issue.testCase}`.toLowerCase();
+        if (text.includes('log')) observability.missingLogs.push(issue.location);
+        if (text.includes('metric') || text.includes('prometheus')) observability.missingMetrics.push(issue.location);
+        if (text.includes('health') || text.includes('alert')) observability.missingAlerts.push(issue.location);
       }
     }
   }
