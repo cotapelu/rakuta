@@ -2,6 +2,12 @@
  * Unit tests for the context logger extension: PII redaction, the disabled
  * flag, the default path and the failure path.
  *
+ * Payload shape pinned from pi-ai (anthropic-messages/buildParams): the
+ * before_provider_request payload is the PROVIDER REQUEST PARAMS
+ * ({ model, messages, system?, tools?, max_tokens, stream }) — not the
+ * { model, context, options } triple the logger was originally written
+ * against, so `context` used to be logged as null forever.
+ *
  * fs is faked: the default log path is RELATIVE to the process cwd, and a real
  * write would land inside the repository (vendor finding N-93). The SDK is
  * faked so `getAgentDir()` cannot touch the machine's home directory.
@@ -46,15 +52,14 @@ async function loggedEntry(flags: Record<string, unknown>, payload: unknown) {
 }
 
 const PII_PAYLOAD = {
-  model: { id: 'm1' },
-  context: {
-    messages: [
-      { role: 'user', content: 'mail jane@example.com, SSN 123-45-6789, phone 0123456789' },
-      { role: 'tool', content: 'api_key: "sk-abcdef123456"' },
-    ],
-    password: 'hunter2',
-  },
-  options: {},
+  model: 'm1',
+  messages: [
+    { role: 'user', content: 'mail jane@example.com, SSN 123-45-6789, phone 0123456789' },
+    { role: 'tool', content: 'api_key: "sk-abcdef123456"' },
+  ],
+  system: 'You are a helper. password: correcthorsebatterystaple',
+  max_tokens: 1024,
+  stream: true,
 };
 
 beforeEach(() => {
@@ -83,8 +88,19 @@ describe('contextLogger', () => {
     expect(appended[0].file).toBe(logFile);
     expect(appended[0].data.endsWith('\n')).toBe(true);
     const entry = JSON.parse(appended[0].data.trim());
-    expect(entry.model).toEqual({ id: 'm1' });
+    expect(entry.model).toBe('m1');
     expect(entry.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('logs the provider request params as context (never null)', async () => {
+    const entry = await loggedEntry({ contextLogFile: 'x.log' }, PII_PAYLOAD);
+    expect(entry.context).not.toBeNull();
+    expect(entry.context.messages).toHaveLength(2);
+    expect(entry.context.system).toContain('[REDACTED_SECRET]');
+    // Conservative over-redaction: any key CONTAINING 'token' (max_tokens)
+    // has its value redacted — a safe false positive, pinned as behaviour.
+    expect(entry.context.max_tokens).toBe('[REDACTED]');
+    expect(entry.context.stream).toBe(true);
   });
 
   it('redacts emails, SSNs, phone numbers and quoted secret values', async () => {
@@ -96,37 +112,57 @@ describe('contextLogger', () => {
 
   it('redacts values of keys named like secrets', async () => {
     const entry = await loggedEntry({ contextLogFile: 'x.log' }, PII_PAYLOAD);
-    expect(entry.context.password).toBe('[REDACTED]');
+    expect(entry.context.system).toBe('You are a helper. [REDACTED_SECRET]');
+  });
+
+  it('redacts secret values inside strings, quoted and unquoted', async () => {
+    const entry = await loggedEntry({ contextLogFile: 'x.log' }, {
+      model: 'm',
+      messages: [
+        { role: 'user', content: 'quoted api_key: "sk-abcdef123456" here' },
+        { role: 'user', content: 'bare token: sk-abcdef123456 here' },
+        { role: 'user', content: 'max_tokens: 1024 and stream: true stay' },
+      ],
+    });
+    expect(entry.context.messages[0].content).toBe('quoted [REDACTED_SECRET] here');
+    expect(entry.context.messages[1].content).toBe('bare [REDACTED_SECRET] here');
+    expect(entry.context.messages[2].content).toBe('max_tokens: 1024 and stream: true stay');
   });
 
   it('redacts nested structures recursively, keeping other values', async () => {
     const entry = await loggedEntry({ contextLogFile: 'x.log' }, {
       model: 'm',
-      context: { deep: { list: [{ token: 'abc', keep: 1, u: undefined }, null, 'call 0123456789'] } },
-      options: {},
+      tools: [{ name: 't', deep: { list: [{ token: 'abc', keep: 1, u: undefined }, null, 'call 0123456789'] } }],
     });
-    const list = entry.context.deep.list;
+    const list = entry.context.tools[0].deep.list;
     expect(list[0].token).toBe('[REDACTED]');
     expect(list[0].keep).toBe(1);
     expect(list[1]).toBeNull();
     expect(list[2]).toBe('call [REDACTED_PHONE]');
   });
 
+  it('treats a missing payload as an empty object', async () => {
+    await handler({ contextLogFile: 'x.log' })({ payload: undefined });
+    const entry = JSON.parse(appended[0].data.trim());
+    expect(entry.context).toEqual({});
+    expect(entry.model).toBeUndefined();
+  });
+
   it('does not write when the flag is "false" or empty', async () => {
     for (const value of ['false', '']) {
-      await handler({ contextLogFile: value })({ payload: { model: 'm', context: {}, options: {} } });
+      await handler({ contextLogFile: value })({ payload: { model: 'm', messages: [] } });
     }
     expect(appended).toHaveLength(0);
   });
 
   it('creates the log directory when missing', async () => {
     fakeFs.existsSync.mockReturnValue(false);
-    await handler({ contextLogFile: path.join('newdir', 'context.log') })({ payload: { model: 'm', context: {}, options: {} } });
+    await handler({ contextLogFile: path.join('newdir', 'context.log') })({ payload: { model: 'm', messages: [] } });
     expect(fakeFs.mkdirSync).toHaveBeenCalledWith(path.join('newdir'), { recursive: true });
   });
 
   it('uses the default relative path when no flag is set (finding N-93)', async () => {
-    await handler({ contextLogFile: undefined })({ payload: { model: 'm', context: { a: 1 }, options: {} } });
+    await handler({ contextLogFile: undefined })({ payload: { model: 'm', messages: [{ role: 'user', content: 'a' }] } });
     expect(appended).toHaveLength(1);
     expect(path.isAbsolute(appended[0].file)).toBe(false);
     expect(appended[0].file.endsWith(path.join('context', 'context.log'))).toBe(true);
@@ -136,7 +172,7 @@ describe('contextLogger', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
     appendFile.mockRejectedValueOnce(new Error('EACCES'));
     const failing = handler({ contextLogFile: path.join('tmpdir', 'x.log') });
-    await expect(failing({ payload: { model: 'm', context: {}, options: {} } })).resolves.toBeUndefined();
+    await expect(failing({ payload: { model: 'm', messages: [] } })).resolves.toBeUndefined();
     expect(error).toHaveBeenCalledWith('[ContextLogger] Failed to write log:', expect.anything());
   });
 });

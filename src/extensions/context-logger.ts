@@ -31,7 +31,7 @@ function redactPII(obj: unknown): unknown {
       .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[REDACTED_EMAIL]')
       .replace(/\b\d{3}[-.]?\d{2}[-.]?\d{4}\b/g, '[REDACTED_SSN]')
       .replace(/\b\d{10,}\b/g, '[REDACTED_PHONE]')
-      .replace(/(?:api[_-]?key|token|secret|password|passwd)\s*[:=]\s*['"`][^'"`]{8,}['"`]/gi, '[REDACTED_SECRET]');
+      .replace(/(?:api[_-]?key|token|secret|password|passwd)\s*[:=]\s*(?:['"`][^'"`]{8,}['"`]|\S{8,})/gi, '[REDACTED_SECRET]');
   }
   if (Array.isArray(obj)) return obj.map(redactPII);
   if (typeof obj === 'object') {
@@ -81,11 +81,15 @@ export default function (pi: ExtensionAPI): any {
 				mkdirSync(logDir, { recursive: true });
 			}
 
-			// Cast payload to expected shape (model, context, options)
-			const payload = event.payload as { model: unknown; context: unknown; options: unknown };
+			// The event payload is the PROVIDER REQUEST PARAMS (model, messages,
+			// system, tools, ...) — pi-ai passes them straight through
+			// (e.g. anthropic-messages buildParams). It is NOT the
+			// { model, context, options } triple, so logging payload.context
+				// logged null for every request and captured no context at all.
+			const payload = (event.payload ?? {}) as Record<string, unknown>;
 
-			// Redact PII from context before logging
-			const redactedContext = redactPII(payload.context);
+			// Redact PII from the whole request before logging
+			const redactedContext = redactPII(payload);
 
 			const logEntry = JSON.stringify({
 				timestamp: new Date().toISOString(),
