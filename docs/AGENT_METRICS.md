@@ -4,6 +4,23 @@
 
 ---
 
+## [2026-12-01] Cycle 165 - todos-tool 92.13%→93.39%
+
+- **Task**: `todos-tool.ts` — 25 gap (92.13%). 2 suite cũ để hở: state class
+  mutation API + applyOp paths + summary arms.
+- **Tests**: 21 — TodoState (addTask/updateTask từng field/removeTask/
+  replacePhases/addPhase/notify+unsubscribe), applyOp (update status+
+  content+details, remove, add, delete=clear-all, unknown-phase error),
+  normalizeParams (per-field JSON parse + tên field trong error),
+  formatSummary multi-phase current-phase line.
+- **2 draft misread code** → pin hành vi thật: `add_task` địa chỉ phase bằng
+  `phase` (id hoặc name), không phải `phase_id`; `delete` = clear toàn bộ,
+  xoá 1 task là `remove_task`.
+- **Coverage Delta**: module branches 92.13% → **93.39%** (gap 25 → 21);
+  global 86.85% → **86.90%**. Tests 3555 → 3576 (235 files).
+
+---
+
 ## [2026-12-01] Cycle 164 - chains decideLink Guards 90.87%→92.22%
 
 - **Task**: `ofm-provider/chains.ts` — 27 gap (90.87%). Main suite đã 105 test

@@ -105,7 +105,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 >
 > **Cycle 163 (done):** `ast_query.ts` — nhắm handler sites (lesson vòng 160): export-name derivation, container climb, matcher guards; xoá 3 arm unreachable. Module 82.11% → **89.92%** (gap 27 → 12), ra khỏi top debt.
 >
-> **Cycle 164 (done):** `chains.ts` — 17 test decideLink guards + parser validations; 3 draft misread code → pin hành vi thật. Module 90.87% → **92.22%** (gap 27 → 23). Global branch 86.79% → **86.85%**. Bảng xếp gap tuyệt đối còn: dependency_tree.ts (26), todos-tool.ts (25), call_graph.ts (23), chains.ts (23), transport.ts (23).
+> **Cycle 164 (done):** `chains.ts` — 17 test decideLink guards + parser validations; 3 draft misread code → pin hành vi thật. Module 90.87% → **92.22%** (gap 27 → 23).
+>
+> **Cycle 165 (done):** `todos-tool.ts` — 21 test state API + applyOp + summary; 2 draft misread (`add_task.phase` không phải `phase_id`; `delete` = clear-all). Module 92.13% → **93.39%** (gap 25 → 21), ra khỏi top debt. Global branch 86.85% → **86.90%**. Bảng xếp gap tuyệt đối còn: dependency_tree.ts (26), call_graph.ts (23), chains.ts (23), transport.ts (23), team-manager.ts (23).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 
