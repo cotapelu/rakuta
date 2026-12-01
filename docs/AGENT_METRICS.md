@@ -4,6 +4,27 @@
 
 ---
 
+## [2026-12-01] Cycle 155 - Coverage Gate Un-broken + extension.ts 68%→84%
+
+- **Bug found first**: `vp test --coverage` đã **chết từ Cycle 153** — vite-plus
+  bundle vitest 5.1.1, family cài 5.1.2 → coverage provider từ chối start
+  (guard rõ ràng, không phải warning). Pin `vitest` +
+  `@vitest/coverage-v8` = 5.1.1. Gate 8 (coverage) chạy lại được; bảng debt
+  đo được từ chính run đó.
+- **Task**: `capability-system/extension.ts` — 32 branch gap (68%). Viết 15
+  test cho router closures: cwd resolution, callCapability 1 tầng + guard,
+  suggestion lookup, param formatting, renderer delegation + throwing
+  fallback, interval start/stop.
+- **Coverage Delta**: extension.ts branches 68% → **84%**, stmts 78.86% →
+  82.98%. Global branches 85.29% → **85.51%**, stmts 92.56%. Tests 3443 →
+  3458 (226 files).
+- **Bài học test**: 3 draft assert sai hành vi (suggestion match theo tail
+  segment; ctx.exec bị THAY thế chứ không delegate; `lastComponent` do
+  framework sở hữu, renderCall chỉ đọc) — mỗi fail sửa test, không sửa code.
+  Rule: đọc contract thật (read code) trước khi assert.
+
+---
+
 ## [2026-12-01] Cycle 154 - tsc Removed Everywhere; vp pack Emits the Package
 
 - **Type**: M (Modernization) — build + gates, measured before/after
