@@ -133,10 +133,10 @@ function getExportNameFromDeclaration(dec: any): string | undefined {
   if (dec.type === 'VariableDeclaration') {
     return dec.declarations.map((d: any) => d.id?.name).filter(Boolean).join(', ');
   }
+  // Named declarations (class/function/type/interface/enum) all carry `id`, so
+  // one check covers them. The three per-kind arms that used to follow were
+  // unreachable — every one of those node types has an `id`.
   if (dec.id) return dec.id.name;
-  if (dec.type === 'TSTypeAliasDeclaration' && dec.id) return dec.id.name;
-  if (dec.type === 'TSInterfaceDeclaration' && dec.id) return dec.id.name;
-  if (dec.type === 'TSEnumDeclaration' && dec.id) return dec.id.name;
   return undefined;
 }
 
