@@ -119,7 +119,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 >
 > **Cycle 170 (done):** mở dimension mới — chạy system.audit end-to-end. **Bug #30**: detection grep `/error/` match chính dòng "Found 0 errors" của run SẠCH → báo FAIL trên tree xanh. Fix exit-code + ctx.exec actionable error. Root cause: system.audit **0 test** (name-sibling với codebase.audit che phủ). 8 test mới; module 51% → **84.44%** branch. Global 86.94%; 3589 tests xanh.
 >
-> **Nợ mới (ghi PROFILE):** audit debt table cho **same-basename blind spots** (`index.ts`, `registry.ts`) — coverage accounting phải đi theo path, không theo basename.
+> **Nợ cycle 170 → Cycle 171 (xong phần 1):** audit same-basename theo path — tìm thấy + đóng `ofm-provider/index.ts` (44% → 100%) và `token-saver/filters/tree.ts` (57% → 93%). Queue còn lại: `providers/models/index.ts` (72.72%), `tools/session/index.ts` (75%). Global branch 86.94% → **87.02%**.
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 

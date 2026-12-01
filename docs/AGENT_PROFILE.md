@@ -2,6 +2,15 @@
 
 ---
 
+## Cycle 171 Weakness Updates (2026-12-01)
+
+### Basename Grouping Finds Hidden Low-Coverage Siblings
+- **Method adopted:** coverage accounting by basename, compared across paths. The #30 blind spot (system/audit.ts) was one instance of a *class*: a low-coverage module sitting behind a well-covered same-named sibling. The audit found two more in minutes (ofm-provider/index.ts 44%, token-saver/filters/tree.ts 57%) and a queue (models/index.ts 72%, session/index.ts 75%).
+- **Rule:** run the basename audit as a recurring check — any basename whose per-path coverage diverges by more than ~15 points needs an explanation (deliberate: barrel/schema files; accidental: blind spot).
+- **Residual queue (tracked in TODO):** `providers/models/index.ts` (72.72%), `tools/session/index.ts` (75%).
+
+---
+
 ## Cycle 170 Weakness Updates (2026-12-01)
 
 ### Word-Grep Detection On Tool Output

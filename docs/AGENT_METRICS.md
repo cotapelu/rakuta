@@ -4,6 +4,24 @@
 
 ---
 
+## [2026-12-01] Cycle 171 - Same-Basename Blind Spot Audit (method mới)
+
+- **Nợ cycle 170** đóng: audit debt table theo **path thay vì basename**.
+  Script group toàn bộ src theo basename, so coverage giữa các path.
+- **Tìm thấy**: `index.ts` ×13 path — `ofm-provider/index.ts` **44.44% stmt**
+  (2 event handler của factory chưa ai drive: disclaimer first-run +
+  system-prompt families = toàn bộ hành vi user-visible của extension);
+  `tree.ts` ×2 path — `token-saver/filters/tree.ts` **57.14%** branch ẩn sau
+  sibling `session/operations/tree.ts` 100%.
+- **Đóng cả 2**: 6 test factory (mock siblings, drive handlers) + 4 test tree
+  filter (summary drop, blank trim, line cap).
+- **Queue còn lại của audit**: `providers/models/index.ts` (72.72%),
+  `tools/session/index.ts` (75%) — cùng lớp, để vòng sau.
+- **Coverage Delta**: ofm index → 100% branch (isolated); tree → 92.85%;
+  global 86.94% → **87.02%**. Tests 3589 → 3595 (238 files).
+
+---
+
 ## [2026-12-01] Cycle 170 - Mở Dimension Mới: system.audit Chạy Thật + Bug #30
 
 - **Mở dimension mới** (theo checkpoint cycle 169): chạy system audit (GOAL §11)
