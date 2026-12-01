@@ -4,6 +4,24 @@
 
 ---
 
+## [2026-12-01] Cycle 161 - keybinding Wiring 65.75%→90.41%
+
+- **Task**: chọn `keybinding-extension.ts` thay vì `chains.ts` dù cùng 25-27
+  gap — statements chỉ 60.6% (cả function chưa chạy) vs chains 98% (chỉ còn
+  nhánh so sánh). Rule: xếp theo **statement coverage** khi gap tương đương.
+- **Phát hiện**: decoder (`normalizeTerminalKey`) có suite riêng, nhưng
+  wiring xung quanh (loadKeybuildings, buildKeyToCmd, handleInputData,
+  registerKeybindingExtension) — ~40% file — chưa ai drive.
+- **Cách làm**: mock `homedir` + SDK `getAgentDir` (importOriginal để giữ
+  `tmpdir`) → config path kiểm soát được; drive qua `session_start` handler
+  thật, capture `onTerminalInput` callback, feed cả ký tự thuần và escape
+  sequence thật (`[15~` cho f5, `` cho ctrl+p).
+- **Coverage Delta**: module branches 65.75% → **90.41%**, statements 60.6%
+  → **93.93%**, lines 98.66%. Global branches 86.40% → **86.64%**. Tests
+  3517 → 3527 (232 files).
+
+---
+
 ## [2026-12-01] Cycle 160 - ast_query Declaration Pins (Aggregate Unmoved)
 
 - **Task**: `ast_query.ts` — 27 gap (82.11%). Viết 11 test cho declaration-name
