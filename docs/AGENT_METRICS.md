@@ -4,6 +4,31 @@
 
 ---
 
+## [2026-12-01] Cycle 156 - token-saver Wire Walkers 71.92%→96.49%
+
+- **Task**: `ofm-provider/token-saver/index.ts` — 32 gap (71.92%), top bảng
+  debt. Module nằm trên request path của provider (compact tool output
+  trước khi gửi model).
+- **Phát hiện khi map nhánh**: suite cũ (39 test) chỉ cover **chat wire** +
+  happy paths; toàn bộ guard của `messages` (Anthropic) và `responses`
+  (OpenAI Responses) walker chưa ai chạy — kể cả nhánh `catch` giữ stats
+  invariant. Lý do: test cũ dùng filter thật (autodetect), chỉ dựng payload
+  dạng chat.
+- **Cách làm**: mock `autodetect` + `safeApply` (deterministic fake filter,
+  có `filterName` để pin luôn nhánh label) → dựng matrix payload cho 2 wire
+  còn lại: container không phải array, entry null/non-object, block
+  non-tool_result, `is_error`, array-part type guards, content không phải
+  string/array; `catch` qua Proxy throw trên getter `messages`;
+  describeSavings non-finite/non-array; compressText raw-cap (10MiB) +
+  falsy-output.
+- **Coverage Delta**: module branches 71.92% → **96.49%**; global branches
+  85.51% → **85.88%**, stmts 92.69%. Tests 3458 → 3477 (227 files).
+- **Gap còn lại của module**: 4 nhánh — `resolveEnabled` undefined
+  (unreachable qua default param), `fn.name` fallback khi filterName thiếu
+  (cần filter thật không có filterName), cùng 2 nhánh nhỏ.
+
+---
+
 ## [2026-12-01] Cycle 155 - Coverage Gate Un-broken + extension.ts 68%→84%
 
 - **Bug found first**: `vp test --coverage` đã **chết từ Cycle 153** — vite-plus
