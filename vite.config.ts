@@ -127,6 +127,21 @@ export default defineConfig({
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       'eqeqeq': 'error',
+      // Restored from the retired eslint.config.js, where these were ERRORs:
+      // unhandled rejections were a real defect class in this codebase.
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      // Remaining ERRORs from the retired eslint.config.js — restored so the
+      // migration did not silently drop gate coverage.
+      '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+      '@typescript-eslint/no-unsafe-enum-comparison': 'error',
+      '@typescript-eslint/unbound-method': 'error',
+      '@typescript-eslint/no-duplicate-type-constituents': 'error',
+      'no-unreachable': 'error',
+      'no-unused-labels': 'error',
+      'no-constant-condition': 'error',
+      'no-fallthrough': 'error',
     },
     // Dev scripts print their report to stdout by design; the rule that fires
     // on production paths has nothing to say there (same layering the vp

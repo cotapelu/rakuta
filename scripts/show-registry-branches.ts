@@ -17,7 +17,7 @@ const cov: CoverageData = JSON.parse(await readFile(join(process.cwd(), 'coverag
 
 function findFile(target: string): [string, FileCoverage] | undefined {
   const hit = Object.entries(cov).find(([path]) => path.endsWith(target));
-  return hit as [string, FileCoverage] | undefined;
+  return hit;
 }
 
 const registry = findFile('registry.ts');

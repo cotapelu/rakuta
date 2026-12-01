@@ -101,7 +101,7 @@ async function loadModelsDevData(): Promise<Model<any>[]> {
         provider: key,
         baseUrl,
         reasoning: m.reasoning === true,
-        input: (m.modalities?.input?.includes("image") ? ["text", "image"] : ["text"]) as ("text" | "image")[],
+        input: m.modalities?.input?.includes("image") ? ["text", "image"] : ["text"],
         cost: {
           input: m.cost?.input || 0,
           output: m.cost?.output || 0,
