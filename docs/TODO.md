@@ -111,7 +111,11 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 >
 > **Cycle 166 (done):** `call_graph.ts` — **bug #29** (cùng lớp #27, 2 chỗ candidate list): import `.js` không resolve → 0 cross-file edge. Fix cả 2 chỗ + 9 test. Module 80.34% → **85.95%** (gap 23 → 17).
 >
-> **Cycle 167 (done):** `dependency_tree.ts` — xoá 10 guards parser-bất khả có biện chứng (precedent 158/163); branch sites 143 → 119; module 81.81% → **85.71%** (gap 26 → 17), **ra khỏi top debt**. Kèm `lint.overrides` scripts/no-console. Global branch 86.99% → **87.07%**. Bảng xếp gap tuyệt đối còn: chains.ts (23), transport.ts (23), team-manager.ts (23), memory-tool.ts (23), audit-detectors.ts (22).
+> **Cycle 167 (done):** `dependency_tree.ts` — xoá 10 guards parser-bất khả có biện chứng; branch sites 143 → 119; module 81.81% → **85.71%** (gap 26 → 17).
+>
+> **Cycle 168 (done):** audit toolchain migration → **gate regression thật**: rule set eslint cũ (3 type-aware promise ERRORs + 8 rule khác) bị mất im lặng khi rebuild config cho vp. Khôi phục + positive control (plant floating promise bị bắt) + fix 2 finding thật. Global branch **87.07%** giữ nguyên; 3585 tests xanh.
+>
+> **Còn nợ (ghi AGENT_PROFILE):** warn-level rules chưa khôi phục — complexity, max-lines-per-function, max-depth, require-await (quality-budget gate ratchet trên toolchain cũ, hiện im lặng).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 

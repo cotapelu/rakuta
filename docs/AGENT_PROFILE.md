@@ -2,6 +2,16 @@
 
 ---
 
+## Cycle 168 Weakness Updates (2026-12-01)
+
+### Toolchain Migration Silently Dropped The Rule Set
+- **Severity:** HIGH (fixed this cycle)
+- **Failure mode:** rebuilding the lint config from the vp guide's minimal example during the Cycle 153-154 migration kept only the rules the example showed (no-unused-vars, no-console, eqeqeq). Every error the retired eslint.config.js enforced — above all the three type-aware promise rules — vanished, and "0 errors" kept reporting green. A greener gate after a migration is a signal to AUDIT the rule set, not to celebrate.
+- **Rule for future changes:** a toolchain/config migration must ship with a written diff of old-vs-new rule sets, and every restored/enforced rule needs a positive control (a planted violation the gate catches) before the gate can be trusted again.
+- **Corollary:** warn-level rules (complexity, max-lines, max-depth, require-await) are still missing from the vp config; they were ratcheted by `quality-budget` on the old toolchain and their silence there is the next gap to close — tracked, not yet done.
+
+---
+
 ## Cycle 166 Weakness Updates (2026-12-01)
 
 ### Duplicated Resolution Logic — Fix One, Miss The Other

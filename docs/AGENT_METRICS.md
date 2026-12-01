@@ -4,6 +4,24 @@
 
 ---
 
+## [2026-12-01] Cycle 168 - Gate Regression Caught: Rules Mất Khi Migration
+
+- **Audit migration (cycle 153/154) và phát hiện regression thật**: rebuild
+  rule set cho vp từ guide minimal example đã **im lặng bỏ toàn bộ rule
+  eslint.config.js từng enforce** — gồm 3 type-aware ERROR
+  (no-floating-promises, no-misused-promises, await-thenable) bảo vệ đúng
+  lớp defect repo từng bị (unhandled rejection). tsconfig giờ đã oxc-
+  compatible nên type-aware phase chạy được → khôi phục đầy đủ rule set.
+- **Positive control** (rule của chính repo: "gate không thể fail thì không
+  phải gate"): plant floating promise → bị flag ✅; tree thật → 0 errors ✅.
+- **2 finding thật** từ rule khôi phục: unnecessary type assertions trong 2
+  dev script — nợ cũ mà scope `eslint src` cũ không bao giờ phủ.
+- **Verify**: check 0 errors, build 1.2s, 3585 tests xanh, `--version` ok.
+- **Lesson**: migrate toolchain = phải đối chiếu rule-set cũ/mới từng rule;
+  "0 errors" sau migration có thể là "0 rules", không phải "0 defects".
+
+---
+
 ## [2026-12-01] Cycle 167 - dependency_tree Defensive Guards Removed (26→17 gap)
 
 - **Task**: gap #1 của debt table (26) phần lớn là guards parser bất khả
