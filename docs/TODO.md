@@ -91,7 +91,7 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 
 > Toàn repo: branch 84.91% (6374/7506), statement 92.30%, functions 93.39%, lines 93.62% (2026-12-01, sau cycle 151). `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
 >
-> **Cycle 151 (done):** `context-logger.ts` — 27 branch gap (3.57%) → **96.42%**, 9 test. Vendor có test, src chưa port; port xong thì phát hiện thêm contract defect (`payload.context` luôn `undefined` trước SDK shape) — ghi ở AGENT_PROFILE, chưa fix vì đổi format log.
+> **Cycle 151 + 151b (done):** `context-logger.ts` — 27 branch gap (3.57%) → **96.66%**, 12 test. Vendor có test, src chưa port; port xong thì phát hiện 2 defect thật và đã fix: (1) `payload.context` luôn `undefined` trước SDK shape (log ghi `context: null`); (2) regex secret chỉ bắt dạng quoted → `password: <bare>` leak. Evidence đọc từ pi-ai source, không suy đoán.
 
 ---
 

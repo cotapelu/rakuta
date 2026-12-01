@@ -4,6 +4,34 @@
 
 ---
 
+## [2026-12-01] Cycle 151b - Context-Logger Payload + Redaction Fix
+
+- **Type**: Violation Fix (Security) — 2 defects trong module PII redaction
+- **Priority**: HIGH
+- **Status**: ✅ Success (red-green: 4 test fail trước fix, 12 pass sau)
+- **Test Delta**: +3 tests (12 trong module, total 3426)
+- **Fix 1 — payload contract**: handler cast `event.payload` =
+  `{model, context, options}` nhưng SDK truyền nguyên provider request
+  params (pi-ai anthropic `buildParams`: `{model, messages, system,
+  tools,...}`). `payload.context` luôn `undefined` → log ghi
+  `"context": null`, không bao giờ capture được system prompt/messages/
+  tools. Giờ log params (đã redact) làm `context`, schema giữ nguyên.
+  Evidence: đọc trực tiếp `pi-ai/dist/api/anthropic-messages.js`
+  (`buildParams` return) + `runner.js emitBeforeProviderRequest`
+  (pass-through), không suy đoán.
+- **Fix 2 — bare secret leak**: regex in-string chỉ bắt secret có quotes
+  (`password: "x"`), nên system prompt chứa `password: <bare>` được ghi
+  nguyên văn. Thêm nhánh alternation cho bare value; pin cả 2 dạng +
+  negative pin (`max_tokens: 1024`, `stream: true` không bị ảnh hưởng).
+  Redaction theo key-name vẫn redact cả key chứa 'token' (`max_tokens`
+  bị redact) — over-redaction có chủ đích, pin như hành vi.
+- **Coverage**: module 96.66% branch / 100% stmt (chỉ còn fallback
+  `|| ".pi"` ở dòng 10). Global: 84.91% branch, 92.30% stmt.
+- **Notes**: fix 1 làm test vendor-original (đã port ở Cycle 151) fail 4
+  — đúng quy trình red-green. Full suite green qua pre-commit hook.
+
+---
+
 ## [2026-12-01] Cycle 151 - Context-Logger Security Tests
 
 - **Type**: Violation Fix (Security) + Proactive Improvement (Coverage)

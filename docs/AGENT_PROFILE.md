@@ -810,10 +810,11 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 - **Resolution:** ported the suite (9 tests) with two adaptations: fake the SDK so `getAgentDir()` cannot reach the machine home dir, and assert the failure path through `logger.error` (src already migrated off `console.error`). Module now 96.42% branch / 100% statement.
 - **Rule for future changes:** when porting a vendor module, port its `__tests__` in the same change. A security-relevant module without its tests is unverified code by definition.
 
-### Context-Logger Payload Contract (observed, not fixed)
-- **Severity:** MEDIUM
-- **Observation:** the extension casts `event.payload` to `{ model, context, options }`, but the SDK's `before_provider_request` event payload is the provider request params (e.g. `{ model, messages, tools }` for anthropic/openai paths in pi-ai) — `payload.context` is undefined for essentially every provider, so the log line writes `"context": null` and never captures the system prompt/messages/tools the extension exists to capture.
-- **Status:** NOT FIXED this cycle — pinning the current (broken) observable behaviour is the honest first step; a fix changes the log format and needs a decision on whether to log the full provider params instead. Logged here per GOAL §5.1 (preserve, document root cause, plan restore) and tracked for the next cycle.
+### Context-Logger Payload Contract (FIXED ✅ in Cycle 151b)
+- **Root cause:** the extension cast `event.payload` to `{ model, context, options }`, but the SDK passes provider request params through verbatim (verified in pi-ai `anthropic-messages.js` `buildParams` and `runner.js emitBeforeProviderRequest`): `{ model, messages, system, tools, ... }`. `payload.context` was undefined for every request — the logger wrote `"context": null` and captured nothing it exists to capture.
+- **Resolution:** logs the redacted params as `context` (schema unchanged); 12 tests pin both the anthropic-style and generic shapes, plus a missing-payload guard.
+- **Also fixed:** the in-string secret regex required quotes, leaking bare `password: <value>` from system prompts; now matches quoted and bare values (over-redaction on `max_tokens` is intentional and pinned).
+- **Rule for future changes:** when a module's job is a security control, read the upstream payload contract from the SDK source before trusting a cast — an `as` cast is a hypothesis, not evidence.
 
 ## Cycle 150 Weakness Updates (2026-11-27)
 
