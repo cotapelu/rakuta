@@ -4,6 +4,32 @@
 
 ---
 
+## [2026-12-01] Cycle 158 - Defect #27: dependency_tree 0 Edge Cho .js Specifier
+
+- **Bug thật #27** (false-negative nghiêm trọng nhất session):
+  `resolveInAllFiles` chỉ probe path literal — `import './registry.js'`
+  (chuẩn TS/NodeNext, style dominant của repo) không resolve được → graph
+  của `src/tools/session/manager.ts` (3 import .js) trả **0 edge**, capability
+  trả lời "không có dependency" cho MỌI project theo specifier convention.
+- **Fix**: specifier `.js`/`.jsx` probe sibling `.ts`/`.tsx` TRƯỚC (convention:
+  tên file compiled = source .ts); các probe cũ vẫn phục vụ file .js thật.
+  Verify trên repo thật: `manager.ts → registry.ts` + symbol
+  `SessionRegistry` (trước: 0 edge).
+- **Tests**: 7 shape test mới (mọi import-specifier form trên 1 edge, .tsx
+  sibling, self-loop cycle, entry-point prune, class/default-class export).
+  Xoá 3 ternary 2-nhánh-giống-nhau trong walker (v8 đếm 1 nhánh uncovered
+  vĩnh viễn).
+- **Bài học**: 3 fail test đầu là giả định sai của tôi (alias ghi tên gốc;
+  shape graph là `edges[{from,to,symbols}]`; `resolve(specifier)` arm
+  unreachable vì referrer relative → resolve ăn theo process.cwd).
+- **Coverage Delta**: module branches 80% → **81.81%**; global 86.23% →
+  **86.26%**. Tests 3496 → 3503 (229 files).
+- **Còn lại của module**: guard phòng thủ unreachable từ parse thật
+  (`!fromNode`, `start !== -1`, `|| []`, cycle dedup, bfs `!curNode`,
+  worker crash arm) — ghi trong test file, không xoá (phòng thủ có chủ đích).
+
+---
+
 ## [2026-12-01] Cycle 157 - guideline-generator 69.47%→96.84% (+1 bug)
 
 - **Task**: `capability-system/guideline-generator.ts` — 29 gap (69.47%),

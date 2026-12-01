@@ -93,7 +93,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 >
 > **Cycle 156 (done):** `token-saver/index.ts` 71.92% → **96.49%** (19 test, mock filter deterministic, cover messages/responses wire guards). Global branch 85.51% → **85.88%**.
 >
-> **Cycle 157 (done):** `guideline-generator.ts` 69.47% → **96.84%** (19 test, suite riêng đầu tiên) + **bug #26**: getBooleanExample case-sensitive. Global branch 85.88% → **86.23%**. Bảng xếp gap tuyệt đối còn: dependency_tree.ts (29), audit.ts (28), ast_query.ts (27), chains.ts (27), keybinding-extension.ts (25).
+> **Cycle 157 (done):** `guideline-generator.ts` 69.47% → **96.84%** (19 test, suite riêng đầu tiên) + **bug #26**: getBooleanExample case-sensitive. Global branch 85.88% → **86.23%**.
+>
+> **Cycle 158 (done):** `dependency_tree.ts` — **bug #27**: specifier `.js` (chuẩn TS NodeNext, style dominant repo) không resolve → graph **0 edge** cho file thật. Fix: probe sibling `.ts`/`.tsx` trước. Module 80% → 81.81% (7 test), xoá 3 ternary chết. Global branch 86.23% → **86.26%**. Bảng xếp gap tuyệt đối còn: audit.ts (28), ast_query.ts (27), chains.ts (27), keybinding-extension.ts (25).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 

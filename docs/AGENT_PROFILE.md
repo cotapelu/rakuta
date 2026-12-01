@@ -2,6 +2,19 @@
 
 ---
 
+## Cycle 158 Weakness Updates (2026-12-01)
+
+### Convention Blind Spot: .js Specifiers In A .ts World
+- **Severity:** HIGH (fixed this cycle)
+- **Failure mode:** `resolveInAllFiles` treated `./registry.js` as a literal filename. Under TS/NodeNext that specifier names the compiled sibling of `./registry.ts`, so the dependency graph resolved zero edges for the repo's own import style — the capability looked healthy (parses fine, exports collected) while reporting "no dependencies" for everything. Classic false-negative: the tool answers confidently and wrongly.
+- **Rule for future changes:** a resolver over TypeScript sources must map specifier→source the way the compiler does (`.js`→`.ts`/`.tsx`) before any literal probing. Any capability that answers over parsed code needs a fixture written in the repo's OWN import convention, not only in the shape the tests author finds natural.
+
+### Test-Author Bias Caught Three Times This Session
+- Pattern: cycles 151/155/158 each began with tests asserting behaviour I assumed rather than read (payload contract, suggestion matching, renderer state ownership, alias vs imported name). Every failure corrected the test.
+- Rule: when a new red test fails, the FIRST hypothesis is "my assumption is wrong" — read the callee, then decide. Only defect-class failures (like #27's) justify changing source.
+
+---
+
 ## Cycle 154 Weakness Updates (2026-12-01)
 
 ### Bundling Broke Silent Path Assumptions (3 defects, all found only by running)
