@@ -612,11 +612,42 @@ function ensureExecutor(ctx: ExtensionContext): BashActionExecutor {
   return actionExecutor;
 }
 
+/**
+ * Strip functions (buildCommand, render) and other non-cloneable values so a
+ * tool result crossing the worker boundary survives structuredClone.
+ * Custom actions may carry arbitrary fields; drop functions defensively.
+ */
+function toSerializable(value: unknown, depth = 0): unknown {
+  if (typeof value === 'function') return undefined;
+  if (value === null || typeof value !== 'object') return value;
+  if (depth > 4) return undefined;
+  if (Array.isArray(value)) return value.map((v) => toSerializable(v, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    const cleaned = toSerializable(val, depth + 1);
+    if (cleaned !== undefined) out[key] = cleaned;
+  }
+  return out;
+}
+
+/** A clone-safe summary of one action, suitable for tool result `details`. */
+export function serializeAction(action: BashAction): Record<string, unknown> {
+  const props = (action.schema?.properties || {}) as Record<string, unknown>;
+  return toSerializable({
+    name: action.name,
+    description: action.description,
+    schema: action.schema,
+    options: action.options,
+    argNames: Object.keys(props),
+    required: action.schema?.required || [],
+  }) as Record<string, unknown>;
+}
+
 /** The result of the `list` meta command. */
 function listActionsResult(executor: BashActionExecutor): AgentToolResult<any> {
   return {
     content: [{ type: 'text', text: executor.getHelp() }],
-    details: { actions: executor.listActions() },
+    details: { actions: executor.listActions().map(serializeAction) },
     isError: false,
   };
 }
@@ -629,7 +660,8 @@ function statsResult(executor: BashActionExecutor): AgentToolResult<any> {
     `Actions: ${stats.totalActions}`,
     `Cache: ${stats.cacheSize} (hits ${stats.cacheHits}, miss ${stats.cacheMisses}, rate ${stats.cacheHitRate.toFixed(1)}%)`,
   ].join('\n');
-  return { content: [{ type: 'text', text }], details: stats, isError: false };
+  // Sanitize defensively: stats must survive structuredClone even if metrics grow.
+  return { content: [{ type: 'text', text }], details: toSerializable(stats), isError: false };
 }
 
 /** The result of the help meta command. */
@@ -652,6 +684,18 @@ function handleBashMetaCommands(
     return helpResult(executor, action);
   }
   return null;
+}
+
+/** Assert every tool result crossing the worker boundary is structuredClone-safe. */
+function assertCloneSafe(result: AgentToolResult<any> | null, label: string): void {
+  if (!result) return;
+  try {
+    structuredClone(result);
+  } catch (error: any) {
+    throw new Error(
+      `[ERROR] bash_action ${label} - Tool result not cloneable - ${error.message}`
+    );
+  }
 }
 
 /** The result of a finished bash action. */
@@ -678,6 +722,17 @@ function bashActionError(action: string, error: any): AgentToolResult<any> {
   };
 }
 
+/** Run a meta command, asserting its result survives structuredClone. */
+function runMetaCommand(
+  executor: BashActionExecutor,
+  action: string,
+  args: any
+): AgentToolResult<any> | null {
+  const metaResult = handleBashMetaCommands(executor, action, args);
+  if (metaResult) assertCloneSafe(metaResult, `meta:${action}`);
+  return metaResult;
+}
+
 async function executeBashAction(
   toolCallId: string,
   params: { action: string; args: Record<string, any> },
@@ -687,7 +742,7 @@ async function executeBashAction(
 ): Promise<AgentToolResult<any>> {
   const { action, args } = params;
   const executor = ensureExecutor(ctx);
-  const metaResult = handleBashMetaCommands(executor, action, args);
+  const metaResult = runMetaCommand(executor, action, args);
   if (metaResult) return metaResult;
   try {
     const result = await executor.execute(action, args, signal, onUpdate);
@@ -784,4 +839,5 @@ export default {
   registerBashAction,
   BashActionExecutor,
   createBashActionTool,
+  serializeAction,
 };

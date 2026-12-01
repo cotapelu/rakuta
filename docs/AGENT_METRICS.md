@@ -6971,3 +6971,37 @@ tests — a flaky failure chased as a real one would have produced a false fix.
 - **No production bugs found.** Twenty-first such round.
 - **Method note**: one first-draft assertion was wrong about the boundary (`< MIN` means 250 *does* truncate), corrected against the implementation.
 - **Final state of the debt list round**: every file that was under 80% in the corrected (percentage-based) ranking has now been either brought above 80% or recorded as untestable with the reason.
+
+---
+
+## [2026-11-30] Cycle - Bash Action `list` Result Was Not structuredClone-Safe (+1 real bug fixed)
+- **Type**: Bug Fix (runtime crash in a shipped tool) + Regression Tests
+- **Priority**: P0 for `bash_action` — every `list` call crashed at the tool boundary
+- **Duration**: ~15 minutes
+- **Status**: ✅ Success — reproduced the exact harness error, fixed root cause, pinned with tests
+- **Symptom (verbatim)**: `bash_action action="list" args={}` printed the action list and then
+  failed with `Error: (args) => args.command could not be cloned.`
+- **Root cause**: `listActionsResult()` passed `executor.listActions()` — the live registered
+  `BashAction` objects — straight into the tool result `details`. Each action carries
+  `buildCommand` (a function, source text `(args) => args.command` for `shell`) and, for `glob`,
+  `render`. The harness clones tool results across the worker boundary with `structuredClone`,
+  which throws `DOMException: <fn source> could not be cloned` on any function value. The rendered
+  text arrived first (content is a separate field), which is why the output looked "almost right".
+- **Verified before fixing**: standalone repro produced
+  `DOMException: (args) => args.command could not be cloned.` — identical to the reported error,
+  so the error string itself identified the offending function.
+- **Fix (root cause, at the boundary)**: `serializeAction()` maps an action to clone-safe metadata
+  only (`name`, `description`, `schema`, `options`, `argNames`, `required`), with a `toSerializable()`
+  walker that drops function values defensively at any depth — custom actions may carry arbitrary
+  extra callback fields. `stats` is sanitized by the same walker, and `runMetaCommand()` asserts
+  `structuredClone` on every meta-command result so this class of leak fails loudly in-process
+  instead of at the worker boundary.
+- **Behaviour preserved**: `listActions()`/`getAction()`/`getHelp()` still return the live objects
+  with their callbacks — only the value crossing the tool boundary is sanitized. No public API changed.
+- **Test Delta**: +7 tests (`bash-actions.clone-safety.test.ts`); 3414 pass (223 files) — from 3407/222
+- **Full suite**: 223 files / 3414 tests, all pass. **TypeScript**: clean. **ESLint**: 0 errors.
+- **Scope check**: only `bash_action`'s `list`/`stats`/help meta results were affected; a scan of every
+  other tool's `details` (tools, session, team, multi-agent, git, todos, memory, skill-reader,
+  tool-template, subtool-loader) found no other non-cloneable payloads.
+- **Bug class recorded**: a tool result `details` payload is a worker-boundary value and must be
+  structuredClone-safe. Returning live objects (with methods/callbacks) is a latent crash, not a warning.

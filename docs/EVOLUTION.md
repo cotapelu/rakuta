@@ -2324,3 +2324,32 @@ The budget is now a working ratchet, so the trajectory is **pay down the budget 
 **What the whole campaign produced**: 36 rounds, 2865 tests (from 1707), 22 real defects fixed, five modules extracted or restructured (`ofm-provider` 398→72, `audit.ts` 1654→314, `quality_gate` 758→617, `safe_edit` 240→187, `benchmark` 269→184), and three process rules recorded (check-before-write, percentage-not-absolute ranking, never stop on a sentence).
 
 **Remaining, measured**: 13 files in the 68–79% band, none of which was in the original debt list; the highest is `package-audit.ts` at 68.42%.
+
+---
+
+## 2026-11-30 — bash_action `list`: a Tool Result Is a Worker-Boundary Value (trajectory)
+
+**Shift**: the first bug found by *reporting a verbatim runtime error* rather than a coverage
+number — and it was a P0 for that tool, invisible to both types and tests.
+
+**What happened**: `bash_action({ action: 'list' })` rendered its output and then threw
+`(args) => args.command could not be cloned.` The message names the exact function that could not
+cross the boundary, which is what made this a five-minute diagnosis instead of a hunt.
+
+**Root cause**: `details` received `executor.listActions()` — the live action objects, callbacks
+included. The harness `structuredClone`s tool results, and `DOMException` names any function it
+meets. Text content arrives separately, so a caller saw the output and then the failure.
+
+**Fix**: `serializeAction()` returns only clone-safe metadata; a defensive walker drops functions at
+any depth (custom actions may add arbitrary callbacks); every meta-command result is now asserted
+clone-safe in-process, so a future leak of this class raises at the call site instead of at the
+boundary.
+
+**Why it matters beyond this tool**: 37 tests existed for `bash-actions` and all passed, because
+every one mocked the harness and never crossed the boundary. **A test suite that mocks the boundary
+cannot see a boundary failure.** The new tests assert `structuredClone` on the real result shape.
+
+**Trajectory note**: previous rounds fixed bugs that *tests would have caught if they had covered the
+line*. This one needed neither coverage nor a failing unit test to ship — type-clean, lint-clean,
+test-green, and still broken on every `list` call. Coverage work alone would never have found it;
+the same is true of every other tool whose `details` is built from a live object.

@@ -1188,3 +1188,13 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 11. **A greedy alternation branch can prefer the empty match**:
    - Adding `\s+` to one branch of `(A|B|C)` made the engine match nothing in that branch and fail the whole alternation, so every braced import stopped parsing.
    - Lesson: when editing one branch of an alternation, test the *other* branches too — a fix for one shape routinely breaks two others in a heuristic regex parser.
+
+---
+
+## Weaknesses Identified (2026-11-30, round 6)
+
+12. **A tool result `details` payload is a worker-boundary value, and returning a live object in it is a latent crash**:
+   - `listActionsResult()` passed the registered `BashAction` objects (with `buildCommand`/`render` functions) into `details`. The harness `structuredClone`s tool results, so the call threw `DOMException: (args) => args.command could not be cloned.` — every time, for every caller of `action: 'list'`.
+   - Lesson: anything in `details` must be data, never a live object with methods or callbacks. Text arrives in a separate field, so the failure looks like it happens *after* a successful call, which makes it easy to misread as flaky.
+   - Check: `grep -n "details:" <tool file>` and ask whether each value can survive `structuredClone`; prefer an explicit serialization at the boundary.
+   - Corollary weakness: 37 existing tests for `bash-actions` all passed while the bug was live, because they mocked the harness and never crossed the boundary. **A suite that mocks the boundary cannot detect a boundary failure** — the error message itself (`could not be cloned`) was the only signal available.

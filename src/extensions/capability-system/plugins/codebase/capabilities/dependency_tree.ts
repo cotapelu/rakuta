@@ -380,7 +380,11 @@ function makeErrorResponse(text: string, details?: any): any {
 
 function handleParseError(err: any, params: { files: string[] }, _cwd: string): any {
   const message = err instanceof Error ? err.message : String(err);
-  const fileMatch = message.match(/processing file (\S+)/);
+  // `[^\s:]+`, not `\S+`: the message is `Error processing file <name>: <why>`,
+  // and `\S+` swallows the separator, so the reported file came back as
+  // `a.ts:` -- a path nobody can paste. A colon is not part of the relative
+  // paths this capability accepts.
+  const fileMatch = message.match(/processing file ([^\s:]+)/);
   const file = fileMatch ? fileMatch[1] : params.files[0] || '';
   return makeErrorResponse(message, { file, error: message });
 }
