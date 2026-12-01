@@ -109,7 +109,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 >
 > **Cycle 165 (done):** `todos-tool.ts` — 21 test state API + applyOp + summary; 2 draft misread (`add_task.phase` không phải `phase_id`; `delete` = clear-all). Module 92.13% → **93.39%** (gap 25 → 21), ra khỏi top debt.
 >
-> **Cycle 166 (done):** `call_graph.ts` — **bug #29** (cùng lớp #27, 2 chỗ candidate list): import `.js` không resolve → 0 cross-file edge. Fix cả 2 chỗ + 9 test. Module 80.34% → **85.95%** (gap 23 → 17), ra khỏi top debt. Global branch 86.90% → **86.99%**. Bảng xếp gap tuyệt đối còn: dependency_tree.ts (26), chains.ts (23), transport.ts (23), team-manager.ts (23), memory-tool.ts (23).
+> **Cycle 166 (done):** `call_graph.ts` — **bug #29** (cùng lớp #27, 2 chỗ candidate list): import `.js` không resolve → 0 cross-file edge. Fix cả 2 chỗ + 9 test. Module 80.34% → **85.95%** (gap 23 → 17).
+>
+> **Cycle 167 (done):** `dependency_tree.ts` — xoá 10 guards parser-bất khả có biện chứng (precedent 158/163); branch sites 143 → 119; module 81.81% → **85.71%** (gap 26 → 17), **ra khỏi top debt**. Kèm `lint.overrides` scripts/no-console. Global branch 86.99% → **87.07%**. Bảng xếp gap tuyệt đối còn: chains.ts (23), transport.ts (23), team-manager.ts (23), memory-tool.ts (23), audit-detectors.ts (22).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 

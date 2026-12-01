@@ -4,6 +4,31 @@
 
 ---
 
+## [2026-12-01] Cycle 167 - dependency_tree Defensive Guards Removed (26→17 gap)
+
+- **Task**: gap #1 của debt table (26) phần lớn là guards parser bất khả
+  — chứng minh từng cái rồi xoá có biện chứng (precedent vòng 158/163).
+- **Xoá** (mỗi cái có comment nêu invariant): declarations `|| []`,
+  `d.id &&`, `&& node.declaration.id` (named export luôn có id),
+  `spec.exported`, processReimport source guard, ExportAll source guard,
+  ImportDeclaration specifiers guard, `!fromNode`, `start !== -1`,
+  `!curNode`. Branch sites 143 → 119.
+- **Giữ có chủ đích**: guards reachable (`!node.declaration`, `specifiers`
+  cho `export const` mang null) + runtime arms (worker crash, error
+  ternary, ctx.cwd).
+- **Hook bắt 2 lỗi do chính edit gây ra**: (1) `const start` thành unused sau
+  khi xoá guard — lint gate chặn commit, đúng vai trò; (2) tsrs type gate
+  từ chối `nodes.get(x)` possibly-undefined sau khi bỏ guard → dùng
+  non-null assertion `!` (document invariant ở type level, không thêm
+  runtime branch).
+- **Kèm**: `lint.overrides` cho `scripts/**` — no-console off (dev scripts
+  in report ra stdout by design; vp guide layering example làm y hệt).
+- **Coverage Delta**: module branches 81.81% → **85.71%** (gap 26 → 17),
+  **ra khỏi top debt**; global 86.99% → **87.07%**. 3585 tests xanh,
+  không đổi test.
+
+---
+
 ## [2026-12-01] Cycle 166 - Defect #29: call_graph .js Specifier (2 chỗ) + 80.34%→85.95%
 
 - **Bug thật #29** (cùng lớp #27, và có **2** chỗ chứa candidate list):
