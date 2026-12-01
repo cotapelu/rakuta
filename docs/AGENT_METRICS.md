@@ -4,6 +4,26 @@
 
 ---
 
+## [2026-12-01] Cycle 164 - chains decideLink Guards 90.87%→92.22%
+
+- **Task**: `ofm-provider/chains.ts` — 27 gap (90.87%). Main suite đã 105 test
+  (trust boundary); phần hở là state-machine guards + parser validations.
+- **Tests**: 17 — transcript fallback cho previous address (+ skip error/
+  aborted/no-model), lastPick recovery reset, walk budget (chỉ gate
+  last-pick path; explicit `failed` bypass — pin đúng contract), abort &
+  context-overflow non-advance, round-robin rollover, fallback threshold,
+  parse validations (blank list, malformed link, empty add, strategy
+  fallback chain, sticky clamp).
+- **3 draft misread code** → pin hành vi thật: walk budget không gate
+  `request.failed`; `parseLinkList` trả `bad` cho link hỏng, blank = empty
+  list; `buildChainEdit` trả `{chain:{...}}`.
+- **Coverage Delta**: module branches 90.87% → **92.22%** (gap 27 → 23);
+  global 86.79% → **86.85%**. Tests 3538 → 3555 (234 files).
+- **Còn lại**: smart scorer comparator arms (usage/pace partial-data),
+  walk state machine sâu hơn.
+
+---
+
 ## [2026-12-01] Cycle 163 - ast_query Handler Arms 82.11%→89.92%
 
 - **Task**: quay lại `ast_query.ts` với phương pháp ĐÚNG (lesson vòng 160):
