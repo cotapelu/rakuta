@@ -58,8 +58,9 @@ function processExportSpecifiers(node: any, exports: string[]): void {
   if (node.specifiers) {
     node.specifiers.forEach((spec: any) => {
       if (spec.exported) {
-        const name = spec.exported.type === 'Identifier' ? spec.exported.name : spec.exported.name;
-        exports.push(name);
+        // (The ternary that used to sit here picked `spec.exported.name` on
+        // both arms — a dead branch v8 counted as uncovered forever.)
+        exports.push(spec.exported.name);
       }
     });
   }
@@ -72,8 +73,8 @@ function processReimport(node: any, imports: Map<string, string[]>): void {
   if (node.specifiers) {
     node.specifiers.forEach((spec: any) => {
       if (spec.local) {
-        const name = spec.local.type === 'Identifier' ? spec.local.name : spec.local.name;
-        importedSymbols.push(name);
+        // (Same dead both-arms ternary as above.)
+        importedSymbols.push(spec.local.name);
       }
     });
   } else {
@@ -108,8 +109,8 @@ function handleImportDeclaration(node: any, imports: Map<string, string[]>): voi
     node.specifiers.forEach((spec: any) => {
       if (spec.type === 'ImportSpecifier' || spec.type === 'ImportDefaultSpecifier' || spec.type === 'ImportNamespaceSpecifier') {
         if (spec.imported) {
-          const name = spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.name;
-          imported.push(name);
+          // (Same dead both-arms ternary as above.)
+          imported.push(spec.imported.name);
         } else if (spec.type === 'ImportDefaultSpecifier') {
           imported.push('default');
         } else if (spec.type === 'ImportNamespaceSpecifier') {
@@ -160,6 +161,16 @@ async function parseModule(filePath: string, source: string): Promise<FileModule
 function resolveInAllFiles(specifier:string,referrer:string,allFiles:Set<string>):string|null{
   if(!specifier.startsWith('.')&&!specifier.startsWith('/'))return null;
   const refDir=dirname(referrer), base=resolve(refDir,specifier), extensions=['.ts','.tsx','.js','.jsx',''];
+  // TS/NodeNext convention: `import './x.js'` names the COMPILED sibling, so in
+  // a source tree the file is './x.ts' (or '.tsx'). Without this probe the
+  // graph of any specifier-following project resolves zero edges — and this
+  // repo imports exclusively with '.js' specifiers (defect #27: the graph of
+  // src/tools/session/manager.ts reported 0 edges for its three imports).
+  const jsExt=/\.(js|jsx)$/.exec(specifier);
+  if(jsExt){
+    const stem=base.slice(0,-jsExt[1].length-1);
+    for(const ext of ['.ts','.tsx']){ if(allFiles.has(stem+ext)) return stem+ext; }
+  }
   for(const ext of extensions){ const cand=base+ext; if(allFiles.has(cand)) return cand; }
   if(allFiles.has(specifier)) return specifier;
   if(allFiles.has(resolve(specifier))) return resolve(specifier);
