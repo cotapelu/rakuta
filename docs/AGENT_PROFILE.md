@@ -2,6 +2,19 @@
 
 ---
 
+## Cycle 160 Weakness Updates (2026-12-01)
+
+### Branch-Site Maps Lie; Aggregates Don't
+- **Severity:** MEDIUM (process lesson)
+- **Failure mode:** I selected cycle 160's tests from a line map derived from `coverage-final.json`'s branchMap, then wrote fixtures for those line numbers. Every test passed, and the aggregate did not move by a single branch — the map's line numbers did not correspond to the arms the tests exercised.
+- **Rule:** derive targets from the aggregate delta, not from a line map. Write the fixture, run coverage, and keep the test only if the covered-branch count actually increased. A test that pins real shapes is still worth committing (it caught two wrong assumptions), but it is not a coverage improvement and must not be reported as one.
+
+### Aspirational Types In Tests
+- `ast_query.test.ts` declares `AstQueryDetails { nodes, total }` while the capability returns `{ matches }`. A type that describes what the author expected rather than what the code returns hides shape drift from every future reader.
+- Rule: when a test's type annotation disagrees with a debug dump, fix the type in the same change.
+
+---
+
 ## Cycle 159 Weakness Updates (2026-12-01)
 
 ### Consolidated Placeholders Break Downstream Matching

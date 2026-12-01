@@ -4,6 +4,26 @@
 
 ---
 
+## [2026-12-01] Cycle 160 - ast_query Declaration Pins (Aggregate Unmoved)
+
+- **Task**: `ast_query.ts` — 27 gap (82.11%). Viết 11 test cho declaration-name
+  shapes: type alias, interface, enum, named default export, local-only
+  export specifier, deep member callee, function/class containers, empty-name
+  matcher.
+- **Kết quả trung thực**: aggregate **không đổi** (82.11% → 82.11%; global
+  6484/7504 cả hai run). Mọi nhánh test chạm đã được cover — branch-site map
+  tôi derive từ coverage-final.json không khớp với thứ test thực sự chạy.
+  Lesson: đo aggregate TRƯỚC và SAU; đừng tin line-map để chọn test.
+- **Giá trị giữ lại**: 2 giả định sai của tôi bị bắt (param là `name` không
+  phải `pattern`; type alias kind = `'type'`); interface `AstQueryDetails`
+  trong test cũ khai báo `nodes/total` nhưng capability trả `matches` —
+  type lie, pin lại.
+- **Gaps còn lại thật**: specifier-map arms (L133-140), container guard
+  (L166-173), output formatter (L229) — cần fixture nhắm đúng handler.
+- Tests 3506 → 3517 (231 files), tất cả xanh.
+
+---
+
 ## [2026-12-01] Cycle 159 - Defect #28: Observability Gaps Section Luôn Rỗng
 
 - **Bug thật #28**: `audit.ts` classify gaps bằng
