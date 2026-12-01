@@ -2,6 +2,19 @@
 
 ---
 
+## Cycle 159 Weakness Updates (2026-12-01)
+
+### Consolidated Placeholders Break Downstream Matching
+- **Severity:** HIGH (fixed this cycle)
+- **Failure mode:** `audit-dimensions.ts` consolidates its per-file findings into issues whose `location` is the placeholder `"multiple files"`. Downstream, `audit.ts` classified those issues by matching keywords against `location` — a field that no longer carries them. Both ends are individually reasonable; the contract between them was never written down, so the classification silently became dead code and the report rendered a clean picture.
+- **Rule for future changes:** when a producer consolidates records into a placeholder field, every consumer that matches on that field must switch to a field the consolidation preserves — and the pairing needs a test that produces the consolidated shape end-to-end. "Field exists and is a string" is not a contract.
+
+### Two Structural False-Negatives In One Session
+- Pattern across #27 and #28: the tool looked healthy on its happy path (parses fine, report renders, tests green) while a whole output class was structurally dead. Both were found by reading what the *consumer* expects against what the *producer* actually emits.
+- Rule: for any report/analysis capability, assert on the ABSENCE case too ("section X renders when gap Y exists") — an always-empty section passes every "renders without crashing" test.
+
+---
+
 ## Cycle 158 Weakness Updates (2026-12-01)
 
 ### Convention Blind Spot: .js Specifiers In A .ts World

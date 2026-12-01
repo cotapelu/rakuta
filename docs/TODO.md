@@ -95,7 +95,9 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 >
 > **Cycle 157 (done):** `guideline-generator.ts` 69.47% → **96.84%** (19 test, suite riêng đầu tiên) + **bug #26**: getBooleanExample case-sensitive. Global branch 85.88% → **86.23%**.
 >
-> **Cycle 158 (done):** `dependency_tree.ts` — **bug #27**: specifier `.js` (chuẩn TS NodeNext, style dominant repo) không resolve → graph **0 edge** cho file thật. Fix: probe sibling `.ts`/`.tsx` trước. Module 80% → 81.81% (7 test), xoá 3 ternary chết. Global branch 86.23% → **86.26%**. Bảng xếp gap tuyệt đối còn: audit.ts (28), ast_query.ts (27), chains.ts (27), keybinding-extension.ts (25).
+> **Cycle 158 (done):** `dependency_tree.ts` — **bug #27**: specifier `.js` (chuẩn TS NodeNext, style dominant repo) không resolve → graph **0 edge** cho file thật. Fix: probe sibling `.ts`/`.tsx` trước. Module 80% → 81.81% (7 test), xoá 3 ternary chết.
+>
+> **Cycle 159 (done):** `audit.ts` — **bug #28**: section "Observability Gaps" của audit report **không bao giờ render** (classify bằng `location` nhưng dimension gộp findings thành `"multiple files"`). Fix: classify bằng text của issue. Module 65.85% → **79.06%**. Global branch 86.26% → **86.40%**. Bảng xếp gap tuyệt đối còn: ast_query.ts (27), chains.ts (27), dependency_tree.ts (26), keybinding-extension.ts (25), todos-tool.ts (25).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 

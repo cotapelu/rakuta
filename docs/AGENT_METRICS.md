@@ -4,6 +4,28 @@
 
 ---
 
+## [2026-12-01] Cycle 159 - Defect #28: Observability Gaps Section Luôn Rỗng
+
+- **Bug thật #28**: `audit.ts` classify gaps bằng
+  `issue.location.includes('logs'|'metrics'|'health')` — nhưng MỌI issue
+  của dimension Observability có `location: "multiple files"` (audit-
+  dimensions gộp findings). Cả 3 nhánh push chết → section
+  "## Observability Gaps" **không bao giờ render** và
+  `report.observabilityGaps` luôn rỗng — user đọc report thấy hình ảnh
+  observability "sạch" mà chính dimension section của cùng report mâu
+  thuẫn. Cùng lớp false-negative với #27: công cụ trả lời tự tin và sai.
+- **Fix**: classify bằng text của issue (rootCause/fix/testCase,
+  lowercase) — 3 test pin: 1 fixture file (console.log + express, no
+  JSON, name server.ts) trigger cả 3 gap → section phải render đủ 3
+  dòng; fixture structured-logging/health → section biến mất hoàn toàn.
+- **Coverage Delta**: audit.ts branches 65.85% → **79.06%**; global
+  86.26% → **86.40%**. Tests 3503 → 3506 (230 files).
+- **Red-green**: 2/3 test fail trước fix (section không có + fields
+  rỗng) — đúng quy trình; fail thứ 3 do test đọc `details` thay vì
+  `report` (shape thật: `{content, report, isError}`).
+
+---
+
 ## [2026-12-01] Cycle 158 - Defect #27: dependency_tree 0 Edge Cho .js Specifier
 
 - **Bug thật #27** (false-negative nghiêm trọng nhất session):
