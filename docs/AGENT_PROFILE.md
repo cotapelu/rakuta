@@ -802,6 +802,14 @@ All previously identified coverage gaps have been addressed. System exceeds qual
 - **Resolution:** Gate 18 runs 500 concurrent registrations/updates/reads and fails on inconsistency.
 - **Rule for future changes:** every shared registry needs a concurrency assertion in the gate pipeline.
 
+## Cycle 152 Weakness Updates (2026-12-01)
+
+### File Name Does Not Describe Content
+- **Severity:** LOW
+- **Observation:** `src/extensions/tools/sub-tools/computer-use.ts` contains no computer-use logic — it is the ls/find/grep/read executor set (header calls it "File System Operations"). The name misleads reviewers into scoping it as UI-automation and skipping it in security passes; it is a shell-wrapper module and was the lowest-covered file in the repo (39.62% branch) precisely because of that mismatch.
+- **Status:** NOT renamed — renaming touches `index.ts` re-exports and every import path for zero functional gain; recorded here so future cycles scope it as a shell-injection surface, not UI automation.
+- **Rule for future changes:** scope a module by its imports and exec calls, not its filename.
+
 ## Cycle 151 Weakness Updates (2026-12-01)
 
 ### Vendor Tests Not Ported To Src

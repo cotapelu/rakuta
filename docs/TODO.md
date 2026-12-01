@@ -89,6 +89,8 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 | `capability-system/guideline-generator.ts` | 29 (69.47%) | chưa từng có test riêng |
 | `ofm-provider/chains.ts` | 29 (90.39%) | vòng 39 đã đóng, còn lại là nhánh so sánh |
 
+> **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
+
 > Toàn repo: branch 84.91% (6374/7506), statement 92.30%, functions 93.39%, lines 93.62% (2026-12-01, sau cycle 151). `coverage-gate` đã nối vào CI nên mọi hồi quy giờ chặn được ngay.
 >
 > **Cycle 151 + 151b (done):** `context-logger.ts` — 27 branch gap (3.57%) → **96.66%**, 12 test. Vendor có test, src chưa port; port xong thì phát hiện 2 defect thật và đã fix: (1) `payload.context` luôn `undefined` trước SDK shape (log ghi `context: null`); (2) regex secret chỉ bắt dạng quoted → `password: <bare>` leak. Evidence đọc từ pi-ai source, không suy đoán.

@@ -4,6 +4,17 @@
 
 ---
 
+## Cycle 152 (2026-12-01): Lowest-Coverage Shell Module Closed
+
+- Ranked by absolute uncovered branches (repo's own lesson), `computer-use.ts` was 2nd by count but 1st by risk-adjusted priority: 39.62% branch / 47.61% statements on the module that shells out for every ls/find/grep/read.
+- Existing suite pinned only the injection paths (real bash). Added 17 fake-`ctx.exec` tests: flag composition, stderr fallback, thrown-exec error paths, and full `toLineNumber` pinning (numeric string accepted; zero/negative/fractional/bare string dropped).
+- Result: 100% statements, 94.33% branches; global branches 84.92% → 85.30%, crossing the LARGE-profile adjusted gate (85%).
+- Suite economics measured for future planning: import phase ≈ 153s of the 172s run (isolated per-file module loads of the pi SDK); coverage instrumentation ≈ free; reporters ≈ seconds. Full+coverage is a gate-time tool, not an iteration tool.
+
+**Next ranked gaps:** token-saver/index.ts (32), extension.ts (30), guideline-generator.ts (29, no dedicated suite), dependency_tree.ts (29), chains.ts (29), audit.ts (28), ast_query.ts (27).
+
+---
+
 ## Cycle 151 (2026-12-01): Security-Coverage Gap — Context-Logger
 
 **Method change:** the debt list was ranked by *percentage* for many rounds, which hid `context-logger.ts` (27 uncovered branches at 3.57%) behind a module that looked "mostly done" by line count. Ranking by **absolute uncovered branch count** surfaced it.

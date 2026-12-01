@@ -4,6 +4,28 @@
 
 ---
 
+## [2026-12-01] Cycle 152 - computer-use Executor Coverage
+
+- **Type**: Proactive Improvement (Coverage) — module an ninh (shell wrappers)
+- **Priority**: HIGH (lowest % trong debt table đúng quy tắc xếp theo absolute gap)
+- **Status**: ✅ Success (17 tests, red pass ngay — behavior đã tồn tại, thiếu pin)
+- **Test Delta**: +17 tests (total 3443, 225 files)
+- **Coverage Delta**:
+  - `computer-use.ts`: branches 39.62% → **94.33%**, statements 47.61% → **100%**, lines 100%
+  - Global branches: 84.92% → **85.30%** (vượt ngưỡng adjusted 85% của profile LARGE)
+  - Global statements: 92.30% → 92.59%; lines 93.62% → 93.88%; functions 93.48%
+- **Security**: `toLineNumber` giờ bị pin từ mọi hướng — numeric string được chấp nhận,
+  zero/negative/fractional/bare-string bị drop thay vì interpolate vào
+  shell command; mỗi executor có test cho error path không làm crash flow.
+- **Method**: đọc toàn bộ file + test hiện có trước; injection tests (real bash)
+  giữ nguyên, viết file mới với fake `ctx.exec` recording — không cần FS thật.
+- **DX note**: đo được suite chi phí thực — `import` chiếm ~153s/172s (224 file ×
+  module tree của pi SDK, `isolate: true`), coverage collection gần như **0 chi phí**
+  (run không coverage 175s vs có coverage 172s); reporters html/lcov ~vài giây.
+  → `npm test:file` cho vòng lặp; full+coverage chỉ khi cần global gate.
+
+---
+
 ## [2026-12-01] Cycle 151b - Context-Logger Payload + Redaction Fix
 
 - **Type**: Violation Fix (Security) — 2 defects trong module PII redaction
