@@ -4,6 +4,24 @@
 
 ---
 
+## [2026-12-01] Cycle 173 - chains Scorer 92.22%→95.20% + 1 Dead Guard
+
+- **Task**: gap #1 của debt table (chains 23) — smart scorer comparator arms.
+- **Tests**: 15 — asymmetric usage/pace/known-reset comparators (mỗi cái là
+  phân biệt "scored" vs "scored wrong by default"), malformed quota rows
+  (no windows/stale/bad status/non-numeric) đọc thành unknown, decideLink
+  state fallbacks, non-string parser inputs.
+- **Refactor**: xoá 1 dead guard — "round-robin needs sticky ≥1" không bao
+  giờ fire vì STRATEGY_FIELD sticky = `[1-9]...`; `round-robin:0` bị reject
+  như bad LINK. Pin hành vi thật.
+- **5 draft sai** → pin contract thật: fallback không đi qua scorer (chỉ
+  smart/usage/pace); normalized row field là `models`; round-robin turn đầu
+  giữ cursor 0.
+- **Coverage Delta**: chains 92.22% → **95.20%**; global 87.15% → **87.27%**.
+  Tests 3610 → 3625 (242 files).
+
+---
+
 ## [2026-12-01] Cycle 172 - Basename Queue Đóng Hết (2 blind spot cuối)
 
 - **Queue cycle 171 đóng**: `session/index.ts` 75% → **87.5%** (6 test:
