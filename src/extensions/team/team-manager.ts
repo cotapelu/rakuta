@@ -791,7 +791,9 @@ export class AgentTeam implements AgentTeamRuntime {
    * Extract plain text from a message object (handles array content).
    */
   private extractText(message: unknown): string {
-    if (!message || typeof message !== 'object') return '';
+    // No object guard here on purpose: the sole caller (renderMessageStart)
+    // returns null for non-objects before this runs, so the guard was
+    // unreachable (Cycle 176).
     const msg = message as { content?: unknown };
     if (typeof msg.content === 'string') return msg.content;
     const parts = (msg.content || []) as Array<{ type: string; text?: string }>;

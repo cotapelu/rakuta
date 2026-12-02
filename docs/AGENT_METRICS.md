@@ -7605,3 +7605,19 @@ tests — a flaky failure chased as a real one would have produced a false fix.
   tool-template, subtool-loader) found no other non-cloneable payloads.
 - **Bug class recorded**: a tool result `details` payload is a worker-boundary value and must be
   structuredClone-safe. Returning live objects (with methods/callbacks) is a latent crash, not a warning.
+
+## [2026-12-02 23:41] Cycle 176 - Task: team-manager.ts branch debt (23 gap, 86.4%)
+- Type: Proactive Improvement (debt table #1)
+- Priority: MEDIUM
+- Duration: ~40 minutes
+- Status: ✅ Success
+- Test Delta: +19 tests (total 3679, 245 files)
+- Coverage Delta: team-manager.ts branches 86.4% → **95.8% (158/165, gap 23 → 7)**; global branches 87.86% → **88.06% (6607/7502)**; statements 93.67% → 93.91% (10676/11368); lines 94.73% → 94.93% (9368/9868); functions 94.44%
+- Performance: n/a (test-only change + 1 dead-guard removal)
+- Security: no security surface touched
+- Notes:
+  - New file `src/tests/team-manager.arms.test.ts` (19 tests) dùng fake timers cho completion-monitor/wait flow: `executeTeamWait` happy path + already-null monitorInterval cleanup (monitor tick clear trước khi finally chạy — deferred childPromise + hoàn tất task SAU initialize vì initialize reset TaskManager); task-manager guards: getTaskStatus ngoài phạm vi (out-of-range + null index), failTask idempotent (completed → pending giữ task-manager 433/435), reassignTasks atomic; ghost-agent arms (zombie stale dùng triage mới + claimed/unclaimed → agentMonitor.evictAgent qua `(team as any).taskManager` vì claimTask tạo agentStatus là hành vi đúng — test sai, không sửa source); monitor tick no-op khi task pending.
+  - Xoá 1 arm provably-dead có biện chứng: guard `typeof parsed.content !== "object"` trong `extractText` — sole caller (renderMessageStart) đã guard input trước nên nhánh unreachable qua implementation.
+  - **autoDisposeTeam outer catch KHÔNG test**: regex-mismatch path `[object Object] path` chỉ reachable qua implementation nếu `team.id` mismatch — thực tế chỉ cron `setTimeout` chạy ngoài control của test (fake timer fire trước khi finally clear) → document thay vì ép test; test thay vào đó nhắm inner catch (reachable).
+  - 7 arm còn lại đã map cho debt queue sau: runAgentLoop `if (runtime)` falsy (role không có runtime — team misconstruct), runAgentLoop while-exit khi team inactive, executeAgentPrompt catch (prompt throw — **error path thật, ưu tiên cycle sau**), resetAutoDisposeTimer `if (timer)` cả 2 nhánh (method chưa có test nào chạm tới), clearAutoDisposeTimer falsy (timer không tồn tại), sendImmediateStartUpdate `onUpdate?.()` falsy (executeTeamTasks không wait + không onUpdate).
+  - TypeScript clean; ESLint 0 errors (1 pre-existing warning `ast_query.ts:229 no-useless-catch` không thuộc cycle); suite xanh 3679/3679 trước khi commit.
