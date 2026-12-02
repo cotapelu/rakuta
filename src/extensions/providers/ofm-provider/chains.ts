@@ -232,7 +232,9 @@ export function parseChainAdd(input: string) {
   if (links.length === 0) return { error: 'the chain needs at least one link' }
   const bad = links.find((link) => !LINK_FIELD.test(link))
   if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
-  if (strategy === 'round-robin' && stickyLimit < 1) return { error: 'round-robin needs a sticky window of at least 1 turn' }
+  // (A round-robin sticky window below 1 is unspellable: STRATEGY_FIELD's
+  // sticky group is [1-9][0-9]{0,3}, so the parser can never produce one —
+  // the guard that used to sit here was dead, Cycle 173.)
   return { name, models: [...new Set(links)], strategy, stickyLimit }
 }
 
