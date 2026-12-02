@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-01T23:04:48.251Z
+// Generated: 2026-12-02T11:29:50.638Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -91,6 +91,23 @@ export const CUSTOM_MODELS = {
       },
       contextWindow: 262144,
       maxTokens: 32768,
+    } satisfies Model<"openai-completions">,
+    "amazon/ergo-1.0": {
+      id: "amazon/ergo-1.0",
+      name: "Ergo 1.0",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text"],
+      cost: {
+        input: 1,
+        output: 3,
+        cacheRead: 0.03,
+        cacheWrite: 0,
+      },
+      contextWindow: 1048568,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "amazon/nova-2-lite-v1": {
       id: "amazon/nova-2-lite-v1",
@@ -849,13 +866,13 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.09,
-        output: 0.18,
-        cacheRead: 0.018,
+        input: 0.12,
+        output: 0.17,
+        cacheRead: 0.024,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4-flash-0731": {
       id: "deepseek/deepseek-v4-flash-0731",
@@ -900,8 +917,8 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.84683,
-        output: 1.5369,
+        input: 0.888188,
+        output: 1.5082,
         cacheRead: 0.2,
         cacheWrite: 0,
       },
@@ -985,9 +1002,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 2.4,
-        output: 9.6,
-        cacheRead: 0.048,
+        input: 1.2,
+        output: 4.8,
+        cacheRead: 0.024,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -1639,23 +1656,6 @@ export const CUSTOM_MODELS = {
       contextWindow: 262144,
       maxTokens: 32768,
     } satisfies Model<"openai-completions">,
-    "inclusionai/ling-3.2-flash": {
-      id: "inclusionai/ling-3.2-flash",
-      name: "inclusionAI: Ling 3.2 Flash",
-      api: "openai-completions",
-      provider: "kilo",
-      baseUrl: "https://api.kilo.ai/api/gateway",
-      reasoning: true,
-      input: ["text", "image"],
-      cost: {
-        input: 0.3,
-        output: 0.9,
-        cacheRead: 0.06,
-        cacheWrite: 0,
-      },
-      contextWindow: 1048576,
-      maxTokens: 262144,
-    } satisfies Model<"openai-completions">,
     "inclusionai/lingsante-3.1-air-vl": {
       id: "inclusionai/lingsante-3.1-air-vl",
       name: "inclusionAI: LingSante 3.1 Air VL",
@@ -1971,9 +1971,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.3,
-        output: 1.2,
-        cacheRead: 0.04,
+        input: 0.25,
+        output: 1.1,
+        cacheRead: 0.03,
         cacheWrite: 0,
       },
       contextWindow: 131072,
@@ -2175,9 +2175,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.075,
-        output: 0.3,
-        cacheRead: 0.0075,
+        input: 0.11,
+        output: 0.44,
+        cacheRead: 0.011,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -2860,8 +2860,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.01,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 235929,
+      contextWindow: 1048576,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "nvidia/nemotron-3.5-lightning:free": {
       id: "nvidia/nemotron-3.5-lightning:free",
@@ -4495,23 +4495,6 @@ export const CUSTOM_MODELS = {
       contextWindow: 1048576,
       maxTokens: 943718,
     } satisfies Model<"openai-completions">,
-    "particle-ai/particle-1:free": {
-      id: "particle-ai/particle-1:free",
-      name: "Particle AI: Particle-1 (free)",
-      api: "openai-completions",
-      provider: "kilo",
-      baseUrl: "https://api.kilo.ai/api/gateway",
-      reasoning: true,
-      input: ["text", "image"],
-      cost: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-      },
-      contextWindow: 1048576,
-      maxTokens: 943718,
-    } satisfies Model<"openai-completions">,
     "particle/particle-1": {
       id: "particle/particle-1",
       name: "Particle-1",
@@ -5054,7 +5037,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 81920,
+      maxTokens: 65536,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.6-35b-a3b": {
       id: "qwen/qwen3.6-35b-a3b",
@@ -5362,9 +5345,9 @@ export const CUSTOM_MODELS = {
       contextWindow: 1048576,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
-    "reflection/beam-free": {
-      id: "reflection/beam-free",
-      name: "Reflection: Beam 1.0 (Free)",
+    "reflection/beam-contributor": {
+      id: "reflection/beam-contributor",
+      name: "Reflection: Beam 1.0 Contributor",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -5738,7 +5721,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "upstage/solar-mini-4-5": {
       id: "upstage/solar-mini-4-5",
-      name: "Upstage: Solar Mini 4.5 (Preview)",
+      name: "Upstage: Solar Mini 4.5",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -6312,7 +6295,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 131072,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5.3-flashx": {
       id: "z-ai/glm-5.3-flashx",
@@ -6364,6 +6347,23 @@ export const CUSTOM_MODELS = {
       },
       contextWindow: 1000000,
       maxTokens: 131072,
+    } satisfies Model<"openai-completions">,
+    "z-ai/glm-5.4": {
+      id: "z-ai/glm-5.4",
+      name: "Z.ai: GLM 5.4",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: {
+        input: 1.4,
+        output: 4.4,
+        cacheRead: 0.26,
+        cacheWrite: 0,
+      },
+      contextWindow: 1048576,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5v-turbo": {
       id: "z-ai/glm-5v-turbo",
@@ -6499,7 +6499,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 131072,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~google/gemini-carbon-latest": {
       id: "~google/gemini-carbon-latest",
@@ -6746,7 +6746,7 @@ export const CUSTOM_MODELS = {
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
       reasoning: true,
-      input: ["text"],
+      input: ["text", "image"],
       cost: {
         input: 1.4,
         output: 4.4,

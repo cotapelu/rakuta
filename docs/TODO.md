@@ -122,6 +122,8 @@ Tuyên bố "không còn actionable item" dựa trên *list* thay vì *đo* — 
 > **Cycle 171 + 172 (xong toàn bộ same-basename audit):** 4 blind spot đóng — ofm index (44%→100%), tree filter (57%→93%), session index (75%→87.5%), models index (→83.33%). Basename audit sạch.
 >
 > **Cycle 173 (done):** `chains.ts` scorer comparators — asymmetric usage/pace/known-reset + malformed quota + state fallbacks; 92.22% → **95.20%**, xoá 1 dead guard (sticky regex `[1-9]`). Global branch 87.15% → **87.27%**. Bảng gap tuyệt đối còn: dependency_tree (17, defensive), transport.ts (~19), team-manager (~19), memory-tool (~19), audit-detectors (~18).
+>
+> **Cycle 174 (done):** đo lại debt table từ `coverage-final.json` (bảng trong file này cũ hơn nhiều vòng). `memory-tool.ts` 23 gap (76.5%) → **100% branch, 98/98** với 10 test mới (`src/tests/memory-tool.coverage.test.ts`): reconstructState replay (filter/guard/last-wins/`nextId ?? 1`), mutex serialization (2 concurrent execute), search render không-tags, renderResult switch arms (list 3 nhánh + get/delete/clear/search). Global branch 87.27% → **87.57%** (6584/7518); tests 3625 → 3635 (243 file). Không tìm thấy bug. **Bảng gap đã đo lại 2026-12-02:** transport.ts (23, 85.3%), team-manager.ts (23, 86.4%), audit-detectors.ts (22, 93.5%), quality-gate-analysis.ts (22, 77.8%), bash-actions.ts (21, 90.0%), todos-tool.ts (21, 93.4%), analyze_ast.ts (20, 83.7%), session/registry.ts (20, 78.0%).
 
 > **Cycle 152 (done):** `sub-tools/computer-use.ts` — 32 gap (39.62%) → **94.33%**, 100% stmt. 17 test, fake `ctx.exec` recording. Global branch 84.52% → **85.30%** (vượt ngưỡng adjusted 85%). Suite economics: import ≈ 153/172s; coverage gần như free.
 

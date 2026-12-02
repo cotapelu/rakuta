@@ -4,6 +4,39 @@
 
 ---
 
+## [2026-12-02 22:38] Cycle 174 - memory-tool 76.5%→100% Branch (gap 23→0)
+
+- **Task**: target #3 của debt table đã đo lại (memory-tool: 23 gap, 76.5% —
+  thấp nhất trong nhóm đầu; tool state replay + mutex chưa từng được drive).
+- **Type**: Proactive Improvement (Test Coverage)
+- **Priority**: P2
+- **Duration**: ~25 minutes
+- **Status**: ✅ Success — không tìm thấy production bug (round thứ 22)
+- **Test Delta**: +10 tests (file mới `src/tests/memory-tool.coverage.test.ts`);
+  3625 → 3635 pass (242 → 243 files)
+- **Coverage Delta**: memory-tool branches 76.5% (75/98) → **100% (98/98)**;
+  global branches 87.27% (6561/7518) → **87.57% (6584/7518)**; statements 93.46 → 93.64;
+  functions 94.05 → 94.27; lines 94.60 → 94.73.
+- **Gates**: lint 0 errors · tsc clean · build clean · `node dist/cli.mjs --help` OK.
+- **Pinned behaviours** (mọi nhánh trước đó chưa từng chạy — không phải chỉ happy path):
+  1. **`reconstructState` loop body**: entry filter bỏ qua non-message / non-toolResult /
+     toolName sai; details undefined hoặc `memories` không phải array bị bỏ qua;
+     entry khớp **cuối cùng** thắng (ghi đè, không merge); `nextId` thiếu → giữ 1.
+  2. **Mutex**: 2 execute song song được serialize — id 1 và 2, không interleave
+     (drive cả nhánh queue lẫn unlock-có-hàng-đợi).
+  3. **Search render**: result không tags render không có bracket (nhánh false của ternary).
+  4. **`renderResult` switch**: action `list` (count >0 / =0 / `memories` absent → `|| 0`)
+     và `get/delete/clear/search` giờ đều render — trước đó chỉ `add` + default.
+- **2 draft sai trong test của tôi** (sửa test, không sửa source): (1) wrapper handler
+  drop arg `_event` nên `ctx` vào sai tham số; (2) `list` qua execute không có header
+  "N memories" — header đó thuộc TUI component. Cả hai lần nguyên tắc cũ đúng:
+  đọc callee trước khi kết luận test sai.
+- **Debt table còn lại (đo lại 2026-12-02)**: transport.ts (23, 85.3%),
+  team-manager.ts (23, 86.4%), audit-detectors.ts (22, 93.5%),
+  quality-gate-analysis.ts (22, 77.8%), bash-actions.ts (21, 90.0%).
+
+---
+
 ## [2026-12-01] Cycle 173 - chains Scorer 92.22%→95.20% + 1 Dead Guard
 
 - **Task**: gap #1 của debt table (chains 23) — smart scorer comparator arms.
