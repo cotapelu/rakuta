@@ -4,6 +4,22 @@
 
 ---
 
+## [2026-12-01] Cycle 172 - Basename Queue Đóng Hết (2 blind spot cuối)
+
+- **Queue cycle 171 đóng**: `session/index.ts` 75% → **87.5%** (6 test:
+  lifecycle surface — lazy init/idempotence, reset-reinit, persistPath
+  ternary, router tool, extension wrapper) +
+  `providers/models/index.ts` → **83.33%** (5 test, xem lưu ý mock bên dưới).
+- **Lưu ý methodology quan trọng**: (1) `vi.resetModules()` **xoá** hoisted
+  factory mock → module thật được import → test pass vì lý do sai. Phải dùng
+  `vi.doMock`/`doUnmock` cho từng case. (2) Coverage dir bị run isolated đè
+  → đọc sai 72.72% thành 33.33% — số aggregate chỉ tin từ full run liên tục.
+- **Global**: branches 87.09% → **87.15%**; tests 3599 → 3610 (241 files).
+- **Basename audit giờ sạch**: không còn basename nào lệch coverage >15 điểm
+  giữa các path (queue đã đóng hết).
+
+---
+
 ## [2026-12-01] Cycle 171 - Same-Basename Blind Spot Audit (method mới)
 
 - **Nợ cycle 170** đóng: audit debt table theo **path thay vì basename**.
