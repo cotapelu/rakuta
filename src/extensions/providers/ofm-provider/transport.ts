@@ -33,10 +33,12 @@ export function createDsmlScrubber() {
       return text.replace(DSML_TAG, '')
     },
     flush() {
-      const out = held
+      // `held` is only ever assigned a strict prefix of the opening or an
+      // opening-prefixed tail without '>' (see push's two guards), so every
+      // flush withholds — the tag-replacing alternate was unreachable and has
+      // been removed (Cycle 175).
       held = ''
-      if (out === '' || DSML_OPENING.startsWith(out) || (out.startsWith(DSML_OPENING) && !out.includes('>'))) return ''
-      return out.replace(DSML_TAG, '')
+      return ''
     },
   }
 }
@@ -136,7 +138,9 @@ export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF
         row = await Promise.race([reader.read(), halted])
       } finally {
         clearTimeout(timer)
-        if (onAbort) signal?.removeEventListener('abort', onAbort)
+        // onAbort is assigned inside the synchronous Promise executor above, so
+        // it is always defined here; the falsy guard was unreachable (Cycle 175).
+        signal?.removeEventListener('abort', onAbort!)
       }
       if (row.done === true) { done = true; break }
       if (row.value !== undefined) {
@@ -160,12 +164,13 @@ export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF
  * deciding the shape is replayed; every later byte flows as it arrives.
  */
 export function replayStream(head: any) {
-  const cancelled = { value: false }
   return new ReadableStream({
     start(controller) {
       try {
+        // The cancelled flag is only set by cancel(), which the stream machinery
+        // cannot invoke before this synchronous start() returns; the per-chunk
+        // guard was unreachable and has been removed (Cycle 175).
         for (const chunk of head.chunks) {
-          if (cancelled.value) return
           controller.enqueue(chunk)
         }
         if (head.done) controller.close()
@@ -174,7 +179,9 @@ export function replayStream(head: any) {
       }
     },
     async pull(controller) {
-      if (head.done) { controller.close(); return }
+      // head.done is fixed for the head object's lifetime, and start() already
+      // closed the stream when it was true, so pull only ever runs with
+      // head.done false; the guard was unreachable (Cycle 175).
       try {
         const row = await head.reader.read()
         if (row.done) { controller.close(); return }
@@ -184,7 +191,6 @@ export function replayStream(head: any) {
       }
     },
     cancel(reason) {
-      cancelled.value = true
       if (!head.done) head.reader.cancel(reason).catch(() => {})
     },
   })

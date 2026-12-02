@@ -4,6 +4,48 @@
 
 ---
 
+## [2026-12-02 23:13] Cycle 175 - transport.ts 85.3%→100% Branch (gap 23→0)
+
+- **Task**: target #1 của debt table (transport.ts: 23 gap — nghiễm nhiên top sau
+  khi memory-tool đóng ở cycle 174).
+- **Type**: Proactive Improvement (Test Coverage) + dead-arm removal có biện chứng
+- **Priority**: P2
+- **Status**: ✅ Success — module 100% branch (144/144), không tìm thấy bug
+- **Test Delta**: +25 tests (file mới `src/tests/ofm-transport.coverage.test.ts`);
+  3635 → 3660 pass (244 files)
+- **Coverage Delta**: transport.ts 85.3% → **100% (144/144)**; global branches
+  87.73% → **87.86% (6595/7506)**; statements 93.64% → 93.67%.
+- **Gates**: lint 0 errors · tsc clean · build clean · CLI --help OK.
+
+### Tests đã viết (short-circuit operands + fallback arms)
+- `foldToSse`: choice không message/delta → `{}`; tool_call thiếu arguments → `"{}"`;
+  tool_call thiếu name → `""`; (cùng 4 test trước: no-choices, delta-fallback,
+  object-args, empty-delta skip-frame, null finish_reason)
+- `createDsmlScrubber.flush`: held = opening + text (operands 2,3 của guard)
+- `friendlyMessage`: region không kèm 403 → null (abstain, không force match)
+- `transportCause`: code-only · message-only · code trong ngoặc · non-object cause
+  → dừng · depth-limit đúng 3 link · dedup facts
+- `replayStream`/`readRemainder`: chunk `undefined` (legal với default stream)
+  bị skip ở cả 3 vị trí; malformed chunk (no byteLength) → abort sạch
+
+### 4 arm provably dead đã xoá (biện chứng giống cycle 158/167)
+1. `flush` alternate (`return out.replace(...)`) — `held` chỉ được gán khi tail
+     là strict-prefix hoặc opening-prefix không chứa `>` → guard luôn đúng
+2. `if (onAbort)` else — onAbort gán trong sync Promise executor, luôn defined
+3. `replayStream.start` `if (cancelled.value) return` — cancel() chỉ chạy sau
+   construction; start sync. Xoá luôn cờ `cancelled` (write-only)
+4. `replayStream.pull` `if (head.done)` — head.done cố định; start đã close khi
+   true nên pull chỉ chạy với false
+
+### Lỗi test của tôi (2 lần, sửa test không sửa source)
+- choice không message/delta + finish_reason → **2 frames** (delta frame + finish
+  frame), không phải 1 — giả định của tôi sai
+- fixture enqueue raw string: `TextDecoder.decode` chỉ nhận BufferSource — phải
+  encode trước; `{}` phải là chunk thứ 2 (lần đầu assert rejects.toThrow() pass
+  vì lý do SAI)
+
+---
+
 ## [2026-12-02 22:38] Cycle 174 - memory-tool 76.5%→100% Branch (gap 23→0)
 
 - **Task**: target #3 của debt table đã đo lại (memory-tool: 23 gap, 76.5% —
