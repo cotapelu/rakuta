@@ -156,7 +156,12 @@ export function hasInputValidation(node: any): boolean {
     // Look for calls to validation libraries: zod.parse, yup.validate, class-validator, Joi
     if (n.type === 'CallExpression') {
       const callee = n.callee;
-      const name = callee.name || (callee.member && callee.property.name);
+      // A member callee (`zod.parse`) carries the call name on `callee.property`,
+      // not `callee.name` — reading only callee.name left every validation-library
+      // call invisible, the same false-negative class as the three bugs fixed
+      // above (see module header). `callee.member` is not emitted by the parser
+      // for any CallExpression callee, so it is not consulted.
+      const name = callee.name || (callee.property && callee.property.name);
       if (name && ['parse', 'validate', 'check', 'sanitize', 'isValid'].includes(name)) {
         // Also check if called on a validation schema
         if (callee.object && (callee.object.name === 'zod' || callee.object.name === 'yup' || callee.object.name === 'Joi')) {

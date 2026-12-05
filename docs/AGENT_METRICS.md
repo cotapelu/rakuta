@@ -7621,3 +7621,18 @@ tests — a flaky failure chased as a real one would have produced a false fix.
   - **autoDisposeTeam outer catch KHÔNG test**: regex-mismatch path `[object Object] path` chỉ reachable qua implementation nếu `team.id` mismatch — thực tế chỉ cron `setTimeout` chạy ngoài control của test (fake timer fire trước khi finally clear) → document thay vì ép test; test thay vào đó nhắm inner catch (reachable).
   - 7 arm còn lại đã map cho debt queue sau: runAgentLoop `if (runtime)` falsy (role không có runtime — team misconstruct), runAgentLoop while-exit khi team inactive, executeAgentPrompt catch (prompt throw — **error path thật, ưu tiên cycle sau**), resetAutoDisposeTimer `if (timer)` cả 2 nhánh (method chưa có test nào chạm tới), clearAutoDisposeTimer falsy (timer không tồn tại), sendImmediateStartUpdate `onUpdate?.()` falsy (executeTeamTasks không wait + không onUpdate).
   - TypeScript clean; ESLint 0 errors (1 pre-existing warning `ast_query.ts:229 no-useless-catch` không thuộc cycle); suite xanh 3679/3679 trước khi commit.
+
+## [2026-12-05 10:50] Cycle 177 - Task: quality-gate-analysis.ts branch debt (22 gap, 77.8%)
+- Type: Violation Fix (false-negative bug) + Proactive Improvement (branch arms)
+- Priority: HIGH (gate reports a *better* project than it is — the failure mode this module must never make)
+- Duration: ~30 minutes
+- Status: ✅ Success
+- Test Delta: +18 tests (total 3697, 246 files)
+- Coverage Delta: quality-gate-analysis.ts branches 77.8% → **100% (99/99, gap 22 → 0)**; global branches 88.06% → **88.36% (6629/7502)**; statements 93.91% → 93.96% (10682/11368); lines 94.93% → 94.98%
+- Performance: n/a (pure functions)
+- Security: input-validation scoring now recognizes member-call validators — the gate no longer undercounts validated code
+- Notes:
+  - **Bug #31 (fixed at source, 4th false negative of the same class)**: `hasInputValidation` read the callee name via `callee.name || (callee.member && callee.property.name)`. A member callee (`zod.parse(x)`) is a MemberExpression carrying the name on `callee.property`, and the parser never emits `callee.member` for any CallExpression callee — so **every validation-library call was invisible**, exactly the false-negative class the module header documents (three prior instances fixed at source). Fix: `callee.name || (callee.property && callee.property.name)`, verified against real parser output (`zod.parse` → property.name='parse'; `obj?.parse` also surfaces as MemberExpression). This is a behaviour fix, not a test appeasement: 3 new tests assert `zod.parse`/`yup.validate`/`Joi.check` now score as validation, with false-cases pinned (bare `parse()`, `obj?.parse`, `super(x)`, non-listed names).
+  - New file `src/tests/quality-gate-analysis.arms.test.ts` (18 tests): `??` operator counts 0 in `countDecisions`; empty switch clamps to 0; AssignmentExpression naming paths in `collectFunctionStats` (Identifier vs member-expression left); body-less async FunctionDeclaration (synthetic node — parser rejects the `async` overload form); all missing params/non-binary-test/member-operand/no-match/validator-call arms of `hasInputValidation`; `walk` guard on null/primitives.
+  - Consumer suites re-verified (`quality-gates`, `quality-budget`) plus tsc clean; full suite 3697/3697. One intermittent 4-test failure in the first full run did not reproduce in two subsequent runs (246 files, exit 0) — noted as flake, not regression.
+  - **Debt queue after cycle 177**: audit-detectors.ts (22, 93.5%), bash-actions.ts (21, 90.0%), todos-tool.ts (21, 93.4%), analyze_ast.ts (20, 83.7%), session/registry.ts (20, 78.0%), audit.ts (18, 79.1%), kilo-provider.ts (18, 67.3%), piclaw-header.ts (17, 15.0%).
