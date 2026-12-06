@@ -105,15 +105,17 @@ export default async function extensionsAggregator(api: import("@earendil-works/
   ]);
 
   // ============================================================================
-  // 5. Remaining extensions - sequential (may have dependencies)
+  // 5. Remaining extensions - parallel (no dependencies between them)
   // ============================================================================
-  await safeRegister('keybinding', registerKeybindingExtension, api);
-  await safeRegister('auto-continue', autoContinueExtension, api);
-  await safeRegister('auto-compact-85', autoCompact85Extension, api);
-  await safeRegister('piclaw-header', piclawHeader, api);
-  await safeRegister('context-logger', contextLoggerExtension, api);
-  await safeRegister('prompt-hooks', promptHookExtension, api);
-  await safeRegister('master-tool', registerMasterTool, api);
+  await Promise.all([
+    safeRegister('keybinding', registerKeybindingExtension, api),
+    safeRegister('auto-continue', autoContinueExtension, api),
+    safeRegister('auto-compact-85', autoCompact85Extension, api),
+    safeRegister('piclaw-header', piclawHeader, api),
+    safeRegister('context-logger', contextLoggerExtension, api),
+    safeRegister('prompt-hooks', promptHookExtension, api),
+    safeRegister('master-tool', registerMasterTool, api),
+  ]);
 
   // Return an empty object to satisfy extension discovery requirements
   return {};

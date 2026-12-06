@@ -165,7 +165,8 @@ export default async function capabilitySystemExtension(api: any): Promise<any> 
   logger.info("Capability system initializing...");
   const registry = getCapabilityRegistry();
   const loader = resolvePluginLoader(api);
-  await loadPlugins(loader);
+  // Fire-and-forget plugin loading - don't block extension registration
+  loadPlugins(loader).catch((err) => logger.error("[CapabilitySystem] Plugin loading failed:", err));
   registerDiscoveryCapability(registry);
   api.registerTool(createCapabilityRouterTool(api));
   registerPluginsCommand(api);

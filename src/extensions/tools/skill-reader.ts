@@ -100,16 +100,20 @@ function getSkillsDir(): string {
   return join(__dirname, 'skill-reader', 'skills');
 }
 
-function getAvailableSkills(): string[] {
+let cachedSkills: string[] | null = null;
+
+function getSkillsLazy(): string[] {
+  if (cachedSkills !== null) return cachedSkills;
   try {
     const skillsDir = getSkillsDir();
     const files = fs.readdirSync(skillsDir);
-    return files
+    cachedSkills = files
       .filter(f => f.endsWith('.md'))
       .map(f => f.slice(0, -3)) // remove '.md'
       .sort();
+    return cachedSkills;
   } catch {
-    // Silently return empty if directory not accessible
+    cachedSkills = [];
     return [];
   }
 }
@@ -117,29 +121,6 @@ function getAvailableSkills(): string[] {
 // ============================================================================
 // 3. TOOL DEFINITION
 // ============================================================================
-
-// --- Helper Functions for Skill Loader ---
-function getSkillPromptGuidelines(skills: string[]): string[] {
-  const skillListLines: string[] = [];
-  if (skills.length > 0) {
-    skillListLines.push(`  Available skills (${skills.length}):`);
-    for (const s of skills) {
-      skillListLines.push(`    • ${s}`);
-    }
-    const exampleSkill = skills[0];
-    skillListLines.push(`  Example: skill_reader({ command:'read_skill', args:{ skill:'${exampleSkill}' } })`);
-  } else {
-    skillListLines.push(`  No skills currently available.`);
-  }
-  return [`skill_reader commands:`,`• read_skill: Read skill template from skills/ directory`,`  - args:{} → list all available skill names`,`  - args:{skill:'<name>'} → return full skill content as text`,...skillListLines,`  Note: Skills are read-only. Place .md files in skills/ to add new ones.`];
-}
-
-function getSkillSnippet(skills: string[]): string {
-  const skillsConcise = skills.length > 0
-    ? `// skills: ${skills.join(', ')}`
-    : `// no skills available`;
-  return `skill_reader({ command:'read_skill', args:{skill:'<skill-name>'} })  ${skillsConcise}`;
-}
 
 function getSkillParameters(): any {
   return {
@@ -177,6 +158,11 @@ async function skillLoaderExecute(_toolCallId: string, params: any, signal?: Abo
   try {
     if (Object.keys(args).length === 0) {
       const meta = cm[command];
+      if (meta && command === 'read_skill') {
+        // Lazy load skills for discovery mode
+        const skills = getSkillsLazy();
+        return buildDiscoveryOutputWithSkills(command, meta, skills);
+      }
       if (meta) return buildDiscoveryOutput(command, meta);
     }
     const cwd = ctx?.session?.cwd ?? process.cwd();
@@ -187,14 +173,43 @@ async function skillLoaderExecute(_toolCallId: string, params: any, signal?: Abo
   }
 }
 
+function buildDiscoveryOutputWithSkills(command: string, meta: any, skills: string[]): any {
+  const lines: string[] = [`=== ${command} ===`, `Description: ${meta.description}`, '', 'Arguments:'];
+  const schema = meta.schema;
+  if (schema?.properties) {
+    const props = schema.properties as Record<string, any>;
+    Object.entries(props).forEach(([key, prop]) => {
+      const required = schema.required?.includes(key);
+      const type = prop?.type || 'any';
+      const desc = prop.description || '';
+      lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
+    });
+  }
+  if (skills.length > 0) {
+    lines.push('', 'Available skills:');
+    for (const s of skills) lines.push(`  \u2022 ${s}`);
+    const exampleSkill = skills[0];
+    lines.push(`  Example: skill_reader({ command:'read_skill', args:{ skill:'${exampleSkill}' } })`);
+  } else {
+    lines.push('', 'No skills currently available.');
+  }
+  return { content: [{ type: 'text' as const, text: lines.join('\n') }], details: { mode: 'discovery', command, skills }, isError: false };
+}
+
 export function createSkillLoaderTool(): ToolDefinition {
-  const skills = getAvailableSkills();
   return {
     name: "skill_reader",
     label: "Skill Reader",
     description: "Retrieve skill .md content for LLM inspection (does not register with Pi).",
-    promptSnippet: getSkillSnippet(skills),
-    promptGuidelines: getSkillPromptGuidelines(skills),
+    promptSnippet: "skill_reader({ command:'read_skill', args:{skill:'<skill-name>'} })",
+    promptGuidelines: [
+      "skill_reader commands:",
+      "\u2022 read_skill: Read skill template from skills/ directory",
+      "  - args:{} → list all available skill names",
+      "  - args:{skill:'<name>'} → return full skill content as text",
+      "  No skills currently available.",
+      "  Note: Skills are read-only. Place .md files in skills/ to add new ones."
+    ],
     parameters: getSkillParameters(),
     execute: skillLoaderExecute
   };

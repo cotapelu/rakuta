@@ -136,10 +136,11 @@ describe("capability system extension", () => {
     expect(result.details.capabilityId).toBe("test.echo");
   });
 
-  it("rethrows a plugin loading error", async () => {
+  it("does not throw on plugin loading error (fire-and-forget)", async () => {
     const { api } = fakeApi({ loadError: new Error("plugin boom") });
 
-    await expect(capabilitySystemExtension(api)).rejects.toThrow("plugin boom");
+    // Extension factory should not throw - plugin loading is fire-and-forget
+    await expect(capabilitySystemExtension(api)).resolves.toEqual({});
   });
 
   it("registers the plugins command in development mode", async () => {
