@@ -72,7 +72,6 @@ export function parseSlashCommand(input: string): string | null {
   const cmd = input.slice(1).trim();
   if (!cmd) return null;
   const capabilityId = cmd.replace(/\s/g, '.');
-  // Validate capability ID against safe pattern (alphanumeric, dots, hyphens, underscores)
   if (!/^[a-zA-Z0-9._-]+$/.test(capabilityId)) return null;
   const registry = getCapabilityRegistry();
   return registry.has(capabilityId) ? capabilityId : null;
@@ -82,7 +81,6 @@ export function parseSlashCommand(input: string): string | null {
 // CAPABILITY DISCOVERY
 // ============================================================================
 
-/** The static description of the discovery capability. */
 const DISCOVERY_METADATA = {
   id: "system.capabilities",
   name: "List Capabilities",
@@ -98,7 +96,6 @@ const DISCOVERY_METADATA = {
   dependencies: []
 };
 
-/** The short description of one capability in the discovery list. */
 function discoveryEntry(cap: { id: string; name: string; description: string; tags: string[]; promptGuidelines: string[] }) {
   return {
     id: cap.id,
@@ -109,7 +106,6 @@ function discoveryEntry(cap: { id: string; name: string; description: string; ta
   };
 }
 
-/** The implementation of the discovery capability. */
 async function executeDiscovery(
   _toolCallId: string,
   params: Record<string, any>,

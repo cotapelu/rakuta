@@ -13,7 +13,6 @@ import type {
   Capability,
   PluginLoaderStats,
   CapabilityManifest,
-  // CapabilityExecute removed - unused
 } from "./types.js";
 import type { ExtensionContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { getCapabilityRegistry } from "./registry.js";
@@ -63,7 +62,7 @@ export class PluginLoader {
       this.isLoaded = true;
       return stats;
     } catch (error) {
-      this.loadPromise = null; // Allow retry
+      this.loadPromise = null;
       throw error;
     }
   }
@@ -115,11 +114,6 @@ export class PluginLoader {
     };
   }
 
-  /**
-   * Wait for the initial plugin load to complete.
-   * Returns a promise that resolves with stats when loading finishes.
-   * If already loaded, returns a resolved promise with current stats.
-   */
   waitForLoad(): Promise<PluginLoaderStats> {
     if (this.isLoaded) {
       return Promise.resolve(this.getStats());
@@ -234,8 +228,7 @@ export class PluginLoader {
   }
 
   private async loadExecuteModule(executePath: string): Promise<{executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>}> {
-    const executeModule = await this.dynamicImport(executePath);
-    // @ts-ignore - dynamic module shape
+    const executeModule = await this.dynamicImport(executePath) as Record<string, unknown>;
     const rawExecuteFn = executeModule.execute || executeModule.default;
     if (typeof rawExecuteFn !== "function") throw new Error("Missing execute function");
     const executeFn = rawExecuteFn as (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
@@ -245,9 +238,8 @@ export class PluginLoader {
   private async loadRendererModule(rendererPath: string): Promise<Capability["renderResult"] | undefined> {
     if (!existsSync(rendererPath)) return undefined;
     try {
-      const rendererModule = await this.dynamicImport(rendererPath);
-      // @ts-ignore - dynamic module shape
-      return rendererModule.renderResult || rendererModule.default;
+      const rendererModule = await this.dynamicImport(rendererPath) as Record<string, unknown>;
+      return (rendererModule.renderResult || rendererModule.default) as Capability["renderResult"] | undefined;
     } catch {
       return undefined;
     }
@@ -305,20 +297,11 @@ export class PluginLoader {
     if (this.resolveCache.has(fileUrl)) {
       this.resolveCache.delete(fileUrl);
     }
-    try {
-      const mod = await import('module');
-      // @ts-ignore - accessing internal ESM cache
-      const esmCache = mod._cache;
-      if (esmCache && esmCache[fileUrl]) {
-        delete esmCache[fileUrl];
-      }
-    } catch {
-      // Ignore if internal cache not accessible
-    }
+    // Module cache clearing is best-effort and may not work in all environments
+    // The cache is primarily managed by the resolveCache Map
   }
 
   private startWatchMode(pluginsDir: string): void {
-    // Root watcher to detect new plugin folders and deletions
     this.rootWatcher = watch(pluginsDir, { recursive: false }, (event: string, filename: string | null) => {
       if (!filename) return;
       if (event !== 'rename') return;
@@ -326,10 +309,8 @@ export class PluginLoader {
       const pluginPath = join(pluginsDir, filename);
       const pluginExists = existsSync(pluginPath);
       if (pluginExists) {
-        // New plugin folder created - schedule load with debounce to wait for manifest
         this.scheduleNewPluginLoad(filename);
       } else {
-        // Plugin folder was deleted
         this.unloadPlugin(filename);
       }
     });
@@ -364,9 +345,7 @@ export class PluginLoader {
       if (!filename) return;
       if (filename.includes('node_modules') || filename.includes('.git')) return;
 
-      // Clear module cache for this plugin before reload to ensure fresh imports
       this.resolveCache.clear();
-      // Debounce reload to avoid flooding on rapid changes
       this.scheduleReload(pluginFolder);
     });
 
@@ -428,7 +407,6 @@ export class PluginLoader {
   }
 
   private scheduleReload(pluginId: string): void {
-    // Clear any pending reload
     const existing = this.reloadTimers.get(pluginId);
     if (existing) {
       clearTimeout(existing);
@@ -439,7 +417,7 @@ export class PluginLoader {
       if (this.loadedPlugins.has(pluginId)) {
         this.loadPlugin(pluginId).catch(err => logger.error(`[PluginLoader] Reload failed for ${pluginId}:`, err));
       }
-    }, 200); // 200ms debounce
+    }, 200);
 
     this.reloadTimers.set(pluginId, timer);
   }
@@ -481,10 +459,6 @@ let globalLoader: PluginLoader | null = null;
 export function setGlobalLoader(loader: PluginLoader): void { globalLoader = loader; }
 export function getGlobalLoader(): PluginLoader | null { return globalLoader; }
 
-/**
- * Helper for tests: wait until the capability system has finished loading plugins.
- * Throws if the system was not initialized (extensionsAggregator not yet run).
- */
 export async function waitForInitialization(): Promise<void> {
   const loader = getGlobalLoader();
   if (!loader) {

@@ -1,12 +1,12 @@
 # Project Profile
 
-**Generated**: 2026-12-06T11:57:40.248Z
+**Generated**: 2026-12-06T12:15:31.417Z
 **Source**: Auto-detected at startup
 
 ## Size
 - Category: **LARGE**
 - Evidence:
-  - LOC: 85706
+  - LOC: 85718
   - Files: 2266
   - Tests: 235
   - Dependencies: 14
@@ -26,7 +26,7 @@
 - Category: **SMALL**
 - Evidence:
   - Authors (30d): 1
-  - Commits (30d): 137
+  - Commits (30d): 138
   - PR estimate: 0
   - CODEOWNERS: No
 - Process: 1 review required

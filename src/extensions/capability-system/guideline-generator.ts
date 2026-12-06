@@ -219,7 +219,6 @@ function getExampleValue(prop: any, parentDescription: string = ""): any {
 }
 
 function getStringExample(prop: any, description: string): any {
-  // Try enum first
   if (prop.enum && prop.enum.length > 0) return prop.enum[0];
 
   const lowerDesc = description.toLowerCase();
@@ -242,10 +241,6 @@ function getStringExample(prop: any, description: string): any {
 }
 
 function getBooleanExample(description: string): boolean {
-  // Common boolean defaults from description. Lowercased first: getStringExample
-  // already does this, and a schema author writing "Watch mode" (natural
-  // capitalisation) got the opposite default from "watch mode" — an example
-  // arguing for the wrong value is worth less than none.
   const lower = description.toLowerCase();
   if (lower.includes("enable") || lower.includes("watch") || lower.includes("verbose")) return true;
   if (lower.includes("dry run") || lower.includes("quiet")) return false;
@@ -290,4 +285,3 @@ export function extractMinimalParams(schema: any): Record<string, any> {
 
 export default generateCapabilityGuidelines;
 export { getExampleValue };
-

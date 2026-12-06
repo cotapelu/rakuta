@@ -95,7 +95,6 @@ function renderOutput(component: CapabilityResultRenderComponent, output: string
   }
 }
 
-/** The text content of a result. */
 function resultOutput(result: any): string {
   if (!result.content) return "";
   return result.content
@@ -105,7 +104,6 @@ function resultOutput(result: any): string {
     .trim();
 }
 
-/** The timing line of a result. */
 function buildTimingLine(
   options: any,
   theme: any,

@@ -20,7 +20,7 @@ import { CapabilityResultRenderComponent, rebuildCapabilityRenderComponent } fro
 import { logger } from "../utils/logger.ts";
 import { withSpan } from "../utils/tracing.ts";
 
-// Helper for reducing execute complexity (Cycle 117)
+// Helper for reducing execute complexity
 function populateResultDetails(result: any, cap: any): void {
   if (result && typeof result === 'object') {
     result.details = result.details || {};
@@ -30,7 +30,7 @@ function populateResultDetails(result: any, cap: any): void {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Helper functions for complexity reduction (Cycle 117)
+// Helper functions for complexity reduction
 function createExecFunction(api: any, ctx: any, signal: any): CapabilityContext['exec'] {
   return async (command: string, args: string[], options: { cwd?: string; env?: Record<string, string> } = {}): Promise<{ code: number; stdout: string; stderr: string }> => {
     const cwd = options.cwd || ctx.cwd || process.cwd();
@@ -80,7 +80,7 @@ function maybeStopInterval(state: any, options: any, context: any): void {
   if (!options.isPartial || context.isError) {
     state.endedAt ??= Date.now();
     if (state.interval) {
-      clearInterval(state.interval);
+      clearTimeout(state.interval);
       state.interval = undefined;
     }
   }
@@ -169,12 +169,11 @@ export default async function capabilitySystemExtension(api: any): Promise<any> 
   registerDiscoveryCapability(registry);
   api.registerTool(createCapabilityRouterTool(api));
   registerPluginsCommand(api);
-  // Return empty object to satisfy extension discovery
   return {};
 }
 
 // ============================================================================
-// Capability Router Helpers (Batch 38)
+// Capability Router Helpers
 // ============================================================================
 
 interface RouterRendererState {
@@ -229,7 +228,7 @@ function buildCapabilityGuidelines(byPlugin: Map<string, Capability[]>): string[
 }
 
 function buildCapabilityDescription(allCaps: Capability[], byPlugin: Map<string, Capability[]>): string {
-  return `Execute any of ${allCaps.length} registered capabilities across ${byPlugin.size} plugins (git, dev, security, system, etc.). Discover available operations with system.capabilities().`;
+  return `Execute any of ${allCaps.length} registered capabilities across ${byPlugin.size} plugins. Discover available operations with system.capabilities().`;
 }
 
 function capabilityParameters(): any {
@@ -238,7 +237,7 @@ function capabilityParameters(): any {
     properties: {
       capability: {
         type: "string",
-        description: "Capability ID (e.g., 'git.status', 'dev.test', 'security.scan', 'system.metrics')"
+        description: "Capability ID (e.g., 'http.request', 'security.scan')"
       },
       params: {
         type: "object",
@@ -424,10 +423,6 @@ function createCapabilityRouterTool(api: any): ToolDefinition {
 function getPluginsPath(): string {
   const env = process.env.PICLAW_PLUGINS_DIR;
   if (env) return env;
-  // Source layout: plugins/ alongside this module. After `vp pack` the module
-  // is inlined into dist/cli.mjs, so __dirname is dist/ and the copied assets
-  // live at <pkgRoot>/dist/extensions/capability-system/plugins (Cycle 154:
-  // the bundle silently loaded zero plugins from the wrong path).
   const pkgRoot = findPackageRoot(__dirname);
   const candidates = [
     join(__dirname, "plugins"),

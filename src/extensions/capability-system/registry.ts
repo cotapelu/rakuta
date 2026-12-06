@@ -7,24 +7,17 @@
  */
 
 import type { Capability, CapabilityRegistry } from "./types.js";
-// Type import removed - unused
 
 class RegistryImpl implements CapabilityRegistry {
   private capabilities: Map<string, Capability> = new Map();
-  private pluginCapabilities: Map<string, Set<string>> = new Map(); // pluginId -> Set<capabilityId>
-
-  // ============================================================================
-  // REGISTRATION
-  // ============================================================================
+  private pluginCapabilities: Map<string, Set<string>> = new Map();
 
   register(capability: Capability): void {
     if (this.capabilities.has(capability.id)) {
       throw new Error(`Capability '${capability.id}' is already registered`);
     }
-
     this.capabilities.set(capability.id, capability);
 
-    // Track plugin -> capabilities
     let pluginCaps = this.pluginCapabilities.get(capability.pluginId);
     if (!pluginCaps) {
       pluginCaps = new Set();
@@ -46,13 +39,8 @@ class RegistryImpl implements CapabilityRegistry {
         this.pluginCapabilities.delete(cap.pluginId);
       }
     }
-
     return true;
   }
-
-  // ============================================================================
-  // LOOKUP
-  // ============================================================================
 
   get(id: string): Capability | undefined {
     return this.capabilities.get(id);
@@ -69,7 +57,6 @@ class RegistryImpl implements CapabilityRegistry {
   listByPlugin(pluginId: string): Capability[] {
     const pluginCaps = this.pluginCapabilities.get(pluginId);
     if (!pluginCaps) return [];
-
     return Array.from(pluginCaps)
       .map(id => this.capabilities.get(id))
       .filter((cap): cap is Capability => cap !== undefined);
@@ -93,11 +80,6 @@ class RegistryImpl implements CapabilityRegistry {
     return Array.from(this.capabilities.keys());
   }
 
-  // ============================================================================
-  // SYSTEM PROMPT GENERATION
-  // ============================================================================
-
-  /** The prompt lines of one capability. */
   private formatCapabilityPrompt(cap: Capability): string[] {
     const lines: string[] = [`### ${cap.name}`, `ID: \`${cap.id}\``, cap.description, ""];
 
@@ -109,7 +91,6 @@ class RegistryImpl implements CapabilityRegistry {
       lines.push("");
     }
 
-    // Show parameters inline (simplified)
     const paramSummary = this.summarizeParameters(cap.parameters);
     if (paramSummary) {
       lines.push(`**Parameters:** \`${paramSummary}\``);
@@ -121,7 +102,7 @@ class RegistryImpl implements CapabilityRegistry {
     return lines;
   }
 
-  getSystemPromptSection(options: CapabilityRegistry["getSystemPromptSection"] extends (...args: any) => any ? Parameters<CapabilityRegistry["getSystemPromptSection"]>[0] : any = {}): string {
+  getSystemPromptSection(options: any = {}): string {
     const capabilities = this.applyFilter(this.listAll(), options);
 
     if (capabilities.length === 0) {
@@ -182,10 +163,7 @@ class RegistryImpl implements CapabilityRegistry {
   }
 
   private summarizeParameters(schema: any): string {
-    // Extract top-level properties for quick summary
-    if (!schema || !schema.properties) {
-      return "{}";
-    }
+    if (!schema || !schema.properties) return "{}";
 
     const props = schema.properties as Record<string, any>;
     const summaries: string[] = [];
@@ -199,10 +177,6 @@ class RegistryImpl implements CapabilityRegistry {
     return `{ ${summaries.join(', ')} }`;
   }
 
-  // ============================================================================
-  // STATISTICS
-  // ============================================================================
-
   getStats(): { total: number; byPlugin: Record<string, number>; byTag: Record<string, number> } {
     const caps = this.listAll();
     const byPlugin: Record<string, number> = {};
@@ -215,23 +189,12 @@ class RegistryImpl implements CapabilityRegistry {
       }
     }
 
-    return {
-      total: caps.length,
-      byPlugin,
-      byTag
-    };
+    return { total: caps.length, byPlugin, byTag };
   }
 }
 
-// ============================================================================
-// SINGLETON
-// ============================================================================
-
 let globalRegistry: RegistryImpl | null = null;
 
-/**
- * Get or create the global capability registry.
- */
 export function getCapabilityRegistry(): CapabilityRegistry {
   if (!globalRegistry) {
     globalRegistry = new RegistryImpl();
@@ -239,19 +202,12 @@ export function getCapabilityRegistry(): CapabilityRegistry {
   return globalRegistry;
 }
 
-/**
- * Reset the global registry (for testing).
- */
 export function resetCapabilityRegistry(): void {
   globalRegistry = null;
 }
 
-/**
- * Create a new isolated registry instance (for testing).
- */
 export function createRegistry(): CapabilityRegistry {
   return new RegistryImpl();
 }
 
-// Default export for convenience
 export default getCapabilityRegistry();

@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-06T12:08:11.631Z
+// Generated: 2026-12-06T13:45:34.451Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -866,13 +866,13 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.259,
-        output: 0.8,
-        cacheRead: 0.14,
+        input: 0.28,
+        output: 0.42,
+        cacheRead: 0.028,
         cacheWrite: 0,
       },
-      contextWindow: 163840,
-      maxTokens: 147456,
+      contextWindow: 131072,
+      maxTokens: 65536,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v3.2-exp": {
       id: "deepseek/deepseek-v3.2-exp",
@@ -1546,9 +1546,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.047,
-        output: 0.17,
-        cacheRead: 0.024,
+        input: 0.041,
+        output: 0.147,
+        cacheRead: 0.02,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -4878,9 +4878,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.039,
-        output: 0.057,
-        cacheRead: 0.035,
+        input: 0.035,
+        output: 0.051,
+        cacheRead: 0.031,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -5660,9 +5660,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.02625,
-        output: 0.105,
-        cacheRead: 0.01176,
+        input: 0.025,
+        output: 0.1,
+        cacheRead: 0.0025,
         cacheWrite: 0,
       },
       contextWindow: 1048576,

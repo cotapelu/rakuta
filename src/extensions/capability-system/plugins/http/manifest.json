@@ -1,0 +1,78 @@
+{
+  "id": "http",
+  "name": "HTTP Client",
+  "description": "Universal HTTP client for API calls, webhooks, and integrations",
+  "version": "1.0.0",
+  "tags": ["http", "api", "network", "universal"],
+  "capabilities": [
+    {
+      "id": "request",
+      "name": "HTTP Request",
+      "description": "Make HTTP requests (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
+            "description": "HTTP method",
+            "default": "GET"
+          },
+          "url": {
+            "type": "string",
+            "description": "Full URL including query parameters",
+            "format": "uri"
+          },
+          "headers": {
+            "type": "object",
+            "description": "HTTP headers",
+            "additionalProperties": { "type": "string" }
+          },
+          "body": {
+            "type": ["string", "object", "null"],
+            "description": "Request body (JSON object, string, or null)"
+          },
+          "timeout": {
+            "type": "number",
+            "description": "Timeout in milliseconds",
+            "default": 30000,
+            "minimum": 1000,
+            "maximum": 300000
+          },
+          "followRedirects": {
+            "type": "boolean",
+            "description": "Follow HTTP redirects",
+            "default": true
+          },
+          "validateStatus": {
+            "type": "boolean",
+            "description": "Throw on non-2xx status",
+            "default": true
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "number", "description": "HTTP status code" },
+          "statusText": { "type": "string", "description": "HTTP status text" },
+          "headers": { "type": "object", "description": "Response headers" },
+          "data": { "description": "Parsed response body (JSON if possible, otherwise text)" },
+          "url": { "type": "string", "description": "Final URL after redirects" },
+          "durationMs": { "type": "number", "description": "Request duration in milliseconds" }
+        }
+      },
+      "execute": "request.ts",
+      "promptGuidelines": [
+        "Use for any HTTP API calls - REST, GraphQL, webhooks, etc.",
+        "Set validateStatus: false to handle error responses manually",
+        "Body can be JSON object, string, or null for GET/HEAD",
+        "Timeout defaults to 30s, increase for slow APIs"
+      ],
+      "tags": ["http", "api", "network"],
+      "dependencies": []
+    }
+  ]
+}

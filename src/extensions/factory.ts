@@ -34,8 +34,7 @@ import { registerMemoryRenderer } from "./renderers/memory-renderer.js";
 import { registerBranchSummaryRenderer } from "./renderers/branch-summary-renderer.js";
 import { registerTeamOpsRenderer } from "./renderers/team-ops-renderer.js";
 
-import { registerTeamCommand } from "./commands/team-command.js";
-import { registerProviderCommand } from "./commands/provider-command.js";
+
 import { registerKeybindingExtension } from "./keybinding/keybinding-extension.js";
 
 /**
@@ -99,10 +98,7 @@ export default async function extensionsAggregator(api: import("@earendil-works/
   await safeRegister('branch-summary-renderer', registerBranchSummaryRenderer, api);
   await safeRegister('team-ops-renderer', registerTeamOpsRenderer, api);
 
-  // Register commands
 
-  await safeRegister('team-command', registerTeamCommand, api);
-  await safeRegister('provider-command', registerProviderCommand, api);
   // Register keybinding extension
   await safeRegister('keybinding', registerKeybindingExtension, api);
 
