@@ -15,17 +15,11 @@ const sdkMocks = vi.hoisted(() => ({
   },
 }));
 
-const profileMocks = vi.hoisted(() => ({
-  detectProjectProfile: vi.fn(),
-  writeProjectProfile: vi.fn(),
-}));
-
 const addonMocks = vi.hoisted(() => ({
   registerAllAddon: vi.fn(() => ({ tools: [], extensions: [] })),
 }));
 
 vi.mock("@earendil-works/pi-coding-agent", () => sdkMocks);
-vi.mock("../project-profile.js", () => profileMocks);
 vi.mock("../index.js", () => addonMocks);
 
 import { createRuntimeFactory } from "../runtime/factory.js";
@@ -52,35 +46,9 @@ function sdkResultWithoutSession() {
 describe("runtime factory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    profileMocks.detectProjectProfile.mockResolvedValue({
-      size: "medium",
-      risk: "high",
-      deployment: "cloud",
-      team: "small",
-    });
-    profileMocks.writeProjectProfile.mockResolvedValue(undefined);
     sdkMocks.createAgentSessionServices.mockResolvedValue({ diagnostics: [] });
     sdkMocks.createAgentSessionFromServices.mockResolvedValue(sdkResult());
     sdkMocks.createAgentSessionRuntime.mockResolvedValue({ session: { id: "runtime" } });
-  });
-
-  it("detects the project profile and writes it", async () => {
-    const factory = createRuntimeFactory();
-
-    await factory({ cwd: "/tmp/project" } as any);
-
-    expect(profileMocks.detectProjectProfile).toHaveBeenCalledWith("/tmp/project");
-    expect(profileMocks.writeProjectProfile).toHaveBeenCalledTimes(1);
-  });
-
-  it("continues when the profile detection fails", async () => {
-    profileMocks.detectProjectProfile.mockRejectedValue(new Error("scan failed"));
-    const factory = createRuntimeFactory();
-
-    const runtime = await factory({ cwd: "/tmp/project" } as any);
-
-    expect(runtime.session).toBeDefined();
-    expect(sdkMocks.createAgentSessionServices).toHaveBeenCalledTimes(1);
   });
 
   it("passes the addon tools and extensions to the services", async () => {
@@ -132,13 +100,6 @@ describe("runtime factory", () => {
 describe("createRuntime", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    profileMocks.detectProjectProfile.mockResolvedValue({
-      size: "small",
-      risk: "low",
-      deployment: "cloud",
-      team: "solo",
-    });
-    profileMocks.writeProjectProfile.mockResolvedValue(undefined);
     sdkMocks.createAgentSessionServices.mockResolvedValue({ diagnostics: [] });
     sdkMocks.createAgentSessionFromServices.mockResolvedValue(sdkResult());
     sdkMocks.createAgentSessionRuntime.mockResolvedValue({ session: { id: "runtime" } });
