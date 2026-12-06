@@ -126,38 +126,25 @@ function mergeRosters(base: any[], live: any[]): any[] {
 }
 
 export async function registerKiloProvider(api: ExtensionAPI): Promise<void> {
-  // 1. Build-time roster (original behaviour).
+  // 1. Build-time roster only (no network at registration).
   const baseModels: any[] = (KILO_MODELS_ALL ?? []).map((m: any) => ({
     ...m,
     baseUrl: m.baseUrl || "https://api.kilo.ai/api/gateway",
   }));
 
-  // 2. Live fetch from Kilo's own API (additive).
-  let liveModels: any[] = [];
-  try {
-    liveModels = await fetchKiloModels();
-  } catch {
-    liveModels = [];
-  }
-
-  // 3. Combine both.
-  const models = mergeRosters(baseModels, liveModels);
-
-  const baseUrl = models[0]?.baseUrl || "https://api.kilo.ai/api/gateway";
-
   const config: ProviderConfig = {
-    baseUrl,
+    baseUrl: "https://api.kilo.ai/api/gateway",
     apiKey: "$KILO_API_KEY",
     api: "openai-completions",
-    models,
+    models: baseModels,
     refreshModels: async (context: { signal?: AbortSignal }) => {
       try {
-        const next = await fetchKiloModels(context?.signal);
-        if (next.length > 0) return mergeRosters(baseModels, next);
+        const liveModels = await fetchKiloModels(context?.signal);
+        if (liveModels.length > 0) return mergeRosters(baseModels, liveModels);
       } catch {
         /* fall through */
       }
-      return models;
+      return baseModels;
     },
   };
 

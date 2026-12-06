@@ -119,7 +119,7 @@ describe('team-widget', () => {
   });
 
   describe('refreshWidget behavior (through startWidget)', () => {
-    it('shows "No active teams" when registry empty', async () => {
+    it('hides widget when registry empty', async () => {
       mockRegistryInstance.getAll.mockReturnValue(new Map());
       const api = { on: vi.fn() };
       let sessionStartCb!: Function;
@@ -129,10 +129,7 @@ describe('team-widget', () => {
       teamWidget.registerTeamWidget(api);
       await sessionStartCb(undefined, context);
       await Promise.resolve();
-      expect(context.ui.setWidget).toHaveBeenCalledWith(
-        'team',
-        expect.arrayContaining([expect.stringContaining('No active teams')])
-      );
+      expect(context.ui.setWidget).toHaveBeenCalledWith('team', undefined);
     });
 
     it('renders team status when registry returns a team', async () => {

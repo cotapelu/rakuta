@@ -3,7 +3,8 @@
  * Plugin Loader
  */
 
-import { existsSync, readFileSync, readdirSync, watch } from "fs";
+import { watch } from "fs";
+import { readdir, readFile, access, constants } from "fs/promises";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import type {
@@ -71,11 +72,13 @@ export class PluginLoader {
     const errors: Array<{ pluginId: string; error: string }> = [];
     const pluginsDir = resolve(this.options.pluginsDir);
 
-    if (!existsSync(pluginsDir)) {
+    try {
+      await access(pluginsDir, constants.F_OK);
+    } catch {
       return this.makeEmptyStats();
     }
 
-    const pluginFolders = this.getPluginFolders(pluginsDir);
+    const pluginFolders = await this.getPluginFolders(pluginsDir);
     await this.loadPlugins(pluginFolders, errors);
 
     if (this.options.watchMode) this.startWatchMode(pluginsDir);
@@ -87,8 +90,9 @@ export class PluginLoader {
     return { totalPlugins: 0, totalCapabilities: 0, loadTimeMs: 0, errors: [] };
   }
 
-  private getPluginFolders(pluginsDir: string): string[] {
-    return readdirSync(pluginsDir, { withFileTypes: true })
+  private async getPluginFolders(pluginsDir: string): Promise<string[]> {
+    const entries = await readdir(pluginsDir, { withFileTypes: true });
+    return entries
       .filter(d => d.isDirectory())
       .map(d => d.name);
   }
@@ -128,9 +132,14 @@ export class PluginLoader {
     const pluginPath = join(this.options.pluginsDir, pluginFolder);
     const manifestPath = join(pluginPath, MANIFEST_FILENAME);
 
-    if (!existsSync(manifestPath)) throw new Error(`Missing ${MANIFEST_FILENAME}`);
+    try {
+      await access(manifestPath, constants.F_OK);
+    } catch {
+      throw new Error(`Missing ${MANIFEST_FILENAME}`);
+    }
 
-    const manifest: PluginManifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+    const manifestContent = await readFile(manifestPath, "utf-8");
+    const manifest: PluginManifest = JSON.parse(manifestContent);
     this.validateManifest(manifest, pluginFolder);
 
     if (this.loadedPlugins.has(manifest.id)) {
@@ -236,7 +245,11 @@ export class PluginLoader {
   }
 
   private async loadRendererModule(rendererPath: string): Promise<Capability["renderResult"] | undefined> {
-    if (!existsSync(rendererPath)) return undefined;
+    try {
+      await access(rendererPath, constants.F_OK);
+    } catch {
+      return undefined;
+    }
     try {
       const rendererModule = await this.dynamicImport(rendererPath) as Record<string, unknown>;
       return (rendererModule.renderResult || rendererModule.default) as Capability["renderResult"] | undefined;
@@ -307,12 +320,10 @@ export class PluginLoader {
       if (event !== 'rename') return;
 
       const pluginPath = join(pluginsDir, filename);
-      const pluginExists = existsSync(pluginPath);
-      if (pluginExists) {
-        this.scheduleNewPluginLoad(filename);
-      } else {
-        this.unloadPlugin(filename);
-      }
+      // Use async check but don't await in callback - schedule instead
+      access(pluginPath, constants.F_OK)
+        .then(() => this.scheduleNewPluginLoad(filename))
+        .catch(() => this.unloadPlugin(filename));
     });
   }
 
@@ -331,11 +342,12 @@ export class PluginLoader {
     this.newPluginTimers.delete(pluginFolder);
     const pluginPath = join(this.options.pluginsDir, pluginFolder);
     const manifestPath = join(pluginPath, MANIFEST_FILENAME);
-    if (existsSync(manifestPath)) {
+    try {
+      await access(manifestPath, constants.F_OK);
       await this.loadPlugin(pluginFolder).catch(err => {
         logger.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
       });
-    } else {
+    } catch {
       logger.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after delay, skipping`);
     }
   }

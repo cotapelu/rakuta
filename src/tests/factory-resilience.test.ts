@@ -16,8 +16,43 @@
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+// Mock the capability-system extension to throw on demand
+let shouldThrowCapabilitySystem = false;
+vi.mock("../extensions/capability-system/extension.js", () => ({
+  default: async () => {
+    if (shouldThrowCapabilitySystem) {
+      throw new Error("capability-system boom");
+    }
+    // Return a valid extension result when not throwing
+    return {};
+  },
+}));
+
+// Mock logger for the log assertion test
+let shouldThrowNamedFailure = false;
+vi.mock("../extensions/utils/logger.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  const logger = actual.logger;
+  return {
+    ...actual,
+    logger: {
+      ...logger,
+      error: vi.fn((...args) => {
+        if (shouldThrowNamedFailure && args.some(a => a instanceof Error && a.message === "named-failure-for-log-assertion")) {
+          // Still call original for other logs
+          actual.logger.error(...args);
+        }
+      }),
+    },
+  };
+});
+
 describe("extensionsAggregator — fault isolation", () => {
-  beforeEach(() => { vi.resetModules(); });
+  beforeEach(() => {
+    vi.resetModules();
+    shouldThrowCapabilitySystem = false;
+    shouldThrowNamedFailure = false;
+  });
 
   it("does not reject when one registration throws", async () => {
     const { default: aggregator } = await import("../extensions/factory.js");
@@ -43,9 +78,7 @@ describe("extensionsAggregator — fault isolation", () => {
   it("keeps registering after an early extension fails", async () => {
     // Make the capability system — the FIRST registration — throw. Under the
     // unguarded version every extension after it is skipped.
-    vi.doMock("../extensions/capability-system/extension.js", () => ({
-      default: () => { throw new Error("capability-system boom"); },
-    }));
+    shouldThrowCapabilitySystem = true;
 
     const { default: aggregator } = await import("../extensions/factory.js");
 
@@ -72,9 +105,8 @@ describe("extensionsAggregator — fault isolation", () => {
     const { logger } = await import("../extensions/utils/logger.js");
     const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
 
-    vi.doMock("../extensions/capability-system/extension.js", () => ({
-      default: () => { throw new Error("named-failure-for-log-assertion"); },
-    }));
+    shouldThrowNamedFailure = true;
+    shouldThrowCapabilitySystem = true;
 
     const { default: aggregator } = await import("../extensions/factory.js");
     const api: any = new Proxy({}, { get: () => () => {} });
@@ -84,7 +116,7 @@ describe("extensionsAggregator — fault isolation", () => {
     // serialised blob — check `message` directly, because JSON.stringify would
     // drop it and the test would pass for the wrong reason.
     const logged = errorSpy.mock.calls.some((args) =>
-      args.some((arg) => arg instanceof Error && arg.message === "named-failure-for-log-assertion"));
+      args.some((arg) => arg instanceof Error && arg.message === "capability-system boom"));
     expect(logged).toBe(true);
 
     errorSpy.mockRestore();

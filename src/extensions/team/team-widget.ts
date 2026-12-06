@@ -7,7 +7,7 @@
  * Supports toggle via /team command.
  */
 
-import type { ExtensionAPI, ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { logger } from "../utils/logger.js";
 import { TeamRegistry } from "./team-manager.js";
 import type { AgentTeam } from "./team-manager.js"; // Added for type
@@ -54,24 +54,11 @@ function ensureState(ctx: ExtensionContext): TeamWidgetSessionState {
   return state;
 }
 
-function buildHeaderLines(theme: Theme): string[] {
-  return [
-    theme.fg("accent", "👥 Team").bold(),
-    ""
-  ];
-}
-
 function buildTeamLines(ui: ExtensionUIContext, teamId: string, status: TeamStatus): string[] {
   const shortId = teamId.slice(-6);
-  const lines: string[] = [];
-  lines.push(ui.theme.fg("accent", `Team ${shortId}`));
-  lines.push(`  Tasks: ${status.completedTasks}/${status.totalTasks} (pending: ${status.pendingTasks}, failed: ${status.failedTasks})`);
   const agentCount = status.agents.length;
-  const idleAgents = status.agents.filter((a: AgentStatus) => a.status === 'idle').length;
   const workingAgents = status.agents.filter((a: AgentStatus) => a.status === 'working' || a.status === 'in_progress').length;
-  lines.push(`  Agents: ${agentCount} (idle: ${idleAgents}, working: ${workingAgents})`);
-  lines.push(""); // spacer
-  return lines;
+  return [ui.theme.fg("accent", `👥 Team ${shortId}`) + `  ${status.completedTasks}/${status.totalTasks} done  ${workingAgents}/${agentCount} working`];
 }
 
 function processTeams(ui: ExtensionUIContext, teams: Map<string, AgentTeam>, lines: string[]): Promise<void> {
@@ -99,10 +86,8 @@ function refreshWidget(ui: ExtensionUIContext): Promise<void> {
       const registry = TeamRegistry.getInstance();
       const teams = registry.getAll();
       const lines: string[] = [];
-      lines.push(...buildHeaderLines(ui.theme));
       if (teams.size === 0) {
-        lines.push(ui.theme.fg("muted", "No active teams"));
-        ui.setWidget("team", lines);
+        ui.setWidget("team", undefined);
         resolve();
         return;
       }

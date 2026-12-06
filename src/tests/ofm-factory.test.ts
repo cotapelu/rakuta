@@ -36,11 +36,13 @@ vi.mock("../extensions/providers/ofm-provider/kilo.js", () => ({
   kiloModels: async () => [{ id: "a" }],
   kiloProvider: () => ({ __kilo: true }),
   PROVIDER_ID: "ofm-kilo",
+  staticKiloModels: () => [{ id: "static-a" }],
 }));
 vi.mock("../extensions/providers/ofm-provider/opencode.js", () => ({
   opencodeModels: async () => [{ id: "b" }],
   opencodeProvider: () => ({ __opencode: true }),
   PROVIDER_ID: "ofm-opencode",
+  staticOpencodeModels: () => [{ id: "static-b" }],
 }));
 vi.mock("../extensions/providers/ofm-provider/runtime.js", () => ({
   clampLevel: (x: unknown) => x,

@@ -16,7 +16,7 @@
  * @module pi-extension/kilo.js
  */
 import { openAICompletionsApi, type Api, type Model, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai/compat'
-import { KILO_BASE, createKiloRoster, fetchKiloListing } from './catalog.js'
+import { KILO_BASE, createKiloRoster, fetchKiloListing, staticKiloModels } from './catalog.js'
 import { composeFetches, fetchWithoutHeader, restoreAliases, sseGuard } from './lane.js'
 import { compressRequest } from './token-saver/index.js'
 import { readSaver } from './saver-store.js'
@@ -24,6 +24,7 @@ import { recordSavings } from './saver-stats.js'
 
 /** Provider id, also the pi model prefix: `ofm-kilo/<model>`. */
 export const PROVIDER_ID = 'ofm-kilo'
+export { staticKiloModels }
 
 /**
  * The gateway's roster and its wire-id map.

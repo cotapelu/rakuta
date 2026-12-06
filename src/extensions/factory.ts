@@ -67,57 +67,52 @@ async function safeRegister(
  */
 export default async function extensionsAggregator(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): Promise<any> {
   // ============================================================================
-  // 1. CAPABILITY SYSTEM (Plugin Architecture)
+  // 1. CAPABILITY SYSTEM (Plugin Architecture) - must run first
   // ============================================================================
-  // Loads plugins from ./plugins folder and registers capability router tool
   await safeRegister('capability-system', capabilitySystemExtension, api);
 
-  // Register providers
-  await safeRegister('kilo-provider', registerKiloProvider, api);
-  await safeRegister('ofm-provider', registerOfmProvider, api);
-  await safeRegister('nvidia-provider', registerNvidiaProvider, api);
+  // ============================================================================
+  // 2. PROVIDERS - run in parallel (independent)
+  // ============================================================================
+  await Promise.all([
+    safeRegister('kilo-provider', registerKiloProvider, api),
+    safeRegister('ofm-provider', registerOfmProvider, api),
+    safeRegister('nvidia-provider', registerNvidiaProvider, api),
+  ]);
 
-  // Register custom tools
-  await safeRegister('todos-tool', registerTodosTool, api);
-  await safeRegister('memory-tool', registerMemoryTool, api);
-  await safeRegister('team-tool', registerTeamTool, api);
-  await safeRegister('tool-template', registerToolTemplate, api);
-  await safeRegister('skill-reader', registerSkillReaderExtension, api);
+  // ============================================================================
+  // 3. CUSTOM TOOLS - run in parallel (independent)
+  // ============================================================================
+  await Promise.all([
+    safeRegister('todos-tool', registerTodosTool, api),
+    safeRegister('memory-tool', registerMemoryTool, api),
+    safeRegister('team-tool', registerTeamTool, api),
+    safeRegister('tool-template', registerToolTemplate, api),
+    safeRegister('skill-reader', registerSkillReaderExtension, api),
+    safeRegister('subtool-loader', registerSubToolLoaderExtension, api),
+    safeRegister('bash-action', registerBashAction, api),
+  ]);
 
-  // Register universal tool
-  // registerUniversalTool(api); // DEPRECATED - removed
-  // Register sub-tool loader
-  await safeRegister('subtool-loader', registerSubToolLoaderExtension, api);
-  // Register Bash Action (shell + glob)
-  await safeRegister('bash-action', registerBashAction, api);
+  // ============================================================================
+  // 4. CUSTOM RENDERERS - run in parallel (independent)
+  // ============================================================================
+  await Promise.all([
+    safeRegister('todos-renderer', registerTodosRenderer, api),
+    safeRegister('memory-renderer', registerMemoryRenderer, api),
+    safeRegister('team-widget', registerTeamWidget, api),
+    safeRegister('branch-summary-renderer', registerBranchSummaryRenderer, api),
+    safeRegister('team-ops-renderer', registerTeamOpsRenderer, api),
+  ]);
 
-  // Register custom message renderers
-  await safeRegister('todos-renderer', registerTodosRenderer, api);
-  await safeRegister('memory-renderer', registerMemoryRenderer, api);
-  await safeRegister('team-widget', registerTeamWidget, api);
-  await safeRegister('branch-summary-renderer', registerBranchSummaryRenderer, api);
-  await safeRegister('team-ops-renderer', registerTeamOpsRenderer, api);
-
-
-  // Register keybinding extension
+  // ============================================================================
+  // 5. Remaining extensions - sequential (may have dependencies)
+  // ============================================================================
   await safeRegister('keybinding', registerKeybindingExtension, api);
-
-  // Register Auto Continue Extension
   await safeRegister('auto-continue', autoContinueExtension, api);
-
-  // Register Auto Compact at 75% Extension
   await safeRegister('auto-compact-85', autoCompact85Extension, api);
-
-  // Register Piclaw Header
   await safeRegister('piclaw-header', piclawHeader, api);
-
-  // Register Context Logger Extension
   await safeRegister('context-logger', contextLoggerExtension, api);
-
-  // Register Prompt Hooks Extension
   await safeRegister('prompt-hooks', promptHookExtension, api);
-
-  // Register master-tool extension
   await safeRegister('master-tool', registerMasterTool, api);
 
   // Return an empty object to satisfy extension discovery requirements

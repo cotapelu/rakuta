@@ -27,6 +27,7 @@ import { recordSavings } from './saver-stats.js'
 
 /** Provider id, also the pi model prefix: `ofm-opencode/<model>`. */
 export const PROVIDER_ID = 'ofm-opencode'
+export { staticOpencodeModels }
 
 /** DeepSeek v4 sometimes leaks DSML control markup into visible text. */
 const DSML_FAMILY = /deepseek/i

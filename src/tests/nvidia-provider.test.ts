@@ -178,10 +178,12 @@ describe("registerNvidiaProvider", () => {
   });
 
   it("merges new chat models and leaves embeddings and known ids alone", async () => {
+    // Use models NOT in the built-in roster (the built-in roster already has
+    // moonshotai/kimi-k3.1-pro and nvidia/nemotron-3.5-bolt-e4b).
     mockListing([
       { id: "nvidia/nemotron-3-ultra-550b-a55b" }, // already in the built-in roster
-      { id: "moonshotai/kimi-k3.1-pro", context_window: 1048576, model_type: "vlm", supports_thinking: true },
-      { id: "nvidia/nemotron-3.5-bolt-e4b" },
+      { id: "google/gemma-3-27b-it", context_window: 1048576, model_type: "vlm", supports_thinking: true },
+      { id: "minimaxai/minimax-m3.1-pro", context_window: 1048576 },
       { id: "nvidia/embed-qa-4" }, // not a chat model — must not reach the roster
       { id: "nvidia/llama-3.1-nemotron-safety-guard-8b-v3" }, // classifier — must not either
     ]);
@@ -192,8 +194,8 @@ describe("registerNvidiaProvider", () => {
     const models = await registered[0].config.refreshModels(refreshContext(true));
     const ids: string[] = models.map((m: { id: string }) => m.id);
 
-    expect(ids).toContain("moonshotai/kimi-k3.1-pro");
-    expect(ids).toContain("nvidia/nemotron-3.5-bolt-e4b");
+    expect(ids).toContain("google/gemma-3-27b-it");
+    expect(ids).toContain("minimaxai/minimax-m3.1-pro");
     expect(ids).not.toContain("nvidia/embed-qa-4");
     expect(ids).not.toContain("nvidia/llama-3.1-nemotron-safety-guard-8b-v3");
     // Every built-in id survives exactly once.

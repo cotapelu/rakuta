@@ -28,23 +28,30 @@ import { readChains } from './chain-store.js'
 import { readSaver } from './saver-store.js'
 import { activePrompts } from './token-saver/prompts.js'
 import { noticeText, shouldNotice, writeAck } from './disclaimer.js'
-import { kiloModels, kiloProvider, PROVIDER_ID as KILO_ID } from './kilo.js'
-import { opencodeModels, opencodeProvider, PROVIDER_ID as OPENECODE_ID } from './opencode.js'
+import { kiloProvider, PROVIDER_ID as KILO_ID, staticKiloModels } from './kilo.js'
+import { opencodeProvider, PROVIDER_ID as OPENECODE_ID, staticOpencodeModels } from './opencode.js'
 import { clampLevel, registerChain, registerChains } from './runtime.js'
 import { createOfmCommand } from './commands.js'
+import { kiloModels } from './kilo.js'
+import { opencodeModels } from './opencode.js'
 
 /**
- * Register the free lanes and the chains. Async on purpose: pi waits for the
- * factory, so the freshly fetched rosters are visible to `pi --list-models` and
- * startup model selection, and the offline snapshot covers a machine with no
- * route upstream.
+ * Register the free lanes and the chains. Registers with static models
+ * immediately for fast boot, then refreshes with live data in background.
  */
 export default async function (pi: any) {
-  const [kilo, opencode, chains] = await Promise.all([kiloModels(), opencodeModels(), Promise.resolve(readChains())])
+  // Register immediately with static models (no network wait)
+  pi.registerProvider(KILO_ID, kiloProvider({ models: staticKiloModels() }))
+  pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: staticOpencodeModels() }))
 
-  pi.registerProvider(KILO_ID, kiloProvider({ models: kilo }))
-  pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: opencode }))
+  // Load chains and register
+  const chains = readChains()
   registerChains(pi, chains)
+
+  // Kick off background fetches for live models (non-blocking)
+  // The roster's refreshModels will handle updating with live data
+  void kiloModels().catch(() => {})
+  void opencodeModels().catch(() => {})
 
   // The first time these lanes appear on this machine, say what they cost. A
   // session_start handler rather than the factory: the factory cannot show UI,
