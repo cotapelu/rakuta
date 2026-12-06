@@ -80,15 +80,19 @@ export function styleText(theme: any, message: string): string {
  * terminal — clear-screen, cursor repositions, a rewritten window title — and a
  * renderer that passes it through would let the data under it drive the TUI.
  */
+// eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
 
 /** OSC / DCS / APC / PM / SOS: introducer, payload, BEL- or ST-terminated. */
+// eslint-disable-next-line no-control-regex
 const STRING_ESCAPE = /\x1B[\]P^_X][^\x07\x1B]*(?:\x07|\x1B\\)/g;
 
 /** CSI: ESC [ parameter bytes, intermediate bytes, final byte. */
+// eslint-disable-next-line no-control-regex
 const CSI_ESCAPE = /\x1B\[[0-?]*[ -/]*[@-~]/g;
 
 /** Any other two-character escape: ESC 7 save-cursor, ESC c reset, ESC D, ESC E. */
+// eslint-disable-next-line no-control-regex
 const PAIRED_ESCAPE = /\x1B[0-~]/g;
 
 export function sanitizeForTerminal(text: string): string {
@@ -121,7 +125,7 @@ export function sanitizeErrorMessage(msg: string, cwd?: string): string {
   // ('src/a.ts' → the '/' of '/a.ts'), which eats the separator and yields
   // 'srca.ts'. Only a slash preceded by a boundary starts an absolute path.
   result = result.replace(
-    /(?<![a-zA-Z0-9_.\/-])\/([a-zA-Z0-9_./-]+\.(ts|js|tsx|jsx|json))/g,
+    /(?<![a-zA-Z0-9_./-])\/([a-zA-Z0-9_./-]+\.(ts|js|tsx|jsx|json))/g,
     (_match, path: string) => {
       const parts = path.split("/");
       return parts[parts.length - 1]; // basename only

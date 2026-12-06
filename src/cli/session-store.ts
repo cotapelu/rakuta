@@ -35,7 +35,7 @@ const TAIL_BYTES = 32 * 1024;
 /** Bytes read when only the session header is required. */
 const HEADER_BYTES = 4 * 1024;
 
-function collectSessionFiles(root: string, current: string, files: string[]): string[] {
+function collectSessionFiles(current: string, files: string[]): string[] {
   let entries;
   try {
     entries = readdirSync(current, { withFileTypes: true });
@@ -45,7 +45,7 @@ function collectSessionFiles(root: string, current: string, files: string[]): st
   for (const entry of entries) {
     const absolutePath = join(current, entry.name);
     if (entry.isDirectory()) {
-      collectSessionFiles(root, absolutePath, files);
+      collectSessionFiles(absolutePath, files);
     } else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
       files.push(absolutePath);
     }
@@ -165,7 +165,7 @@ function readSessionSummary(filePath: string): SessionSummary | undefined {
 
 export function listSessions(roots: string[]): SessionSummary[] {
   const summaries = roots
-    .flatMap((root) => collectSessionFiles(root, root, []))
+    .flatMap((root) => collectSessionFiles(root, []))
     .map(readSessionSummary)
     .filter((summary): summary is SessionSummary => summary !== undefined);
   return summaries.sort((left, right) => right.timestamp.localeCompare(left.timestamp));
@@ -211,7 +211,7 @@ function headerSummaries(files: string[]): SessionSummary[] {
 }
 
 export function findSession(roots: string[], id: string): SessionSummary | undefined {
-  const files = roots.flatMap((root) => collectSessionFiles(root, root, []));
+  const files = roots.flatMap((root) => collectSessionFiles(root, []));
   const named = candidatesForId(files, id);
   if (named.length < files.length) {
     const sessions = named

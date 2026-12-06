@@ -183,9 +183,9 @@ function generateReturnsSection(schema: any): string[] {
 
   lines.push("");
   lines.push("Standard fields always present:");
-  lines.push("  • \`content\`: Array of {type, text/url} responses");
-  lines.push("  • \`isError\`: boolean indicating success/failure");
-  lines.push("  • \`details\`: Additional context object");
+  lines.push("  • `content`: Array of {type, text/url} responses");
+  lines.push("  • `isError`: boolean indicating success/failure");
+  lines.push("  • `details`: Additional context object");
 
   return lines;
 }

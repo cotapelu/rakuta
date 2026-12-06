@@ -45,6 +45,7 @@ export function createDsmlScrubber() {
 
 /** Classify the beginning of a body by shape (ported from src/http.js). */
 export function sniffBody(text: unknown) {
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string
   const head = String(text ?? '').replace(/^﻿/, '').trimStart()
   if (head === '') return 'empty'
   if (head.startsWith(':') || /^(?:data|event|id|retry)[ \t]*:/m.test(head.slice(0, 64))) return 'sse'

@@ -173,7 +173,7 @@ export async function auditConcurrency(cwd: string, files: string[]): Promise<Au
       // binding shape in a source file, which is what the previous version of
       // this check did after it was widened to see `export` at all.
       const MUTABLE_BINDING = /^(?:export\s+(?:default\s+)?)?(?:let|var)\s+\w+\s*=/m
-      const MUTABLE_CONTAINER = /^(?:export\s+(?:default\s+)?)?const\s+\w+\s*=\s*(?:new\s+(?:Map|Set|WeakMap|WeakSet)\s*\(|[\[{])/m
+      const MUTABLE_CONTAINER = /^(?:export\s+(?:default\s+)?)?const\s+\w+\s*=\s*(?:new\s+(?:Map|Set|WeakMap|WeakSet)\s*\(|[[{])/m
       if (MUTABLE_BINDING.test(content) || MUTABLE_CONTAINER.test(content)) {
         // Check if file is a module with exports (likely shared)
         if (content.includes('module.exports') || content.includes('export ')) {

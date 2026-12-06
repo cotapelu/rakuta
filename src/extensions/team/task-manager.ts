@@ -247,6 +247,7 @@ export class TaskManager {
 
   private handleRetryExceeded(task: TaskStatus, role: string, taskIndex: number, error?: unknown): void {
     task.status = 'failed';
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string
     task.result = error instanceof Error ? error.message : (error ? String(error) : 'Unknown error');
     task.retryAvailableAt = undefined;
     this.removePendingIndex(taskIndex);
@@ -295,7 +296,7 @@ export class TaskManager {
    * @returns Array of result strings aligned with task order.
    */
   getResults(): string[] {
-    const results: string[] = new Array(this.tasks.length).fill('');
+    const results: string[] = Array(this.tasks.length).fill('');
     this.taskStatuses.forEach((task, idx) => {
       results[idx] = task.result;
     });

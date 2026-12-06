@@ -5,7 +5,7 @@
 
 import { Type } from "typebox";
 import { getGlobalLoader } from "../../../plugin-loader.js";
-import { getSessionManager } from "../../../../../tools/session/index.js";
+import { getSessionManager } from "../../../../../tools/session/index.ts";
 
 export const schema = Type.Object({}, { additionalProperties: false });
 

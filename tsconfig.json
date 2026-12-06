@@ -53,6 +53,8 @@
     "ignoreDeprecations": "6.0",
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
 
     // ---- deferred debt (NOT enabled: pre-existing violations, not config debt) ----
     // noUnusedLocals            -> 47 sites across 30 files

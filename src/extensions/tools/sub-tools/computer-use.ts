@@ -34,7 +34,7 @@ export const findSchema = Type.Object({
  * process at all and keeps the error attributable to this tool rather than to
  * a shell.
  */
-const SHELL_METACHARACTERS = /[;&|`$(){}\[\]<>!]/;
+const SHELL_METACHARACTERS = /[;&|`$(){}[\]<>!]/;
 
 export const grepSchema = Type.Object({
   pattern: Type.String({ description: "Search pattern (regex)" }),

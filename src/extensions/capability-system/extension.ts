@@ -15,10 +15,10 @@ import type { CapabilityContext } from "./types.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import { createCapabilityDiscoveryCapability } from "./prompt-integration.js";
-import { findPackageRoot } from "../../utils/package-root.js";
+import { findPackageRoot } from "../../utils/package-root.ts";
 import { CapabilityResultRenderComponent, rebuildCapabilityRenderComponent } from "./capability-renderer.js";
-import { logger } from "../utils/logger.js";
-import { withSpan } from "../utils/tracing.js";
+import { logger } from "../utils/logger.ts";
+import { withSpan } from "../utils/tracing.ts";
 
 // Helper for reducing execute complexity (Cycle 117)
 function populateResultDetails(result: any, cap: any): void {

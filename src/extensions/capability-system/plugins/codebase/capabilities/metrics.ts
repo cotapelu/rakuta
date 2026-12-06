@@ -9,7 +9,7 @@ import { Type } from "typebox";
 import { promises as fs } from "fs";
 import path, { join } from "path";
 import { Worker } from "worker_threads";
-import { shutdownWorker } from "../../../../../utils/worker-cleanup.js";
+import { shutdownWorker } from "../../../../../utils/worker-cleanup.ts";
 import { fileURLToPath } from "url";
 
 // __filename unused

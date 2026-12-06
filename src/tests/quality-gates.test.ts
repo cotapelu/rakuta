@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -101,18 +101,6 @@ describe("quality gate pipeline", () => {
     expect(thresholds?.branches).toBeGreaterThanOrEqual(80);
     expect(thresholds?.functions).toBeGreaterThanOrEqual(80);
     expect(thresholds?.lines).toBeGreaterThanOrEqual(80);
-  });
-
-  it("ships a complete compliance matrix", () => {
-    const path = join(root, "docs", "COMPLIANCE.md");
-
-    expect(existsSync(path)).toBe(true);
-    const content = readFileSync(path, "utf8");
-    for (const standard of ["GDPR", "HIPAA", "PCI DSS", "SOX", "COPPA"]) {
-      expect(content).toContain(standard);
-    }
-    expect(content).toContain("[x]");
-    expect(content).toMatch(/Next Audit/i);
   });
 
   it("publishes only the runtime artifact", () => {

@@ -27,7 +27,7 @@ interface SearchMatch {
   text: string;
 }
 
-async function walkDir(dir: string, callback: (filePath: string) => Promise<void> | void, opts: { ignoreDirs?: string[] } = {}): Promise<void> {
+async function walkDir(dir: string, callback: (filePath: string) => Promise<void> | void): Promise<void> {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
     if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git' || entry.name === 'coverage' || entry.name === '.next') {
@@ -35,7 +35,7 @@ async function walkDir(dir: string, callback: (filePath: string) => Promise<void
     }
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      await walkDir(full, callback, opts);
+      await walkDir(full, callback);
     } else if (entry.isFile()) {
       await callback(full);
     }

@@ -105,7 +105,7 @@ function countCharacterClasses(value: string): number {
 }
 
 function looksLikeSecret(value: string): boolean {
-  if (value.length < 12 || /[(){}\[\]\\^$*+?|]/.test(value)) {
+  if (value.length < 12 || /[(){}[\]\\^$*+?|]/.test(value)) {
     return false;
   }
   return countCharacterClasses(value) >= 3 || value.length >= 24;

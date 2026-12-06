@@ -1,0 +1,213 @@
+# TODO: Port full vendor/tau/ sang src/
+
+Quy tắc: KHÔNG BỎ DÒNG CODE NÀO. Kiểm tra nguồn (vendor/tau/) và đích (src/) trước khi copy. Nếu cấu trúc thư mục khác, đặt ở vị trí tương ứng trong src/ và điều chỉnh import paths.
+
+## Nhóm 1: Core & Entry (ĐÃ KIỂM TRA)
+- [x] cli.ts (3 dòng) → src/cli.ts
+- [x] main.ts (106 dòng) → src/main.ts
+- [x] tools/builtin-tools.ts → src/tools/builtin-tools.ts
+- [x] addon/index.ts → src/index.ts
+- [x] addon/registry.ts → gộp vào src/index.ts
+- [x] addon/logger.ts → src/logger.ts (refactor: stderr, tag, Error flatten)
+- [x] addon/runtime-context.ts → src/runtime/context.ts
+- [x] addon/types/extensions.d.ts → src/types/extensions.d.ts
+
+## Nhóm 2: Extensions factory & core (ĐÃ KIỂM TRA)
+- [x] addon/extensions/index.ts → src/extensions/index.ts
+- [x] addon/extensions/factory.ts → src/extensions/factory.ts (thêm safeRegister, master-tool)
+- [x] addon/extensions/context-logger.ts → src/extensions/context-logger.ts
+- [x] addon/extensions/piclaw-header.ts → src/extensions/piclaw-header.ts
+- [x] addon/extensions/hooks/auto-compact-85.ts → src/extensions/hooks/auto-compact-85.ts
+- [x] addon/extensions/hooks/auto-continue.ts → src/extensions/hooks/auto-continue.ts + auto-continue-controller.ts + auto-continue-reminder.ts (refactor)
+- [x] addon/extensions/keybinding/keybinding-extension.ts → src/extensions/keybinding/keybinding-extension.ts
+
+## Nhóm 3: Providers (ĐÃ KIỂM TRA)
+- [x] addon/extensions/providers/registry.ts → src/extensions/providers/registry.ts
+- [x] addon/extensions/providers/kilo-provider.ts → src/extensions/providers/kilo-provider.ts
+- [x] addon/extensions/providers/ofm-provider-provider.ts → src/extensions/providers/ofm-provider-provider.ts
+- [x] addon/extensions/providers/index.ts → src/extensions/providers/index.ts
+- [x] addon/extensions/providers/models/index.ts → src/extensions/providers/models/index.ts
+- [x] addon/extensions/providers/models/kilo-models.ts → src/extensions/providers/models/kilo-models.ts
+- [x] addon/extensions/providers/models/custom-models.generated.ts → src/extensions/providers/models/custom-models.generated.ts (khác ngày sinh)
+
+## Nhóm 4: ofm-provider (19 file) (ĐÃ KIỂM TRA)
+- [x] addon/extensions/providers/ofm-provider/index.ts → src/extensions/providers/ofm-provider/index.ts (refactor: tách runtime.ts, commands.ts)
+- [x] addon/extensions/providers/ofm-provider/catalog.ts → src/extensions/providers/ofm-provider/catalog.ts
+- [x] addon/extensions/providers/ofm-provider/kilo.ts → src/extensions/providers/ofm-provider/kilo.ts
+- [x] addon/extensions/providers/ofm-provider/opencode.ts → src/extensions/providers/ofm-provider/opencode.ts
+- [x] addon/extensions/providers/ofm-provider/lane.ts → src/extensions/providers/ofm-provider/lane.ts
+- [x] addon/extensions/providers/ofm-provider/fingerprint.ts → src/extensions/providers/ofm-provider/fingerprint.ts
+- [x] addon/extensions/providers/ofm-provider/chains.ts → src/extensions/providers/ofm-provider/chains.ts
+- [x] addon/extensions/providers/ofm-provider/transport.ts → src/extensions/providers/ofm-provider/transport.ts
+- [x] addon/extensions/providers/ofm-provider/chain-store.ts → src/extensions/providers/ofm-provider/chain-store.ts
+- [x] addon/extensions/providers/ofm-provider/saver-store.ts → src/extensions/providers/ofm-provider/saver-store.ts
+- [x] addon/extensions/providers/ofm-provider/saver-stats.ts → src/extensions/providers/ofm-provider/saver-stats.ts
+- [x] addon/extensions/providers/ofm-provider/disclaimer.ts → src/extensions/providers/ofm-provider/disclaimer.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/index.ts → src/extensions/providers/ofm-provider/token-saver/index.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/applyFilter.ts → src/extensions/providers/ofm-provider/token-saver/applyFilter.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/constants.ts → src/extensions/providers/ofm-provider/token-saver/constants.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/autodetect.ts → src/extensions/providers/ofm-provider/token-saver/autodetect.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/hitLine.ts → src/extensions/providers/ofm-provider/token-saver/hitLine.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/prompts.ts → src/extensions/providers/ofm-provider/token-saver/prompts.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/registry.ts → src/extensions/providers/ofm-provider/token-saver/registry.ts
+- [x] addon/extensions/providers/ofm-provider/token-saver/filters/*.ts (12 file) → src/extensions/providers/ofm-provider/token-saver/filters/
+- [x] addon/extensions/providers/ofm-provider/runtime.ts (mới trong src)
+- [x] addon/extensions/providers/ofm-provider/commands.ts (mới trong src)
+
+## Nhóm 5: Commands (ĐÃ KIỂM TRA)
+- [x] addon/commands/provider-command.ts → src/extensions/commands/provider-command.ts (thêm redactSecret, validateAddArgs)
+- [x] addon/commands/team-command.ts → src/extensions/commands/team-command.ts
+
+## Nhóm 6: Tools (custom) (ĐÃ KIỂM TRA)
+- [x] addon/tools/todos-tool.ts → src/extensions/tools/todos-tool.ts (refactor, giữ full function)
+- [x] addon/tools/memory-tool.ts → src/extensions/tools/memory-tool.ts
+- [x] addon/tools/skill-reader.ts → src/extensions/tools/skill-reader.ts
+- [x] addon/tools/skill-reader/read-skill.ts → src/extensions/tools/skill-reader/read-skill.ts
+- [x] addon/tools/tool-template.ts → src/extensions/tools/tool-template.ts
+- [x] addon/tools/tool-template/example-command.ts → src/extensions/tools/tool-template/example-command.ts
+- [x] addon/tools/tool-template/another-command.ts → src/extensions/tools/tool-template/another-command.ts
+- [x] addon/tools/sub-tools/computer-use.ts → src/extensions/tools/sub-tools/computer-use.ts
+- [x] addon/tools/sub-tools/http.ts → src/extensions/tools/sub-tools/http.ts
+- [x] addon/tools/sub-tools/index.ts → src/extensions/tools/sub-tools/index.ts
+- [x] addon/tools/subtool-loader.ts → src/extensions/tools/subtool-loader.ts
+- [x] addon/tools/utils/path-security.ts → src/extensions/tools/utils/path-security.ts
+- [x] addon/tools/utils/circuit-breaker.ts → src/extensions/tools/utils/circuit-breaker.ts
+- [x] addon/tools/utils/mutex.ts → src/extensions/utils/mutex.ts
+- [x] addon/tools/utils/logger.ts → src/extensions/utils/logger.ts
+- [x] addon/tools/utils/render-utils.ts → src/extensions/utils/render-utils.ts (thêm sanitizeForTerminal, sanitizeErrorMessage)
+- [x] addon/tools/utils/icons.ts → src/extensions/utils/icons.ts
+- [x] addon/tools/utils/tracing.ts → src/extensions/utils/tracing.ts
+- [x] addon/tools/utils/widget-helpers.ts → src/extensions/utils/widget-helpers.ts
+- [x] addon/tools/utils/command-args.ts → src/extensions/utils/command-args.ts
+- [x] addon/tools/bash-actions.ts → src/extensions/tools/bash-actions.ts
+- [x] addon/tools/bash-actions/glob-action.ts → src/extensions/tools/bash-actions/glob-action.ts
+
+## Nhóm 7: Capability System (ĐÃ KIỂM TRA)
+- [x] addon/capability-system/extension.ts → src/extensions/capability-system/extension.ts
+- [x] addon/capability-system/index.ts → src/extensions/capability-system/index.ts
+- [x] addon/capability-system/registry.ts → src/extensions/capability-system/registry.ts
+- [x] addon/capability-system/types.ts → src/extensions/capability-system/types.ts
+- [x] addon/capability-system/prompt-integration.ts → src/extensions/capability-system/prompt-integration.ts
+- [x] addon/capability-system/guideline-generator.ts → src/extensions/capability-system/guideline-generator.ts
+- [x] addon/capability-system/plugin-loader.ts → src/extensions/capability-system/plugin-loader.ts
+- [x] addon/capability-system/capability-renderer.ts → src/extensions/capability-system/capability-renderer.ts
+
+## Nhóm 8: Codebase plugin capabilities (20 file) (ĐÃ KIỂM TRA)
+- [x] plugins/codebase/manifest.json → src/extensions/capability-system/plugins/codebase/manifest.json
+- [x] plugins/codebase/capabilities/analyze.ts → src/extensions/capability-system/plugins/codebase/capabilities/analyze.ts
+- [x] plugins/codebase/capabilities/analyze_ast.ts → src/extensions/capability-system/plugins/codebase/capabilities/analyze_ast.ts
+- [x] plugins/codebase/capabilities/ast_query.ts → src/extensions/capability-system/plugins/codebase/capabilities/ast_query.ts
+- [x] plugins/codebase/capabilities/call_graph.ts → src/extensions/capability-system/plugins/codebase/capabilities/call_graph.ts
+- [x] plugins/codebase/capabilities/complexity.ts → src/extensions/capability-system/plugins/codebase/capabilities/complexity.ts
+- [x] plugins/codebase/capabilities/dependency_tree.ts → src/extensions/capability-system/plugins/codebase/capabilities/dependency_tree.ts
+- [x] plugins/codebase/capabilities/metrics.ts → src/extensions/capability-system/plugins/codebase/capabilities/metrics.ts
+- [x] plugins/codebase/capabilities/safe_edit.ts → src/extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts (import đã sửa)
+- [x] plugins/codebase/capabilities/search.ts → src/extensions/capability-system/plugins/codebase/capabilities/search.ts
+- [x] plugins/codebase/capabilities/quality_gate.ts → src/extensions/capability-system/plugins/codebase/capabilities/quality_gate.ts
+- [x] plugins/codebase/capabilities/audit.ts → src/extensions/capability-system/plugins/codebase/capabilities/audit.ts
+- [x] plugins/codebase/capabilities/benchmark.ts → src/extensions/capability-system/plugins/codebase/capabilities/benchmark.ts
+- [x] plugins/codebase/capabilities/parser-worker.ts → src/extensions/capability-system/plugins/codebase/capabilities/parser-worker.ts
+- [x] plugins/codebase/capabilities/safe-edit-operations.ts → src/extensions/capability-system/plugins/codebase/capabilities/safe-edit-operations.ts
+- [x] plugins/codebase/capabilities/audit-detectors.ts → src/extensions/capability-system/plugins/codebase/capabilities/audit-detectors.ts
+- [x] plugins/codebase/capabilities/audit-dimensions.ts → src/extensions/capability-system/plugins/codebase/capabilities/audit-dimensions.ts
+- [x] plugins/codebase/capabilities/benchmark-stats.ts → src/extensions/capability-system/plugins/codebase/capabilities/benchmark-stats.ts
+- [x] plugins/codebase/capabilities/quality-gate-analysis.ts → src/extensions/capability-system/plugins/codebase/capabilities/quality-gate-analysis.ts
+
+## Nhóm 9: Dev plugin (5 file) (ĐÃ KIỂM TRA)
+- [x] plugins/dev/manifest.json → src/extensions/capability-system/plugins/dev/manifest.json
+- [x] plugins/dev/capabilities/audit.ts → src/extensions/capability-system/plugins/dev/capabilities/audit.ts
+- [x] plugins/dev/capabilities/build.ts → src/extensions/capability-system/plugins/dev/capabilities/build.ts
+- [x] plugins/dev/capabilities/format.ts → src/extensions/capability-system/plugins/dev/capabilities/format.ts
+- [x] plugins/dev/capabilities/scripts.ts → src/extensions/capability-system/plugins/dev/capabilities/scripts.ts
+- [x] plugins/dev/capabilities/test.ts → src/extensions/capability-system/plugins/dev/capabilities/test.ts
+
+## Nhóm 10: Git plugin (13 file) (ĐÃ KIỂM TRA)
+- [x] plugins/git/manifest.json → src/extensions/capability-system/plugins/git/manifest.json
+- [x] plugins/git/capabilities/status.ts → src/extensions/capability-system/plugins/git/capabilities/status.ts
+- [x] plugins/git/capabilities/diff.ts → src/extensions/capability-system/plugins/git/capabilities/diff.ts
+- [x] plugins/git/capabilities/log.ts → src/extensions/capability-system/plugins/git/capabilities/log.ts
+- [x] plugins/git/capabilities/commit.ts → src/extensions/capability-system/plugins/git/capabilities/commit.ts
+- [x] plugins/git/capabilities/branch.ts → src/extensions/capability-system/plugins/git/capabilities/branch.ts
+- [x] plugins/git/capabilities/checkout.ts → src/extensions/capability-system/plugins/git/capabilities/checkout.ts
+- [x] plugins/git/capabilities/add.ts → src/extensions/capability-system/plugins/git/capabilities/add.ts
+- [x] plugins/git/capabilities/pull.ts → src/extensions/capability-system/plugins/git/capabilities/pull.ts
+- [x] plugins/git/capabilities/push.ts → src/extensions/capability-system/plugins/git/capabilities/push.ts
+- [x] plugins/git/capabilities/git-command.ts → src/extensions/capability-system/plugins/git/capabilities/git-command.ts (mới trong src: assertGitIdentifier bảo mật injection)
+- [x] plugins/git/renderers/status-renderer.ts → src/extensions/capability-system/plugins/git/renderers/status-renderer.ts
+
+## Nhóm 11: Security plugin (2 file) (ĐÃ KIỂM TRA)
+- [x] plugins/security/manifest.json → src/extensions/capability-system/plugins/security/manifest.json
+- [x] plugins/security/capabilities/scan.ts → src/extensions/capability-system/plugins/security/capabilities/scan.ts
+
+## Nhóm 12: System plugin (3 file) (ĐÃ SỬA)
+- [x] plugins/system/manifest.json → src/extensions/capability-system/plugins/system/manifest.json (ĐÃ THÊM audit + health capabilities)
+- [x] plugins/system/capabilities/audit.ts → src/extensions/capability-system/plugins/system/capabilities/audit.ts
+- [x] plugins/system/capabilities/health.ts → src/extensions/capability-system/plugins/system/capabilities/health.ts
+- [x] plugins/system/capabilities/metrics.ts → src/extensions/capability-system/plugins/system/capabilities/metrics.ts
+
+## Nhóm 13: Multi-agent tool (11 file) (ĐÃ KIỂM TRA)
+- [x] multi-agent-tool/index.ts → src/tools/multi-agent/index.ts
+- [x] multi-agent-tool/definition.ts → src/tools/multi-agent/definition.ts
+- [x] multi-agent-tool/types.ts → src/tools/multi-agent/types.ts
+- [x] multi-agent-tool/router.ts → src/tools/multi-agent/router.ts
+- [x] multi-agent-tool/runtime.ts → src/tools/multi-agent/runtime.ts
+- [x] multi-agent-tool/message-bus.ts → src/tools/multi-agent/message-bus.ts
+- [x] multi-agent-tool/child-tools.ts → src/tools/multi-agent/child-tools.ts
+- [x] multi-agent-tool/parent-tools.ts → src/tools/multi-agent/parent-tools.ts
+- [x] multi-agent-tool/worker/child-worker.ts → src/tools/multi-agent/worker/child-worker.ts
+- [x] multi-agent-tool/operations.ts (mới trong src, tách từ router.ts)
+
+## Nhóm 14: Session tool (22 file) (ĐÃ KIỂM TRA)
+- [x] session-tool/index.ts → src/tools/session/index.ts
+- [x] session-tool/manager.ts → src/tools/session/manager.ts
+- [x] session-tool/registry.ts → src/tools/session/registry.ts
+- [x] session-tool/router.ts → src/tools/session/router.ts
+- [x] session-tool/operations/index.ts → src/tools/session/operations/index.ts
+- [x] session-tool/operations/create.ts → src/tools/session/operations/create.ts
+- [x] session-tool/operations/switch.ts → src/tools/session/operations/switch.ts
+- [x] session-tool/operations/list.ts → src/tools/session/operations/list.ts
+- [x] session-tool/operations/info.ts → src/tools/session/operations/info.ts
+- [x] session-tool/operations/status.ts → src/tools/session/operations/status.ts
+- [x] session-tool/operations/history.ts → src/tools/session/operations/history.ts
+- [x] session-tool/operations/tree.ts → src/tools/session/operations/tree.ts
+- [x] session-tool/operations/handoff.ts → src/tools/session/operations/handoff.ts
+- [x] session-tool/operations/cleanup.ts → src/tools/session/operations/cleanup.ts
+- [x] session-tool/operations/export.ts → src/tools/session/operations/export.ts
+- [x] session-tool/operations/delete.ts → src/tools/session/operations/delete.ts
+- [x] session-tool/operations/rename.ts → src/tools/session/operations/rename.ts
+- [x] session-tool/operations/tag.ts → src/tools/session/operations/tag.ts
+- [x] session-tool/operations/diagnostics.ts → src/tools/session/operations/diagnostics.ts
+- [x] session-tool/concurrency.ts → src/tools/session/concurrency.ts
+- [x] session-tool/utils.ts → src/tools/session/utils.ts
+- [x] session-tool/definition.ts → src/tools/session/definition.ts
+- [x] session-tool/handoff.ts → src/tools/session/handoff.ts
+- [x] session-tool/operations/format.ts (mới trong src)
+
+## Nhóm 15: Renderers (4 file) (ĐÃ KIỂM TRA)
+- [x] renderers/todos-renderer.ts → src/extensions/renderers/todos-renderer.ts
+- [x] renderers/memory-renderer.ts → src/extensions/renderers/memory-renderer.ts
+- [x] renderers/branch-summary-renderer.ts → src/extensions/renderers/branch-summary-renderer.ts
+- [x] renderers/team-ops-renderer.ts → src/extensions/renderers/team-ops-renderer.ts
+- [x] renderers/registration.ts (mới trong src, helper degrade gracefully)
+
+## Nhóm 16: Team system (13 file) (ĐÃ KIỂM TRA)
+- [x] team/index.ts → src/extensions/team/index.ts
+- [x] team/team-manager.ts → src/extensions/team/team-manager.ts
+- [x] team/team-tool.ts → src/extensions/team/team-tool.ts
+- [x] team/team-widget.ts → src/extensions/team/team-widget.ts
+- [x] team/workspace.ts → src/extensions/team/workspace.ts
+- [x] team/task-manager.ts → src/extensions/team/task-manager.ts
+- [x] team/agent-monitor.ts → src/extensions/team/agent-monitor.ts
+- [x] team/team-ops-tool.ts → src/extensions/team/team-ops-tool.ts
+- [x] team/agent-workspace.ts (mới trong src)
+- [x] team/agent-message-bus.ts (mới trong src)
+
+## Nhóm 17: Lỗi cần sửa ngay (ĐÃ XONG)
+- [x] Sửa import gãy: safe_edit.ts import path-security & circuit-breaker (đã sửa đường dẫn đến extensions/tools/utils/)
+- [x] Sửa import gãy: analyze_ast.ts import resolveSecurePath (đã sửa đường dẫn đến extensions/tools/utils/)
+- [x] Thêm audit + health vào manifest system plugin
+
+## Trạng thái
+- Bắt đầu: 2026-12-06
+- Hoàn thành: 2026-12-06
+- Tiến độ: 100% (đã đối chiếu tất cả 173 file source vendor/tau/ → src/)

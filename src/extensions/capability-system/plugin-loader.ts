@@ -19,8 +19,8 @@ import type { ExtensionContext, AgentToolResult } from "@earendil-works/pi-codin
 import { getCapabilityRegistry } from "./registry.js";
 import { MANIFEST_FILENAME } from "./types.js";
 import { generateCapabilityGuidelines, extractMinimalParams } from "./guideline-generator.js";
-import { resolveRuntimeModulePath } from "../runtime-module.js";
-import { logger } from "../../logger.js";
+import { resolveRuntimeModulePath } from "../runtime-module.ts";
+import { logger } from "../../logger.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

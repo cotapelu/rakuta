@@ -10,9 +10,9 @@
 
 import { Type } from "typebox";
 import { promises as fs } from "fs";
-import { resolveSecurePath } from "../../../../tools/utils/path-security.js";
+import { resolveSecurePath } from "../../../../../extensions/tools/utils/path-security.ts";
 import { parseInWorker } from './parser-worker.js';
-import { logger } from "../../../../utils/logger.js";
+import { logger } from "../../../../utils/logger.ts";
 
 export const schema = Type.Object({
   file: Type.String({ description: "File path to analyze (relative to cwd)" })

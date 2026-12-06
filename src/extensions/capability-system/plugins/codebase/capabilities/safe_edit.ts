@@ -10,8 +10,8 @@
 
 import { Type } from "typebox";
 import { promises as fs } from "fs";
-import { resolveSecurePath } from "../../../../tools/utils/path-security.js";
-import { CircuitBreaker } from "../../../../tools/utils/circuit-breaker.js";
+import { resolveSecurePath } from "../../../../../extensions/tools/utils/path-security.ts";
+import { CircuitBreaker } from "../../../../../extensions/tools/utils/circuit-breaker.ts";
 import type { EditOperation } from "./safe-edit-operations.js";
 import {
   applyEditInMemory,

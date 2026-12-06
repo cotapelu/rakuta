@@ -10,4 +10,4 @@ for (const val of Object.values(data.b)) {
     total += val[1];
   }
 }
-console.log(`team-manager.ts branch coverage: ${covered}/${total} = ${(covered/total*100).toFixed(2)}%`);
+process.stdout.write(`team-manager.ts branch coverage: ${covered}/${total} = ${(covered/total*100).toFixed(2)}%\n`);

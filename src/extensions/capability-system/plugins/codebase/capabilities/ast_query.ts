@@ -225,8 +225,7 @@ function readFileContent(filePath: string): string {
 }
 
 function parseFileAST(content: string): any {
-  try { return parseAST(content); }
-  catch (err: any) { throw err; }
+  return parseAST(content);
 }
 
 /**
