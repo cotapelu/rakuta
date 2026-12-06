@@ -9,6 +9,7 @@
 
 import { registerKiloProvider } from "./providers/kilo-provider.js";
 import { registerOfmProvider } from "./providers/ofm-provider-provider.js";
+import { registerNvidiaProvider } from "./providers/nvidia-provider.js";
 import { registerTodosTool, registerMemoryTool, registerBashAction } from "./tools/index.js";
 // Tools moved to plugins: git, test, format, audit, build, metrics, secret-scanner, scripts
 import { registerTeamTool } from "./team/index.js";
@@ -75,6 +76,7 @@ export default async function extensionsAggregator(api: import("@earendil-works/
   // Register providers
   await safeRegister('kilo-provider', registerKiloProvider, api);
   await safeRegister('ofm-provider', registerOfmProvider, api);
+  await safeRegister('nvidia-provider', registerNvidiaProvider, api);
 
   // Register custom tools
   await safeRegister('todos-tool', registerTodosTool, api);
