@@ -21,30 +21,11 @@ import {
 } from '@earendil-works/pi-coding-agent';
 
 import { defaultAssistantPrompt } from '../prompts/index.js';
-import { logger } from '../logger.js';
 
 /** The extension factories of the resource loader. */
 type ExtensionFactories = NonNullable<
   NonNullable<CreateAgentSessionServicesOptions['resourceLoaderOptions']>['extensionFactories']
 >;
-
-/** Detect the project profile and record it (never fatal). */
-async function detectAndWriteProfile(cwd: string): Promise<void> {
-  try {
-    // Circular import avoided: project-profile is imported lazily here.
-    const { detectProjectProfile, writeProjectProfile } = await import('../project-profile.js');
-    const profile = await detectProjectProfile(cwd);
-    await writeProjectProfile(profile);
-    logger.info('Project profile detected', {
-      size: profile.size,
-      risk: profile.risk,
-      deployment: profile.deployment,
-      team: profile.team,
-    });
-  } catch (err) {
-    logger.warn('Project profile detection failed', { error: String(err) });
-  }
-}
 
 /** The options of the SDK service creation. */
 function buildServicesOptions(
@@ -103,9 +84,6 @@ function assembleRuntime(result: CreateAgentSessionResult, services: AgentServic
 export function createRuntimeFactory(): CreateAgentSessionRuntimeFactory {
   return async (options) => {
     const { cwd, agentDir, sessionManager, sessionStartEvent } = options;
-
-    // 1. Detect and record project profile (for quality thresholds)
-    await detectAndWriteProfile(cwd);
 
     // Deferred import to avoid circular dependency with extensions registry.
     const { registerAllAddon } = await import('../index.js');
