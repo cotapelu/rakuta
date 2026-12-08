@@ -174,8 +174,25 @@ export function createYourTool(): ToolDefinition {
     description: "Multi-command tool. Call with empty args {} to see subcommand help.",
     promptSnippet: "tool_template({ command:'<cmd>', args:{...} })",
     promptGuidelines: [
-      `Subcommands (call with {} for details):`,
-      ...Object.entries(commandMeta).map(([cmd, meta]) => `• ${cmd}: ${meta.description}` + (meta.examples[0] ? ` e.g. ${meta.examples[0]}` : ''))
+      "Subcommands (call with {} for details):",
+      "• example_command: Mô tả ngắn về command này e.g. your_tool_name({ command: 'example_command', args: { input: 'data.txt' } })",
+      "• another_command: Một command khác e.g. your_tool_name({ command: 'another_command', args: { files: ['a.txt', 'b.txt'] } })",
+      "• empty_meta_cmd:",
+      "• optional_prop_cmd: Command with optional property for coverage e.g. your_tool_name({ command: 'optional_prop_cmd', args: { input: 'data.txt', optional_field: 'extra' } })",
+      "",
+      "TO CREATE NEW TOOL:",
+      "1. Copy this file to your-tool-name.ts",
+      "2. Create your-tool-name/ directory with command files",
+      "3. Each command exports { schema, execute }",
+      "4. Import schemas, add to commandMeta, register in commands object",
+      "5. Export registerYourTool function",
+      "",
+      "COMMAND MODULE FORMAT:",
+      "export const schema = Type.Object({ input: Type.String({ description: '...' }) });",
+      "export async function execute(args, cwd, signal, ctx) {",
+      "  return { stdout: '...', stderr: '', code: 0 };",
+      "}",
+      "export default { schema, execute };"
     ],
     parameters: { type: "object", properties: { command: { type: "string", enum: Object.keys(commands), description: "Tên sub-command để thực thi" }, args: { type: "object", description: "Arguments cho command cụ thể (xem schema của từng command)" } }, required: ["command", "args"] },
     // @ts-expect-error - custom field for tool template

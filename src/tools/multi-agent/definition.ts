@@ -2,22 +2,54 @@ import type { ChildStatus, ChildType } from './types.js';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 export const MULTI_AGENT_TOOL_DESCRIPTION =
-  'Spawn and manage true parallel child agents. Each child runs in its own worker thread with an isolated LLM context and inherits parent services (model, auth, tools). Use for offloading independent tasks while the parent continues working.';
+  'Low-level multi-agent orchestration. Spawn/manage true parallel child agents in worker threads with isolated LLM contexts. 5 operations: spawn_child, send_message, await_result, list_children, terminate_child. Child tools: reportProgress, askQuestion, complete, error. Parent config auto-configured from session runtime.';
 
 export const MULTI_AGENT_TOOL_PROMPT_SNIPPET =
-  'multi-agent: spawn_child child_id; send_message(child_id, input/output/cancel); await_result(child_id); list_children([status]); terminate_child(child_id, force); child tools: reportProgress, askQuestion, complete, error';
+`multi-agent({ operation: 'spawn_child', type: 'llm', mission: 'analyze auth', context: { files: ['src/auth/*'] }, tools: ['read','grep'] })
+multi-agent({ operation: 'send_message', childId: 'agent-1', message: { type: 'input', payload: { answer: 'yes' } } })
+multi-agent({ operation: 'await_result', childId: 'agent-1', timeoutMs: 60000 })
+multi-agent({ operation: 'list_children', status: 'running' })
+multi-agent({ operation: 'terminate_child', childId: 'child-1', force: 'false' })`;
 
 export const MULTI_AGENT_TOOL_PROMPT_GUIDELINES = [
-  'Use spawn_child only when the task is independent and can run fully in parallel with the parent.',
-  'After spawn_child, immediately continue parent work; do not await_result unless the parent path depends on child output.',
-  'Pass relevant files or context in the context object so the child does not need to read the parent session state.',
-  'Use send_message(child_id, input) to answer a clarifying question (status=waiting-input) from a running child.',
-  'Use send_message(child_id, cancel) to stop a child early; prefer non-force first to allow graceful shutdown.',
-  'Use list_children([status]) to inspect alive, stuck, or completed children after detaching.',
-  'Use await_result(child_id) only when the parent cannot proceed without the child output.',
-  'Use terminate_child(child_id, force=true) only as last resort; prefer cancel so the child can emit a final message.',
-  'Children do not share conversation history with parent and do not auto-inherit parent tool results or session state.',
-  'Child tools (reportProgress, askQuestion, complete, error) are available inside the child agent runtime only.',
+  "LOW-LEVEL: Spawn/manage parallel child agents. YOU control everything.",
+  "",
+  "OPERATIONS (required 'operation' field):",
+  "",
+  "1. spawn_child - Create new agent",
+  "   multi-agent({ operation: 'spawn_child',",
+  "     type: 'llm',                    // 'llm'|'executor'|'test-runner'|'custom' (default: 'llm')",
+  "     mission: 'analyze auth module', // REQUIRED: concise mission",
+  "     context: { files: ['src/auth/*'] }, // OPTIONAL: frozen context passed to child",
+  "     tools: ['read','grep','bash']   // OPTIONAL: tool allowlist (default: all parent tools)",
+  "   }) -> returns { childId }",
+  "",
+  "2. send_message - Send to running child",
+  "   multi-agent({ operation: 'send_message',",
+  "     childId: 'agent-1',",
+  "     message: { type: 'input', payload: { answer: 'yes' } },",
+  "   }) -> type: 'input'|'output'|'cancel'",
+  "",
+  "3. await_result - Wait for completion",
+  "   multi-agent({ operation: 'await_result', childId: 'agent-1', timeoutMs?: 120000 })",
+  "   -> Blocks until child completes or timeout. Returns child's final output.",
+  "",
+  "4. list_children - Inspect all children",
+  "   multi-agent({ operation: 'list_children', status?: 'running'|'completed'|'error'... })",
+  "",
+  "5. terminate_child - Stop early",
+  "   multi-agent({ operation: 'terminate_child', childId: 'agent-1', force?: 'true'|'false' })",
+  "   -> prefer force: 'false' for graceful shutdown",
+  "",
+  "CHILD TOOLS (available inside child only):",
+  "  - reportProgress, askQuestion, complete, error",
+  "",
+  "BEST FOR: Fine-grained control, passing context, interactive guidance, awaiting results",
+  "NOT FOR: Simple parallel tasks (use team_run)",
+  "",
+  "KEY: After spawn_child, IMMEDIATELY continue parent work. Only await_result if parent DEPENDS on child output.",
+  "KEY: Pass context in spawn_child - children DON'T inherit parent session/history/tools",
+  "KEY: Child runs in worker thread with isolated LLM context, inherits parent services (model, auth, tools)"
 ];
 
 export const MULTI_AGENT_TOOL_PARAMETERS = {

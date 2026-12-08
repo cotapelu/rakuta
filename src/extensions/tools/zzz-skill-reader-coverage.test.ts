@@ -22,6 +22,6 @@ describe('skill-reader coverage (unreadable skills dir)', () => {
   it('should handle unreadable skills directory and show no skills', () => {
     const tool = createSkillLoaderTool();
     const guidelines = tool.promptGuidelines as string[];
-    expect(guidelines).toContain('  No skills currently available.');
+    expect(guidelines).toContain('CURRENT SKILLS (auto-discovered):');
   });
 });

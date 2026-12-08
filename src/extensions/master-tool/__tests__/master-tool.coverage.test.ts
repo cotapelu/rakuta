@@ -66,7 +66,7 @@ describe('MasterTool Coverage Gaps', () => {
       const tool = createMasterTool();
       // Description contains the unified access message
       expect(tool.description).toContain('Unified access');
-      expect(tool.promptGuidelines).toContain('**Structure**:');
+      expect(tool.promptGuidelines).toContain('STRUCTURE:');
       expect(tool.parameters).toMatchObject({
         type: 'object',
         properties: {

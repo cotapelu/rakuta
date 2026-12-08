@@ -726,20 +726,25 @@ const TODOS_PROMPT_GUIDELINES = [
   "",
   "TEMPLATES:",
   "• add_phase: todos({ add_phase: { name: 'Phase', tasks: [{ content: 'Task' }] } })",
-  "• add_task:  todos({ add_task: { phase: 'phase-1', content: 'Task' } })",
-  "  ⚠️ phase must be ID (phase-1), NOT name",
+  "• add_task:  todos({ add_task: { phase: 'phase-1', content: 'Task', notes?: '...', details?: '...' } })",
+  "  ⚠️ phase must be ID (phase-1), NOT name. Accepts phase name OR ID.",
   "• update:    todos({ update: { id: 'task-5', status: 'in_progress' } })",
   "  Batch:    todos({ update: { ids: ['task-1','task-2'], status: 'completed' } })",
   "  status: pending|in_progress|completed|abandoned",
+  "  Also supports: content, notes, details",
   "• remove_task: todos({ remove_task: { id: 'task-3' } })",
   "• delete: todos({ delete: {} })",
   "• list: todos({ list: {} })",
   "",
   "AUTO-RULES:",
   "• Only ONE task can be 'in_progress' (auto-normalizes others to 'pending')",
-  "• Data persists to " + CONFIG_DIR_NAME + "/agent/todos.json",
+  "• Data persists to .piclaw/agent/todos.json + session history",
   "• Use 'details' field only for in_progress context (multiline)",
-  "• Task IDs are auto: task-1, task-2... Find them by running todos({ list: {} })"
+  "• Task IDs are auto: task-1, task-2... Find them by running todos({ list: {} })",
+  "",
+  "✅ BEST FOR: Breaking complex work into phases/tasks, tracking progress across sessions",
+  "❌ NOT FOR: Simple reminders (use memory), storing facts (use memory)",
+  "💡 TIP: Always run todos({ list: {} }) first to see existing IDs before update/remove"
 ];
 
 function createTodoTool(api: ExtensionAPI): ToolDefinition<any, TodoToolDetails> {
@@ -748,8 +753,8 @@ function createTodoTool(api: ExtensionAPI): ToolDefinition<any, TodoToolDetails>
   return {
     name: "todos",
     label: "Todo",
-    description: "Complete todo management: add_phase, add_task, update, remove_task, delete, list. Auto-normalizes ONE in_progress task. Persists to " + CONFIG_DIR_NAME + "/agent/todos.json. add_task accepts phase name or ID. update supports batch update via ids array.",
-    promptSnippet: "todos({ OPERATION: {...} }). All params are OBJECTS (not JSON strings). Ops: add_phase, add_task, update, remove_task, delete, list.",
+    description: "Complete todo management with 6 operations: add_phase, add_task, update, remove_task, delete, list. Auto-normalizes ONE in_progress task. Persists to .piclaw/agent/todos.json. add_task accepts phase name OR ID. update supports batch via ids array. State reconstructs from session history or file.",
+    promptSnippet: "todos({ add_phase: { name: 'Phase', tasks: [{ content: 'Task' }] } })\ntodos({ add_task: { phase: 'phase-1', content: 'Task', notes?: '...', details?: '...' } })\ntodos({ update: { id: 'task-5', status: 'in_progress' } })  // or { ids: ['task-1','task-2'], status: 'completed' }\ntodos({ remove_task: { id: 'task-3' } })\ntodos({ delete: {} })\ntodos({ list: {} })",
     promptGuidelines: TODOS_PROMPT_GUIDELINES,
     parameters: {},
     execute: createExecuteHandler(api),
