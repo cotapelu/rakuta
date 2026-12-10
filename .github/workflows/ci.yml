@@ -6,8 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+# Job name is `quality` so branch protection can require the "Quality Gate"
+# status check (FULL.md §26.2).
 jobs:
-  build:
+  quality:
     runs-on: ubuntu-latest
 
     steps:
@@ -18,31 +20,57 @@ jobs:
       uses: actions/setup-node@v4
       with:
         # Reads .nvmrc. Pinned because package.json declares engines.node >= 22.19.0
-        # and the @earendil-works/pi-* packages warn (EBADENGINE) on anything older;
-        # node 20 was still configured here after the identity rename.
+        # and the @earendil-works/pi-* packages warn (EBADENGINE) on anything older.
         node-version-file: '.nvmrc'
         cache: 'npm'
 
     - name: Install dependencies
       run: npm ci
 
-    - name: Check (lint + type)
-      run: npm run check
+    # (1) lint — FULL.md §26.2 order
+    - name: Lint
+      run: npm run lint
 
+    # (2) type-check (explicit step; tsconfig has noEmit, so this is a pure
+    # type-check independent of the bundler)
+    - name: Type-check
+      run: npx tsc --noEmit
+
+    # (3) test with coverage + enforce the measured gate (statements/branches/
+    # functions/lines all >= 80%) — FULL.md §26.2
+    - name: Unit tests with coverage
+      run: npm run test -- --coverage
+    - name: Coverage gate (>=80% measured)
+      run: npm run coverage-gate
+
+    # (4) security scan — secrets + dependency CVEs
     - name: Secret scan
       run: npm run secret-scan
+    - name: Dependency audit
+      run: npm audit --audit-level=moderate
 
+    # (5) architecture check — a rule with no CI gate is only a suggestion
+    # (FULL.md §26.2, §27.2). Catches CLI→internals, runtime→cli, circular deps,
+    # undeclared dependencies.
+    - name: Architecture check
+      run: npm run architecture-check
+
+    # (6) remaining pipeline gates that are cheap in CI
+    - name: Quality budget ratchet
+      run: npm run quality-budget
+    - name: Compliance check
+      run: npm run compliance-check
+    - name: Config validation
+      run: npm run config-check
     - name: Build
       run: npm run build
 
-    - name: Test
-      run: npm run test -- --coverage
-
-    - name: Coverage gate
-      run: npm run coverage-gate
-
-    - name: Config validation
-      run: npm run config-check
-
-    - name: Audit
-      run: npm audit --audit-level=moderate
+    # (7) upload artifacts — coverage report + logs for the run
+    - name: Upload coverage artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: coverage/
+        retention-days: 14
+        if-no-files-found: warn

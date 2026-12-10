@@ -211,3 +211,26 @@ Quy tắc: KHÔNG BỎ DÒNG CODE NÀO. Kiểm tra nguồn (vendor/tau/) và đ�
 - Bắt đầu: 2026-12-06
 - Hoàn thành: 2026-12-06
 - Tiến độ: 100% (đã đối chiếu tất cả 173 file source vendor/tau/ → src/)
+---
+
+## [2026-12-10] Cycle 3 — System Audit output (FULL.md §22.8)
+
+Nguồn: `docs/SYSTEM_AUDIT.md` (10-dimension audit, EXIT-0 pipeline evidence).
+Conventions: Risk · Priority P0>P1>P2>P3 · Status [ ]/[~]/[x]/[!]
+
+### P1 — This sprint
+- [ ] **[P1] Per-command run ID trong logger base fields** — correlation tồn tại cho multi-agent messages (`tools/multi-agent/message-bus.ts`) nhưng log base fields thiếu run ID; đây là gap §11 cuối cùng cho CLI. Dùng lại convention `correlationId`. (Risk: Low · ~2h)
+- [ ] **[P1] Refactor top quality-budget offenders** — `chains.ts` 3 hàm >20 dòng/complexity 40; `fingerprint.ts applyFingerprint` 79 dòng/28. Ratchet đang ép; một PR một package (bài học #4). (Risk: Medium · ~4h)
+
+### P2 — This quarter
+- [ ] **[P2] Branding consistency decision** — package/bin `rakuta` vs in-app strings `jf` (`README.md`, `--help`). Chọn 1, deprecate cái kia qua CHANGELOG + MINOR bump. Không silently rewrite user-facing strings. (Risk: Medium · ~1h + release)
+- [ ] **[P2] Mutation testing cho gate scripts mới** — chưa có mutation tool cho JS; target ≥70% killed. Bắt đầu từ `scripts/quality-budget-lib.ts` + `scripts/cli-smoke.ts`. (Risk: Low · ~1d)
+- [ ] **[P2] Correlation/X-Request-ID docs reconciliation** — `docs/COMPLIANCE.md` đã đính chính; giữ matrix đồng bộ khi run-id landed.
+
+### P3 — Backlog
+- [ ] **[P3] Race-detector equivalent cho worker paths** — stress gate cover files; worker-thread paths dựa `worker-cleanup.ts` + unit tests. (Risk: Medium · ~4h)
+- [ ] **[P3] Observability endpoints khi có daemon mode** — `/health` `/metrics` hiện N/A có lý do + revisit trigger; khi thêm long-running process thì implement. (Risk: Medium)
+
+### Carried (unchanged, tracked in docs/EVOLUTION.md)
+- [ ] `team-manager.ts` God Object (1105 dòng) — P0 refactor, 16-24h
+- [ ] `bash-actions.ts` God Object (836 dòng) — P0 refactor, 12-16h

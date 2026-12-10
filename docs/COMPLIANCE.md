@@ -60,7 +60,9 @@ Each control marked `[x]` (implemented, evidence below) or `[ ]` (missing, gap l
 
 ## Next Audit Date
 
-**2026-06-09** (6 months from current date)
+**2027-03-10** (quarterly review per FULL.md §24.1/§25.1)
+
+> Note: the previous date (2026-06-09) had already passed when this matrix was reviewed on 2026-12-10 — a stale audit date is itself a finding, because it means the quarterly review silently stopped happening. Next review owner: repository maintainer.
 
 ---
 

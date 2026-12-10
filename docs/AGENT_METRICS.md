@@ -83,3 +83,21 @@
 - **Notes**: 27-gate pipeline (`make all-gates`) now executes past Gate 2 for the first time; gates that merely printed were converted to parsed-structure verdicts with exit codes
 - **Cycle 2 continuation — integration/stress/chaos suites shipped**: 3 more gates that had never run got real implementations (`scripts/cli-smoke.ts` suites integration/contract/performance, `scripts/chaos-check.ts`, `scripts/stress-check.ts`) — the Makefile referenced files that did not exist. First runs each found/validated: contract 16/16, integration caught a REAL bug — `session create` ENOENT on a fresh agent dir (fixed with mkdir in `session-operations.ts` + regression test); stress: spawnSync event-loop blocking (588s→true parallel), slug-brittle dir discovery (0 files false alarm), right-sized to N=100 on a 4-core box (67s, invariants hold: no lost update, no duplicate id); chaos 8/8 contained incl. the §12.11 option-injection fault. Also fixed `package-audit` (assumed flat file array; npm returns package descriptors with `.files` — crashed on first real run) and `quality-budget` (npx eslint unavailable in this stack → TS-compiler measurement).
 - **Final state: `make all-gates` EXIT=0 — all 27 gates green (first full green pipeline in this workspace). Suite: 167 files / 2502 tests green.**
+
+---
+
+## [2026-12-10 01:45] Cycle 3 - Chuẩn v1.0 (34 mục): gap-analysis + remediation
+- **Type**: Compliance with revised standard (gap fix)
+- **Priority**: HIGH
+- **Duration**: ~45 minutes
+- **Status**: ✅ Completed
+- **Test Delta**: +0 tests (2502 total; no behavior change)
+- **Findings (gaps vs FULL.md v1.0) & fixes**:
+  1. **CI không enforce architecture** (§26.2/§27.2 "luật không có CI gate chỉ là khuyến nghị"): `ci.yml` thiếu `architecture-check` + `upload-artifacts`. Rewrote: job `quality`, đúng thứ tự (1) lint → (2) type-check → (3) test+coverage+gate → (4) security scan → (5) architecture-check → (6) upload coverage artifacts; thêm quality-budget ratchet, compliance, config, build.
+  2. **Docs catalog §24.1 thiếu 8/10**: viết `DEVELOPMENT.md`, `TESTING.md`, `DEPLOYMENT.md`, `API.md` (CLI surface = public contract), `DATABASE.md` (session JSONL data layer — §22.2 chiều 4 áp dụng cho nó), `ONBOARDING.md`, `VERIFICATION_STEPS.md`, `CHANGELOG.md`; `docs/ADRs/` đã có ADR-0001. Mô tả THỰC TRẠNG đã verify (không bịa): bin `rakuta`, engines, layout, gate lệnh, N/A có lý do + revisit trigger.
+  3. **COMPLIANCE Next Audit Date 2026-06-09 đã QUÁ HẠN** (§25.1) — High finding: quarterly review âm thầm ngừng. Fixed → 2027-03-10 + ghi nhận lapse.
+  4. **Branding drift phát hiện**: package/bin `rakuta` nhưng CLI `--help` và README nói `jf`. KHÔNG silently rewrite user-facing strings; document + track P2 trong TODO.
+  5. **§22.8**: System Audit 10 chiều hoàn thành → `docs/SYSTEM_AUDIT.md` (overall risk LOW; 0 Critical;Observability PARTIAL: correlation IDs chỉ có cho multi-agent messages — claim cũ "✅ src/runtime/context.ts" đã được đính chính trước đó); work list append vào `TODO.md`.
+- **Verification**: `make all-gates` EXIT=0 (36 ✓), 2502 tests green, lint sạch, config/compliance gates pass.
+- **Security**: dependency audit + secret scan trong CI; không có secrets mới.
+- **Notes**: build churn `custom-models.generated.ts` restored (không thuộc review content).
