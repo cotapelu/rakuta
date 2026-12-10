@@ -41,8 +41,8 @@ No network server (no injection/auth surface beyond the CLI itself). Secrets: ga
 ### ✅ PASS — 9️⃣ Scalability Analysis
 Startup budget enforced by Gate 17 (regression guard, not micro-benchmark). Sizing evidence: the stress gate was right-sized after measuring that 500 spawns on a 4-core box turned a 15s gate into a 6-minute one (loadavg 12) — recorded as a lesson, budget now 90s @ N=100. No O(n²) hot paths identified in the CLI layer; the quality-budget ratchet now mechanically prevents complexity regressions.
 
-### ⚠️ PARTIAL — 🔟 Observability & Monitoring
-Structured JSON logging to stderr, PII-free, base fields (service/version/environment) — Gate 24 green. OTel tracing **now real** (was dead code; fixed this cycle, `setOtelLoader` + optional dep installed). **Gap (Medium, tracked)**: correlation IDs exist for multi-agent messages (`message-bus.ts`) but there is no per-command run ID in the logger's base fields — the previous compliance matrix claimed X-Request-ID "✅ implemented | src/runtime/context.ts", which was **false** (the string existed only in LLM prompt text). The claim was corrected; a per-command run ID is queued in `TODO.md`. Prometheus `/metrics` and `/health` endpoints are **N/A for a CLI** (no server) — revisit with any daemon mode.
+### ✅ PASS — 🔟 Observability & Monitoring *(updated 2026-12-10, cycle 4)*
+Structured JSON logging to stderr, PII-free, base fields — Gate 24 green. OTel tracing **now real** (was dead code; fixed cycle 2, `setOtelLoader` + optional dep installed). **Per-command run ID gap CLOSED** (cycle 4): every JSON log entry carries a `runId` minted per process (`src/logger.ts` `getRunId()`, red-green regression tests), overridable via `PI_RUN_ID` for host trace stitching. Prometheus `/metrics` and `/health` endpoints are **N/A for a CLI** (no server) — revisit with any daemon mode.
 
 ## Compliance Check
 

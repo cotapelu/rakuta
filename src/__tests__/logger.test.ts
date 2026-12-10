@@ -133,4 +133,60 @@ describe('logger module', () => {
 
     expect(stdout).not.toHaveBeenCalled();
   });
+
+  describe('per-command run ID (correlation, FULL.md §11.2)', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      delete process.env.PI_LOG_LEVEL;
+      delete process.env.PI_LOG_FORMAT;
+      delete process.env.PI_RUN_ID;
+    });
+
+    it('should stamp every JSON entry with a run id', async () => {
+      process.env.PI_LOG_LEVEL = 'info';
+      process.env.PI_LOG_FORMAT = 'json';
+      vi.resetModules();
+      const { logger, getRunId } = await import('../logger.js');
+
+      const { stderr } = captureWrites();
+      logger.info('hello');
+
+      const entry = JSON.parse(writtenText(stderr));
+      expect(entry.runId).toBe(getRunId());
+      expect(entry.runId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    });
+
+    it('should use one run id for the whole process, stable across calls', async () => {
+      process.env.PI_LOG_LEVEL = 'info';
+      vi.resetModules();
+      const { getRunId } = await import('../logger.js');
+
+      expect(getRunId()).toBe(getRunId());
+    });
+
+    it('should honour a host-injected run id (PI_RUN_ID) for trace stitching', async () => {
+      process.env.PI_LOG_LEVEL = 'info';
+      process.env.PI_LOG_FORMAT = 'json';
+      process.env.PI_RUN_ID = 'host-supplied-correlation-42';
+      vi.resetModules();
+      const { logger, getRunId } = await import('../logger.js');
+
+      const { stderr } = captureWrites();
+      logger.info('hello');
+
+      expect(getRunId()).toBe('host-supplied-correlation-42');
+      expect(JSON.parse(writtenText(stderr)).runId).toBe('host-supplied-correlation-42');
+    });
+
+    it('should not disturb the pretty (human) channel', async () => {
+      process.env.PI_LOG_LEVEL = 'info';
+      vi.resetModules();
+      const { logger } = await import('../logger.js');
+
+      const { stderr } = captureWrites();
+      logger.info('hello');
+
+      expect(writtenText(stderr)).toBe('[INFO] hello\n');
+    });
+  });
 });

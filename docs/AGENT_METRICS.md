@@ -101,3 +101,17 @@
 - **Verification**: `make all-gates` EXIT=0 (36 ✓), 2502 tests green, lint sạch, config/compliance gates pass.
 - **Security**: dependency audit + secret scan trong CI; không có secrets mới.
 - **Notes**: build churn `custom-models.generated.ts` restored (không thuộc review content).
+
+---
+
+## [2026-12-10 02:00] Cycle 4 - P1.1 per-command run ID (§11 gap cuối)
+- **Type**: Violation Fix (observability gap từ System Audit cycle 3)
+- **Priority**: P1
+- **Duration**: ~25 minutes
+- **Status**: ✅ Completed
+- **Test Delta**: +3 tests (2506 total) — red→green: runId stamped & stable & host-injectable; pretty channel unchanged
+- **Root cause**: correlation chỉ tồn tại cho multi-agent messages; logger base fields thiếu run ID → không stitch được logs một command với spans/agent messages
+- **Fix**: `getRunId()` lazy per-process (randomUUID), `PI_RUN_ID` override cho embedding host; mọi JSON entry mang `runId`; pretty channel không đổi (backward-compatible, additive field)
+- **Artifact verification**: built chunk `dist/logger-*.mjs` chứa wiring (grep); probe thực chạy: JSON có runId ổn định, host-inject hoạt động, pretty `[WARN] msg` nguyên format; CLI user-facing errors (`❌ ...`) vẫn đi thẳng stderr không qua logger (đúng §15)
+- **Verification**: `make all-gates` EXIT=0 (37 ✓), 2506 tests green, lint sạch
+- **Notes**: COMPLIANCE matrix ✅ implemented; SYSTEM_AUDIT chiều 🔟 chuyển PARTIAL→PASS; TODO P1.1 đánh dấu [x]. Devil's advocate: runId là uuid ngẫu nhiên (không PII), lazy allocation-free cho --help/--version, additive field không phá consumer.

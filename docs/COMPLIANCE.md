@@ -32,7 +32,7 @@ Each control marked `[x]` (implemented, evidence below) or `[ ]` (missing, gap l
 - [x] No hardcoded secrets
 - [x] TLS 1.2+ for external calls
 - [x] Structured JSON logging (no PII)
-- [ ] Correlation IDs (X-Request-ID) — partial, see gap table
+- [x] Correlation IDs — per-command run ID emitted in every structured log entry (`src/logger.ts` `getRunId()`; `PI_RUN_ID` override for host-embedded trace stitching). HTTP `X-Request-ID` header propagation is **N/A** — this package is a CLI/SDK with no inbound HTTP server.
 - [x] Rate limiting
 - [x] Authentication on state-changing ops
 - [x] Audit logging for mutations
@@ -45,7 +45,7 @@ Each control marked `[x]` (implemented, evidence below) or `[ ]` (missing, gap l
 | No hardcoded secrets | ✅ Implemented | Gate 14 secret-scan, .env in .gitignore |
 | TLS 1.2+ for external calls | ✅ Implemented | Provider clients use HTTPS only |
 | Structured JSON logging (no PII) | ✅ Implemented | src/logger.ts, observability-check |
-| Correlation IDs | ⚠️ Partial | Correlation ID for multi-agent messages (src/tools/multi-agent/message-bus.ts, types.ts); `requestId` meta supported by structured logger (src/logger.ts). HTTP `X-Request-ID` header propagation is **N/A** — this package is a CLI/SDK with no inbound HTTP server; the claim "✅ Implemented | src/runtime/context.ts" in the previous version of this matrix was false (verified by grep: the string only ever existed in LLM prompt text, not production code). Gap tracked in AGENT_METRICS cycle log. |
+| Correlation IDs | ✅ Implemented | Per-command run ID in every JSON log entry (`src/logger.ts`, tests in `src/__tests__/logger.test.ts`); multi-agent message correlation IDs (`src/tools/multi-agent/message-bus.ts`, `types.ts`). HTTP `X-Request-ID` propagation N/A (no inbound HTTP server). The previous "⚠️ Partial" row referenced a correction of an even older false claim ("✅ | src/runtime/context.ts" — the string existed only in LLM prompt text); both are now closed. |
 | Rate limiting | ✅ Implemented | Token bucket in extensions/providers |
 | Authentication on state-changing ops | ✅ Implemented | CLI requires explicit user action |
 | Audit logging for mutations | ✅ Implemented | Session operations logged |

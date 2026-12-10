@@ -219,7 +219,7 @@ Nguồn: `docs/SYSTEM_AUDIT.md` (10-dimension audit, EXIT-0 pipeline evidence).
 Conventions: Risk · Priority P0>P1>P2>P3 · Status [ ]/[~]/[x]/[!]
 
 ### P1 — This sprint
-- [ ] **[P1] Per-command run ID trong logger base fields** — correlation tồn tại cho multi-agent messages (`tools/multi-agent/message-bus.ts`) nhưng log base fields thiếu run ID; đây là gap §11 cuối cùng cho CLI. Dùng lại convention `correlationId`. (Risk: Low · ~2h)
+- [x] **[P1] Per-command run ID trong logger base fields** — DONE cycle 4: `getRunId()` trong `src/logger.ts`, mọi JSON entry mang `runId` (red-green tests `src/__tests__/logger.test.ts`), `PI_RUN_ID` cho host inject; artifact-verified (built chunk + probe). COMPLIANCE ✅, SYSTEM_AUDIT chiều 🔟 PASS.
 - [ ] **[P1] Refactor top quality-budget offenders** — `chains.ts` 3 hàm >20 dòng/complexity 40; `fingerprint.ts applyFingerprint` 79 dòng/28. Ratchet đang ép; một PR một package (bài học #4). (Risk: Medium · ~4h)
 
 ### P2 — This quarter

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { format } from "node:util";
 
 /**
@@ -11,8 +12,13 @@ import { format } from "node:util";
  *   error and fatal). The default is `warn`, so failures are always visible.
  * - `PI_LOG_LEVEL=off` (or `none`/`silent`) silences the logger completely.
  * - `PI_LOG_FORMAT=json` switches the output to one JSON object per line with
- *   `timestamp`, `level`, `message`, an optional `tag` and an optional `meta`
- *   array; the default is the human readable `[LEVEL] message` format.
+ *   `timestamp`, `level`, `message`, a `runId` correlation field, an optional
+ *   `tag` and an optional `meta` array; the default is the human readable
+ *   `[LEVEL] message` format.
+ * - Every process invocation carries one `runId` (FULL.md §11.2 correlation for
+ *   a CLI: no inbound request header exists, so the run id is minted at first
+ *   use). `PI_RUN_ID` lets an embedding host inject its own correlation id so
+ *   logs stitch into the host's trace.
  */
 
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
@@ -89,6 +95,24 @@ function toJsonValue(value: unknown): unknown {
   }
 }
 
+let cachedRunId: string | null = null;
+
+/**
+ * The correlation id of this process invocation.
+ *
+ * A CLI has no inbound request to inherit a request id from, so one is minted
+ * lazily (keeps `--help`/`--version` allocation-free) and then stable for the
+ * whole process. A host embedding this package can override it with
+ * `PI_RUN_ID` so its own trace and these logs share one id.
+ */
+export function getRunId(): string {
+  if (cachedRunId === null) {
+    const injected = (process.env.PI_RUN_ID ?? "").trim();
+    cachedRunId = injected.length > 0 ? injected : randomUUID();
+  }
+  return cachedRunId;
+}
+
 function buildJsonEntry(level: LogLevel, tag: string | undefined, args: unknown[]): string {
   const [first, ...rest] = args;
   const message = typeof first === "string" || first === undefined ? first : format(first);
@@ -96,6 +120,7 @@ function buildJsonEntry(level: LogLevel, tag: string | undefined, args: unknown[
     timestamp: new Date().toISOString(),
     level,
     message,
+    runId: getRunId(),
   };
   if (tag) entry.tag = tag;
   if (rest.length > 0) entry.meta = rest.map(toJsonValue);
