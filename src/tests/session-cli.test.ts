@@ -182,6 +182,23 @@ describe("session operations against the real SDK", () => {
     expect(findSession([root], created.id)?.filePath).toBe(created.filePath);
   });
 
+  it("creates a session in a directory that does not exist yet (fresh agent dir)", async () => {
+    // Regression: `createSession` wrote the draft straight into sessionDir
+    // without creating it. It worked only because every developer machine
+    // already had ~/.pi/agent/sessions/<slug>/ from a previous run — a clean
+    // install (or PI_CODING_AGENT_DIR pointing at a fresh path) failed with
+    // ENOENT. Found by the Gate 9 integration suite running against an
+    // isolated agent dir.
+    const base = sessionDir();
+    const root = join(base, "sessions", "--fresh-slug--");
+
+    const created = await createSession({ cwd: root, sessionDir: root });
+
+    expect(created.id).toBeTruthy();
+    expect(existsSyncSafe(created.filePath)).toBe(true);
+    expect(listSessions([root]).some((session) => session.id === created.id)).toBe(true);
+  });
+
   it("rejects an empty session name", async () => {
     const root = sessionDir();
     const created = await createSession({ cwd: root, sessionDir: root });

@@ -72,12 +72,12 @@ coverage-gate: ## Gate 8: Coverage >= thresholds declared in vitest.config.ts
 
 integration-tests: ## Gate 9: Integration tests against the built CLI
 	@echo "=== Gate 9: Integration Tests ==="
-	@npx tsx src/tools/release/cli-smoke.ts --suite=integration
+	@npx tsx scripts/cli-smoke.ts --suite=integration
 	@echo "✓ Integration tests passed"
 
 contract-tests: ## Gate 10: CLI contract tests (exit codes, channels, output shape)
 	@echo "=== Gate 10: Contract Tests ==="
-	@npx tsx src/tools/release/cli-smoke.ts --suite=contract
+	@npx tsx scripts/cli-smoke.ts --suite=contract
 	@echo "✓ Contract tests passed"
 
 # ========================================
@@ -126,12 +126,12 @@ license-scan: ## Gate 16: Dependency license scan (permissive licenses only)
 
 performance-sanity: ## Gate 17: Startup performance budget
 	@echo "=== Gate 17: Performance Sanity ==="
-	@npx tsx src/tools/release/cli-smoke.ts --suite=performance
+	@npx tsx scripts/cli-smoke.ts --suite=performance
 	@echo "✓ Performance sanity passed"
 
 load-stress: ## Gate 18: Load stress test (concurrent shared-state operations)
 	@echo "=== Gate 18: Load Stress Test ==="
-	@npx tsx src/tools/release/stress-check.ts
+	@npx tsx scripts/stress-check.ts
 	@echo "✓ Load stress test passed"
 
 endurance: ## Gate 19: Endurance test (N/A in the local pipeline – reviewed 2026-11-27)
@@ -152,7 +152,7 @@ spike-test: ## Gate 20: Memory spike test (N/A in the local pipeline – reviewe
 
 chaos-test: ## Gate 21: Chaos engineering (fault injection on the CLI)
 	@echo "=== Gate 21: Failure Mode Testing ==="
-	@npx tsx src/tools/release/chaos-check.ts
+	@npx tsx scripts/chaos-check.ts
 	@echo "✓ Chaos test passed"
 
 circuit-breaker: ## Gate 22: Circuit breaker validation (N/A – reviewed 2026-11-27)

@@ -37,7 +37,17 @@
     "format": "prettier --write src",
     "format:check": "prettier --check src",
     "clean": "rimraf dist coverage",
-    "prepare": "husky"
+    "prepare": "husky",
+    "quality-budget": "tsx scripts/quality-budget.ts",
+    "secret-scan": "tsx scripts/secret-scan.ts",
+    "compliance-check": "tsx scripts/compliance-check.ts",
+    "license-check": "tsx scripts/license-check.ts",
+    "observability-check": "tsx scripts/observability-check.ts",
+    "config-check": "tsx scripts/config-check.ts",
+    "package-audit": "tsx scripts/package-audit.ts",
+    "sign-off-check": "tsx scripts/sign-off-check.ts",
+    "coverage-gate": "tsx scripts/coverage-gate.ts",
+    "architecture-check": "depcruise --config .dependency-cruiser.cjs src"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.8.0",
@@ -49,6 +59,7 @@
     "@types/node": "^26.1.1",
     "@types/prettier": "^2.7.3",
     "@vitest/coverage-v8": "5.1.1",
+    "dependency-cruiser": "^18.9.1",
     "husky": "^9.1.7",
     "prettier": "^3.8.4",
     "rimraf": "^6.1.3",
@@ -60,6 +71,9 @@
   "piConfig": {
     "configDir": ".rakuta",
     "name": "rakuta"
+  },
+  "optionalDependencies": {
+    "@opentelemetry/api": "^1.10.0"
   },
   "overrides": {
     "chokidar": "^3.6.0"

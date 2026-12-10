@@ -24,13 +24,44 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-describe("withSpan — the no-op path (no tracer available)", () => {
-  beforeEach(() => {
+/** Builds a fake OTel module that records every call made against it. */
+function mockOtel() {
+  const started: Array<{ name: string; attributes: unknown }> = [];
+  const ended: string[] = [];
+  const statuses: Array<{ code: number; message?: string }> = [];
+  const exceptions: Error[] = [];
+  const span = {
+    setStatus: (s: { code: number; message?: string }) => statuses.push(s),
+    recordException: (e: Error) => exceptions.push(e),
+    end: () => ended.push("end"),
+  };
+  const tracer = { startSpan: (name: string, opts: unknown) => { started.push({ name, attributes: (opts as { attributes: unknown }).attributes }); return span; } };
+  const context = {
+    active: () => "ACTIVE",
+    with: <T>(_w: unknown, fn: () => T): T => fn(),
+  };
+  const otel = {
+    trace: { getTracer: () => tracer, setSpan: () => ({}) },
+    context,
+    SpanStatusCode: { OK: 0, ERROR: 1 },
+  };
+  return { otel, started, ended, statuses, exceptions };
+}
+
+describe("withSpan — the no-op path (tracing disabled)", () => {
+  // The no-op path must NEVER depend on whether @opentelemetry/api happens to
+  // be installed in the current environment: a loader that throws is injected
+  // explicitly, so "tracing off" is a simulated condition, not an accident of
+  // `npm install --omit=optional`.
+  beforeEach(async () => {
     vi.resetModules();
+    const { setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => {
+      throw new Error("@opentelemetry/api unavailable");
+    });
   });
 
   afterEach(() => {
-    vi.doUnmock("@opentelemetry/api");
     vi.resetModules();
   });
 
@@ -99,49 +130,134 @@ describe("withSpan — the no-op path (no tracer available)", () => {
 });
 
 /**
- * The traced path cannot be unit-tested here: `initTracer` loads the tracer with
- * `createRequire` at call time, and `vi.doMock` intercepts ESM `import` only. So
- * the mocked module is never reached and `tracer` stays `null`, which silently
- * makes every "traced path" test exercise the no-op path instead — a passing test
- * that proves nothing. Recorded rather than worked around, because the fix is to
- * inject the loader (a constructor parameter or a module-level setter), which is
- * a production change, not a test change.
+ * The traced path. The OTel module is injected through `setOtelLoader`
+ * (production seam: an embedding host can supply its own tracer; tests get a
+ * deterministic fake). These tests assert the *mocked tracer's own methods*
+ * were invoked — a passing return value alone would prove nothing, because the
+ * no-op path also returns the right thing.
+ *
+ * Why not `vi.doMock`: vitest intercepts ESM `import` only; a CJS require
+ * (bare `require` or via `createRequire`) is never reached by it — the mock
+ * silently never applies and every "traced" test secretly ran on the no-op
+ * path. That is exactly how the old containment tests passed while testing
+ * nothing.
  */
-describe("withSpan — containment", () => {
-  it("does not let a tracer that throws take the call down", async () => {
-    vi.resetModules();
+describe("withSpan — the traced path (injected OTel loader)", () => {
+  beforeEach(() => {
     vi.stubGlobal("window", undefined);
-    vi.doMock("@opentelemetry/api", () => {
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("runs fn inside the real tracer and ends the span on success", async () => {
+    const mock = mockOtel();
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => mock.otel);
+
+    const result = await withSpan("cap.git.status", { "capability.id": "git.status" }, async () => "done");
+
+    expect(result).toBe("done");
+    // Proof the traced path executed: the mocked tracer was really used.
+    expect(mock.started).toEqual([{ name: "cap.git.status", attributes: { "capability.id": "git.status" } }]);
+    expect(mock.ended).toEqual(["end"]);
+    expect(mock.statuses).toEqual([{ code: 0 }]);
+  });
+
+  it("records ERROR status and rethrows when fn throws", async () => {
+    const mock = mockOtel();
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => mock.otel);
+
+    await expect(
+      withSpan("cap.boom", {}, async () => {
+        throw new Error("capability exploded");
+      })
+    ).rejects.toThrow("capability exploded");
+
+    expect(mock.statuses).toEqual([{ code: 1, message: "capability exploded" }]);
+    expect(mock.exceptions).toHaveLength(1);
+    expect(mock.ended).toEqual(["end"]);
+  });
+});
+
+describe("withSpan — containment", () => {
+  it("does not let a tracer loader that throws take the call down", async () => {
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => {
       throw new Error("tracer init failed");
     });
-    const { withSpan } = await import("../extensions/utils/tracing.js");
 
-    // A broken tracer must degrade to the no-op path, not fail the capability.
+    // A broken loader must degrade to the no-op path, not fail the capability.
     const result = await withSpan("cap.test", {}, async () => "still works");
     expect(result).toBe("still works");
 
-    vi.doUnmock("@opentelemetry/api");
-    vi.unstubAllGlobals();
-    vi.resetModules();
+    setOtelLoader(null);
   });
 
   it("does not let a startSpan that throws take the call down", async () => {
-    vi.resetModules();
-    vi.stubGlobal("window", undefined);
-    const span = { setStatus() {}, recordException() {}, end() {} };
-    vi.doMock("@opentelemetry/api", () => ({
-      trace: { getTracer: () => ({ startSpan: () => { throw new Error("no span for you"); } }), setSpan: (a: unknown, s: unknown) => ({ a, s }) },
-      context: { active: () => "ACTIVE", with: (_w: unknown, fn: () => Promise<unknown>) => fn() },
-      SpanStatusCode: { OK: 0, ERROR: 1 },
-    }));
-    const { withSpan } = await import("../extensions/utils/tracing.js");
+    const mock = mockOtel();
+    mock.otel.trace.getTracer = () => ({
+      startSpan: () => {
+        throw new Error("no span for you");
+      },
+    });
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => mock.otel);
 
     // The tracer exists but refuses to hand out a span; the call still runs.
     const result = await withSpan("cap.test", {}, async () => "survived");
     expect(result).toBe("survived");
 
-    vi.doUnmock("@opentelemetry/api");
-    vi.unstubAllGlobals();
-    vi.resetModules();
+    setOtelLoader(null);
+  });
+
+  it("does not let context.with that throws take the call down", async () => {
+    const mock = mockOtel();
+    mock.otel.context = {
+      active: () => "ACTIVE",
+      with: () => {
+        throw new Error("context broken");
+      },
+    };
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => mock.otel);
+
+    // Context machinery fails synchronously -> contained: fn still runs and
+    // the already-started span is ended so the exporter does not leak it.
+    const result = await withSpan("cap.test", {}, async () => "x");
+    expect(result).toBe("x");
+    expect(mock.ended).toEqual(["end"]);
+
+    setOtelLoader(null);
+  });
+
+  it("does not let a span lifecycle that throws after fn fail the call", async () => {
+    const mock = mockOtel();
+    // end() throws - the capability result must still reach the caller.
+    mock.otel.trace.getTracer = () => ({
+      startSpan: (name: string, opts: unknown) => {
+        mock.started.push({ name, attributes: (opts as { attributes: unknown }).attributes });
+        return {
+          setStatus: () => {
+            throw new Error("exporter refused");
+          },
+          recordException: () => {
+            throw new Error("exporter refused");
+          },
+          end: () => {
+            throw new Error("exporter refused");
+          },
+        };
+      },
+    });
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => mock.otel);
+
+    const result = await withSpan("cap.test", {}, async () => "still mine");
+    expect(result).toBe("still mine");
+
+    setOtelLoader(null);
   });
 });

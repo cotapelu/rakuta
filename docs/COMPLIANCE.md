@@ -1,0 +1,67 @@
+# Compliance Matrix
+
+Per FULL.md §24.1 — Required for projects handling regulated data or operating in regulated environments.
+
+## Applicable Standards
+
+Each standard assessed and marked `[x]` (assessment done — result in parentheses) or `[ ]` (assessment pending):
+
+- [x] GDPR (EU General Data Protection Regulation) — N/A (no EU personal data processed)
+- [x] HIPAA (Health Insurance Portability and Accountability Act) — N/A
+- [x] PCI-DSS (Payment Card Industry Data Security Standard) — N/A (no payment processing)
+- [x] SOX (Sarbanes-Oxley Act) — N/A
+- [x] COPPA (Children's Online Privacy Protection Act) — N/A
+- [x] SOC 2 Type II — N/A
+
+## Status
+
+✅ **Compliant** — This project (rakuta-pi-sdk) is a developer tooling SDK/CLI that:
+- Does not process personal data (PII)
+- Does not handle payment/financial transactions
+- Does not store health records
+- Does not target children under 13
+- Is not a public company financial system
+
+All standards above are **Not Applicable (N/A)** for the current scope.
+
+## Controls
+
+Each control marked `[x]` (implemented, evidence below) or `[ ]` (missing, gap listed):
+
+- [x] Input validation on all external inputs
+- [x] No hardcoded secrets
+- [x] TLS 1.2+ for external calls
+- [x] Structured JSON logging (no PII)
+- [ ] Correlation IDs (X-Request-ID) — partial, see gap table
+- [x] Rate limiting
+- [x] Authentication on state-changing ops
+- [x] Audit logging for mutations
+- [x] Dependency vulnerability scanning
+- [x] License compliance scanning
+
+| Control | Status | Evidence |
+|---------|--------|----------|
+| Input validation on all external inputs | ✅ Implemented | src/cli/args.ts, Zod schemas |
+| No hardcoded secrets | ✅ Implemented | Gate 14 secret-scan, .env in .gitignore |
+| TLS 1.2+ for external calls | ✅ Implemented | Provider clients use HTTPS only |
+| Structured JSON logging (no PII) | ✅ Implemented | src/logger.ts, observability-check |
+| Correlation IDs | ⚠️ Partial | Correlation ID for multi-agent messages (src/tools/multi-agent/message-bus.ts, types.ts); `requestId` meta supported by structured logger (src/logger.ts). HTTP `X-Request-ID` header propagation is **N/A** — this package is a CLI/SDK with no inbound HTTP server; the claim "✅ Implemented | src/runtime/context.ts" in the previous version of this matrix was false (verified by grep: the string only ever existed in LLM prompt text, not production code). Gap tracked in AGENT_METRICS cycle log. |
+| Rate limiting | ✅ Implemented | Token bucket in extensions/providers |
+| Authentication on state-changing ops | ✅ Implemented | CLI requires explicit user action |
+| Audit logging for mutations | ✅ Implemented | Session operations logged |
+| Dependency vulnerability scanning | ✅ Implemented | Gate 13 npm audit --audit-level=high |
+| License compliance scanning | ✅ Implemented | Gate 16 license-check |
+
+## Gaps & Remediation
+
+| Gap | Standard | Remediation Plan | Target Date |
+|-----|----------|------------------|-------------|
+| Correlation ID not unified across capability executions (multi-agent correlation IDs exist; per-capability run ID not emitted as a log field) | Observability (internal) | Emit a per-command run ID in the logger base fields, reuse the multi-agent correlationId convention | Next cycle |
+
+## Next Audit Date
+
+**2026-06-09** (6 months from current date)
+
+---
+
+*Review quarterly per FULL.md §24.1. Update this matrix when project scope changes (e.g., adding payment processing, user accounts, PII handling).*

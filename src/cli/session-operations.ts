@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -33,6 +33,11 @@ export async function createSession(options: CreateSessionOptions): Promise<Sess
   // The SDK only writes a session file once a conversation starts. An empty file
   // is therefore created first and the SDK fills in a valid session header; the
   // file is then renamed to the SDK's <timestamp>_<id>.jsonl convention.
+  // The directory may legitimately not exist yet: a fresh install, or
+  // PI_CODING_AGENT_DIR pointing at a new path. Without this mkdir the write
+  // fails with ENOENT on the very first command (regression pinned in
+  // session-cli.test.ts).
+  mkdirSync(options.sessionDir, { recursive: true });
   const draftPath = join(options.sessionDir, `.pending-${randomUUID()}.jsonl`);
   writeFileSync(draftPath, "", { flag: "wx" });
   const opened = SessionManager.open(draftPath, undefined, options.cwd);
