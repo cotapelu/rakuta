@@ -3,8 +3,7 @@
  * Plugin Loader
  */
 
-import { watch } from "fs";
-import { readdir, readFile, access, constants } from "fs/promises";
+import { existsSync, readFileSync, readdirSync, watch } from "fs";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import type {
@@ -14,20 +13,30 @@ import type {
   Capability,
   PluginLoaderStats,
   CapabilityManifest,
+  CapabilityRegistry,
+  // CapabilityExecute removed - unused
 } from "./types.js";
 import type { ExtensionContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { getCapabilityRegistry } from "./registry.js";
 import { MANIFEST_FILENAME } from "./types.js";
 import { generateCapabilityGuidelines, extractMinimalParams } from "./guideline-generator.js";
-import { resolveRuntimeModulePath } from "../runtime-module.ts";
-import { logger } from "../../logger.ts";
+import { resolveRuntimeModulePath } from "../runtime-module.js";
+import { createLogger } from '../utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 export class PluginLoader {
   private options: Required<PluginLoaderOptions>;
-  private registry = getCapabilityRegistry();
+  /**
+   * The registry is resolved per call rather than captured in the constructor:
+   * `resetCapabilityRegistry()` (a test seam, and a host embedding more than one
+   * agent) swaps the singleton, and a loader that captured the old one would
+   * register into a registry nobody reads.
+   */
+  private get registry(): CapabilityRegistry {
+    return getCapabilityRegistry();
+  }
   private loadedPlugins: Map<string, LoadedPlugin> = new Map();
   private resolveCache: Map<string, { module: unknown; timestamp: number }> = new Map();
   private watchHandles: Map<string, { close: () => void }> = new Map();
@@ -53,32 +62,30 @@ export class PluginLoader {
     if (this.loadPromise) {
       return this.loadPromise;
     }
-    this.loadPromise = this.initializeLoadPromise();
-    return this.loadPromise;
-  }
 
-  private async initializeLoadPromise(): Promise<PluginLoaderStats> {
-    try {
-      const stats = await this.performLoadAll();
-      this.isLoaded = true;
-      return stats;
-    } catch (error) {
-      this.loadPromise = null;
-      throw error;
-    }
+    this.loadPromise = (async () => {
+      try {
+        const stats = await this.performLoadAll();
+        this.isLoaded = true;
+        return stats;
+      } catch (error) {
+        this.loadPromise = null; // Allow retry
+        throw error;
+      }
+    })();
+
+    return this.loadPromise;
   }
 
   private async performLoadAll(): Promise<PluginLoaderStats> {
     const errors: Array<{ pluginId: string; error: string }> = [];
     const pluginsDir = resolve(this.options.pluginsDir);
 
-    try {
-      await access(pluginsDir, constants.F_OK);
-    } catch {
+    if (!existsSync(pluginsDir)) {
       return this.makeEmptyStats();
     }
 
-    const pluginFolders = await this.getPluginFolders(pluginsDir);
+    const pluginFolders = this.getPluginFolders(pluginsDir);
     await this.loadPlugins(pluginFolders, errors);
 
     if (this.options.watchMode) this.startWatchMode(pluginsDir);
@@ -90,9 +97,8 @@ export class PluginLoader {
     return { totalPlugins: 0, totalCapabilities: 0, loadTimeMs: 0, errors: [] };
   }
 
-  private async getPluginFolders(pluginsDir: string): Promise<string[]> {
-    const entries = await readdir(pluginsDir, { withFileTypes: true });
-    return entries
+  private getPluginFolders(pluginsDir: string): string[] {
+    return readdirSync(pluginsDir, { withFileTypes: true })
       .filter(d => d.isDirectory())
       .map(d => d.name);
   }
@@ -118,6 +124,11 @@ export class PluginLoader {
     };
   }
 
+  /**
+   * Wait for the initial plugin load to complete.
+   * Returns a promise that resolves with stats when loading finishes.
+   * If already loaded, returns a resolved promise with current stats.
+   */
   waitForLoad(): Promise<PluginLoaderStats> {
     if (this.isLoaded) {
       return Promise.resolve(this.getStats());
@@ -132,14 +143,9 @@ export class PluginLoader {
     const pluginPath = join(this.options.pluginsDir, pluginFolder);
     const manifestPath = join(pluginPath, MANIFEST_FILENAME);
 
-    try {
-      await access(manifestPath, constants.F_OK);
-    } catch {
-      throw new Error(`Missing ${MANIFEST_FILENAME}`);
-    }
+    if (!existsSync(manifestPath)) throw new Error(`Missing ${MANIFEST_FILENAME}`);
 
-    const manifestContent = await readFile(manifestPath, "utf-8");
-    const manifest: PluginManifest = JSON.parse(manifestContent);
+    const manifest: PluginManifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
     this.validateManifest(manifest, pluginFolder);
 
     if (this.loadedPlugins.has(manifest.id)) {
@@ -174,24 +180,7 @@ export class PluginLoader {
     manifest: PluginManifest,
     capabilities: Capability[]
   ): LoadedPlugin {
-    const loaded = this.createLoadedPlugin(pluginFolder, manifest, capabilities);
-    this.loadedPlugins.set(manifest.id, loaded);
-    for (const cap of capabilities) {
-      this.registry.register(cap);
-    }
-    this.options.onPluginLoaded(manifest);
-    if (this.options.watchMode) {
-      this.watchSinglePlugin(pluginPath, pluginFolder);
-    }
-    return loaded;
-  }
-
-  private createLoadedPlugin(
-    pluginFolder: string,
-    manifest: PluginManifest,
-    capabilities: Capability[]
-  ): LoadedPlugin {
-    return {
+    const loaded: LoadedPlugin = {
       manifest,
       capabilities,
       reload: async () => {
@@ -200,27 +189,32 @@ export class PluginLoader {
       },
       unload: () => this.unloadPlugin(manifest.id)
     };
+    this.loadedPlugins.set(manifest.id, loaded);
+    for (const cap of capabilities) {
+      this.registry.register(cap);
+    }
+    this.options.onPluginLoaded(manifest);
+    if (this.options.watchMode) {
+      this.watchSinglePlugin(pluginPath, manifest.id);
+    }
+    return loaded;
   }
 
   private async createCapability(
-    pluginId: string, pluginPath: string,
-    capMan: CapabilityManifest, pluginMan: PluginManifest
+    pluginId: string,
+    pluginPath: string,
+    capMan: CapabilityManifest,
+    pluginMan: PluginManifest
   ): Promise<Capability> {
+    // Manifests reference the TypeScript sources; the `.mjs` sibling emitted by
+    // `vp pack` wins when the source is absent, so the same manifest works in
+    // development and from a published package.
     const executePath = resolveRuntimeModulePath(join(pluginPath, capMan.execute));
     const rendererPath = capMan.renderer ? resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
+
     const { executeFn } = await this.loadExecuteModule(executePath);
     const renderResultFn = rendererPath ? await this.loadRendererModule(rendererPath) : undefined;
-    const { capabilityId, finalGuidelines, promptSnippet } = this.computeCapabilityMetadata(pluginMan, capMan);
-    return this.buildCapability(
-      pluginId, capMan, pluginMan, executeFn, renderResultFn,
-      capabilityId, finalGuidelines, promptSnippet
-    );
-  }
 
-  private computeCapabilityMetadata(
-    pluginMan: PluginManifest,
-    capMan: CapabilityManifest
-  ): { capabilityId: string; finalGuidelines: string[]; promptSnippet: string } {
     const capabilityId = `${pluginMan.id}.${capMan.id}`;
     const finalGuidelines = generateCapabilityGuidelines(
       capabilityId,
@@ -233,11 +227,22 @@ export class PluginLoader {
       capability: capabilityId,
       params: minimalParams
     }, null, 2);
-    return { capabilityId, finalGuidelines, promptSnippet };
+
+    return this.buildCapability(
+      pluginId,
+      capMan,
+      pluginMan,
+      executeFn,
+      renderResultFn,
+      capabilityId,
+      finalGuidelines,
+      promptSnippet
+    );
   }
 
   private async loadExecuteModule(executePath: string): Promise<{executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>}> {
-    const executeModule = await this.dynamicImport(executePath) as Record<string, unknown>;
+    const executeModule = await this.dynamicImport(executePath);
+    // @ts-ignore - dynamic module shape
     const rawExecuteFn = executeModule.execute || executeModule.default;
     if (typeof rawExecuteFn !== "function") throw new Error("Missing execute function");
     const executeFn = rawExecuteFn as (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
@@ -245,35 +250,40 @@ export class PluginLoader {
   }
 
   private async loadRendererModule(rendererPath: string): Promise<Capability["renderResult"] | undefined> {
+    if (!existsSync(rendererPath)) return undefined;
     try {
-      await access(rendererPath, constants.F_OK);
-    } catch {
-      return undefined;
-    }
-    try {
-      const rendererModule = await this.dynamicImport(rendererPath) as Record<string, unknown>;
-      return (rendererModule.renderResult || rendererModule.default) as Capability["renderResult"] | undefined;
+      const rendererModule = await this.dynamicImport(rendererPath);
+      // @ts-ignore - dynamic module shape
+      return rendererModule.renderResult || rendererModule.default;
     } catch {
       return undefined;
     }
   }
 
   private buildCapability(
-    pluginId: string, capMan: CapabilityManifest, pluginMan: PluginManifest,
+    pluginId: string,
+    capMan: CapabilityManifest,
+    pluginMan: PluginManifest,
     executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>,
     renderResultFn: Capability["renderResult"] | undefined,
-    capabilityId: string, finalGuidelines: string[], promptSnippet: string
+    capabilityId: string,
+    finalGuidelines: string[],
+    promptSnippet: string
   ): Capability {
     return {
       id: capabilityId,
-      name: capMan.name, description: capMan.description,
+      name: capMan.name,
+      description: capMan.description,
       pluginId,
       promptSnippet,
       promptGuidelines: finalGuidelines,
-      parameters: capMan.inputSchema, outputSchema: capMan.outputSchema,
+      parameters: capMan.inputSchema,
+      outputSchema: capMan.outputSchema,
       execute: this.createExecuteHandler(capabilityId, executeFn),
       ...(renderResultFn && { renderResult: renderResultFn }),
-      tags: pluginMan.tags, dependencies: capMan.dependencies, permissions: capMan.permissions
+      tags: pluginMan.tags,
+      dependencies: capMan.dependencies,
+      permissions: capMan.permissions
     };
   }
 
@@ -282,27 +292,35 @@ export class PluginLoader {
     executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>
   ): Capability["execute"] {
     return async (
-      toolCallId: string, params: Record<string, unknown>, signal: AbortSignal | null | undefined,
-      onUpdate: ((data: unknown) => void) | null | undefined, ctx: ExtensionContext
+      toolCallId: string,
+      params: Record<string, unknown>,
+      signal: AbortSignal | null | undefined,
+      onUpdate: ((data: unknown) => void) | null | undefined,
+      ctx: ExtensionContext
     ): Promise<AgentToolResult<unknown>> => {
       try {
         const result = await executeFn(params, ctx);
-        const details = result.details && typeof result.details === 'object' && !Array.isArray(result.details)
-          ? { ...result.details, capabilityId }
-          : { capabilityId };
-        return { ...result, details };
+        return {
+          ...result,
+          details: result.details && typeof result.details === 'object' && !Array.isArray(result.details)
+            ? { ...result.details, capabilityId }
+            : { capabilityId }
+        };
       } catch (error: unknown) {
-        const msg = error instanceof Error ? error.message : String(error);
-        return { content: [{ type: "text" as const, text: `❌ ${capabilityId} error: ${msg}` }], details: { error: msg, capabilityId }, isError: true };
+        return {
+          content: [{ type: "text" as const, text: `❌ ${capabilityId} error: ${error instanceof Error ? error.message : String(error)}` }],
+          details: { error: error instanceof Error ? error.message : String(error), capabilityId },
+          isError: true
+        };
       }
     };
   }
 
   private async dynamicImport(filePath: string): Promise<unknown> {
-    const fileUrl = `file://${filePath}`;
-    await this.clearModuleCache(fileUrl);
+    // Use cache-busting query param for true hot-reload (ESM cache cannot be cleared programmatically)
+    const fileUrl = `file://${filePath}?t=${Date.now()}`;
     const module = await import(fileUrl);
-    this.resolveCache.set(fileUrl, { module, timestamp: Date.now() });
+    this.resolveCache.set(filePath, { module, timestamp: Date.now() });
     return module;
   }
 
@@ -310,75 +328,117 @@ export class PluginLoader {
     if (this.resolveCache.has(fileUrl)) {
       this.resolveCache.delete(fileUrl);
     }
-    // Module cache clearing is best-effort and may not work in all environments
-    // The cache is primarily managed by the resolveCache Map
+    try {
+      const mod = await import('module');
+      // @ts-ignore - accessing internal ESM cache
+      const esmCache = mod._cache;
+      if (esmCache && esmCache[fileUrl]) {
+        delete esmCache[fileUrl];
+      }
+    } catch {
+      // Ignore if internal cache not accessible
+    }
   }
 
   private startWatchMode(pluginsDir: string): void {
+    // Root watcher to detect new plugin folders and deletions
     this.rootWatcher = watch(pluginsDir, { recursive: false }, (event: string, filename: string | null) => {
       if (!filename) return;
       if (event !== 'rename') return;
 
       const pluginPath = join(pluginsDir, filename);
-      // Use async check but don't await in callback - schedule instead
-      access(pluginPath, constants.F_OK)
-        .then(() => this.scheduleNewPluginLoad(filename))
-        .catch(() => this.unloadPlugin(filename));
+      const pluginExists = existsSync(pluginPath);
+      if (pluginExists) {
+        // New plugin folder created - schedule load with debounce to wait for manifest
+        this.scheduleNewPluginLoad(filename);
+      } else {
+        // Plugin folder was deleted
+        this.unloadPlugin(filename);
+      }
     });
   }
 
   private scheduleNewPluginLoad(pluginFolder: string): void {
-    this.clearNewPluginTimer(pluginFolder);
-    const timer = setTimeout(() => { void this.performNewPluginLoad(pluginFolder); }, 500);
+    // Clear any pending load for this plugin
+    const existing = this.newPluginTimers.get(pluginFolder);
+    if (existing) {
+      clearTimeout(existing);
+    }
+
+    const timer = setTimeout(() => {
+      this.newPluginTimers.delete(pluginFolder);
+      const pluginPath = join(this.options.pluginsDir, pluginFolder);
+      const manifestPath = join(pluginPath, MANIFEST_FILENAME);
+
+      // Retry with exponential backoff if manifest not found yet
+      let retries = 0;
+      const maxRetries = 5;
+      const tryLoad = () => {
+        if (existsSync(manifestPath)) {
+          this.loadPlugin(pluginFolder).catch(err => {
+            log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
+          });
+        } else if (retries < maxRetries) {
+          retries++;
+          setTimeout(tryLoad, 200 * Math.pow(2, retries));
+        } else {
+          log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
+        }
+      };
+      tryLoad();
+    }, 500); // 500ms debounce allows file system operations to complete
+
     this.newPluginTimers.set(pluginFolder, timer);
   }
 
-  private clearNewPluginTimer(pluginFolder: string): void {
-    const existing = this.newPluginTimers.get(pluginFolder);
-    if (existing) clearTimeout(existing);
-  }
-
-  private async performNewPluginLoad(pluginFolder: string): Promise<void> {
-    this.newPluginTimers.delete(pluginFolder);
-    const pluginPath = join(this.options.pluginsDir, pluginFolder);
-    const manifestPath = join(pluginPath, MANIFEST_FILENAME);
-    try {
-      await access(manifestPath, constants.F_OK);
-      await this.loadPlugin(pluginFolder).catch(err => {
-        logger.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
-      });
-    } catch {
-      logger.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after delay, skipping`);
-    }
-  }
-
-  private watchSinglePlugin(pluginPath: string, pluginFolder: string): void {
+  private watchSinglePlugin(pluginPath: string, pluginId: string): void {
     const watcher = watch(pluginPath, { recursive: true }, (event: string, filename: string | null) => {
       if (!filename) return;
       if (filename.includes('node_modules') || filename.includes('.git')) return;
 
+      // Clear module cache for this plugin before reload to ensure fresh imports
       this.resolveCache.clear();
-      this.scheduleReload(pluginFolder);
+      // Debounce reload to avoid flooding on rapid changes
+      this.scheduleReload(pluginId);
     });
 
-    this.watchHandles.set(pluginFolder, { close: () => watcher.close() });
-  }
-
-  private validateCapability(cap: any): void {
-    if (!cap.id || !cap.execute) throw new Error("Capability missing id/execute");
-    if (!/^[a-z][a-z0-9_-]*$/.test(cap.id)) throw new Error(`Invalid capability ID: ${cap.id}`);
+    this.watchHandles.set(pluginId, { close: () => watcher.close() });
   }
 
   private validateManifest(manifest: PluginManifest, _pluginFolder: string): void {
+    this.validateRequiredFields(manifest);
+    this.validatePluginIdFormat(manifest.id);
+    this.validateCapabilities(manifest.capabilities);
+  }
+
+  private validateRequiredFields(manifest: PluginManifest): void {
     if (!manifest.id) throw new Error("Missing 'id'");
     if (!manifest.name) throw new Error("Missing 'name'");
     if (!manifest.description) throw new Error("Missing 'description'");
     if (!manifest.version) throw new Error("Missing 'version'");
     if (!manifest.capabilities) throw new Error("Missing 'capabilities'");
-    if (!/^[a-z][a-z0-9_-]*$/.test(manifest.id)) throw new Error(`Invalid plugin ID: ${manifest.id}`);
-    if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) throw new Error("At least one capability required");
-    for (const cap of manifest.capabilities) {
+  }
+
+  private validatePluginIdFormat(pluginId: string): void {
+    if (!/^[a-z][a-z0-9_-]*$/.test(pluginId)) {
+      throw new Error(`Invalid plugin ID: ${pluginId}`);
+    }
+  }
+
+  private validateCapabilities(capabilities: unknown): void {
+    if (!Array.isArray(capabilities) || capabilities.length === 0) {
+      throw new Error("At least one capability required");
+    }
+    for (const cap of capabilities as Record<string, unknown>[]) {
       this.validateCapability(cap);
+    }
+  }
+
+  private validateCapability(cap: Record<string, unknown>): void {
+    if (!cap.id || !cap.execute) throw new Error("Capability missing id/execute");
+    const capId = typeof cap.id === "string" ? cap.id : JSON.stringify(cap.id);
+    if (!/^[a-z][a-z0-9_-]*$/.test(capId)) {
+      throw new Error(`Invalid capability ID: ${capId}`);
     }
   }
 
@@ -419,6 +479,7 @@ export class PluginLoader {
   }
 
   private scheduleReload(pluginId: string): void {
+    // Clear any pending reload
     const existing = this.reloadTimers.get(pluginId);
     if (existing) {
       clearTimeout(existing);
@@ -427,9 +488,9 @@ export class PluginLoader {
     const timer = setTimeout(() => {
       this.reloadTimers.delete(pluginId);
       if (this.loadedPlugins.has(pluginId)) {
-        this.loadPlugin(pluginId).catch(err => logger.error(`[PluginLoader] Reload failed for ${pluginId}:`, err));
+        this.loadPlugin(pluginId).catch(err => log.error(`[PluginLoader] Reload failed for ${pluginId}:`, err));
       }
-    }, 200);
+    }, 200); // 200ms debounce
 
     this.reloadTimers.set(pluginId, timer);
   }
@@ -471,6 +532,10 @@ let globalLoader: PluginLoader | null = null;
 export function setGlobalLoader(loader: PluginLoader): void { globalLoader = loader; }
 export function getGlobalLoader(): PluginLoader | null { return globalLoader; }
 
+/**
+ * Helper for tests: wait until the capability system has finished loading plugins.
+ * Throws if the system was not initialized (extensionsAggregator not yet run).
+ */
 export async function waitForInitialization(): Promise<void> {
   const loader = getGlobalLoader();
   if (!loader) {
@@ -480,3 +545,6 @@ export async function waitForInitialization(): Promise<void> {
 }
 
 export default PluginLoader;
+
+
+const log = createLogger('plugin-loader');

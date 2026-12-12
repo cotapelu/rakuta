@@ -119,6 +119,37 @@ describe('CircuitBreaker', () => {
     // Further calls should throw immediately with OPEN error
     await expect(breaker.execute(async () => 'ok')).rejects.toThrow('Circuit breaker is OPEN - service unavailable');
   });
+
+  it('throws when half-open and failures >= halfOpenMax at start', async () => {
+    // Test the branch: if (this.state === 'half-open' && this.failures >= this.halfOpenMax)
+    // Use halfOpenMax=0 so that failures (0) >= 0 is true
+    const hb = new CircuitBreaker({ failureThreshold: 2, timeoutMs: 1000, halfOpenMax: 0 });
+    for (let i = 0; i < 2; i++) {
+      try { await hb.execute(async () => { throw new Error('fail'); }); } catch {}
+    }
+    vi.advanceTimersByTime(1001);
+    // State is half-open, failures=0, but halfOpenMax=0 so check passes
+    await expect(hb.execute(async () => 'ok')).rejects.toThrow('Circuit breaker is HALF-OPEN - too many failures');
+    // State remains half-open since fn() was never called
+    expect(hb.getState()).toBe('half-open');
+  });
+
+  it('half-open failure returns to open', async () => {
+    const hb = new CircuitBreaker({ failureThreshold: 2, timeoutMs: 1000, halfOpenMax: 2 });
+    for (let i = 0; i < 2; i++) {
+      try { await hb.execute(async () => { throw new Error('fail'); }); } catch {}
+    }
+    vi.advanceTimersByTime(1001);
+    // First call in half-open fails -> immediately goes back to open
+    try { await hb.execute(async () => { throw new Error('fail'); }); } catch {}
+    expect(hb.getState()).toBe('open');
+    // Advance time again and test success path
+    vi.advanceTimersByTime(1001);
+    const res = await hb.execute(async () => 'ok');
+    expect(res).toBe('ok');
+    expect(hb.getState()).toBe('closed');
+    expect(hb.getFailureCount()).toBe(0);
+  });
 });
 
 describe('global circuit breaker', () => {

@@ -26,16 +26,6 @@ export const findSchema = Type.Object({
   maxDepth: Type.Optional(Type.Number()),
 });
 
-/**
- * Shell metacharacters that have no place in a glob pattern.
- *
- * `find` receives the pattern as an argv element, so this is not the injection
- * `executeRead` prevents — it stops a malformed pattern from reaching the
- * process at all and keeps the error attributable to this tool rather than to
- * a shell.
- */
-const SHELL_METACHARACTERS = /[;&|`$(){}[\]<>!]/;
-
 export const grepSchema = Type.Object({
   pattern: Type.String({ description: "Search pattern (regex)" }),
   path: Type.Optional(Type.String()),
@@ -53,23 +43,6 @@ export const readSchema = Type.Object({
 // ============================================================================
 // Executors
 // ============================================================================
-
-/**
- * Accept a line offset only when it is a positive integer.
- *
- * The schema declares `Type.Number()`, but a model can still emit a string, and
- * interpolating one into `tail -n +${offset}` is the same command injection as
- * an unescaped quote. Anything that is not a positive integer is dropped rather
- * than forwarded to the shell.
- */
-function toLineNumber(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isInteger(value) && value > 0 ? value : undefined;
-  if (typeof value === "string" && /^[0-9]+$/.test(value)) {
-    const parsed = Number.parseInt(value, 10);
-    return parsed > 0 ? parsed : undefined;
-  }
-  return undefined;
-}
 
 /**
  * List directory contents (ls)
@@ -101,6 +74,36 @@ export async function executeLs(
 }
 
 /**
+ * Characters that must never appear in a `find -name` pattern.
+ *
+ * The sequence separators and substitutions that compose a shell command — `;`,
+ * `|`, `&`, backticks, `$(...)`, redirections, `{...}` groups, `!` history
+ * expansion, `(...)` subshells, plus quoting and backslash escapes and any
+ * newline. A `find` pattern is a glob over a filename, so a value carrying any
+ * of these means the caller is smuggling a command rather than naming a file,
+ * and the request is refused outright.
+ *
+ * The quoting, backslash and line-break entries are stricter than the earlier
+ * regex-only set: they are useless in a glob and are the classic ways to break
+ * out of a quoted context downstream, so they are refused too.
+ *
+ * Kept as an explicit set rather than a regex because a character class that
+ * contains both `[` and `]` cannot be written unambiguously without escapes:
+ * dropping the `]` escape (as the `no-useless-escape` autofix suggests) yields
+ * `[]`, where `]` closes the class and the validator silently stops matching
+ * anything.
+ */
+const FIND_PATTERN_FORBIDDEN_CHARS = ";|&`$<>!(){}[]'\"\n\r\\";
+
+/** True when `pattern` carries a character that belongs to a command, not a glob. */
+function hasShellMetacharacter(pattern: string): boolean {
+  for (const char of FIND_PATTERN_FORBIDDEN_CHARS) {
+    if (pattern.includes(char)) return true;
+  }
+  return false;
+}
+
+/**
  * Find files by pattern (find)
  */
 export async function executeFind(
@@ -111,7 +114,8 @@ export async function executeFind(
 ) {
   const { pattern, path = cwd, maxDepth } = args as { pattern: string; path?: string; maxDepth?: number };
   try {
-    if (!pattern || SHELL_METACHARACTERS.test(pattern)) {
+    // Validate pattern: reject shell metacharacters and path traversal
+    if (!pattern || hasShellMetacharacter(pattern)) {
       return { content: [{ type: "text", text: `find error: invalid pattern (contains shell metacharacters)` }], details: undefined, isError: true } as const;
     }
     const findArgs: string[] = [path];
@@ -165,6 +169,25 @@ export async function executeGrep(
 }
 
 /**
+ * Coerce a line number to a positive integer, or `undefined`.
+ *
+ * Zero, negatives, fractions and any non-numeric value are dropped rather than
+ * coerced: interpolating them into a shell command would either be a no-op, an
+ * error, or an injection. A numeric string is accepted, because a model often
+ * emits `"4"` for a number.
+ */
+function toPositiveInteger(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return Number.isInteger(value) && value > 0 ? value : undefined;
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  }
+  return undefined;
+}
+
+/**
  * Read file contents with optional offset/limit
  */
 export async function executeRead(
@@ -173,23 +196,16 @@ export async function executeRead(
   signal?: AbortSignal,
   ctx?: any,
 ) {
-  const { path, offset, limit } = args as { path: string; offset?: number; limit?: number };
+  const { path, offset, limit } = args as { path: string; offset?: unknown; limit?: unknown };
   try {
-    // Use bash + cat + tail/head for streaming.
-    //
-    // The path arrives from the model, and this command runs through a shell.
-    // A single quote in the path closes the quoting early, and everything after
-    // it executes as its own command ('a'; rm -rf /; echo 'b'), so the quote is
-    // escaped by closing and reopening the quoted string with a backslash.
+    // Use bash + cat + tail/head for streaming
+    // Escape single quotes in path to prevent command injection
     const safePath = path.replace(/'/g, "'\\''");
     let cmd = `cat '${safePath}'`;
-    // The offsets are typed as numbers, but a model can still pass a string.
-    // Interpolating one into a shell command is the same injection, so they are
-    // validated before they are formatted.
-    const startLine = toLineNumber(offset);
-    const endLine = toLineNumber(limit);
-    if (startLine !== undefined) cmd += ` | tail -n +${startLine}`;
-    if (endLine !== undefined) cmd += ` | head -n ${endLine}`;
+    const lineNumber = toPositiveInteger(offset);
+    if (lineNumber !== undefined) cmd += ` | tail -n +${lineNumber}`;
+    const lineCount = toPositiveInteger(limit);
+    if (lineCount !== undefined) cmd += ` | head -n ${lineCount}`;
 
     const result = await ctx!.exec("bash", ["-c", cmd], { cwd, signal });
     return {

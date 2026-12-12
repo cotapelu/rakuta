@@ -6,14 +6,20 @@
  */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { getTimeTool } from './time/index.js';
+import { codebaseIndexTool } from './indexer/index.js';
+import { compactContextTool } from './compaction/index.js';
 import { createMultiAgentTool } from './multi-agent/index.js';
 import { skillTool } from './skills/index.js';
 import { registerAllBuiltinTools } from './builtin-tools.js';
 import { logger } from "../logger.js";
 
 // Re-export tools for convenience
+export { getTimeTool } from './time/index.js';
+export { codebaseIndexTool } from './indexer/index.js';
 export { createMultiAgentTool } from './multi-agent/index.js';
 export { skillTool } from './skills/index.js';
+export { compactContextTool } from './compaction/index.js';
 export { registerAllBuiltinTools } from './builtin-tools.js';
 
 /**
@@ -27,7 +33,7 @@ export function registerMultiAgentTool(): ToolDefinition[] {
  * Register all custom (non-builtin) tools
  */
 export function registerAllCustomTools(): ToolDefinition[] {
-	return [skillTool, ...registerMultiAgentTool()];
+	return [getTimeTool, codebaseIndexTool, compactContextTool, skillTool, ...registerMultiAgentTool()];
 }
 
 /**

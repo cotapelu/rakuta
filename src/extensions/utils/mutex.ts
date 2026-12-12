@@ -12,6 +12,9 @@
  *   }
  */
 
+/** Default safety timeout: a lock nobody releases cannot starve the queue forever. */
+const LOCK_TIMEOUT_MS = 30_000;
+
 export class Mutex {
   private locked = false;
   private queue: Array<() => void> = [];
@@ -23,7 +26,7 @@ export class Mutex {
    * If locked, returns a promise that resolves when lock becomes available.
    * Includes a safety timeout to prevent permanent lock starvation.
    */
-  async lock(timeoutMs: number = 30000): Promise<() => void> {
+  async lock(timeoutMs: number = LOCK_TIMEOUT_MS): Promise<() => void> {
     if (!this.locked) {
       this.locked = true;
       this.armTimeout(timeoutMs);
@@ -43,13 +46,6 @@ export class Mutex {
     });
   }
 
-  /**
-   * Force-release the lock if the current holder never releases it.
-   *
-   * Without this, a holder that throws outside its `finally` — or an agent
-   * runtime that is disposed while holding — would wedge the mutex for the
-   * lifetime of the process, and with it every agent sharing the workspace.
-   */
   private armTimeout(ms: number): void {
     if (this.lockTimeout) clearTimeout(this.lockTimeout);
     this.lockTimeout = setTimeout(() => {
@@ -78,3 +74,4 @@ export class Mutex {
     }
   }
 }
+

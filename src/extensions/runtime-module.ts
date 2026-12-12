@@ -4,10 +4,18 @@ import { basename, dirname, extname, join } from "node:path";
 /**
  * Resolve a module path for runtime import.
  *
- * Extension manifests and command registries reference TypeScript sources
- * (`capabilities/foo.ts`). During development the source is used as-is (tsx /
- * Node type stripping). In a published package only the compiled JavaScript is
- * shipped, so the compiled sibling is used when the source is absent.
+ * Plugin manifests reference the TypeScript sources (`capabilities/foo.ts`).
+ * Two build outputs have to keep working:
+ *
+ * - development: the `.ts` file is present and is imported as-is (tsx / Node
+ *   type stripping);
+ * - `vp pack`: the file is emitted as `<name>.mjs` next to where the source
+ *   was, so the sibling `.mjs` has to win when the `.ts` is gone;
+ * - a plain `tsc` emit (`<name>.js`) is still honoured for parity with the jf
+ *   build pipeline.
+ *
+ * The compiled sibling is only chosen when the source is absent, so a checked
+ * out source tree always runs the TypeScript the developer is editing.
  */
 export function resolveRuntimeModulePath(modulePath: string): string {
   if (extname(modulePath) !== ".ts") {
@@ -17,13 +25,11 @@ export function resolveRuntimeModulePath(modulePath: string): string {
     return modulePath;
   }
   const dir = dirname(modulePath);
-  const base = basename(modulePath, ".ts");
-  // Emitted siblings in resolution order: tsc emit (.js, pre-Cycle-154) first,
-  // then the vp pack emit (.mjs). First existing wins; source path is the
-  // last resort (tsx / Node type stripping in dev).
-  for (const ext of [".js", ".mjs"]) {
-    const compiled = join(dir, `${base}${ext}`);
-    if (existsSync(compiled)) return compiled;
+  const stem = basename(modulePath, ".ts");
+  const mjsPath = join(dir, `${stem}.mjs`);
+  if (existsSync(mjsPath)) {
+    return mjsPath;
   }
-  return modulePath;
+  const jsPath = join(dir, `${stem}.js`);
+  return existsSync(jsPath) ? jsPath : modulePath;
 }

@@ -1,172 +1,185 @@
 /**
  * tests/todos-tool.gaps.test.ts
  *
- * Edge cases the main suite does not cover: bad op strings, JSON-string
- * params, non-object params, and unusual field shapes.
+ * Edge cases the main suite does not cover: params arriving as JSON strings,
+ * non-object params, malformed operations, unusual field shapes, and the
+ * "exactly one operation per call" rule.
  */
 
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { registerTodosTool } from "../extensions/tools/todos-tool.js";
 
-function makeTool(): any {
+function makeTool(handlers: Record<string, Array<(e: unknown, c: unknown) => void>>): any {
   const tools: any[] = [];
   const api = {
     registerTool: (t: any) => tools.push(t),
     appendEntry: () => {},
-    on: () => {},
+    on: (event: string, fn: any) => {
+      (handlers[event] ??= []).push(fn);
+    },
     sendMessage: () => {},
   };
   registerTodosTool(api as any);
   return tools.find((t) => t.name === "todos");
 }
 
-const ctx = { cwd: process.cwd(), sessionManager: { getBranch: () => [] } } as any;
+let cwd: string;
+let context: any;
+let handlers: Record<string, Array<(e: unknown, c: unknown) => void>>;
+let tool: any;
 
-async function run(tool: any, params: any): Promise<any> {
-  return tool.execute("call-1", params, undefined, undefined, ctx);
+async function run(params: any): Promise<any> {
+  return tool.execute("call-1", params, undefined, undefined, context);
 }
 
-beforeEach(async () => {
-  await run(makeTool(), { op: "clear" });
+beforeEach(() => {
+  cwd = mkdtempSync(join(tmpdir(), "todos-gaps-"));
+  handlers = {};
+  context = { cwd, sessionManager: { getBranch: () => [] } };
+  tool = makeTool(handlers);
+  for (const fn of handlers.session_start ?? []) fn({}, context);
+});
+
+afterEach(() => {
+  rmSync(cwd, { recursive: true, force: true });
 });
 
 describe("bad input shapes", () => {
-  it("errors on a missing op key", async () => {
-    const r = await run(makeTool(), { content: "no op here" });
+  it("errors on a missing operation key", async () => {
+    const r = await run({ content: "no operation here" });
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toContain("op");
+    expect(r.content[0].text).toContain("No operation specified");
   });
 
-  it("errors on an empty op string", async () => {
-    const r = await run(makeTool(), { op: "", content: "x" });
+  it("errors on two operations in one call", async () => {
+    const r = await run({
+      add_phase: { name: "A", tasks: [{ content: "a" }] },
+      update: { id: "task-1", status: "completed" },
+    });
     expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain("Multiple operations");
   });
 
-  it("errors on a non-string op", async () => {
-    const r = await run(makeTool(), { op: 7 });
+  it("errors when params are not an object", async () => {
+    const r = await run(42);
     expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain("Parameters must be an object");
   });
 
-  it("errors on an unknown op value", async () => {
-    const r = await run(makeTool(), { op: "add_task", phase: "p" });
-    expect(r.isError).toBe(true);
-    expect(r.content[0].text).toContain("Unknown op");
-  });
-
-  it("errors on null params", async () => {
-    const r = await run(makeTool(), null);
-    expect(r.isError).toBe(true);
-  });
-
-  it("errors on non-object params", async () => {
-    const r = await run(makeTool(), 12345);
+  it("errors when params are null", async () => {
+    const r = await run(null);
     expect(r.isError).toBe(true);
   });
 
-  it("accepts a JSON string body", async () => {
-    const r = await run(makeTool(), '{"op":"add","content":"from-json"}');
-    expect(r.isError).toBe(false);
-    expect(r.details.todos[0].content).toBe("from-json");
-  });
-
-  it("errors on malformed JSON string body", async () => {
-    const r = await run(makeTool(), "{not-json");
+  it("errors on invalid JSON passed as a string", async () => {
+    const r = await run("{not json");
     expect(r.isError).toBe(true);
   });
 
-  it("errors on an empty-string JSON body", async () => {
-    const r = await run(makeTool(), "");
+  it("errors on an empty params object", async () => {
+    const r = await run({});
     expect(r.isError).toBe(true);
   });
 });
 
-describe("add edge cases", () => {
-  it("rejects an empty content string", async () => {
-    const r = await run(makeTool(), { op: "add", content: "" });
-    expect(r.isError).toBe(true);
+describe("JSON-string params", () => {
+  it("accepts the whole payload as a JSON string", async () => {
+    const r = await run(JSON.stringify({ add_phase: { name: "A", tasks: [{ content: "a1" }] } }));
+    expect(r.isError).toBe(false);
+    expect(r.details.phases[0].tasks[0].content).toBe("a1");
   });
 
-  it("ignores a notes value that is not a string", async () => {
-    const r = await run(makeTool(), { op: "add", content: "A", notes: 99 });
+  it("accepts a nested operation as a JSON string", async () => {
+    await run({ add_phase: { name: "A", tasks: [{ content: "a1" }] } });
+    const r = await run(JSON.stringify({ update: { id: "task-1", status: "completed" } }));
     expect(r.isError).toBe(false);
-    expect(r.details.todos[0].content).toBe("A");
+    expect(r.details.phases[0].tasks[0].status).toBe("completed");
   });
 
-  it("accepts a content string containing op-like words", async () => {
-    const r = await run(makeTool(), { op: "add", content: "op: add is just text" });
+  it("splits a comma-separated tasks string into task objects", async () => {
+    const r = await run({ add_phase: { name: "A", tasks: "one, two , three" } });
     expect(r.isError).toBe(false);
-    expect(r.details.todos[0].content).toBe("op: add is just text");
+    expect(r.details.phases[0].tasks.map((t: any) => t.content)).toEqual(["one", "two", "three"]);
+  });
+
+  it("accepts a task list given as a JSON string", async () => {
+    const r = await run({
+      add_phase: { name: "A", tasks: JSON.stringify([{ content: "a1" }, { content: "a2" }]) },
+    });
+    expect(r.isError).toBe(false);
+    expect(r.details.phases[0].tasks.map((t: any) => t.content)).toEqual(["a1", "a2"]);
   });
 });
 
-describe("update edge cases", () => {
-  beforeEach(async () => {
-    await run(makeTool(), { op: "add", content: "A" });
-  });
-
-  it("rejects a string id", async () => {
-    const r = await run(makeTool(), { op: "update", id: "1", status: "completed" });
+describe("unusual field shapes", () => {
+  it("rejects add_phase.name that is an object", async () => {
+    const r = await run({ add_phase: { name: { nested: true }, tasks: [{ content: "x" }] } });
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toContain("id");
+    expect(r.content[0].text).toContain("add_phase.name must be a string");
   });
 
-  it("rejects a non-string content", async () => {
-    const r = await run(makeTool(), { op: "update", id: 1, content: ["no"] });
+  it("rejects an array phase name", async () => {
+    const r = await run({ add_phase: { name: ["A"], tasks: [] } });
     expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain("add_phase.name must be a string");
   });
 
-  it("accepts an update with no field changes at all", async () => {
-    const r = await run(makeTool(), { op: "update", id: 1 });
+  it("rejects add_task.phase that is not a string", async () => {
+    const r = await run({ add_task: { phase: 7, content: "x" } });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain("add_task.phase must be a string");
+  });
+
+  it("rejects add_task.content that is not a string", async () => {
+    const r = await run({ add_task: { phase: "phase-1", content: 7 } });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain("add_task.content must be a string");
+  });
+
+  it("rejects an empty task id on remove_task", async () => {
+    const r = await run({ remove_task: { id: "" } });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain("remove_task.id must be a string");
+  });
+
+  it("applies a batch update even when one id is unknown", async () => {
+    await run({ add_phase: { name: "A", tasks: [{ content: "a1" }, { content: "a2" }] } });
+    const r = await run({ update: { ids: ["task-1", "task-404"], status: "completed" } });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain('Task "task-404" not found');
+    expect(r.details.phases[0].tasks[0].status).toBe("completed");
+  });
+});
+
+describe("empty-task phases", () => {
+  it("keeps a phase with no tasks and reports an empty list", async () => {
+    const r = await run({ add_phase: { name: "Empty" } });
     expect(r.isError).toBe(false);
-    expect(r.details.todos[0].content).toBe("A");
+    expect(r.details.phases).toHaveLength(1);
+    expect(r.details.phases[0].tasks).toEqual([]);
+    expect(r.content[0].text).toContain("Todo list cleared.");
   });
 
-  it("errors before mutating when the status is invalid", async () => {
-    const r = await run(makeTool(), { op: "update", id: 1, status: false });
-    expect(r.isError).toBe(true);
-    expect(r.content[0].text).toContain("Invalid status");
-  });
-});
-
-describe("remove edge cases", () => {
-  beforeEach(async () => {
-    const tool = makeTool();
-    await run(tool, { op: "add", content: "A" });
-    await run(tool, { op: "add", content: "B" });
-  });
-
-  it("rejects a string id", async () => {
-    const r = await run(makeTool(), { op: "remove", id: "2" });
-    expect(r.isError).toBe(true);
-  });
-
-  it("rejects id zero", async () => {
-    const r = await run(makeTool(), { op: "remove", id: 0 });
-    expect(r.isError).toBe(true);
-  });
-
-  it("rejects a negative id", async () => {
-    const r = await run(makeTool(), { op: "remove", id: -1 });
-    expect(r.isError).toBe(true);
+  it("can add tasks to a phase created empty", async () => {
+    await run({ add_phase: { name: "Empty" } });
+    const r = await run({ add_task: { phase: "phase-1", content: "later" } });
+    expect(r.isError).toBe(false);
+    expect(r.details.phases[0].tasks[0].content).toBe("later");
   });
 });
 
-describe("summary output shapes", () => {
-  it("summarises counts correctly", async () => {
-    const tool = makeTool();
-    await run(tool, { op: "add", content: "A" });
-    await run(tool, { op: "add", content: "B" });
-    await run(tool, { op: "update", id: 1, status: "completed" });
-    const r = await run(tool, { op: "list" });
-    expect(r.content[0].text).toMatch(/2 todos \(1 done, 1 active, 0 pending\)/);
+describe("errors are surfaced, not thrown", () => {
+  it("returns an isError result instead of rejecting", async () => {
+    await expect(run({ add_phase: { tasks: [{ content: "x" }] } })).resolves.toMatchObject({
+      isError: true,
+    });
   });
 
-  it("counts abandoned as done", async () => {
-    const tool = makeTool();
-    await run(tool, { op: "add", content: "A" });
-    await run(tool, { op: "add", content: "B" });
-    await run(tool, { op: "update", id: 1, status: "abandoned" });
-    const r = await run(tool, { op: "list" });
-    expect(r.content[0].text).toMatch(/1 done, 1 active, 0 pending/);
+  it("does not persist when the operation failed", async () => {
+    await run({ add_phase: { name: {} } });
+    expect(existsSync(join(cwd, ".piclaw", "agent", "todos.json"))).toBe(false);
   });
 });

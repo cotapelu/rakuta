@@ -18,7 +18,7 @@
 import type { RtkStats } from './token-saver/index.js'
 import { PROVIDER_ID as OPENECODE_ID } from './opencode.js'
 import { PROVIDER_ID as KILO_ID } from './kilo.js'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -31,13 +31,18 @@ export interface LaneSavings {
 const FILE_NAME = 'saver-stats.json'
 
 /**
- * `<statsDir or $OFM_STATS_DIR or ~/.piclaw>/saver-stats.json`.
+ * `<statsDir or $OFM_STATS_DIR or $OFM_DATA_DIR or ~/.piclaw>/saver-stats.json`.
+ *
+ * `OFM_DATA_DIR` is honoured as well as `OFM_STATS_DIR`: the lanes' own data
+ * directory is where an embedding host puts this file too, and a test that
+ * redirects the data dir expects the readings to move with it.
  *
  * The environment variable is read on every call rather than cached, so the
  * module is testable without forking a process or stubbing `homedir()`.
  */
 export function statsFilePath(): string {
-  return join(process.env.OFM_STATS_DIR ?? join(homedir(), '.piclaw'), FILE_NAME)
+  const dir = process.env.OFM_STATS_DIR ?? process.env.OFM_DATA_DIR ?? join(homedir(), '.piclaw')
+  return join(dir, FILE_NAME)
 }
 
 /**
@@ -73,17 +78,24 @@ export function serializeReadings(readings: Map<string, LaneSavings>): string {
   return JSON.stringify(obj, null, 2)
 }
 
-/** `provider id -> last reading`. */
+/** `provider id -> last reading`. In-memory mirror of the persisted file. */
 const readings = new Map<string, LaneSavings>()
 
-/** Load persisted stats from disk (best-effort). */
+/** Re-read the persisted file (best-effort), replacing the in-memory mirror.
+ *
+ *  Called before every read of the readings: the environment that names the
+ *  file can change between calls (a test redirects `OFM_DATA_DIR`), and the
+ *  file is the source of truth. */
 function loadPersisted(): void {
   try {
-    for (const [provider, reading] of Object.entries(parseReadings(readFileSync(statsFilePath(), 'utf8')))) {
+    const persisted = parseReadings(readFileSync(statsFilePath(), 'utf8'))
+    readings.clear()
+    for (const [provider, reading] of Object.entries(persisted)) {
       readings.set(provider, reading)
     }
   } catch {
     // No file or invalid — start empty
+    readings.clear()
   }
 }
 
@@ -111,11 +123,13 @@ export function recordSavings(provider: string, stats: RtkStats) {
 
 /** The reading for one lane, or undefined when it has not sent a request yet. */
 export function lastSavings(provider: string): LaneSavings | undefined {
+  loadPersisted()
   return readings.get(provider)
 }
 
 /** Every reading, in a stable order (`/ofm saver stats` walks this). */
 export function allSavings(): Array<{ provider: string; reading: LaneSavings }> {
+  loadPersisted()
   const out = []
   for (const provider of [KILO_ID, OPENECODE_ID]) {
     const reading = readings.get(provider)
@@ -138,4 +152,9 @@ export function allReadings(): Map<string, LaneSavings> {
  */
 export function resetReadings(): void {
   readings.clear()
+  try {
+    rmSync(statsFilePath(), { force: true })
+  } catch {
+    // No file — nothing to remove
+  }
 }

@@ -18,9 +18,10 @@
     "start": "node dist/cli.mjs",
     "dev": "vp dev",
     "preview": "vp preview",
-    "build": "npm run generate-custom-models && npm run prepare-build && vp pack",
+    "build": "npm run generate-custom-models && npm run prepare-build && vp pack && npm run copy-runtime-assets",
     "generate-custom-models": "tsx scripts/generate-custom-models.ts",
-    "prepare-build": "rimraf dist && mkdir -p dist/tools/skills dist/extensions",
+    "copy-runtime-assets": "tsx scripts/copy-runtime-assets.ts",
+    "prepare-build": "rimraf dist && mkdir -p dist/tools/skills dist/extensions dist/extensions/capability-system",
     "test": "vp test run",
     "test:run": "vp test run",
     "test:ui": "vp test --ui",
@@ -47,7 +48,9 @@
     "package-audit": "tsx scripts/package-audit.ts",
     "sign-off-check": "tsx scripts/sign-off-check.ts",
     "coverage-gate": "tsx scripts/coverage-gate.ts",
-    "architecture-check": "depcruise --config .dependency-cruiser.cjs src"
+    "architecture-check": "depcruise --config .dependency-cruiser.cjs src",
+    "prepareBuild": "rimraf dist && mkdir -p dist/tools/skills dist/extensions dist/extensions/capability-system && cp -r src/extensions/capability-system/plugins dist/extensions/capability-system/",
+    "postbuild": "echo 'Build complete - plugins built as entry points by vp pack'"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.8.0",

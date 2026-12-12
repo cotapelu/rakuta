@@ -1,6 +1,6 @@
 /**
  * Tools Index
- * Re-exports all custom tools for registration
+ * Re-exports all custom tools for registration.
  */
 export { registerTodosTool } from "./todos-tool.js";
 export { registerMemoryTool } from "./memory-tool.js";

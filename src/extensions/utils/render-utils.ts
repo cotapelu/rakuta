@@ -45,6 +45,63 @@ export function renderWarning(theme: any, message: string): Text {
 }
 
 /**
+ * Sanitize user-provided text for safe terminal rendering.
+ *
+ * Strips every ANSI/VT escape sequence — CSI, OSC, DCS/APC/PM/SOS blocks and
+ * two-character escapes — plus stray C0 control bytes and DEL, while keeping
+ * tab, newline and carriage return. The block forms are matched *with* their
+ * payload and terminator: consuming only the introducer would leave the
+ * payload on screen, which is not a strip.
+ */
+export function sanitizeForTerminal(text: string): string {
+  if (typeof text !== 'string') return '';
+  return text
+    // String-terminated blocks FIRST: OSC (ESC ]), DCS (ESC P), APC (ESC _),
+    // PM (ESC ^), SOS (ESC X). The payload runs to BEL or ST (ESC \), and the
+    // terminator is part of the match, so neither survives.
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b[\]P^X_][\s\S]*?(?:\x07|\x1b\\|$)/g, "")
+    // CSI: ESC [ ... final byte.
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    // Two-character escapes (ESC 7, ESC 8, ESC c, ESC D, ... ). The ESC-\\
+    // pair was already consumed by the block rule above, so it never reaches
+    // here and a DCS payload cannot be truncated into visible text.
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b[0-Za-z\\-_]/g, "")
+    // A lone ESC with nothing to pair with is still a control byte.
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b/g, "")
+    // Remaining C0 controls except tab (0x09), newline (0x0a), CR (0x0d),
+    // plus DEL (0x7f).
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+}
+
+/**
+ * Sanitize an error message to avoid leaking internal paths.
+ * Replaces absolute paths with relative or basename only.
+ */
+export function sanitizeErrorMessage(msg: string, cwd?: string): string {
+  if (typeof msg !== 'string') return String(msg);
+  let result = msg;
+  if (cwd) {
+    // Replace absolute cwd prefix (with or without trailing slash) with './'
+    const normalizedCwd = cwd.replace(/\/$/, "");
+    result = result.replace(new RegExp(normalizedCwd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/?', 'g'), './');
+  }
+  // Replace common absolute path patterns (Unix) with the basename. The leading
+  // boundary check keeps a relative 'src/a.ts' intact: the pattern must match
+  // at a path boundary, not the tail of one.
+  result = result.replace(/(^|[\s"'`([])\/([a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.(ts|js|tsx|jsx|json|mjs|cjs|md)\b/g, (_match, boundary: string, _dirs: string, _ext: string) => {
+    const whole = _match.trim();
+    const base = whole.slice(whole.lastIndexOf('/') + 1);
+    return `${boundary}${base}`;
+  });
+  return result;
+}
+
+/**
  * Inline styled string helpers for embedding in larger text blocks.
  * These return the styled string directly (no Text wrapper).
  */
@@ -70,66 +127,4 @@ export function styleWarning(theme: any, message: string): string {
 
 export function styleText(theme: any, message: string): string {
   return theme.fg("text", message);
-}
-
-/**
- * Sanitize user-provided text for safe terminal rendering.
- *
- * Strips ANSI escape sequences to prevent terminal injection: a tool result, an
- * error message or a filename can carry a CSI or OSC sequence that repaints the
- * terminal — clear-screen, cursor repositions, a rewritten window title — and a
- * renderer that passes it through would let the data under it drive the TUI.
- */
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
-
-/** OSC / DCS / APC / PM / SOS: introducer, payload, BEL- or ST-terminated. */
-// eslint-disable-next-line no-control-regex
-const STRING_ESCAPE = /\x1B[\]P^_X][^\x07\x1B]*(?:\x07|\x1B\\)/g;
-
-/** CSI: ESC [ parameter bytes, intermediate bytes, final byte. */
-// eslint-disable-next-line no-control-regex
-const CSI_ESCAPE = /\x1B\[[0-?]*[ -/]*[@-~]/g;
-
-/** Any other two-character escape: ESC 7 save-cursor, ESC c reset, ESC D, ESC E. */
-// eslint-disable-next-line no-control-regex
-const PAIRED_ESCAPE = /\x1B[0-~]/g;
-
-export function sanitizeForTerminal(text: string): string {
-  if (typeof text !== "string") return "";
-  return text
-    // Order matters: strip introduced blocks before the catch-all, so the
-    // payload does not get eaten by the two-character rule.
-    .replace(STRING_ESCAPE, "")
-    .replace(CSI_ESCAPE, "")
-    .replace(PAIRED_ESCAPE, "")
-    .replace(CONTROL_CHARS, "");
-}
-
-/**
- * Sanitize an error message to avoid leaking internal paths.
- *
- * Replaces the working directory prefix with "./" and reduces remaining
- * absolute paths of the source files this project handles to their basename, so
- * an error shown to a user names the file rather than the whole machine layout.
- */
-export function sanitizeErrorMessage(msg: string, cwd?: string): string {
-  if (typeof msg !== "string") return String(msg);
-  let result = msg;
-  if (cwd) {
-    // Replace absolute cwd prefix with './'
-    result = result.replace(new RegExp(cwd.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/?", "g"), "./");
-  }
-  // Reduce remaining ABSOLUTE source paths to their basename. The lookbehind
-  // matters: without it the pattern also matches the tail of a relative path
-  // ('src/a.ts' → the '/' of '/a.ts'), which eats the separator and yields
-  // 'srca.ts'. Only a slash preceded by a boundary starts an absolute path.
-  result = result.replace(
-    /(?<![a-zA-Z0-9_./-])\/([a-zA-Z0-9_./-]+\.(ts|js|tsx|jsx|json))/g,
-    (_match, path: string) => {
-      const parts = path.split("/");
-      return parts[parts.length - 1]; // basename only
-    }
-  );
-  return result;
 }

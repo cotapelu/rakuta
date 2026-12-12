@@ -39,6 +39,12 @@ export const CHAIN_STRATEGIES = ['fallback', 'round-robin', 'smart', 'usage', 'p
 const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const UNBOUNDED = Number.MAX_SAFE_INTEGER
 
+// ============================================================
+// Validation & normalization helpers
+// ============================================================
+const LINK_FIELD = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/
+const STRATEGY_FIELD = /^(fallback|round-robin|smart|usage|pace)(?::([1-9][0-9]{0,3}))?$/i
+
 /** Stable, URL-safe id: `My Chain` -> `chain:my-chain`. */
 export function chainId(name: string) {
   const normalized = String(name ?? '').trim().toLowerCase()
@@ -48,6 +54,18 @@ export function chainId(name: string) {
     ? slug
     : `${slug || 'chain'}-${createHash('sha256').update(normalized).digest('hex').slice(0, 8)}`
   return `${CHAIN_PREFIX}${identity}`
+}
+
+function validateLink(link: string): boolean {
+  return LINK_FIELD.test(link)
+}
+
+function validateStrategy(strategy: string): boolean {
+  return CHAIN_STRATEGIES.includes(strategy)
+}
+
+function clampStickyLimit(limit: number): number {
+  return Math.min(16, Math.trunc(limit))
 }
 
 /**
@@ -60,30 +78,47 @@ export function chainId(name: string) {
  */
 export function normalizeChains(raw: any) {
   const rows = Array.isArray(raw) ? raw : []
-  const seen = new Set()
+  const seen = new Set<string>()
   const out = []
+
   for (const row of rows) {
-    if (row === null || typeof row !== 'object') continue
-    const name = String(row.name ?? '').trim()
-    const id = typeof row.id === 'string' && row.id.startsWith(CHAIN_PREFIX) ? row.id : chainId(name)
-    if (id === '' || seen.has(id)) continue
-    const links = [...new Set((Array.isArray(row.models) ? row.models : [])
-      .map((value: any) => String(value ?? '').trim())
-      .filter((value: string) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(value) && value !== id))]
-    if (links.length === 0) continue
+    if (!isValidChainRow(row)) continue
+
+    const { id, name, links, strategy, stickyLimit, enabled } = extractChainRow(row, seen)
+    if (id === '' || links.length === 0) continue
+    if (seen.has(id)) continue
+
     seen.add(id)
-    out.push({
-      id,
-      name: name || id.slice(CHAIN_PREFIX.length),
-      models: links,
-      strategy: CHAIN_STRATEGIES.includes(row.strategy) ? row.strategy : 'fallback',
-      stickyLimit: Number.isFinite(Number(row.stickyLimit)) && Number(row.stickyLimit) > 0
-        ? Math.min(16, Math.trunc(Number(row.stickyLimit)))
-        : 1,
-      enabled: row.enabled !== false,
-    })
+    out.push({ id, name, models: links, strategy, stickyLimit, enabled })
   }
   return out
+}
+
+function isValidChainRow(row: any): boolean {
+  return row !== null && typeof row === 'object'
+}
+
+function extractChainRow(row: any, _seen: Set<string>) {
+  const rawName = String(row.name ?? '').trim()
+  const explicitId = typeof row.id === 'string' && row.id.startsWith(CHAIN_PREFIX) ? row.id : null
+  
+  // If name is blank but we have an explicit id, derive name from id
+  const name = rawName !== '' ? rawName : (explicitId ? explicitId.slice(CHAIN_PREFIX.length) : '')
+  const id = explicitId || chainId(name)
+
+  const links = [...new Set(
+    (Array.isArray(row.models) ? row.models : [])
+      .map((value: any) => String(value ?? '').trim())
+      .filter((value: string) => validateLink(value) && value !== id)
+  )]
+
+  const strategy = validateStrategy(row.strategy) ? row.strategy : 'fallback'
+  const stickyLimit = Number.isFinite(Number(row.stickyLimit)) && Number(row.stickyLimit) > 0
+    ? clampStickyLimit(Number(row.stickyLimit))
+    : 1
+  const enabled = row.enabled !== false
+
+  return { id, name, links, strategy, stickyLimit, enabled }
 }
 
 /** Find a chain by its id, its id-from-name, or its display name. */
@@ -105,11 +140,14 @@ export function parseLinkList(text: string) {
     .split(/[\n|]/)
     .map((field) => field.trim())
     .filter((field) => field !== '' && !field.startsWith('#'))
-  const bad = raw.find((link) => !LINK_FIELD.test(link))
+  const bad = raw.find((link) => !validateLink(link))
   const links = [...new Set(raw)]
   return bad === undefined ? { links } : { links, bad }
 }
 
+// ============================================================
+// Chain editing helpers
+// ============================================================
 /**
  * Build the chain an editor turn produces, from the existing row and the
  * wizard's answers. Pure, so the wizard's validation is testable without a UI:
@@ -120,13 +158,20 @@ export function parseLinkList(text: string) {
  */
 export function buildChainEdit({ current, name, links, strategy, stickyLimit }: any) {
   if (current === undefined || current === null) return { error: 'no such chain' }
+
   const parsedLinks = Array.isArray(links) ? links : parseLinkList(links).links
   if (!Array.isArray(parsedLinks) || parsedLinks.length === 0) return { error: 'the chain needs at least one link' }
+
   const wantedStrategy = String(strategy ?? current.strategy ?? 'fallback').toLowerCase()
-  const nextStrategy = CHAIN_STRATEGIES.includes(wantedStrategy) ? wantedStrategy : 'fallback'
+  const nextStrategy = validateStrategy(wantedStrategy) ? wantedStrategy : 'fallback'
+
   const wantedSticky = Number(stickyLimit)
-  const nextSticky = Number.isInteger(wantedSticky) && wantedSticky > 0 ? Math.min(16, wantedSticky) : current.stickyLimit ?? 1
+  const nextSticky = Number.isInteger(wantedSticky) && wantedSticky > 0
+    ? clampStickyLimit(wantedSticky)
+    : current.stickyLimit ?? 1
+
   const nextName = typeof name === 'string' && name.trim() !== '' ? name.trim() : current.name
+
   return {
     chain: {
       ...current,
@@ -149,14 +194,12 @@ export function buildChainEdit({ current, name, links, strategy, stickyLimit }: 
  */
 export function parseChainSetLinks(input: string) {
   const text = String(input ?? '').trim()
-  // `<id|name> links <a> | <b>` — the id and the keyword share the first field,
-  // because only the link list is pipe-separated.
   const match = /^(\S+)\s+links\s+(.+)$/i.exec(text)
   if (match === null) {
     return { error: 'usage: /ofm chain set <id|name> links <provider/model> | <provider/model>' }
   }
   const models = [...new Set(match[2].split('|').map((field) => field.trim()).filter((field) => field !== ''))]
-  const bad = models.find((link) => !LINK_FIELD.test(link))
+  const bad = models.find((link) => !validateLink(link))
   if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
   if (models.length === 0) return { error: 'the chain needs at least one link' }
   return { target: match[1], models }
@@ -180,6 +223,7 @@ export function evaluateAdd(parsed: any, resolves: (address: string) => boolean)
   const models = Array.isArray(parsed?.models) ? parsed.models : []
   const live: string[] = []
   const dead: string[] = []
+
   for (const address of models) {
     let ok = false
     try {
@@ -189,16 +233,12 @@ export function evaluateAdd(parsed: any, resolves: (address: string) => boolean)
     }
     ;(ok ? live : dead).push(address)
   }
+
   if (live.length === 0) {
     return { ok: false, live, dead, error: `no link resolves right now: ${dead.join(', ')} — check the provider/model spelling (this extension registers ofm-kilo and ofm-opencode)` }
   }
   return { ok: true, live, dead }
 }
-
-/** A trailing `fallback`, `round-robin`, or `round-robin:3` field. */
-const STRATEGY_FIELD = /^(fallback|round-robin|smart|usage|pace)(?::([1-9][0-9]{0,3}))?$/i
-/** One link: `provider/model` with the characters either side may carry. */
-const LINK_FIELD = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/
 
 /**
  * Parse one `/ofm chain add` argument list.
@@ -216,28 +256,36 @@ const LINK_FIELD = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/
 export function parseChainAdd(input: string) {
   const fields = String(input ?? '').split('|').map((field) => field.trim())
   while (fields.length > 0 && fields[fields.length - 1] === '') fields.pop()
-  if (fields.length < 2) return { error: 'usage: /ofm chain add <name> | <provider/model> | <provider/model> [| fallback|round-robin[:sticky]]' }
+
+  if (fields.length < 2) {
+    return { error: 'usage: /ofm chain add <name> | <provider/model> | <provider/model> [| fallback|round-robin[:sticky]]' }
+  }
+
   const name = fields[0]
   let strategy = 'fallback'
   let stickyLimit = 1
   let links = fields.slice(1)
+
   const last = links[links.length - 1]
   if (links.length >= 2 && STRATEGY_FIELD.test(last)) {
     const matched = STRATEGY_FIELD.exec(last)!
     strategy = matched[1].toLowerCase()
-    if (matched[2] !== undefined) stickyLimit = Math.min(16, Number(matched[2]))
+    if (matched[2] !== undefined) stickyLimit = clampStickyLimit(Number(matched[2]))
     links = links.slice(0, -1)
   }
+
   if (name === '') return { error: 'the chain needs a name' }
   if (links.length === 0) return { error: 'the chain needs at least one link' }
-  const bad = links.find((link) => !LINK_FIELD.test(link))
+
+  const bad = links.find((link) => !validateLink(link))
   if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
-  // (A round-robin sticky window below 1 is unspellable: STRATEGY_FIELD's
-  // sticky group is [1-9][0-9]{0,3}, so the parser can never produce one —
-  // the guard that used to sit here was dead, Cycle 173.)
+
   return { name, models: [...new Set(links)], strategy, stickyLimit }
 }
 
+// ============================================================
+// Capability intersection
+// ============================================================
 /**
  * The honest capacities of a chain: the intersection, never the union.
  *
@@ -249,8 +297,10 @@ export function parseChainAdd(input: string) {
 export function intersectCapabilities(models: any[]) {
   const members = models.filter(Boolean)
   if (members.length === 0) return {}
+
   const input = ['text', 'image'].filter((kind) => members.every((model: any) => (model.input ?? []).includes(kind)))
   const levels = PI_LEVELS.filter((level) => members.every((model: any) => supportsLevel(model, level)))
+
   return {
     contextWindow: Math.min(...members.map((model: any) => model.contextWindow || UNBOUNDED)),
     maxTokens: Math.min(...members.map((model: any) => model.maxTokens || UNBOUNDED)),
@@ -266,6 +316,9 @@ function supportsLevel(model: any, level: string) {
   return mapped !== null && mapped !== undefined
 }
 
+// ============================================================
+// Chain decision helpers
+// ============================================================
 /**
  * The chain decision for one request, as `{ index, state }`.
  *
@@ -274,133 +327,32 @@ function supportsLevel(model: any, level: string) {
  * `links - 1`), and the round-robin cursor fields.
  */
 
-/** Pick the best member index for smart/usage/pace strategies. */
-function pickBestLink(chain: any, members: any[], request: any): number {
-  const now = Date.now()
-  const quotaMap = (request?.quota ?? {}) as Record<string, any>
-  const usageMap = (request?.usage ?? {}) as Record<string, any>
-  const address = (m: any) => `${m?.provider}/${m?.id}`
-  const readings = (row: any) => {
-    const quota = quotaMap[address(row)]
-    const checked = Date.parse(quota?.checkedAt ?? '')
-    if (!quota || !['ok','available'].includes(quota.status) || !Number.isFinite(checked) || now - checked > 15*60_000 || checked > now + 60_000) return []
-    return (quota.windows ?? []).filter((w: any) => typeof w?.remainingPercent === 'number' && w.remainingPercent >= 0 && w.remainingPercent <= 100)
-  }
-  const scored = members.map((row, index) => {
-    const windows = readings(row)
-    const exhausted = windows.some((w: any) => w.remainingPercent <= 0)
-    const reset = Math.min(...windows.filter((w:any)=>w.remainingPercent>0).map((w:any)=>Date.parse(w.resetsAt??'')).filter(Number.isFinite))
-    const weekly = windows.find((w:any)=>w.kind==='weekly' || w.windowSeconds===604800)
-    const hours = weekly ? (Date.parse(weekly.resetsAt ?? '') - now)/3600000 : NaN
-    const pace = weekly && Number.isFinite(hours) && hours > 0 ? weekly.remainingPercent / Math.max(hours, 1/60) : null
-    const use = usageMap[address(row)]
-    const usage = typeof use === 'number' && Number.isFinite(use) && use >= 0 ? use : null
-    const known = windows.length > 0
-    return { row, index, exhausted, known, reset, pace, usage }
-  })
-  const strategy = chain.strategy
-  const sorted = scored.filter(v=>!v.exhausted).sort((left:any,right:any) => {
-    if (left.exhausted !== right.exhausted) return left.exhausted ? 1 : -1
-    if (strategy === 'usage') {
-      if ((left.usage !== null) !== (right.usage !== null)) return left.usage !== null ? -1 : 1
-      if (left.usage !== null && right.usage !== null && left.usage !== right.usage) return left.usage - right.usage
-    } else if (strategy === 'pace') {
-      if ((left.pace !== null) !== (right.pace !== null)) return left.pace !== null ? -1 : 1
-      if (left.pace !== null && right.pace !== null && left.pace !== right.pace) return right.pace - left.pace
-    } else {
-      if (left.known !== right.known) return left.known ? -1 : 1
-      if (left.reset !== right.reset) return left.reset - right.reset
-    }
-    return left.index - right.index
-  })
-  return (sorted[0]?.index ?? 0)
+function address(model: any) {
+  return `${model?.provider}/${model?.id}`
 }
 
-export function decideLink({ chain, members, request }: any) {
-  const total = members.length
-  const address = (model: any) => `${model?.provider}/${model?.id}`
-  const bare = { index: 0, cursor: 0, windowTurn: 0, turn: 0, walks: 0, failures: {} as Record<string, number> }
-  let state = { ...bare, ...request.state }
-  const positionOf = (wanted: string) => members.findIndex((model: any) => address(model) === wanted)
-  // `previous` is pi's own view of the latest successful answer, but it is not
-  // populated on every path (measured: undefined for print-mode turns). The
-  // transcript always carries it, so fall back to the last non-error assistant
-  // message and use whichever is available.
-  const fromTranscript = lastAnswerIn(request.messages)
-  const previousAddress = request.previous?.model
-    ? address(request.previous.model)
-    : (fromTranscript !== undefined ? fromTranscript : undefined)
-  const failedAddress = request.failed?.model ? address(request.failed.model) : undefined
-  const advanceFrom = (wanted: string) => {
-    const position = positionOf(wanted)
-    const next = wrap((position >= 0 ? position : currentIndex()) + 1, total)
-    return { ...state, index: next, walks: (state.walks ?? 0) + 1 }
-  }
-  const currentIndex = () => wrap(Number.isFinite(state.index) ? state.index : 0, total)
-  // The chain's own last pick answered, so the failure streak is over.
-  if (typeof state.lastPick === 'string' && state.lastPick !== '' && previousAddress === state.lastPick) {
-    state = { ...state, walks: 0 }
-    const failures = { ...state.failures };
-    if (failures[state.lastPick]) delete failures[state.lastPick];
-    state = { ...state, failures };
-  }
-  const walkLeft = () => (state.walks ?? 0) < Math.max(1, total - 1)
-
-  // The chain's own last pick is dead unless it is the model that answered last.
-  const lastPickDead = typeof state.lastPick === 'string' && state.lastPick !== ''
-    && state.lastPick !== previousAddress
-  // When pi does populate `request.failed` (its overflow-recovery retry) it is
-  // authoritative: a context overflow must not move the chain at all.
-  const dead = failedAddress !== undefined
-    ? (isAdvanceable(request.failed?.message) ? failedAddress : undefined)
-    : (lastPickDead && walkLeft() ? state.lastPick : undefined)
-
-  if (request.reason === 'continuation' && previousAddress !== undefined) {
-    const position = positionOf(previousAddress)
-    if (position >= 0) return { index: position, state: { ...state, index: position, lastPick: previousAddress } }
-  } else if (request.reason === 'retry' && dead !== undefined) {
-    state = advanceFrom(dead)
-  } else if (request.reason === 'user' && dead !== undefined) {
-    // A failure pi will not retry (quota, region) still costs this turn; the
-    // next one starts past the wall.
-    const failures = { ...state.failures };
-    failures[dead] = (failures[dead] || 0) + 1;
-    state = { ...advanceFrom(dead), turn: 0, failures };
-  } else if (request.reason === 'user' && ['smart','usage','pace'].includes(chain.strategy)) {
-    const best = pickBestLink(chain, members, request)
-    state = { ...state, index: best, turn: 0 }
-  } else if (request.reason === 'user' && chain.strategy === 'round-robin') {
-    const cursor = Number.isFinite(state.cursor) ? state.cursor : 0
-    const windowTurn = (Number.isFinite(state.windowTurn) ? state.windowTurn : 0) + 1
-    const full = windowTurn >= chain.stickyLimit
-    state = {
-      ...state,
-      index: wrap(cursor, total),
-      windowTurn: full ? 0 : windowTurn,
-      cursor: full ? cursor + 1 : cursor,
-      turn: (Number.isFinite(state.turn) ? state.turn : 0) + 1,
-    }
-  } else if (request.reason === 'user') {
-    const failures = state.failures || {};
-    const threshold = 3;
-    let idx = 0;
-    for (let i = 0; i < total; i++) {
-      const addr = address(members[i]);
-      if ((failures[addr] || 0) < threshold) { idx = i; break; }
-    }
-    state = { ...state, index: idx, turn: 0 };
-  }
-
-  const chosenAddress = address(members[currentIndex()])
-  return { index: currentIndex(), state: { ...state, lastPick: chosenAddress } }
-}
-
-/** Wrap an index into the chain. */
 function wrap(index: number, total: number) {
   return ((index % total) + total) % total
 }
 
-/** The last assistant answer that is not an error, as `provider/model`, if any. */
+function currentIndex(state: any, total: number) {
+  return wrap(Number.isFinite(state.index) ? state.index : 0, total)
+}
+
+function positionOf(members: any[], wanted: string) {
+  return members.findIndex((model: any) => address(model) === wanted)
+}
+
+function advanceFrom(wanted: string, state: any, members: any[]) {
+  const position = positionOf(members, wanted)
+  const next = wrap((position >= 0 ? position : currentIndex(state, members.length)) + 1, members.length)
+  return { ...state, index: next, walks: (state.walks ?? 0) + 1 }
+}
+
+function isWalkLeft(state: any, total: number) {
+  return (state.walks ?? 0) < Math.max(1, total - 1)
+}
+
 function lastAnswerIn(messages: any[]) {
   const list = Array.isArray(messages) ? messages : []
   for (let index = list.length - 1; index >= 0; index -= 1) {
@@ -413,18 +365,174 @@ function lastAnswerIn(messages: any[]) {
   return undefined
 }
 
-/**
- * Whether a failure should send the next request to a different link.
- *
- * Context overflow is compaction's job, not the chain's — swapping models for it
- * would only lose the cache the compaction is about to rebuild. An abort is the
- * user's own decision. Everything else (quota, region, 5xx, transport) is what a
- * chain exists for.
- */
+function getPreviousAddress(request: any) {
+  if (request.previous?.model) {
+    return address(request.previous.model)
+  }
+  const fromTranscript = lastAnswerIn(request.messages)
+  return fromTranscript
+}
+
+function getFailedAddress(request: any) {
+  return request.failed?.model ? address(request.failed.model) : undefined
+}
+
 export function isAdvanceable(message: any) {
   if (!message || typeof message !== 'object') return false
   if (message.stopReason === 'aborted') return false
   const text = String(message.errorMessage ?? '')
-  if (/context.{0,12}(length|window).{0,24}(exceed|overflow)|context.?length.?exceeded/i.test(text)) return false
+  if (/context[\s\w]{0,20}(length|window)[\s\w]{0,20}(exceed|overflow)/i.test(text)) return false
+  if (/context[\s\w]{0,10}length[\s\w]{0,10}exceeded/i.test(text)) return false
   return true
+}
+
+function getQuotaReadings(row: any, quotaMap: Record<string, any>, now: number) {
+  const addr = address(row)
+  const quota = quotaMap[addr]
+  const checked = Date.parse(quota?.checkedAt ?? '')
+  if (!quota || !['ok', 'available'].includes(quota.status) || !Number.isFinite(checked) || now - checked > 15 * 60_000 || checked > now + 60_000) return []
+  return (quota.windows ?? []).filter((w: any) => typeof w?.remainingPercent === 'number' && w.remainingPercent >= 0 && w.remainingPercent <= 100)
+}
+
+function getUsage(usageMap: Record<string, any>, row: any) {
+  const use = usageMap[address(row)]
+  return typeof use === 'number' && Number.isFinite(use) && use >= 0 ? use : null
+}
+
+function buildScored(members: any[], request: any, now: number) {
+  const quotaMap = (request?.quota ?? {}) as Record<string, any>
+  const usageMap = (request?.usage ?? {}) as Record<string, any>
+
+  return members.map((row, index) => {
+    const windows = getQuotaReadings(row, quotaMap, now)
+    const exhausted = windows.some((w: any) => w.remainingPercent <= 0)
+    const reset = Math.min(...windows.filter((w: any) => w.remainingPercent > 0).map((w: any) => Date.parse(w.resetsAt ?? '')).filter(Number.isFinite))
+    const weekly = windows.find((w: any) => w.kind === 'weekly' || w.windowSeconds === 604_800)
+    const pace = getPace(weekly, now)
+    const usage = getUsage(usageMap, row)
+    const known = windows.length > 0
+    return { row, index, exhausted, known, reset, pace, usage }
+  })
+}
+
+function getPace(weekly: any, now: number) {
+  if (!weekly || !Number.isFinite(Date.parse(weekly.resetsAt ?? ''))) return null
+  const hours = (Date.parse(weekly.resetsAt ?? '') - now) / 3_600_000
+  return hours > 0 ? weekly.remainingPercent / Math.max(hours, 1 / 60) : null
+}
+
+function sortScored(scored: any[], strategy: string) {
+  return scored
+    .filter(v => !v.exhausted)
+    .sort((left: any, right: any) => {
+      if (left.exhausted !== right.exhausted) return left.exhausted ? 1 : -1
+
+      if (strategy === 'usage') {
+        if ((left.usage !== null) !== (right.usage !== null)) return left.usage !== null ? -1 : 1
+        if (left.usage !== null && right.usage !== null && left.usage !== right.usage) return left.usage - right.usage
+      } else if (strategy === 'pace') {
+        if ((left.pace !== null) !== (right.pace !== null)) return left.pace !== null ? -1 : 1
+        if (left.pace !== null && right.pace !== null && left.pace !== right.pace) return right.pace - left.pace
+      } else {
+        if (left.known !== right.known) return left.known ? -1 : 1
+        if (left.reset !== right.reset) return left.reset - right.reset
+      }
+      return left.index - right.index
+    })
+}
+
+/** Pick the best member index for smart/usage/pace strategies. */
+function pickBestLink(chain: any, members: any[], request: any): number {
+  const now = Date.now()
+  const scored = buildScored(members, request, now)
+  const sorted = sortScored(scored, chain.strategy)
+  return sorted[0]?.index ?? 0
+}
+
+// ============================================================
+// Main chain decision
+// ============================================================
+/**
+ * The chain decision for one request, as `{ index, state }`.
+ */
+export function decideLink({ chain, members, request }: any) {
+  const total = members.length
+  const bare = { index: 0, cursor: 0, windowTurn: 0, turn: 0, walks: 0, failures: {} as Record<string, number> }
+  let state = { ...bare, ...request.state }
+
+  const previousAddress = getPreviousAddress(request)
+  const failedAddress = getFailedAddress(request)
+
+  const lastPickDead = typeof state.lastPick === 'string' && state.lastPick !== ''
+    && state.lastPick !== previousAddress
+
+  const walkLeft = () => isWalkLeft(state, total)
+  const dead = failedAddress !== undefined
+    ? (isAdvanceable(request.failed?.message) ? failedAddress : undefined)
+    : (lastPickDead && walkLeft() ? state.lastPick : undefined)
+
+  // Chain's own last pick answered — failure streak is over
+  if (typeof state.lastPick === 'string' && state.lastPick !== '' && previousAddress === state.lastPick) {
+    state = { ...state, walks: 0 }
+    const failures = { ...state.failures }
+    if (failures[state.lastPick]) delete failures[state.lastPick]
+    state = { ...state, failures }
+  }
+
+  // Continuation: stay on the model that answered
+  if (request.reason === 'continuation' && previousAddress !== undefined) {
+    const position = positionOf(members, previousAddress)
+    if (position >= 0) return { index: position, state: { ...state, index: position, lastPick: previousAddress } }
+  }
+
+  // Retry: advance past the failed link
+  if (request.reason === 'retry' && dead !== undefined) {
+    state = advanceFrom(dead, state, members)
+  }
+
+  let userTurnHandled = false
+
+  // User turn with a failure pi won't retry (quota, region)
+  if (request.reason === 'user' && dead !== undefined) {
+    const failures = { ...state.failures }
+    failures[dead] = (failures[dead] || 0) + 1
+    state = { ...advanceFrom(dead, state, members), turn: 0, failures }
+    userTurnHandled = true
+  }
+
+  // User turn with smart/usage/pace strategy
+  if (!userTurnHandled && request.reason === 'user' && ['smart', 'usage', 'pace'].includes(chain.strategy)) {
+    const best = pickBestLink(chain, members, request)
+    state = { ...state, index: best, turn: 0 }
+    userTurnHandled = true
+  }
+  // User turn with round-robin strategy
+  else if (!userTurnHandled && request.reason === 'user' && chain.strategy === 'round-robin') {
+    const cursor = Number.isFinite(state.cursor) ? state.cursor : 0
+    const windowTurn = (Number.isFinite(state.windowTurn) ? state.windowTurn : 0) + 1
+    const full = windowTurn >= chain.stickyLimit
+    state = {
+      ...state,
+      index: wrap(cursor, total),
+      windowTurn: full ? 0 : windowTurn,
+      cursor: full ? cursor + 1 : cursor,
+      turn: (Number.isFinite(state.turn) ? state.turn : 0) + 1,
+    }
+    userTurnHandled = true
+  }
+  // User turn with fallback strategy
+  else if (!userTurnHandled && request.reason === 'user') {
+    const failures = state.failures || {}
+    const threshold = 3
+    let idx = 0
+    for (let i = 0; i < total; i++) {
+      const addr = address(members[i])
+      if ((failures[addr] || 0) < threshold) { idx = i; break }
+    }
+    state = { ...state, index: idx, turn: 0 }
+    userTurnHandled = true
+  }
+
+  const chosenAddress = address(members[currentIndex(state, total)])
+  return { index: currentIndex(state, total), state: { ...state, lastPick: chosenAddress } }
 }

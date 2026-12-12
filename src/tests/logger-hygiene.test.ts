@@ -11,7 +11,9 @@ function collectProductionSources(directory: string): string[] {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const fullPath = join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "__tests__" || entry.name === "node_modules") continue;
+      // `__tests__` holds unit tests; `test` holds the standalone integration
+      // harnesses that are run by hand against a release build, not shipped.
+      if (entry.name === "__tests__" || entry.name === "test" || entry.name === "node_modules") continue;
       files.push(...collectProductionSources(fullPath));
       continue;
     }

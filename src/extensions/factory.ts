@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 
 /**
- * Piclaw Extensions - Factory Module
+ * Piclaw Extensions - Factory Module (Merged: tau + rakuta)
  *
- * This module contains the main extension aggregator function
- * and configuration utilities for extension loading.
+ * Single extension aggregator. Keeps rakuta's resilient `safeRegister` pattern
+ * and rakuta's extra extensions (master-tool, nvidia-provider, bash-action),
+ * while registering everything tau registers (multi-agent-tool, session-tool,
+ * provider/team slash commands).
  */
 
 import { registerKiloProvider } from "./providers/kilo-provider.js";
 import { registerOfmProvider } from "./providers/ofm-provider-provider.js";
 import { registerNvidiaProvider } from "./providers/nvidia-provider.js";
 import { registerTodosTool, registerMemoryTool, registerBashAction } from "./tools/index.js";
-// Tools moved to plugins: git, test, format, audit, build, metrics, secret-scanner, scripts
 import { registerTeamTool } from "./team/index.js";
 import { registerSubToolLoaderExtension } from "./tools/subtool-loader.js";
 import { registerToolTemplate } from "./tools/tool-template.js";
@@ -20,12 +21,12 @@ import { registerSkillReaderExtension } from "./tools/skill-reader.js";
 import autoContinueExtension from "./hooks/auto-continue.js";
 import autoCompact85Extension from "./hooks/auto-compact-85.js";
 import contextLoggerExtension from "./context-logger.js";
-import promptHookExtension from "./prompt-hooks/index.js";
-
-// Import master-tool extension
+import promptHookExtension, { promptHookExtensionFull } from "./prompt-hooks/index.js";
+import sessionToolExtension from "./session-tool/index.js";
+import { registerProviderCommand } from "./commands/provider-command.js";
+import { registerTeamCommand } from "./commands/team-command.js";
 import { registerMasterTool } from "./master-tool/index.js";
 import { logger } from "./utils/logger.js";
-
 
 import piclawHeader from "./piclaw-header.js";
 import { registerTodosRenderer } from "./renderers/todos-renderer.js";
@@ -33,7 +34,6 @@ import { registerTeamWidget } from "./team/team-widget.js";
 import { registerMemoryRenderer } from "./renderers/memory-renderer.js";
 import { registerBranchSummaryRenderer } from "./renderers/branch-summary-renderer.js";
 import { registerTeamOpsRenderer } from "./renderers/team-ops-renderer.js";
-
 
 import { registerKeybindingExtension } from "./keybinding/keybinding-extension.js";
 
@@ -60,10 +60,10 @@ async function safeRegister(
 }
 
 /**
- * Main extension aggregator function
+ * Main extension aggregator function.
  *
- * Registers all custom extensions for Piclaw.
- * Called by the extension factory system.
+ * Registers all custom extensions for Piclaw. Called by the extension factory
+ * system.
  */
 export default async function extensionsAggregator(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): Promise<any> {
   // ============================================================================
@@ -91,6 +91,11 @@ export default async function extensionsAggregator(api: import("@earendil-works/
     safeRegister('skill-reader', registerSkillReaderExtension, api),
     safeRegister('subtool-loader', registerSubToolLoaderExtension, api),
     safeRegister('bash-action', registerBashAction, api),
+    // The multi-agent tool is registered once, through
+    // `registerAllBuiltinAndCustomTools` in `src/tools/index.ts` (the same
+    // single registration jf uses). It used to be registered here as well,
+    // which produced two identical `multi-agent` tools.
+    safeRegister('session-tool', sessionToolExtension, api),
   ]);
 
   // ============================================================================
@@ -114,7 +119,10 @@ export default async function extensionsAggregator(api: import("@earendil-works/
     safeRegister('piclaw-header', piclawHeader, api),
     safeRegister('context-logger', contextLoggerExtension, api),
     safeRegister('prompt-hooks', promptHookExtension, api),
+    safeRegister('prompt-hook-extension', promptHookExtensionFull, api),
     safeRegister('master-tool', registerMasterTool, api),
+    safeRegister('provider-command', registerProviderCommand, api),
+    safeRegister('team-command', registerTeamCommand, api),
   ]);
 
   // Return an empty object to satisfy extension discovery requirements
@@ -122,8 +130,8 @@ export default async function extensionsAggregator(api: import("@earendil-works/
 }
 
 /**
- * Returns array of extension factory functions
- * Used by the extension loader system
+ * Returns array of extension factory functions.
+ * Used by the extension loader system.
  */
 export function getExtensionFactories() {
   return [extensionsAggregator];

@@ -4,7 +4,8 @@ import { appendFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { logger } from "../logger.js";
+import { createLogger } from "./utils/logger.js";
+import { homedir } from "node:os";
 
 const AGENT_DIR = getAgentDir();
 const CONFIG_DIR_NAME = dirname(AGENT_DIR).split(/[/\\]/).pop() || ".pi";
@@ -18,7 +19,12 @@ const CONFIG_DIR_NAME = dirname(AGENT_DIR).split(/[/\\]/).pop() || ".pi";
  * Output format: JSON lines (one JSON object per request)
  */
 
-const DEFAULT_LOG_PATH = join(CONFIG_DIR_NAME, "context", "context.log");
+const log = createLogger('context-logger');
+
+// User-config data belongs under the user's config directory, not whatever cwd
+// the CLI happens to run in (finding N-93: the default was derived from the home
+// directory's NAME, which put the log inside the working tree).
+const DEFAULT_LOG_PATH = join(homedir(), CONFIG_DIR_NAME, "context", "context.log");
 
 /**
  * Redact PII from an object before logging.
@@ -88,20 +94,24 @@ export default function (pi: ExtensionAPI): any {
 				// logged null for every request and captured no context at all.
 			const payload = (event.payload ?? {}) as Record<string, unknown>;
 
-			// Redact PII from the whole request before logging
-			const redactedContext = redactPII(payload);
+			// The payload is logged under the `{ model, context, options }` triple
+			// the flag documents: `context` is the redacted request, so a reader
+			// finds the same shape whether the upstream handed a triple or a flat
+			// provider-request body.
+			const context = payload.context ?? payload;
+			const redactedContext = redactPII(context);
 
 			const logEntry = JSON.stringify({
 				timestamp: new Date().toISOString(),
 				model: payload.model,
 				context: redactedContext,
-				options: payload.options,
+				options: redactPII(payload.options),
 			}) + "\n";
 
 			await appendFile(effectiveLogFile, logEntry, { mode: 0o600 });
 		} catch (err) {
 			// Log error but don't break the request flow
-			logger.error("[ContextLogger] Failed to write log:", err);
+			log.error("Failed to write log:", err);
 		}
 	});
 	// Return empty object to satisfy extension discovery

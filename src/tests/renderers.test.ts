@@ -134,45 +134,59 @@ describe("message renderers", () => {
     expect(renderText(callback, { content: [] })).toContain("🧠 Memory operation");
   });
 
-  it("renders the flat todo list with status icons", () => {
+  it("renders the phased todo list with status icons", () => {
     const callback = captureRenderer(registerTodosRenderer);
 
     const text = renderText(callback, {
       details: {
-        todos: [
-          { id: 1, content: "first task", status: "completed" },
-          { id: 2, content: "second task", status: "in_progress" },
-          { id: 3, content: "third task", status: "pending" },
-          { id: 4, content: "fourth task", status: "abandoned" },
+        phases: [
+          {
+            id: "phase-1",
+            name: "Only phase",
+            tasks: [
+              { id: "task-1", content: "first task", status: "completed" },
+              { id: "task-2", content: "second task", status: "in_progress" },
+              { id: "task-3", content: "third task", status: "pending" },
+              { id: "task-4", content: "fourth task", status: "abandoned" },
+            ],
+          },
         ],
       },
       content: [],
     });
 
-    expect(text).toContain("📋 4 todos");
-    expect(text).toContain("✅ #1 first task");
-    expect(text).toContain("🔄 #2 second task");
-    expect(text).toContain("⏳ #3 third task");
-    expect(text).toContain("❌ #4 fourth task");
+    expect(text).toContain("📋 TODO List");
+    expect(text).toContain("✅ first task");
+    expect(text).toContain("🔄 second task");
+    expect(text).toContain("⏳ third task");
+    expect(text).toContain("❌ fourth task");
+    // The id is printed on the line below the task, not inline.
+    expect(text).toContain("ID: task-1");
+    expect(text).toContain("ID: task-4");
   });
 
-  it("renders a single-todo list in the singular", () => {
+  it("renders the phase headers when there are several phases", () => {
     const callback = captureRenderer(registerTodosRenderer);
 
     const text = renderText(callback, {
-      details: { todos: [{ id: 7, content: "only task", status: "pending" }] },
+      details: {
+        phases: [
+          { id: "phase-1", name: "First", tasks: [{ id: "task-1", content: "a", status: "pending" }] },
+          { id: "phase-2", name: "Second", tasks: [{ id: "task-2", content: "b", status: "pending" }] },
+        ],
+      },
       content: [],
     });
 
-    expect(text).toContain("📋 1 todo");
-    expect(text).toContain("⏳ #7 only task");
+    expect(text).toContain("First");
+    expect(text).toContain("Second");
   });
 
   it("renders an empty todo list", () => {
     const callback = captureRenderer(registerTodosRenderer);
 
     const text = renderText(callback, {
-      details: { todos: [] },
+      details: { phases: [] },
       content: [],
     });
 
@@ -198,7 +212,7 @@ describe("message renderers", () => {
   it("renders the fallback when the todo details are missing", () => {
     const callback = captureRenderer(registerTodosRenderer);
 
-    expect(renderText(callback, { content: [] })).toContain("📋 No todos");
+    expect(renderText(callback, { content: [] })).toContain("📋 Todo operation completed");
   });
 
   it("renders the team status with its agents", () => {

@@ -1,21 +1,22 @@
 # Project Profile
 
-**Generated**: 2026-12-06T13:56:16.190Z
+**Generated**: 2026-12-12T13:36:04.339Z
 **Source**: Auto-detected at startup
 
 ## Size
 - Category: **LARGE**
 - Evidence:
-  - LOC: 69932
-  - Files: 378
-  - Tests: 210
-  - Dependencies: 14
+  - LOC: 87066
+  - Files: 508
+  - Tests: 264
+  - Dependencies: 15
 ## Risk
-- Category: **MEDIUM**
+- Category: **HIGH**
 - Evidence:
-  - High-risk keywords: 0
-  - Medium-risk keywords: 0
-  - Low-risk keywords: 0
+  - High-risk keywords: 1584
+  - Medium-risk keywords: 2678
+  - Low-risk keywords: 224
+- ⚠️ High-risk keywords detected – full compliance scanning enabled
 
 ## Deployment
 - Category: **CLOUD**
@@ -26,7 +27,7 @@
 - Category: **SMALL**
 - Evidence:
   - Authors (30d): 1
-  - Commits (30d): 139
+  - Commits (30d): 148
   - PR estimate: 0
   - CODEOWNERS: No
 - Process: 1 review required
@@ -38,11 +39,11 @@
 | Max Function Lines | 20 | 15 | large size |
 | Min Coverage | 80% | 85% | large size |
 | Complexity Limit | 10 | 10 | Default |
-| Security Scan | HIGH | CRITICAL | medium risk |
-| Performance Gates | Required | Yes | medium risk |
-| Compliance Matrix | Full | Yes | medium risk |
+| Security Scan | HIGH | CRITICAL | high risk |
+| Performance Gates | Required | Yes | high risk |
+| Compliance Matrix | Full | Yes | high risk |
 | PR Reviews Required | 1 | 1 | small team |
-| SLA Initial Review | <24h | <24h | small team |
+| SLA Initial Review | <24h | <4h | small team |
 ## Manual Override
 
 To override auto-detected profile, create `docs/PROJECT_PROFILE_OVERRIDE.md`:

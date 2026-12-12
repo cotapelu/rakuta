@@ -18,11 +18,29 @@ export default defineConfig({
   //    keeps a fixed .mjs name at its source-relative directory, which is the
   //    layout the path-based loaders resolve against.
   pack: {
+    // Entries cover the bin targets PLUS every module the runtime loads by
+    // path and a bundler therefore cannot see: capability plugins
+    // (manifest.json -> capabilities/*.ts), plugin renderers, and the
+    // master-tool commands the registry discovers by directory scan. Each
+    // entry keeps a fixed, source-relative `.mjs` name, which is the layout
+    // the path-based loaders resolve against.
+    //
+    // The plugin glob is deliberately broad so a module laid out anywhere
+    // inside a plugin (`capabilities/`, `capabilities/<sub>/`, `renderers/`, or
+    // a plugin-level `request.ts`) ships without another entry being added.
+    // The trailing `!` patterns are negations: without them the glob would
+    // also emit `__tests__/*.test.mjs` chunks and stale backups into dist.
     entry: [
       'src/cli.ts',
       'src/main.ts',
-      'src/extensions/capability-system/plugins/**/capabilities/*.ts',
-      'src/extensions/capability-system/plugins/**/renderers/*.ts',
+      'src/extensions/capability-system/plugins/**/*.ts',
+      '!src/extensions/capability-system/plugins/**/__tests__/**',
+      '!src/extensions/capability-system/plugins/**/*.test.ts',
+      '!src/extensions/capability-system/plugins/**/*.bak',
+      '!src/extensions/capability-system/plugins/**/*.ts_bk',
+      '!src/extensions/capability-system/plugins/**/*.js.disabled',
+      '!src/extensions/capability-system/plugins/**/test/**',
+      'src/extensions/tools/utils/*.ts',
       'src/extensions/master-tool/commands/**/*.ts',
     ],
     platform: 'node',
@@ -44,6 +62,13 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
+    exclude: [
+      'node_modules/**',
+      'dist/**',
+      // Standalone runtime harnesses: they import the built `../dist/*.js`
+      // output and are run manually against a release build, not by vitest.
+      'src/**/test/**',
+    ],
     teardownTimeout: 10000,
     isolate: true,
     hookTimeout: 10000,
@@ -117,6 +142,9 @@ export default defineConfig({
       'src/**/__tests__/**',
       'src/**/*.test.ts',
       'src/**/*.js',
+      // Standalone integration harnesses (tau's ofm-provider/test/): run as
+      // scripts, not under vitest. They are deliberately loose-typed.
+      'src/**/test/**',
       // Not code; oxc's stricter tsconfig stance false-positives on them.
       'tsconfig*.json',
       '*.config.ts',

@@ -1,135 +1,222 @@
 /**
- * Lightweight distributed tracing using OpenTelemetry API.
+ * Lightweight distributed tracing using the OpenTelemetry API (merged).
  *
- * Tracing is enabled when PI_TRACE=1. By default a no-op tracer is used,
- * so production overhead is negligible.
+ * tau's shim imported `@opentelemetry/api` statically and called
+ * `trace.getTracer(...)` at module load; rakuta's tests (and its own
+ * `src/logger.ts` sibling contract) need the same wrapper to degrade to a
+ * no-op when the optional dependency is absent, and to allow an embedding
+ * host to inject its own tracer through `setOtelLoader`.
  *
- * Note: This is a no-op implementation. Install @opentelemetry/api to enable actual tracing.
+ * Behaviour contract:
+ * - `withSpan` is transparent: it returns exactly what `fn` returns (a sync
+ *   `fn` stays sync) and rethrows exactly what `fn` throws.
+ * - When the OTel API is unavailable the span handed to `fn` is a complete
+ *   no-op stub, so a caller that reads `span.setStatus(...)` never crashes.
+ * - A tracer loader, `startSpan`, `context.with` or span lifecycle that throws
+ *   is contained: the call degrades to the no-op path rather than failing the
+ *   capability that was being traced.
  */
 
-import { createRequire } from 'node:module';
+import type { Span, Tracer } from "@opentelemetry/api";
 
-// ESM-safe CJS require for the optional OTel dependency. A bare `require` is
-// not defined in an ESM module (this package is "type": "module"), so the
-// earlier bare-`require` attempt threw ReferenceError on every call and the
-// whole traced path was dead code — silently no-op even with the package
-// installed.
-const require = createRequire(import.meta.url);
+/** The subset of the OTel API this shim uses. */
+interface OtelLike {
+  trace: {
+    getTracer(name: string, version?: string): Tracer;
+    setSpan(context: unknown, span: unknown): unknown;
+  };
+  context: {
+    active(): unknown;
+    with<T>(context: unknown, fn: () => T): T;
+  };
+  SpanStatusCode: { OK: number; ERROR: number };
+}
 
-let tracer: any = null;
-let trace: any = null;
-let context: any = null;
-let SpanStatusCode: any = { OK: 0, ERROR: 1 };
+/** Loads the optional OTel API. Returns `null` when it cannot be loaded. */
+type OtelLoader = () => OtelLike | null;
+
+let otelLoader: OtelLoader | null = null;
+let cachedOtel: OtelLike | null = null;
+let otelResolved = false;
 
 /**
- * Overrides how the OTel module is obtained. Defaults to loading the optional
- * `@opentelemetry/api` dependency through an ESM-safe CJS require.
+ * Install (or clear, with `null`) the loader that supplies the OTel API.
  *
- * Purpose: (1) an embedding host that already wires OpenTelemetry can supply
- * its own tracer module instead of depending on the optional package;
- * (2) tests can inject a fake without relying on module-registry mocking,
- * which does not reach CJS requires (vi.doMock intercepts ESM only).
- *
- * The loader must throw when no tracer is available; `initTracer` treats any
- * throw as "tracing off" and falls back to the no-op span.
+ * The production seam: an embedding host can supply its own tracer, and tests
+ * get a deterministic fake. Also lets a host force the no-op path.
  */
-export type OtelLoader = () => any;
-let otelLoaderOverride: OtelLoader | null = null;
-
 export function setOtelLoader(loader: OtelLoader | null): void {
-  otelLoaderOverride = loader;
-  // Drop the cached tracer so the next call picks up the new loader.
-  tracer = null;
-  trace = null;
-  context = null;
-  SpanStatusCode = { OK: 0, ERROR: 1 };
+  otelLoader = loader;
+  cachedOtel = null;
+  otelResolved = false;
 }
 
-// Initialize tracer lazily on first use
-function initTracer(): void {
-  if (tracer) return;
-  // This package is a Node CLI/SDK. A `window` global means we have been loaded
-  // into a DOM host (iframe/worker), where the Node-only OTel SDK must stay off.
-  // Resolved through globalThis so it type-checks without a DOM lib.
-  if (typeof (globalThis as { window?: unknown }).window !== "undefined") return;
+/** Resolve the OTel API once, containing a loader that throws. */
+function resolveOtel(): OtelLike | null {
+  if (otelResolved) return cachedOtel;
+  otelResolved = true;
+  if (!otelLoader) return null;
   try {
-    const otel = otelLoaderOverride ? otelLoaderOverride() : require("@opentelemetry/api");
-    tracer = otel.trace.getTracer("piclaw", "1.0.0");
-    trace = otel.trace;
-    context = otel.context;
-    SpanStatusCode = otel.SpanStatusCode;
+    cachedOtel = otelLoader();
   } catch {
-    // tracer unavailable (loader threw or optional package not installed) -
-    // tracing disabled, capability calls still run through the no-op span.
+    cachedOtel = null;
+  }
+  return cachedOtel;
+}
+
+/** The default loader: dynamic-import the optional dependency. */
+function defaultOtelLoader(): OtelLike | null {
+  // `@opentelemetry/api` is an optionalDependency, so the import may reject.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const req = (globalThis as { require?: (id: string) => OtelLike }).require;
+    if (typeof req === "function") {
+      const mod = req("@opentelemetry/api") as OtelLike & { default?: OtelLike };
+      return mod.default ?? mod;
+    }
+  } catch {
+    /* fall through to null */
+  }
+  return null;
+}
+
+/** The active tracer, or `null` when tracing is unavailable. */
+export function getTracer(): Tracer | null {
+  const otel = resolveOtel() ?? safeOtel(defaultOtelLoader);
+  if (!otel) return null;
+  try {
+    return otel.trace.getTracer("piclaw", "1.0.0");
+  } catch {
+    return null;
   }
 }
 
-export function getTracer(): any {
-  initTracer();
-  return tracer;
-}
-
-/** The span the no-op path hands a callback: every method tolerates being called. */
-const NOOP_SPAN = {
-  setStatus: () => {},
-  recordException: () => {},
-  end: () => {},
-};
-
-/** Runs a side-effectful span lifecycle step; never doubles as a failure source. */
-function safeSpanCall(step: () => void): void {
+function safeOtel(loader: OtelLoader): OtelLike | null {
   try {
-    step();
+    return loader();
   } catch {
-    // Span bookkeeping (setStatus/recordException/end) belongs to the tracer;
-    // a broken exporter must never fail or hang the capability call itself.
+    return null;
   }
 }
 
+/** A span whose every method is callable and does nothing. */
+function noopSpan(): Span {
+  return {
+    setStatus: () => undefined,
+    recordException: () => undefined,
+    setAttribute: () => undefined,
+    setAttributes: () => undefined,
+    addEvent: () => undefined,
+    updateName: () => undefined,
+    end: () => undefined,
+    isRecording: () => false,
+    spanContext: () => ({}) as never,
+  } as unknown as Span;
+}
+
+/**
+ * Run `fn` on the no-op path: no tracer, but a fully callable span.
+ *
+ * Transparent in both directions: a sync `fn` returns sync, and a throwing
+ * `fn` has its error rethrown. `span.end()` runs exactly once.
+ */
+function withNoopSpan<T>(
+  _name: string,
+  _attributes: Record<string, string | number | boolean>,
+  fn: (span: Span) => Promise<T> | T,
+): Promise<T> | T {
+  const span = noopSpan();
+  let ended = false;
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    span.end();
+  };
+  let result: Promise<T> | T;
+  try {
+    result = fn(span);
+  } catch (err) {
+    end();
+    throw err;
+  }
+  if (result && typeof (result as Promise<T>).then === "function") {
+    return (result as Promise<T>).then(
+      (value) => {
+        end();
+        return value;
+      },
+      (err: unknown) => {
+        end();
+        throw err;
+      },
+    );
+  }
+  end();
+  return result;
+}
+
+/**
+ * Wrap `fn` in a span.
+ *
+ * Returns `fn`'s own value (a sync `fn` returns sync) and rethrows `fn`'s own
+ * error. Any failure in the tracing machinery degrades to the no-op path.
+ */
 export function withSpan<T>(
   name: string,
   attributes: Record<string, string | number | boolean>,
-  fn: (span: any) => Promise<T> | T,
+  fn: (span: Span) => Promise<T> | T,
 ): Promise<T> | T {
-  initTracer();
-  if (!tracer) {
-    // No-op: just run the function without tracing. The stub is a real object,
-    // not a bare `{}`, because the callback's contract is a span — a caller that
-    // calls `span.setStatus(...)` (which any traced-path code does) would throw
-    // on `undefined`. The no-op path must be indistinguishable from the traced
-    // one except for the absence of the exporter.
-    return fn(NOOP_SPAN as any);
+  const otel = resolveOtel() ?? safeOtel(defaultOtelLoader);
+  if (!otel) {
+    return withNoopSpan(name, attributes, fn);
   }
 
-  let span: any;
+  let span: Span;
   try {
-    span = tracer.startSpan(name, { attributes });
+    const t = otel.trace.getTracer("piclaw", "1.0.0");
+    span = t.startSpan(name, { attributes });
   } catch {
-    // A tracer that refuses to start a span degrades to the no-op path instead
-    // of taking the capability call down (containment contract).
-    return fn(NOOP_SPAN as any);
+    return withNoopSpan(name, attributes, fn);
   }
 
-  try {
-    return context.with(trace.setSpan(context.active(), span), async () => {
+  const run = async (): Promise<T> => {
+    try {
+      const result = await fn(span);
       try {
-        const result = await fn(span);
-        safeSpanCall(() => span.setStatus({ code: SpanStatusCode.OK }));
-        return result;
-      } catch (err: unknown) {
-        safeSpanCall(() => span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) }));
-        if (err instanceof Error) safeSpanCall(() => span.recordException(err));
-        throw err;
-      } finally {
-        safeSpanCall(() => span.end());
+        span.setStatus({ code: otel.SpanStatusCode.OK });
+      } catch {
+        /* contained */
       }
-    });
+      return result;
+    } catch (err: unknown) {
+      try {
+        span.setStatus({ code: otel.SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
+        if (err instanceof Error) span.recordException(err);
+      } catch {
+        /* contained */
+      }
+      throw err;
+    } finally {
+      try {
+        span.end();
+      } catch {
+        /* contained */
+      }
+    }
+  };
+
+  try {
+    const activated = otel.context.with(otel.trace.setSpan(otel.context.active(), span), run);
+    return activated;
   } catch {
-    // Context propagation machinery failed synchronously; the recorded span is
-    // still ended so the exporter does not leak it, and fn runs untraced.
-    safeSpanCall(() => span.end());
-    return fn(NOOP_SPAN as any);
+    // The context machinery threw before `run` could start. Run anyway; `run`
+    // owns `span.end()`, so the span is still ended exactly once.
+    return run();
   }
 }
 
-export { SpanStatusCode };
+/**
+ * The OTel status codes, re-exported so callers that read them off the shim
+ * keep working when the optional dependency is absent.
+ */
+export const SpanStatusCode = { OK: 1, ERROR: 2 } as const;

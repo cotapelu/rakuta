@@ -16,6 +16,90 @@
 import { GIT_LOG_MAX_LINES } from '../constants.js'
 import type { RtkFilter } from '../applyFilter.js'
 
+/** State tracked while iterating through git log lines. */
+interface CommitState {
+  inCommit: boolean
+  subjectSeen: boolean
+}
+
+/** Strip graph decoration characters (*, |, /, \) from the start of a line. */
+function stripGraphDecoration(line: string): string {
+  return line.replace(/^[*|/\\]+/, '')
+}
+
+/** Check if a line is a commit header (with or without graph decoration). */
+function isCommitHeader(stripped: string, raw: string): boolean {
+  return (
+    /^commit [0-9a-f]{7,40}$/i.test(stripped) ||
+    /^[*|/\\ ]+commit [0-9a-f]{7,40}/i.test(stripGraphDecoration(raw))
+  )
+}
+
+/** Process a line while inside a commit block (excluding subject detection). */
+function processCommitLine(
+  stripped: string,
+  pushLine: (l: string) => boolean
+): boolean {
+  // Author / Date — keep as-is
+  if (/^(Author|Date):/i.test(stripped)) {
+    pushLine(stripped)
+    return true
+  }
+  // blank — skip
+  if (stripped === '') return true
+  // stat summary: "N file(s) changed, N insertions(+), N deletions(-)"
+  if (/^\d+ file\w* changed/.test(stripped)) {
+    pushLine('  ' + stripped)
+    return true
+  }
+  // embedded diff header — one-line marker
+  if (stripped.startsWith('diff --git ')) {
+    pushLine('  ... diff body omitted')
+    return true
+  }
+  // everything else in commit body — drop
+  return false
+}
+
+/** Process a line in --oneline or --graph mode (not inside a commit block). */
+function processOnelineOrGraphLine(
+  stripped: string,
+  pushLine: (l: string) => boolean
+): boolean {
+  // Graph decoration + sha + subject: "*|/\ <sha7> <subject>"
+  const graphMatch = stripped.match(/^[*|/\\ ]+([0-9a-f]{7,40}\s+.+)/i)
+  if (graphMatch) {
+    pushLine(graphMatch[1])
+    return true
+  }
+
+  // Plain oneline: "<sha7> <subject>"
+  if (/^[0-9a-f]{7,40}\s+/.test(stripped)) {
+    pushLine(stripped)
+    return true
+  }
+
+  // Pure graph decoration (no sha) — drop
+  if (/^[*|/\\ ]+$/i.test(stripped) && /[*|/\\]/.test(stripped)) {
+    return true
+  }
+
+  return false
+}
+
+/** Format the final output, applying skipped count and safety guards. */
+function formatOutput(out: string[], skipped: number, input: string): string {
+  if (skipped > 0) out.push(`... (${skipped} more lines)`)
+
+  const result = out.join('\n')
+
+  // A filter must never make the request bigger or blank it out; both are
+  // worse than the original, so the original wins.
+  if (!result && input) return input
+  if (result.length > input.length) return input
+  return result
+}
+
 export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
   if (!text) return ''
 
@@ -23,12 +107,10 @@ export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
   const lines = input.split('\n')
   const out: string[] = []
   let skipped = 0
-  let inCommit = false
-  let subjectSeen = false
 
-  // Every mode pushes through here so the cap applies uniformly, and the
-  // dropped count is reported at the end instead of being silently lost.
-  function pushLine(l: string) {
+  const state: CommitState = { inCommit: false, subjectSeen: false }
+
+  function pushLine(l: string): boolean {
     if (out.length < maxLines) {
       out.push(l)
       return true
@@ -37,98 +119,44 @@ export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
     return false
   }
 
-  // `--graph` without `--oneline` prefixes every line with decoration. The
-  // module header says decoration goes, and the graph-oneline path below
-  // already strips it — but the in-commit block pushed the decorated line
-  // verbatim, so a graphed history kept `*`, `|` and `\` noise a model reads
-  // past, and a subject came out as `Subject: |       Fix the bug`.
-  //
-  // Only the decoration characters are stripped, NOT the whitespace after them:
-  // the four spaces that indent a commit subject are what the subject matcher
-  // below looks for, so removing them would silently drop every subject too.
-  function stripDecoration(line: string): string {
-    return line.replace(/^[*|/\\]+/, '')
-  }
-
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]
     const line = raw.trimEnd()
-    const trimmed = stripDecoration(line).trim()
+    const strippedNoTrim = stripGraphDecoration(line)
+    const stripped = strippedNoTrim.trim()
 
-    // commit <sha> header — starts new commit entry
-    // Also matched with leading graph decoration (`*   commit abc1234...` — --graph without --oneline)
-    if (/^commit [0-9a-f]{7,40}$/i.test(trimmed) || /^[*|/\\ ]+commit [0-9a-f]{7,40}/i.test(stripDecoration(line))) {
-      inCommit = true
-      subjectSeen = false
-      pushLine(trimmed)
+    if (isCommitHeader(stripped, raw)) {
+      state.inCommit = true
+      state.subjectSeen = false
+      pushLine(stripped)
       continue
     }
 
-    if (inCommit) {
-      // Author / Date — keep as-is (already column 0 in raw, or graph-prefix stripped by commit-header match)
-      if (/^[*|/\\ ]*(Author|Date):/i.test(stripDecoration(line))) {
-        pushLine(trimmed)
+    if (state.inCommit) {
+      // Check for indented subject (4+ spaces) — uses strippedNoTrim (graph decoration removed, spaces preserved)
+      if (!state.subjectSeen && /^ {4,}\S/.test(strippedNoTrim)) {
+        pushLine('  Subject: ' + stripped)
+        state.subjectSeen = true
         continue
       }
-      // blank — skip
-      if (trimmed === '') continue
-      // indented subject (4 spaces, optionally preceded by graph decoration) — first one is subject
-      if (!subjectSeen && /^[*|/\\ ]*    \S/.test(stripDecoration(line))) {
-        pushLine('  Subject: ' + trimmed)
-        subjectSeen = true
+      if (processCommitLine(stripped, pushLine)) {
         continue
       }
-      // stat summary: "N file(s) changed, N insertions(+), N deletions(-)"
-      if (/^\d+ file\w* changed/.test(trimmed)) {
-        pushLine('  ' + trimmed)
-        continue
-      }
-      // embedded diff header — one-line marker
-      if (trimmed.startsWith('diff --git ')) {
-        pushLine('  ... diff body omitted')
-        continue
-      }
-      // everything else in commit body — drop
       continue
     }
 
     // Not in a commit block (--oneline / --graph modes):
-
-    // Graph decoration + sha + subject: "*|/\ <sha7> <subject>"
-    const graphMatch = trimmed.match(/^[*|/\\ ]+([0-9a-f]{7,40}\s+.+)/i)
-    if (graphMatch) {
-      pushLine(graphMatch[1])
+    if (processOnelineOrGraphLine(stripped, pushLine)) {
       continue
     }
 
-    // Plain oneline: "<sha7> <subject>"
-    if (/^[0-9a-f]{7,40}\s+/.test(trimmed)) {
-      pushLine(trimmed)
-      continue
-    }
-
-    // Pure graph decoration (no sha) — drop
-    if (/^[*|/\\ ]+$/.test(trimmed) && /[*|/\\]/.test(trimmed)) {
-      continue
-    }
-
-    // A line that was decoration only, which stripping left empty. It carries no
-    // information, so it must not reach the output: two blank lines would read
-    // as "the log printed nothing", which is a different fact from a history.
-    if (trimmed === '') continue
+    if (stripped === '') continue
 
     // catch-all pass-through
-    pushLine(trimmed)
+    pushLine(stripped)
   }
 
-  if (skipped > 0) out.push(`... (${skipped} more lines)`)
-
-  const result = out.join('\n')
-  // A filter must never make the request bigger or blank it out; both are
-  // worse than the original, so the original wins.
-  if (!result && input) return input
-  if (result.length > input.length) return input
-  return result
+  return formatOutput(out, skipped, input)
 }
 
 ;(gitLog as RtkFilter).filterName = 'git-log'

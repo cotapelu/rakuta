@@ -100,20 +100,16 @@ function getSkillsDir(): string {
   return join(__dirname, 'skill-reader', 'skills');
 }
 
-let cachedSkills: string[] | null = null;
-
-function getSkillsLazy(): string[] {
-  if (cachedSkills !== null) return cachedSkills;
+function getAvailableSkills(): string[] {
   try {
     const skillsDir = getSkillsDir();
     const files = fs.readdirSync(skillsDir);
-    cachedSkills = files
+    return files
       .filter(f => f.endsWith('.md'))
       .map(f => f.slice(0, -3)) // remove '.md'
       .sort();
-    return cachedSkills;
   } catch {
-    cachedSkills = [];
+    // Silently return empty if directory not accessible
     return [];
   }
 }
@@ -121,6 +117,29 @@ function getSkillsLazy(): string[] {
 // ============================================================================
 // 3. TOOL DEFINITION
 // ============================================================================
+
+// --- Helper Functions for Skill Loader ---
+function getSkillPromptGuidelines(skills: string[]): string[] {
+  const skillListLines: string[] = ['CURRENT SKILLS (auto-discovered):'];
+  if (skills.length > 0) {
+    skillListLines.push(`  Available skills (${skills.length}):`);
+    for (const s of skills) {
+      skillListLines.push(`    • ${s}`);
+    }
+    const exampleSkill = skills[0];
+    skillListLines.push(`  Example: skill_reader({ command:'read_skill', args:{ skill:'${exampleSkill}' } })`);
+  } else {
+    skillListLines.push(`  No skills currently available.`);
+  }
+  return [`skill_reader commands:`,`• read_skill: Read skill template from skills/ directory`,`  - args:{} → list all available skill names`,`  - args:{skill:'<name>'} → return full skill content as text`,...skillListLines,`  Note: Skills are read-only. Place .md files in skills/ to add new ones.`];
+}
+
+function getSkillSnippet(skills: string[]): string {
+  const skillsConcise = skills.length > 0
+    ? `// skills: ${skills.join(', ')}`
+    : `// no skills available`;
+  return `skill_reader({ command:'read_skill', args:{skill:'<skill-name>'} })  ${skillsConcise}`;
+}
 
 function getSkillParameters(): any {
   return {
@@ -140,17 +159,6 @@ function getSkillParameters(): any {
   };
 }
 
-/**
- * Text to show for a command result.
- *
- * A command that failed reports WHY on stderr. Returning stdout alone left the
- * content empty for every code!==0 result — the model saw a blank error.
- */
-function commandText(command: string, result: { code: number; stdout: string; stderr: string }): string {
-  if (result.code === 0) return result.stdout;
-  return result.stderr || result.stdout || `skill_reader ${command} failed with code ${result.code}`;
-}
-
 async function skillLoaderExecute(_toolCallId: string, params: any, signal?: AbortSignal, _onUpdate?: any, ctx?: any): Promise<any> {
   const { command, args } = params;
   const loader = commands[command];
@@ -158,81 +166,30 @@ async function skillLoaderExecute(_toolCallId: string, params: any, signal?: Abo
   try {
     if (Object.keys(args).length === 0) {
       const meta = cm[command];
-      if (meta && command === 'read_skill') {
-        // Lazy load skills for discovery mode
-        const skills = getSkillsLazy();
-        return buildDiscoveryOutputWithSkills(command, meta, skills);
-      }
       if (meta) return buildDiscoveryOutput(command, meta);
     }
     const cwd = ctx?.session?.cwd ?? process.cwd();
     const result = await executeCommand(loader, args, cwd, signal, ctx);
-    return { content: [{ type: 'text', text: commandText(command, result) }], details: result, isError: result.code !== 0 };
+    if (result.code !== 0) {
+      // Surface the diagnostic on stdout-adjacent text: a non-zero exit means
+      // the sub-command refused, and the caller reads `content` for why.
+      const message = result.stderr || result.stdout || `skill_reader ${command} failed`;
+      return { content: [{ type: 'text', text: message }], details: result, isError: true };
+    }
+    return { content: [{ type: 'text', text: result.stdout }], details: result, isError: false };
   } catch (error: any) {
     return { content: [{ type: 'text', text: `skill_reader ${command} error: ${error.message}` }], details: { error: error.message, command }, isError: true };
   }
 }
 
-function buildDiscoveryOutputWithSkills(command: string, meta: any, skills: string[]): any {
-  const lines: string[] = [`=== ${command} ===`, `Description: ${meta.description}`, '', 'Arguments:'];
-  const schema = meta.schema;
-  if (schema?.properties) {
-    const props = schema.properties as Record<string, any>;
-    Object.entries(props).forEach(([key, prop]) => {
-      const required = schema.required?.includes(key);
-      const type = prop?.type || 'any';
-      const desc = prop.description || '';
-      lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
-    });
-  }
-  if (skills.length > 0) {
-    lines.push('', 'Available skills:');
-    for (const s of skills) lines.push(`  \u2022 ${s}`);
-    const exampleSkill = skills[0];
-    lines.push(`  Example: skill_reader({ command:'read_skill', args:{ skill:'${exampleSkill}' } })`);
-  } else {
-    lines.push('', 'No skills currently available.');
-  }
-  return { content: [{ type: 'text' as const, text: lines.join('\n') }], details: { mode: 'discovery', command, skills }, isError: false };
-}
-
 export function createSkillLoaderTool(): ToolDefinition {
+  const skills = getAvailableSkills();
   return {
     name: "skill_reader",
     label: "Skill Reader",
     description: "Retrieve skill .md content for LLM inspection (does not register with Pi).",
-    promptSnippet: "skill_reader({ command:'read_skill', args:{skill:'<skill-name>'} })",
-    promptGuidelines: [
-      "Commands:",
-      "\u2022 read_skill: Read skill template from skills/ directory",
-      "",
-      "USAGE:",
-      "  skill_reader({ command: 'read_skill', args: {} })",
-      "    \u2192 Lists ALL available skill names (auto-discovered from skills/)",
-      "",
-      "  skill_reader({ command: 'read_skill', args: { skill: '<name>' } })",
-      "    \u2192 Returns FULL skill content as text (no .md extension needed)",
-      "    \u2192 Skill name must match exact directory/file name",
-      "",
-      "CURRENT SKILLS (auto-discovered):",
-      "  analyze-code, refactor-extract, generate-tests, generate-docs,",
-      "  security-audit, performance-optimize, accessibility, best-practices,",
-      "  core-web-vitals, dependency-upgrade, design-an-interface, drizzle,",
-      "  find-skills, forensics, frontend-design, github-workflows, grill-me,",
-      "  handoff, lint, make-interfaces-feel-better, observability, react-best-practices,",
-      "  react-router-framework-mode, review, security-review, spike-wrap-up,",
-      "  tdd, test, userinterface-wiki, verify-before-complete, web-design-guidelines,",
-      "  web-quality-audit, write-docs, write-milestone-brief",
-      "",
-      "WORKFLOW:",
-      "1. Call skill_reader({ command: 'read_skill', args: {} }) to list skills",
-      "2. Pick skill name, call skill_reader({ command: 'read_skill', args: { skill: 'name' } })",
-      "3. READ full content, FOLLOW instructions precisely",
-      "",
-      "BEST FOR: Loading skill instructions BEFORE attempting a task",
-      "NOT FOR: Executing skills (skills are documentation only)",
-      "TIP: Always load skill FIRST - it contains critical steps and output format"
-    ],
+    promptSnippet: getSkillSnippet(skills),
+    promptGuidelines: getSkillPromptGuidelines(skills),
     parameters: getSkillParameters(),
     execute: skillLoaderExecute
   };

@@ -21,6 +21,34 @@ import {
 } from '@earendil-works/pi-coding-agent';
 
 import { defaultAssistantPrompt } from '../prompts/index.js';
+import { detectProjectProfile, writeProjectProfile } from '../project-profile.js';
+// The shared logger, not `extensions/utils/logger.js`: this runs before any
+// extension exists, and the extension logger's console channel reaches stdout,
+// which breaks the `--mode json` contract. The shared logger writes to stderr
+// and is gated at `warn`, so the startup notice is silent by default.
+import { logger } from '../logger.js';
+
+/**
+ * Detect the project profile and record it (never fatal).
+ *
+ * The profile drives the quality thresholds the codebase capabilities apply, so
+ * a project that cannot be classified falls back to the medium defaults rather
+ * than aborting startup.
+ */
+async function detectAndWriteProfile(cwd: string): Promise<void> {
+  try {
+    const profile = await detectProjectProfile(cwd);
+    await writeProjectProfile(profile);
+    logger.info('Project profile detected', {
+      size: profile.size,
+      risk: profile.risk,
+      deployment: profile.deployment,
+      team: profile.team,
+    });
+  } catch (err) {
+    logger.warn('Project profile detection failed', { error: String(err) });
+  }
+}
 
 /** The extension factories of the resource loader. */
 type ExtensionFactories = NonNullable<
@@ -84,6 +112,9 @@ function assembleRuntime(result: CreateAgentSessionResult, services: AgentServic
 export function createRuntimeFactory(): CreateAgentSessionRuntimeFactory {
   return async (options) => {
     const { cwd, agentDir, sessionManager, sessionStartEvent } = options;
+
+    // 1. Detect and record the project profile (for the quality thresholds).
+    await detectAndWriteProfile(cwd);
 
     // Deferred import to avoid circular dependency with extensions registry.
     const { registerAllAddon } = await import('../index.js');

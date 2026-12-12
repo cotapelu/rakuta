@@ -17,112 +17,154 @@
 import { STATUS_MAX_FILES, STATUS_MAX_UNTRACKED } from '../constants.js'
 import type { RtkFilter } from '../applyFilter.js'
 
+interface GitStatusState {
+  branch: string
+  stagedFiles: string[]
+  modifiedFiles: string[]
+  untrackedFiles: string[]
+  staged: number
+  modified: number
+  untracked: number
+  conflicts: number
+}
+
+function initState(): GitStatusState {
+  return {
+    branch: '',
+    stagedFiles: [],
+    modifiedFiles: [],
+    untrackedFiles: [],
+    staged: 0,
+    modified: 0,
+    untracked: 0,
+    conflicts: 0,
+  }
+}
+
+function parsePorcelainLine(raw: string, state: GitStatusState): boolean {
+  if (raw.length < 3 || !/^[ MADRCU?!][ MADRCU?!] /.test(raw)) {
+    return false
+  }
+
+  const x = raw[0]
+  const y = raw[1]
+  const file = raw.slice(3)
+
+  if (raw.slice(0, 2) === '??') {
+    state.untracked++
+    state.untrackedFiles.push(file)
+    return true
+  }
+
+  // Column 1 is the index: any letter that can be staged counts as staged.
+  if ('MADRC'.includes(x)) {
+    state.staged++
+    state.stagedFiles.push(file)
+  } else if (x === 'U') {
+    state.conflicts++
+  }
+
+  // Column 2 is the worktree: modified or deleted but not staged.
+  if (y === 'M' || y === 'D') {
+    state.modified++
+    state.modifiedFiles.push(file)
+  }
+  return true
+}
+
+function parseLongFormLine(raw: string, state: GitStatusState): boolean {
+  const longMatch = raw.match(/^\s*(modified|new file|deleted|renamed|both modified):\s+(.+)$/)
+  if (!longMatch) return false
+
+  const kind = longMatch[1]
+  const path = longMatch[2].trim()
+  if (kind === 'both modified') {
+    state.conflicts++
+  } else if (kind === 'modified' || kind === 'deleted') {
+    state.modified++
+    state.modifiedFiles.push(path)
+  } else if (kind === 'new file' || kind === 'renamed') {
+    state.staged++
+    state.stagedFiles.push(path)
+  }
+  return true
+}
+
+function parseBranchLine(raw: string, state: GitStatusState): boolean {
+  // Long-form branch detection
+  const longBranch = raw.match(/^On branch (\S+)/)
+  if (longBranch) {
+    state.branch = longBranch[1]
+    return true
+  }
+
+  // Porcelain branch header: "## main...origin/main"
+  if (raw.startsWith('##')) {
+    state.branch = raw.replace(/^##\s*/, '')
+    return true
+  }
+
+  return false
+}
+
+function formatFileList(files: string[], maxFiles: number, prefix: string, label: string, count: number): string {
+  let out = `${label}: ${count} files\n`
+  for (const f of files.slice(0, maxFiles)) out += `   ${f}\n`
+  if (files.length > maxFiles) {
+    out += `   ... +${files.length - maxFiles} more\n`
+  }
+  return out
+}
+
+function formatOutput(state: GitStatusState): string {
+  let out = ''
+  if (state.branch) out += `* ${state.branch}\n`
+
+  if (state.staged > 0) {
+    out += formatFileList(state.stagedFiles, STATUS_MAX_FILES, '   ', '+ Staged', state.staged)
+  }
+
+  if (state.modified > 0) {
+    out += formatFileList(state.modifiedFiles, STATUS_MAX_FILES, '   ', '~ Modified', state.modified)
+  }
+
+  if (state.untracked > 0) {
+    out += formatFileList(state.untrackedFiles, STATUS_MAX_UNTRACKED, '   ', '? Untracked', state.untracked)
+  }
+
+  if (state.conflicts > 0) {
+    out += `conflicts: ${state.conflicts} files\n`
+  }
+
+  // An empty status is a fact the model must be told explicitly: silence reads
+  // as "the command failed", and the model then runs status again.
+  if (state.staged === 0 && state.modified === 0 && state.untracked === 0 && state.conflicts === 0) {
+    out += 'clean — nothing to commit\n'
+  }
+
+  return out.replace(/\n+$/, '')
+}
+
 export function gitStatus(input: string): string {
   const lines = input.split('\n')
   if (lines.length === 0 || (lines.length === 1 && !lines[0].trim())) {
     return 'Clean working tree'
   }
 
-  let branch = ''
-  const stagedFiles: string[] = []
-  const modifiedFiles: string[] = []
-  const untrackedFiles: string[] = []
-  let staged = 0
-  let modified = 0
-  let untracked = 0
-  let conflicts = 0
+  const state = initState()
 
   for (const raw of lines) {
     if (!raw.trim()) continue
 
-    // Long-form branch detection (LLM usually sends this, not porcelain)
-    const longBranch = raw.match(/^On branch (\S+)/)
-    if (longBranch) { branch = longBranch[1]; continue }
-
-    // Porcelain branch header: "## main...origin/main"
-    if (raw.startsWith('##')) { branch = raw.replace(/^##\s*/, ''); continue }
-
-    // Porcelain status (2 chars + space + path)
-    if (raw.length >= 3 && /^[ MADRCU?!][ MADRCU?!] /.test(raw)) {
-      const x = raw[0]
-      const y = raw[1]
-      const file = raw.slice(3)
-
-      if (raw.slice(0, 2) === '??') {
-        untracked++
-        untrackedFiles.push(file)
-        continue
-      }
-
-      // Column 1 is the index: any letter that can be staged counts as staged.
-      if ('MADRC'.includes(x)) {
-        staged++
-        stagedFiles.push(file)
-      } else if (x === 'U') {
-        conflicts++
-      }
-
-      // Column 2 is the worktree: modified or deleted but not staged.
-      if (y === 'M' || y === 'D') {
-        modified++
-        modifiedFiles.push(file)
-      }
-      continue
-    }
-
-    // Long form fallback ("modified:   path", "new file:   path", ...)
-    const longMatch = raw.match(/^\s*(modified|new file|deleted|renamed|both modified):\s+(.+)$/)
-    if (longMatch) {
-      const kind = longMatch[1]
-      const path = longMatch[2].trim()
-      if (kind === 'both modified') { conflicts++ }
-      else if (kind === 'modified' || kind === 'deleted') { modified++; modifiedFiles.push(path) }
-      else if (kind === 'new file' || kind === 'renamed') { staged++; stagedFiles.push(path) }
-      continue
-    }
+    if (parseBranchLine(raw, state)) continue
+    if (parsePorcelainLine(raw, state)) continue
+    if (parseLongFormLine(raw, state)) continue
 
     // "Untracked files:" section — gather bare paths after this marker
     // Handled implicitly: plain paths without markers are skipped (safer).
   }
 
-  let out = ''
-  if (branch) out += `* ${branch}\n`
-
-  if (staged > 0) {
-    out += `+ Staged: ${staged} files\n`
-    for (const f of stagedFiles.slice(0, STATUS_MAX_FILES)) out += `   ${f}\n`
-    if (stagedFiles.length > STATUS_MAX_FILES) {
-      out += `   ... +${stagedFiles.length - STATUS_MAX_FILES} more\n`
-    }
-  }
-
-  if (modified > 0) {
-    out += `~ Modified: ${modified} files\n`
-    for (const f of modifiedFiles.slice(0, STATUS_MAX_FILES)) out += `   ${f}\n`
-    if (modifiedFiles.length > STATUS_MAX_FILES) {
-      out += `   ... +${modifiedFiles.length - STATUS_MAX_FILES} more\n`
-    }
-  }
-
-  if (untracked > 0) {
-    out += `? Untracked: ${untracked} files\n`
-    for (const f of untrackedFiles.slice(0, STATUS_MAX_UNTRACKED)) out += `   ${f}\n`
-    if (untrackedFiles.length > STATUS_MAX_UNTRACKED) {
-      out += `   ... +${untrackedFiles.length - STATUS_MAX_UNTRACKED} more\n`
-    }
-  }
-
-  if (conflicts > 0) {
-    out += `conflicts: ${conflicts} files\n`
-  }
-
-  // An empty status is a fact the model must be told explicitly: silence reads
-  // as "the command failed", and the model then runs status again.
-  if (staged === 0 && modified === 0 && untracked === 0 && conflicts === 0) {
-    out += 'clean — nothing to commit\n'
-  }
-
-  return out.replace(/\n+$/, '')
+  return formatOutput(state)
 }
 
 ;(gitStatus as RtkFilter).filterName = 'git-status'

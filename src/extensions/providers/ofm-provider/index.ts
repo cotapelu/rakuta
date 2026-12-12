@@ -36,22 +36,35 @@ import { kiloModels } from './kilo.js'
 import { opencodeModels } from './opencode.js'
 
 /**
- * Register the free lanes and the chains. Registers with static models
- * immediately for fast boot, then refreshes with live data in background.
+ * The live roster of one lane, or the offline snapshot when the listing does
+ * not answer. The factory waits on this (pi waits for the factory), so both
+ * `pi --list-models` and startup model selection see the fresh roster.
+ */
+async function liveOrStatic(live: () => Promise<any[]>, fallback: () => any[]): Promise<any[]> {
+  try {
+    const models = await live()
+    return models.length > 0 ? models : fallback()
+  } catch {
+    return fallback()
+  }
+}
+
+/**
+ * Register the free lanes and the chains. The rosters are fetched live (the
+ * offline snapshot covers a machine with no route upstream), then the chains
+ * are registered against them.
  */
 export default async function (pi: any) {
-  // Register immediately with static models (no network wait)
-  pi.registerProvider(KILO_ID, kiloProvider({ models: staticKiloModels() }))
-  pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: staticOpencodeModels() }))
+  const [kilo, opencode] = await Promise.all([
+    liveOrStatic(kiloModels, staticKiloModels),
+    liveOrStatic(opencodeModels, staticOpencodeModels),
+  ])
+  pi.registerProvider(KILO_ID, kiloProvider({ models: kilo }))
+  pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: opencode }))
 
   // Load chains and register
   const chains = readChains()
   registerChains(pi, chains)
-
-  // Kick off background fetches for live models (non-blocking)
-  // The roster's refreshModels will handle updating with live data
-  void kiloModels().catch(() => {})
-  void opencodeModels().catch(() => {})
 
   // The first time these lanes appear on this machine, say what they cost. A
   // session_start handler rather than the factory: the factory cannot show UI,

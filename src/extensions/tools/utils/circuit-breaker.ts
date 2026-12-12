@@ -99,24 +99,14 @@ export function createCircuitBreaker(options?: CircuitBreakerOptions): CircuitBr
   return new CircuitBreaker(options);
 }
 
-/**
- * Singleton breaker shared across calls.
- *
- * A breaker constructed per call never accumulates failures — and a breaker
- * that never trips is a breaker that does nothing. `safe_edit` builds a fresh
- * one per run today; this is the seam for it, and for any other caller whose
- * failures have to be visible across invocations, to share state instead.
- * `resetGlobalCircuitBreaker` exists so a test can start from a closed circuit.
- */
+// Singleton instance for shared state across calls
 let globalCircuitBreaker: CircuitBreaker | null = null;
-
 export function getGlobalCircuitBreaker(options?: CircuitBreakerOptions): CircuitBreaker {
   if (!globalCircuitBreaker) {
     globalCircuitBreaker = new CircuitBreaker(options);
   }
   return globalCircuitBreaker;
 }
-
 export function resetGlobalCircuitBreaker(): void {
   globalCircuitBreaker = null;
 }

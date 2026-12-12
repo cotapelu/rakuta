@@ -102,8 +102,11 @@ export function autoDetectFilter(text: string): RtkFilter | null {
   // Cursor Glob search list header
   if (SEARCH_LIST_HEADER_RE.test(head)) return searchList
 
-  // Line-numbered file dump ("  N|content") — fire only if many lines match
-  if (lines.length >= SMART_TRUNCATE_MIN_LINES && isLineNumbered(lines)) {
+  // Line-numbered file dump ("  N|content") — fire only if many lines match.
+  // The gate counts the WHOLE blob: `lines` comes from the detect window, so
+  // gating on it made this branch unreachable for any real dump — a 250-line
+  // numbered file already exceeds the 1024-char window (finding N-92).
+  if (text.split('\n').length >= SMART_TRUNCATE_MIN_LINES && isLineNumbered(lines)) {
     return readNumbered
   }
 

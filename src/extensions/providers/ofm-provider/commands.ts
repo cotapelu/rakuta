@@ -28,6 +28,9 @@ import { readSaver, writeSaver } from './saver-store.js'
 import { allSavings } from './saver-stats.js'
 import { describeSavings } from './token-saver/index.js'
 import { CAVEMAN_LEVELS, OFF, PONYTAIL_LEVELS } from './token-saver/prompts.js'
+import { createLogger } from '../../utils/logger.js'
+
+const log = createLogger('ofm-provider')
 import { kiloModels, kiloProvider, PROVIDER_ID as KILO_ID } from './kilo.js'
 import { opencodeModels, opencodeProvider, PROVIDER_ID as OPENECODE_ID } from './opencode.js'
 import { describeChains, registerChain, registerChains, resolveLink, unregisterChain } from './runtime.js'
@@ -164,7 +167,11 @@ async function editChain(state: OfmCommandState, words: string[], notify: (messa
   const target = findChain(state, query, notify)
   if (target === undefined) return
   if (!state.ctx.hasUI) {
-    notify('the chain editor needs an interactive session; use /ofm chain set <id> links|strategy|sticky, or edit ~/.our-free-model/chains.json')
+    const hint = 'the chain editor needs an interactive session; use /ofm chain set <id> links|strategy|sticky, or edit ~/.our-free-model/chains.json'
+    // The hint goes to the log as well as the notify helper (which is gated on
+    // hasUI): a headless session is exactly the one that would swallow it.
+    log.info(hint)
+    notify(hint)
     return
   }
   const collected = await collectEdits(state.ctx, target)

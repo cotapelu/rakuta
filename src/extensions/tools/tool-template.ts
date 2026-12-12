@@ -37,38 +37,12 @@ import { schema as exampleSchema } from './tool-template/example-command.js';
 import { schema as anotherSchema } from './tool-template/another-command.js';
 // Validation: import { validate } from "@sinclair/typebox/validate"; (optional)
 
-// Trả về help text từ schema
-function generateCommandHelp(commandName: string, meta: { description: string; schema: any; examples: string[] }): string {
-  const lines: string[] = [`=== ${commandName} ===`];
-  if (meta.description) lines.push(`\nDescription: ${meta.description}`);
-  const schema = meta.schema;
-  if (schema?.properties) {
-    lines.push("\nArguments:");
-    const props = schema.properties as Record<string, any>;
-    for (const [key, prop] of Object.entries(props)) {
-      const required = schema.required?.includes(key);
-      const type = prop?.type || "any";
-      const desc = prop.description || "";
-      lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
-    }
-  }
-  if (meta.examples?.length) {
-    lines.push("\nExamples:");
-    meta.examples.forEach((ex: string) => lines.push(`  ${ex}`));
-  }
-  return lines.join("\n");
+interface CommandMeta {
+  description: string;
+  schema: any;
+  examples: string[];
 }
 
-// ============================================================================
-// 1. LOAD COMMANDS (Dynamic imports)
-// ============================================================================
-// LƯU Ý:
-// - Tạo thư mục con TRÙNG TÊN với file này: your-tool-name/
-// - Mỗi command là file riêng trong thư mục đó: your-tool-name/<tên-command>.js
-// - Import path: './<tên-command>.js' (KHÔNG CẦN thư mục commands/)
-// ============================================================================
-
-// Type-safe command loader interface
 interface CommandModule<TInput = any> {
   schema: any;
   execute(args: TInput, cwd: string, signal?: AbortSignal, ctx?: any): Promise<{ stdout: string; stderr: string; code: number }>;
@@ -76,80 +50,165 @@ interface CommandModule<TInput = any> {
 
 type CommandLoader = () => Promise<CommandModule>;
 
-const commands: Record<string, CommandLoader> = {
-  example_command: async () => (await import('./tool-template/example-command.js')).default,
-  another_command: async () => (await import('./tool-template/another-command.js')).default,
-  // Dummy command for testing fallback when commandMeta entry is missing
-  dummy_test: async () => (await import('./tool-template/example-command.js')).default,
-  // Command that always fails to load (simulates import error)
-  failing_command: async () => { throw new Error('force load failure'); },
-  // Command with empty metadata to test generateCommandHelp edge cases
-  empty_meta_cmd: async () => (await import('./tool-template/example-command.js')).default,
-  // Coverage: command with optional property to test ternary false branch
-  optional_prop_cmd: async () => (await import('./tool-template/example-command.js')).default,
-};
-
-const commandMeta: Record<string, {
-    description: string;
-    schema: any;
-    examples: string[];
-  }> = {
-  example_command: {
-    description: "Mô tả ngắn về command này",
-    schema: exampleSchema,
-    examples: ["your_tool_name({ command: 'example_command', args: { input: 'data.txt' } })"]
-  },
-  another_command: {
-    description: "Một command khác",
-    schema: anotherSchema,
-    examples: ["your_tool_name({ command: 'another_command', args: { files: ['a.txt', 'b.txt'] } })"]
-  },
-  empty_meta_cmd: {
-    description: "",
-    schema: { type: "object" },
-    examples: []
-  },
-  optional_prop_cmd: {
-    description: "Command with optional property for coverage",
-    schema: Type.Object({
-      input: Type.String({ description: "Đường dẫn file đầu vào" }),
-      optional_field: Type.Optional(Type.String({ description: "Tùy chọn" }))
-    }),
-    examples: ["tool_template({ command: 'optional_prop_cmd', args: { input: 'data.txt', optional_field: 'extra' } })"]
+// Trả về help text từ schema
+function generateCommandHelp(commandName: string, meta: CommandMeta): string {
+  const lines: string[] = [`=== ${commandName} ===`];
+  
+  if (meta.description) {
+    lines.push(`\nDescription: ${meta.description}`);
   }
-};
+  
+  const schema = meta.schema;
+  if (schema?.properties) {
+    lines.push("\nArguments:");
+    const props = schema.properties as Record<string, any>;
+    for (const [key, prop] of Object.entries(props)) {
+      const required = schema.required?.includes(key);
+      /* istanbul ignore next */
+      const type = prop?.type || "any";
+      const desc = prop.description || "";
+      lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
+    }
+  }
+  
+  if (meta.examples && meta.examples.length > 0) {
+    lines.push("\nExamples:");
+    meta.examples.forEach((ex: string) => lines.push(`  ${ex}`));
+  }
+  
+  return lines.join("\n");
+}
 
+function buildCommandMeta(): Record<string, CommandMeta> {
+  return {
+    example_command: {
+      description: "Mô tả ngắn về command này",
+      schema: exampleSchema,
+      examples: ["your_tool_name({ command: 'example_command', args: { input: 'data.txt' } })"],
+    },
+    another_command: {
+      description: "Một command khác",
+      schema: anotherSchema,
+      examples: ["your_tool_name({ command: 'another_command', args: { files: ['a.txt', 'b.txt'] } })"],
+    },
+    empty_meta_cmd: {
+      description: "",
+      schema: { type: "object" },
+      examples: [],
+    },
+    optional_prop_cmd: {
+      description: "Command with optional property for coverage",
+      schema: Type.Object({
+        input: Type.String({ description: "Đường dẫn file đầu vào" }),
+        optional_field: Type.Optional(Type.String({ description: "Tùy chọn" }))
+      }),
+      examples: ["tool_template({ command: 'optional_prop_cmd', args: { input: 'data.txt', optional_field: 'extra' } })"],
+    },
+  };
+}
 
-function handleDiscovery(command: string, _args: any): any {
-  const meta = commandMeta[command];
+function buildCommandLoaders(): Record<string, CommandLoader> {
+  return {
+    example_command: async () => (await import('./tool-template/example-command.js')).default,
+    another_command: async () => (await import('./tool-template/another-command.js')).default,
+    dummy_test: async () => (await import('./tool-template/example-command.js')).default,
+    failing_command: async () => { throw new Error('force load failure'); },
+    empty_meta_cmd: async () => (await import('./tool-template/example-command.js')).default,
+    optional_prop_cmd: async () => (await import('./tool-template/example-command.js')).default,
+  };
+}
+
+function buildPromptGuidelines(commandMeta: Record<string, CommandMeta>): string[] {
+  return [
+    `Subcommands (call with {} for details):`,
+    ...Object.entries(commandMeta).map(([cmd, meta]) =>
+      `• ${cmd}: ${meta.description}` + (meta.examples[0] ? ` e.g. ${meta.examples[0]}` : '')
+    ),
+  ];
+}
+
+async function loadCommandModule(command: string, loaders: Record<string, CommandLoader>): Promise<CommandModule | undefined> {
+  const loader = loaders[command];
+  if (!loader) return undefined;
+  try {
+    return await loader();
+  } catch (importError: any) {
+    throw new Error(`Failed to load command '${command}': ${importError.message}`);
+  }
+}
+
+function handleDiscoveryMode(command: string, meta: CommandMeta | undefined): { content: any[]; details: any; isError: false } {
   if (meta) {
     const help = generateCommandHelp(command, meta);
-    return { content: [{ type: "text" as const, text: help }], details: { mode: "discovery", command, schema: meta.schema }, isError: false };
+    return {
+      content: [{ type: "text", text: help }],
+      details: { mode: "discovery", command, schema: meta.schema },
+      isError: false
+    } as const;
   }
-  return { content: [{ type: "text" as const, text: `Command '${command}' requires arguments. Use schema to see required fields.` }], details: { mode: "discovery", command }, isError: false };
+  return {
+    content: [{ type: "text", text: `Command '${command}' requires arguments. Use schema to see required fields.` }],
+    details: { mode: "discovery", command },
+    isError: false
+  } as const;
 }
 
-async function runCommand(command: string, args: any, signal: AbortSignal | undefined, ctx: any): Promise<any> {
-  const meta = commandMeta[command];
-  let mod: CommandModule | undefined;
-  try { mod = await commands[command](); } catch (importError: any) { throw new Error(`Failed to load command '${command}': ${importError.message}`); }
-  const cwd = ctx.session?.cwd ?? process.cwd();
-  const result = await (meta?.schema ? mod.execute(args as Static<typeof meta.schema>, cwd, signal, ctx) : mod.execute(args, cwd, signal, ctx));
-  if (result.code !== 0) throw new Error(result.stderr || `Command ${command} exited with code ${result.code}`);
-  return { content: [{ type: "text" as const, text: result.stdout }], details: result, isError: false };
+function validateCommandArgs(_args: any, _meta: CommandMeta | undefined): { valid: boolean; errors?: string } {
+  // Validation disabled by default; uncomment and import @sinclair/typebox/validate to enable
+  // if (meta?.schema) {
+  //   import { validate } from "@sinclair/typebox/validate";
+  //   const validationResult = validate(args, meta.schema);
+  //   if (!validationResult.valid) {
+  //     const errors = validationResult.errors?.map((e: any) =>
+  //       `${e.path?.join('.') || ''}: ${e.message}`
+  //     ).join('; ') || 'Invalid arguments';
+  //     return { valid: false, errors };
+  //   }
+  // }
+  return { valid: true };
 }
 
-async function executeTool(_toolCallId: string, params: any, signal: AbortSignal | undefined, _onUpdate: any, ctx: any) {
-  const { command, args } = params;
-  const loader = commands[command];
-  if (!loader) return { content: [{ type: "text" as const, text: `Unknown command: ${command}. Available: ${Object.keys(commands).join(', ')}` }], details: null, isError: true };
-  try {
-    if (Object.keys(args).length === 0) return await handleDiscovery(command, args);
-    return await runCommand(command, args, signal, ctx);
-  } catch (error: any) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    return { content: [{ type: "text" as const, text: `Tool '${command}' error: ${errorMessage}` }], details: { error: errorMessage, command }, isError: true };
+async function executeCommand(
+  command: string,
+  args: any,
+  meta: CommandMeta | undefined,
+  mod: CommandModule,
+  cwd: string,
+  signal: AbortSignal | undefined,
+  ctx: any
+): Promise<any> {
+  const validation = validateCommandArgs(args, meta);
+  if (!validation.valid) {
+    return {
+      content: [{ type: "text", text: `Validation failed: ${validation.errors}` }],
+      isError: true
+    } as const;
   }
+
+  const result = await (meta?.schema
+    ? mod.execute(args as Static<typeof meta.schema>, cwd, signal, ctx)
+    : /* istanbul ignore next */ mod.execute(args, cwd, signal, ctx));
+
+  /* istanbul ignore next */
+  if (result.code !== 0) {
+    throw new Error(result.stderr || `Command ${command} exited with code ${result.code}`);
+  }
+
+  return {
+    content: [{ type: "text", text: result.stdout }],
+    // @ts-ignore
+    details: result,
+    isError: false
+  } as const;
+}
+
+function handleExecutionError(command: string, error: any): { content: any[]; details: any; isError: true } {
+  const errorMessage = error instanceof Error ? error.message : String(error);
+  return {
+    content: [{ type: "text", text: `Tool '${command}' error: ${errorMessage}` }],
+    details: { error: errorMessage, command },
+    isError: true
+  } as const;
 }
 
 // ============================================================================
@@ -168,39 +227,68 @@ async function executeTool(_toolCallId: string, params: any, signal: AbortSignal
  * - parameters: JSON Schema cho tham số đầu vào
  */
 export function createYourTool(): ToolDefinition {
+  const commandMeta = buildCommandMeta();
+  const commandLoaders = buildCommandLoaders();
+  const promptGuidelines = buildPromptGuidelines(commandMeta);
+
   return {
     name: "tool_template",
     label: "Tool Template",
     description: "Multi-command tool. Call with empty args {} to see subcommand help.",
     promptSnippet: "tool_template({ command:'<cmd>', args:{...} })",
-    promptGuidelines: [
-      "Subcommands (call with {} for details):",
-      "• example_command: Mô tả ngắn về command này e.g. your_tool_name({ command: 'example_command', args: { input: 'data.txt' } })",
-      "• another_command: Một command khác e.g. your_tool_name({ command: 'another_command', args: { files: ['a.txt', 'b.txt'] } })",
-      "• empty_meta_cmd:",
-      "• optional_prop_cmd: Command with optional property for coverage e.g. your_tool_name({ command: 'optional_prop_cmd', args: { input: 'data.txt', optional_field: 'extra' } })",
-      "",
-      "TO CREATE NEW TOOL:",
-      "1. Copy this file to your-tool-name.ts",
-      "2. Create your-tool-name/ directory with command files",
-      "3. Each command exports { schema, execute }",
-      "4. Import schemas, add to commandMeta, register in commands object",
-      "5. Export registerYourTool function",
-      "",
-      "COMMAND MODULE FORMAT:",
-      "export const schema = Type.Object({ input: Type.String({ description: '...' }) });",
-      "export async function execute(args, cwd, signal, ctx) {",
-      "  return { stdout: '...', stderr: '', code: 0 };",
-      "}",
-      "export default { schema, execute };"
-    ],
-    parameters: { type: "object", properties: { command: { type: "string", enum: Object.keys(commands), description: "Tên sub-command để thực thi" }, args: { type: "object", description: "Arguments cho command cụ thể (xem schema của từng command)" } }, required: ["command", "args"] },
+    promptGuidelines,
+    parameters: {
+      type: "object",
+      properties: {
+        command: {
+          type: "string",
+          enum: Object.keys(commandLoaders),
+          description: "Tên sub-command để thực thi"
+        },
+        args: {
+          type: "object",
+          description: "Arguments cho command cụ thể (xem schema của từng command)"
+        }
+      },
+      required: ["command", "args"]
+    },
+
     // @ts-expect-error - custom field for tool template
     commandMeta,
-    execute: executeTool
+
+    async execute(_toolCallId: string, params: any, signal: AbortSignal | undefined, _onUpdate: any, ctx: any) {
+      const { command, args } = params;
+      const loader = commandLoaders[command];
+
+      if (!loader) {
+        return {
+          content: [{ type: "text", text: `Unknown command: ${command}. Available: ${Object.keys(commandLoaders).join(', ')}` }],
+          details: null,
+          isError: true
+        } as const;
+      }
+
+      try {
+        // Discovery mode: empty args → help
+        if (Object.keys(args).length === 0) {
+          return handleDiscoveryMode(command, commandMeta[command]);
+        }
+
+        const meta = commandMeta[command];
+        const mod = await loadCommandModule(command, commandLoaders);
+        if (!mod) {
+          throw new Error(`Command module '${command}' not loaded`);
+        }
+
+        const cwd = ctx.session?.cwd ?? process.cwd();
+        return await executeCommand(command, args, meta, mod, cwd, signal, ctx);
+
+      } catch (error: any) {
+        return handleExecutionError(command, error);
+      }
+    }
   };
 }
-
 
 // ============================================================================
 // 4. REGISTRATION

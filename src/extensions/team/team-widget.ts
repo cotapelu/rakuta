@@ -44,7 +44,7 @@ function getState(ctx: ExtensionContext): TeamWidgetSessionState | undefined {
   return ctx[TEAM_WIDGET_STATE];
 }
 
-function ensureState(ctx: ExtensionContext): TeamWidgetSessionState {
+export function ensureState(ctx: ExtensionContext): TeamWidgetSessionState {
   let state = getState(ctx);
   if (!state) {
     state = { enabled: true, ctx: ctx, intervalId: null };
@@ -54,11 +54,28 @@ function ensureState(ctx: ExtensionContext): TeamWidgetSessionState {
   return state;
 }
 
-function buildTeamLines(ui: ExtensionUIContext, teamId: string, status: TeamStatus): string[] {
+/** The widget's own title line. */
+export function buildHeaderLines(theme: ExtensionUIContext["theme"]): string[] {
+  return [theme.fg("accent", "👥 Team").bold(), ""];
+}
+
+/**
+ * The block for one team: its short id, task progress and agent census.
+ *
+ * Four lines rather than one: a single dense line forces the reader to parse
+ * two ratios out of one string, and the widget is read at a glance.
+ */
+export function buildTeamLines(ui: ExtensionUIContext, teamId: string, status: TeamStatus): string[] {
   const shortId = teamId.slice(-6);
+  const lines: string[] = [];
+  lines.push(ui.theme.fg("accent", `Team ${shortId}`));
+  lines.push(`  Tasks: ${status.completedTasks}/${status.totalTasks} (pending: ${status.pendingTasks}, failed: ${status.failedTasks})`);
   const agentCount = status.agents.length;
+  const idleAgents = status.agents.filter((a: AgentStatus) => a.status === 'idle').length;
   const workingAgents = status.agents.filter((a: AgentStatus) => a.status === 'working' || a.status === 'in_progress').length;
-  return [ui.theme.fg("accent", `👥 Team ${shortId}`) + `  ${status.completedTasks}/${status.totalTasks} done  ${workingAgents}/${agentCount} working`];
+  lines.push(`  Agents: ${agentCount} (idle: ${idleAgents}, working: ${workingAgents})`);
+  lines.push(""); // spacer
+  return lines;
 }
 
 function processTeams(ui: ExtensionUIContext, teams: Map<string, AgentTeam>, lines: string[]): Promise<void> {
@@ -80,13 +97,15 @@ function processTeams(ui: ExtensionUIContext, teams: Map<string, AgentTeam>, lin
   });
 }
 
-function refreshWidget(ui: ExtensionUIContext): Promise<void> {
+export function refreshWidget(ui: ExtensionUIContext): Promise<void> {
   return new Promise((resolve) => {
     try {
       const registry = TeamRegistry.getInstance();
       const teams = registry.getAll();
-      const lines: string[] = [];
+      const lines: string[] = [...buildHeaderLines(ui.theme)];
       if (teams.size === 0) {
+        // No active teams — the header alone is not a widget, so the slot is
+        // cleared rather than left showing a title with nothing under it.
         ui.setWidget("team", undefined);
         resolve();
         return;
@@ -98,7 +117,7 @@ function refreshWidget(ui: ExtensionUIContext): Promise<void> {
   });
 }
 
-function startWidget(ctx: ExtensionContext) {
+export function startWidget(ctx: ExtensionContext) {
   const state = ensureState(ctx);
   // Prevent double start
   if (state.intervalId) return;
@@ -114,7 +133,7 @@ function startWidget(ctx: ExtensionContext) {
   }, 2000);
 }
 
-function stopWidget(state: TeamWidgetSessionState) {
+export function stopWidget(state: TeamWidgetSessionState) {
   if (state.intervalId) {
     clearInterval(state.intervalId);
     state.intervalId = null;

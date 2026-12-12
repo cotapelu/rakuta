@@ -202,45 +202,44 @@ function formatType(type: any): string {
 }
 
 function getExampleValue(prop: any, parentDescription: string = ""): any {
+  // Direct example in prop?
   if (prop.example !== undefined) return prop.example;
+  // Default value?
   if (prop.default !== undefined) return prop.default;
   const description = prop.description || parentDescription;
   const type = prop.type;
-  const handlers: Record<string, () => any> = {
-    string: () => getStringExample(prop, description),
-    number: () => 0,
-    boolean: () => getBooleanExample(description),
-    array: () => getArrayExample(prop, description),
-    object: () => (prop.properties ? getObjectExample(prop, description) : undefined)
-  };
-  const handler = handlers[type];
-  if (handler) return handler();
+  if (type === "string") return getStringExample(prop, description);
+  if (type === "number") return 0;
+  if (type === "boolean") return getBooleanExample(description);
+  if (type === "array") return getArrayExample(prop, description);
+  if (type === "object" && prop.properties) return getObjectExample(prop, description);
   return undefined;
 }
 
+const STRING_EXAMPLE_PATTERNS: Array<{ pattern: RegExp; example: string }> = [
+  { pattern: /file|path|\.ts|\.js/i, example: "src/example.test.ts" },
+  { pattern: /name/i, example: "example" },
+  { pattern: /url|link|http/i, example: "https://example.com" },
+  { pattern: /email/i, example: "user@example.com" },
+  { pattern: /directory|folder/i, example: "./src" },
+  { pattern: /branch/i, example: "main" },
+  { pattern: /commit/i, example: "HEAD" },
+];
+
 function getStringExample(prop: any, description: string): any {
+  // Try enum first
   if (prop.enum && prop.enum.length > 0) return prop.enum[0];
-
-  const lowerDesc = description.toLowerCase();
-  const patterns: Array<{ keywords: string[]; example: any }> = [
-    { keywords: ['file', 'path', '.ts', '.js'], example: 'src/example.test.ts' },
-    { keywords: ['name'], example: 'example' },
-    { keywords: ['url', 'link', 'http'], example: 'https://example.com' },
-    { keywords: ['email'], example: 'user@example.com' },
-    { keywords: ['directory', 'folder'], example: './src' },
-    { keywords: ['branch'], example: 'main' },
-    { keywords: ['commit'], example: 'HEAD' }
-  ];
-
-  for (const { keywords, example } of patterns) {
-    if (keywords.some(k => lowerDesc.includes(k))) {
-      return example;
-    }
+  // Context-aware examples from description
+  for (const { pattern, example } of STRING_EXAMPLE_PATTERNS) {
+    if (pattern.test(description)) return example;
   }
-  return 'example';
+  return "example";
 }
 
 function getBooleanExample(description: string): boolean {
+  // Common boolean defaults from description. Case-insensitive: a schema
+  // author may write "Enable watching", "Watch mode" or "watch mode" for the
+  // same intent, and the example must read the same either way.
   const lower = description.toLowerCase();
   if (lower.includes("enable") || lower.includes("watch") || lower.includes("verbose")) return true;
   if (lower.includes("dry run") || lower.includes("quiet")) return false;
@@ -285,3 +284,4 @@ export function extractMinimalParams(schema: any): Record<string, any> {
 
 export default generateCapabilityGuidelines;
 export { getExampleValue };
+

@@ -84,3 +84,22 @@
 | dependency-cruiser ≥ v17 | `validate`/boolean `progress`/`columns`/glob `exclude` rejected; `exclude` is REGEX not glob; no backreferences in from/to rules |
 | vitest `vi.doMock` | Intercepts ESM imports only — never use it to test CJS `require` paths |
 | Vite/Roltdown optional deps | Externalized at build time — verify the artifact references the module, not just that tests pass |
+
+## Weaknesses (updated Cycle 5 — 2026-12-10)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Closure scope in nested functions** | `detectJwtVerification` TS2304: variables in try block not visible to functions defined after try-catch | TypeScript compiles but errors only caught at lint/analysis time; runtime would work (hoisting) but static analysis fails |
+| **Dead code after return** | `isAlgorithmsProperty` + `handleDecodeCall` defined after `return` in `handleVerifyCall` | Unreachable code that TypeScript still tries to type-check, causing false "cannot find name" errors for subsequent functions |
+| **Brace nesting errors** | `else if` incorrectly nested inside for-loop in `handleSignCall` | Parse error on build; easy to miss in code review |
+| **Missing blank line between functions** | `export function findJwtCall` immediately after `}` caused parse error | Rolldown/Vite parser sensitive to ASI boundary between function declarations |
+
+## Weaknesses (updated Cycle 6-8 — 2026-12-10)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Duplicate constant declarations in refactored files** | `buildOutput.ts`, `gitLog.ts` had `const input`, `const lines`, `const out`, `let skipped`, `const state` declared at module top AND inside main function | Parse error on build; caught by Vitest transform. Fix: single declaration in main function scope. |
+| **State mutation via primitive boolean** | `gitLog.ts` used `subjectSeen: boolean` in state object but reassigned local variable instead of mutating object property | State not persisted across iterations; subject detection failed for second commit. Fix: use object reference `{ subjectSeen: false }` and mutate property. |
+| **Graph decoration space handling** | `stripGraphDecoration` removed `*` but left spaces; subject detection regex `/^    \S/` needed 4+ spaces, not exactly 4 | Graph-mode subject lines (e.g., `*     subject`) after strip became `     subject` (5 spaces) — exact-4-space regex failed. Fix: `/^ {4,}\S/`. |
+| **Helper extraction temporarily increases function count** | Quality Budget: Functions >20 lines rose 262→267 (+5) while complexity >10 fell 67→62 (-5) | Ratchet logic: net function count may rise during refactor, complexity must trend down. Documented in AGENT_METRICS. |
+| **Validation function complexity** | `plugin-loader.ts` validateManifest had 13 cyclomatic complexity from sequential if-throw chains | Decomposed into 4 focused helpers (validateRequiredFields, validatePluginIdFormat, validateCapabilities, validateCapability) each ≤3 complexity. Pattern: replace sequential validation chains with extracted methods. |

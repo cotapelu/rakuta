@@ -1,0 +1,66 @@
+{
+  "id": "system",
+  "name": "System Tools",
+  "description": "System metrics and diagnostics",
+  "version": "1.0.0",
+  "tags": [
+    "system",
+    "metrics"
+  ],
+  "capabilities": [
+    {
+      "id": "metrics",
+      "name": "System Metrics",
+      "description": "Show system usage statistics (memory, uptime, session info)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "execute": "capabilities/metrics.ts",
+      "renderer": null,
+      "promptGuidelines": [
+        "Use system.metrics to see system health and performance stats.",
+        "Example: { capability: 'system.metrics', params: {} }"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "audit",
+      "name": "System Audit",
+      "description": "Perform a basic system audit: lint, security, typecheck",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "execute": "capabilities/audit.ts",
+      "renderer": null,
+      "promptGuidelines": [
+        "Use system.audit for a basic lint / security / typecheck pass over the project.",
+        "Example: { capability: 'system.audit', params: {} }"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "health",
+      "name": "System Health",
+      "description": "Perform basic health checks: Node.js runtime, memory usage, uptime",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "execute": "capabilities/health.ts",
+      "renderer": null,
+      "promptGuidelines": [
+        "Use system.health to check Node.js runtime, memory usage and uptime.",
+        "Example: { capability: 'system.health', params: {} }"
+      ],
+      "dependencies": []
+    }
+  ],
+  "settings": {
+    "enabledByDefault": true
+  }
+}

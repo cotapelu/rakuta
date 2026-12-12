@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * Team Ops Renderer
  *
@@ -8,7 +9,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { registerMessageRenderer } from "./registration.js";
+import { ICONS } from "../utils/icons.js";
 
 interface TeamStatusDetails {
   teamId: string;
@@ -26,9 +27,11 @@ interface TeamMessage {
   timestamp: string;
 }
 
-/** Number of messages listed before the output is truncated. */
-const MAX_LISTED_MESSAGES = 10;
+// interface WorkspaceEntry unused - removed
 
+/**
+ * Register the team_ops renderer.
+ */
 function renderGetTeamStatus(details: any, _theme: any): string[] {
   const status = details as TeamStatusDetails;
   const lines: string[] = [];
@@ -50,11 +53,11 @@ function renderGetMessages(details: any, theme: any): string[] {
   const messages = details.messages as TeamMessage[] || [];
   const lines: string[] = [];
   lines.push(`\nMessages (${messages.length}):`);
-  for (const msg of messages.slice(0, MAX_LISTED_MESSAGES)) {
+  for (const msg of messages.slice(0, 10)) {
     lines.push(`  [${msg.channel}] ${theme.fg("accent", msg.from)}: ${msg.content.substring(0, 60)}${msg.content.length > 60 ? '...' : ''}`);
   }
-  if (messages.length > MAX_LISTED_MESSAGES) {
-    lines.push(`  ${theme.fg("dim", `...and ${messages.length - MAX_LISTED_MESSAGES} more.`)}`);
+  if (messages.length > 10) {
+    lines.push(`  ${theme.fg("dim", `...and ${messages.length - 10} more.`)}`);
   }
   return lines;
 }
@@ -71,22 +74,22 @@ function renderWorkspaceRead(details: any, theme: any): string[] {
 }
 
 function renderWorkspaceWrite(details: any, theme: any): string[] {
-  return [`\n${theme.fg("success", "✓ Wrote to workspace")}: ${details.key}`];
+  return [`\n${theme.fg("success", ICONS.success + " Wrote to workspace")}: ${details.key}`];
 }
 
 function renderSendMessage(details: any, theme: any): string[] {
-  return [`\n${theme.fg("success", "✓ Message sent")} to ${details.channel || 'team.chat'}`];
+  return [`\n${theme.fg("success", ICONS.success + " Message sent")} to ${details.channel || 'team.chat'}`];
 }
 
 function renderClaimTask(details: any, theme: any): string[] {
   if (details.taskIndex !== undefined) {
-    return [`\n${theme.fg("success", "✓ Claimed task")} #${details.taskIndex}`];
+    return [`\n${theme.fg("success", ICONS.success + " Claimed task")} #${details.taskIndex}`];
   }
   return [`\n${theme.fg("warning", "No tasks available")}`];
 }
 
 function renderCompleteTask(details: any, theme: any): string[] {
-  return [`\n${theme.fg("success", "✓ Completed task")} #${details.taskIndex}`];
+  return [`\n${theme.fg("success", ICONS.success + " Completed task")} #${details.taskIndex}`];
 }
 
 function renderReleaseTask(details: any, theme: any): string[] {
@@ -94,54 +97,55 @@ function renderReleaseTask(details: any, theme: any): string[] {
 }
 
 function renderUpdateStatus(details: any, theme: any): string[] {
-  return [`\n${theme.fg("accent", "● Status updated")}: ${details.status}`];
-}
-
-/** The renderer for every supported team operation. */
-const TEAM_RENDERERS: Record<string, (details: any, theme: any) => string[]> = {
-  get_team_status: renderGetTeamStatus,
-  get_messages: renderGetMessages,
-  workspace_read: renderWorkspaceRead,
-  workspace_write: renderWorkspaceWrite,
-  send_message: renderSendMessage,
-  claim_task: renderClaimTask,
-  complete_task: renderCompleteTask,
-  release_task: renderReleaseTask,
-  update_status: renderUpdateStatus,
-};
-
-/** Header and tool message of a team operation. */
-function renderTeamHeader(msg: any, theme: any): string[] {
-  const lines: string[] = [theme.fg("accent", "👥 Team Ops").bold()];
-  const contentText = msg.content?.[0]?.text || "";
-  if (contentText && !contentText.includes("❌")) {
-    lines.push(`\n${theme.fg("text", contentText)}`);
-  }
-  return lines;
-}
-
-/** The body of a team operation, selected by its action. */
-function renderTeamAction(details: any, theme: any): string[] {
-  const renderer = TEAM_RENDERERS[details.action];
-  if (!renderer) {
-    return [`\n${theme.fg("warning", `Unknown action: ${details.action}`)}`];
-  }
-  return renderer(details, theme);
+  return [`\n${theme.fg("accent", ICONS.statusUpdated + " Status updated")}: ${details.status}`];
 }
 
 export function registerTeamOpsRenderer(api: ExtensionAPI): void {
-  registerMessageRenderer(api, "team_ops_result", (msg: any, _options, theme) => {
+  if (typeof api.registerMessageRenderer !== 'function') {
+    return;
+  }
+
+  api.registerMessageRenderer("team_ops_result", (msg: any, options, theme) => {
+    // @ts-ignore
     const details = msg.details;
     if (!details) {
       return new Text("👥 Team operation");
     }
 
-    const lines = renderTeamHeader(msg, theme);
+    const lines: string[] = [];
+
+    // Header
+    lines.push(theme.fg("accent", "👥 Team Ops").bold());
+
+    // Action from content
+    const contentText = msg.content?.[0]?.text || "";
+    if (contentText && !contentText.includes("❌")) {
+      lines.push(`\n${theme.fg("text", contentText)}`);
+    }
+
+    // Error handling
     if (details.error || msg.isError) {
       lines.push(`\n${theme.fg("error", `❌ ${details.error || "Error occurred"}`)}`);
       return new Text(lines.join("\n"));
     }
-    lines.push(...renderTeamAction(details, theme));
+
+    const renderers: Record<string, (d: any, t: any) => string[]> = {
+      get_team_status: renderGetTeamStatus,
+      get_messages: renderGetMessages,
+      workspace_read: renderWorkspaceRead,
+      workspace_write: renderWorkspaceWrite,
+      send_message: renderSendMessage,
+      claim_task: renderClaimTask,
+      complete_task: renderCompleteTask,
+      release_task: renderReleaseTask,
+      update_status: renderUpdateStatus,
+    };
+    const renderer = renderers[details.action];
+    if (renderer) {
+      lines.push(...renderer(details, theme));
+    } else {
+      lines.push(`\n${theme.fg("warning", `Unknown action: ${details.action}`)}`);
+    }
 
     return new Text(lines.join("\n"));
   });

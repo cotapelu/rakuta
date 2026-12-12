@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import path from 'node:path';
-import { logger } from '../../logger.js';
+import os from 'node:os';
 import contextLogger from '../../extensions/context-logger.js';
 
 const mocks = vi.hoisted(() => {
@@ -29,7 +29,6 @@ const { appended, fakeFs, appendFile } = mocks;
 
 vi.mock('node:fs', () => ({ ...mocks.fakeFs, default: mocks.fakeFs }));
 vi.mock('node:fs/promises', () => ({ appendFile: mocks.appendFile, default: { appendFile: mocks.appendFile } }));
-vi.mock('@earendil-works/pi-coding-agent', () => ({ getAgentDir: () => '/tmp/jf-ctx-agent/x' }));
 
 const fakePi = (flags: Record<string, unknown>) => ({
   registerFlag: vi.fn(),
@@ -40,15 +39,10 @@ const fakePi = (flags: Record<string, unknown>) => ({
 /** Run the extension and return its before_provider_request handler. */
 function handler(flags: Record<string, unknown>) {
   const pi = fakePi(flags);
-  expect(contextLogger(pi)).toEqual({});
+  const result = contextLogger(pi);
+  expect(result).toEqual({});
   const call = pi.on.mock.calls.find((entry: any[]) => entry[0] === 'before_provider_request')!;
   return call[1];
-}
-
-/** Invoke the handler with a payload and parse the single written JSON line. */
-async function loggedEntry(flags: Record<string, unknown>, payload: unknown) {
-  await handler(flags)({ payload });
-  return JSON.parse(appended[0].data.trim());
 }
 
 const PII_PAYLOAD = {
@@ -62,12 +56,18 @@ const PII_PAYLOAD = {
   stream: true,
 };
 
+/** Invoke the handler with a payload and parse the single written JSON line. */
+async function loggedEntry(flags: Record<string, unknown>, payload: unknown) {
+  await handler(flags)({ payload });
+  return JSON.parse(appended[0].data.trim());
+}
+
 beforeEach(() => {
   appended.length = 0;
-  fakeFs.existsSync.mockReturnValue(true);
   fakeFs.existsSync.mockClear();
   fakeFs.mkdirSync.mockClear();
   appendFile.mockClear();
+  fakeFs.existsSync.mockReturnValue(true);
 });
 afterEach(() => {
   vi.clearAllMocks();
@@ -161,18 +161,22 @@ describe('contextLogger', () => {
     expect(fakeFs.mkdirSync).toHaveBeenCalledWith(path.join('newdir'), { recursive: true });
   });
 
-  it('uses the default relative path when no flag is set (finding N-93)', async () => {
-    await handler({ contextLogFile: undefined })({ payload: { model: 'm', messages: [{ role: 'user', content: 'a' }] } });
+  it('logs to the user config directory by default (N-93 fixed)', async () => {
+    const handlerFn = handler({ contextLogFile: undefined });
+    await handlerFn({ payload: { model: 'm', context: { a: 1 }, options: {} } });
+    // The default is an ABSOLUTE path under the user's config directory, not a
+    // cwd-relative one derived from the home directory's name.
     expect(appended).toHaveLength(1);
-    expect(path.isAbsolute(appended[0].file)).toBe(false);
+    expect(path.isAbsolute(appended[0].file)).toBe(true);
+    expect(appended[0].file.startsWith(os.homedir())).toBe(true);
     expect(appended[0].file.endsWith(path.join('context', 'context.log'))).toBe(true);
   });
 
-  it('swallows a write failure and reports it through the logger', async () => {
-    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+  it('swallows a write failure without breaking the request', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     appendFile.mockRejectedValueOnce(new Error('EACCES'));
     const failing = handler({ contextLogFile: path.join('tmpdir', 'x.log') });
-    await expect(failing({ payload: { model: 'm', messages: [] } })).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith('[ContextLogger] Failed to write log:', expect.anything());
+    await expect(failing({ payload: { model: 'm', context: {}, options: {} } })).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith('[context-logger]', 'Failed to write log:', expect.anything());
   });
 });

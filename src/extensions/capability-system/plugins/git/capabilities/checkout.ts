@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+/**
+ * git.checkout capability
+ */
+
+import { Type } from "typebox";
+import {
+  assertGitIdentifier,
+  errorMessage,
+  gitError,
+  gitFailure,
+  gitSuccess,
+  runGit,
+} from "./git-command.js";
+
+export const schema = Type.Object({
+  branch: Type.String({ description: "Branch name to checkout" }),
+  create: Type.Optional(Type.Boolean({ description: "Create new branch if not exists" }))
+}, { additionalProperties: false });
+
+/** The argument vector of a checkout. */
+function buildCheckoutArgs(params: { branch: string; create?: boolean }): string[] {
+  // "checkout -f" silently discards every uncommitted change in the working
+  // tree, so a branch name that starts with "-" is rejected outright.
+  assertGitIdentifier("branch", params.branch);
+  const args = ["checkout"];
+  if (params.create) args.push("-b");
+  args.push(params.branch);
+  return args;
+}
+
+export async function execute(params: { branch: string; create?: boolean }, ctx: any): Promise<any> {
+  const { branch, create } = params;
+  try {
+    const result = await runGit(ctx, buildCheckoutArgs(params));
+    if (result.code !== 0) return gitFailure("checkout", result.stderr, result.code);
+    return gitSuccess(result.stdout || `Switched to ${branch}`, {
+      branch,
+      created: create || false,
+    });
+  } catch (error: unknown) {
+    return gitError(errorMessage(error));
+  }
+}
+
+export default { execute, schema };

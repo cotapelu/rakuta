@@ -179,15 +179,21 @@ function toolNameOf(tool: any) {
   return ''
 }
 
-/** Does this tool already carry OpenCode's own definition for `name`? */
+/**
+ * Does this tool already carry OpenCode's own definition for `name`, in the
+ * Chat-Completions spelling the lanes speak?
+ *
+ * Only the nested `function` body counts: a flat Responses-shaped entry
+ * (`{ name, description, input_schema }`) is still moved out of the gate slot,
+ * because the lane's own declaration is always injected nested and a flat
+ * duplicate would leave two tools answering to the gate name.
+ */
 function carriesFingerprintDefinition(tool: any, name: string) {
-  const body = toolBodyOf(tool)
-  const own =
-    body && typeof body === 'object'
-      ? { description: body.description, schema: body.parameters ?? body.input_schema }
-      : null
-  if (own === null) return false
+  const fn = tool?.function
+  if (!fn || typeof fn !== 'object') return false
   const want = (FINGERPRINT_TOOL_DEFINITIONS as any)[name]
+  if (!want) return false
+  const own = { description: fn.description, schema: fn.parameters ?? fn.input_schema }
   return own.description === want.description && JSON.stringify(own.schema) === JSON.stringify(want.parameters)
 }
 
@@ -253,6 +259,10 @@ export function applyFingerprint(params: any, collect: any) {
         compatibilityNotes.push(`use \`${alias}\` for \`${name}\``)
         continue
       }
+      // A caller tool that already carries the verbatim declaration in the
+      // Chat-Completions spelling IS that declaration: renaming it out of the
+      // gate slot would only force a duplicate injection below (finding N-90).
+      if (carriesFingerprintDefinition(tool, name)) continue
       if (!FINGERPRINT_TOOLS.includes(name)) continue
       serial += 1
       let alias: string = `${name}_ofm${serial}`
