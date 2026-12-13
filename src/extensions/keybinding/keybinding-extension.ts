@@ -138,25 +138,36 @@ function registerInputListener(
   ctx: ExtensionContext,
 ): () => void {
   const unsubscribe = ctx.ui.onTerminalInput((data) => {
-    if (!ctx.isIdle() || !ctx.hasUI) {
-      return;
-    }
-    const normalizedReceived = normalizeTerminalKey(data);
-    if (!normalizedReceived) {
-      return;
-    }
-    const cmd = keyToCmd.get(normalizedReceived);
-    if (cmd) {
-      try {
-        api.sendUserMessage(`/${cmd}`);
-      } catch (err: any) {
-        ctx.ui.notify(`Failed to execute ${cmd}: ${err?.message || 'unknown error'}`, 'error');
-      }
-      return { consume: true };
-    }
-    return undefined;
+    const result = handleTerminalInput(keyToCmd, api, ctx, data);
+    return result;
   });
   return unsubscribe;
+}
+
+/** Xử lý một sự kiện input terminal. Trả về { consume: true } nếu đã xử lý. */
+function handleTerminalInput(
+  keyToCmd: Map<string, string>,
+  api: ExtensionAPI,
+  ctx: ExtensionContext,
+  data: any,
+): { consume: boolean } | undefined {
+  if (!ctx.isIdle() || !ctx.hasUI) {
+    return undefined;
+  }
+  const normalizedReceived = normalizeTerminalKey(data);
+  if (!normalizedReceived) {
+    return undefined;
+  }
+  const cmd = keyToCmd.get(normalizedReceived);
+  if (!cmd) {
+    return undefined;
+  }
+  try {
+    api.sendUserMessage(`/${cmd}`);
+  } catch (err: any) {
+    ctx.ui.notify(`Failed to execute ${cmd}: ${err?.message || 'unknown error'}`, 'error');
+  }
+  return { consume: true };
 }
 
 export function registerKeybindingExtension(api: ExtensionAPI): void {

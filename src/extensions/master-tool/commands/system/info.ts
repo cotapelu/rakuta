@@ -61,37 +61,40 @@ export async function execute(
   _ctx?: any
 ): Promise<{ code: number; stdout: string; stderr: string; data?: SystemInfo }> {
   try {
-    const cpus = os.cpus();
-    const totalmem = os.totalmem();
-    const freemem = os.freemem();
-    const usedmem = totalmem - freemem;
-
-    const info: SystemInfo = {
-      platform: os.platform(),
-      arch: os.arch(),
-      hostname: os.hostname(),
-      cpu: {
-        model: cpus[0]?.model || "Unknown",
-        cores: cpus.length
-      },
-      memory: {
-        totalMB: Math.round(totalmem / (1024 * 1024)),
-        freeMB: Math.round(freemem / (1024 * 1024)),
-        usedMB: Math.round(usedmem / (1024 * 1024)),
-        usagePercent: Number(((usedmem / totalmem) * 100).toFixed(1))
-      },
-      node: {
-        version: process.version,
-        uptime: os.uptime()
-      }
-    };
-
+    const info = collectSystemInfo();
     const output = formatOutput(info, args.detailed);
     return { code: 0, stdout: output, stderr: "", data: info };
-
   } catch (error: any) {
     return { code: 1, stdout: "", stderr: `system.info error: ${error.message}`, data: undefined };
   }
+}
+
+/** Thu thập thông tin hệ thống. */
+function collectSystemInfo(): SystemInfo {
+  const cpus = os.cpus();
+  const totalmem = os.totalmem();
+  const freemem = os.freemem();
+  const usedmem = totalmem - freemem;
+
+  return {
+    platform: os.platform(),
+    arch: os.arch(),
+    hostname: os.hostname(),
+    cpu: {
+      model: cpus[0]?.model || "Unknown",
+      cores: cpus.length
+    },
+    memory: {
+      totalMB: Math.round(totalmem / (1024 * 1024)),
+      freeMB: Math.round(freemem / (1024 * 1024)),
+      usedMB: Math.round(usedmem / (1024 * 1024)),
+      usagePercent: Number(((usedmem / totalmem) * 100).toFixed(1))
+    },
+    node: {
+      version: process.version,
+      uptime: os.uptime()
+    }
+  };
 }
 
 function formatOutput(info: SystemInfo, detailed?: boolean): string {
@@ -139,6 +142,11 @@ export function renderResult(result: any, options: any, theme: any): any {
     return new Text(theme.fg("text", result.stdout));
   }
 
+  return new Text(buildSystemInfoLines(data, theme).join("\n"));
+}
+
+/** Xây dựng các dòng hiển thị system info. */
+function buildSystemInfoLines(data: SystemInfo, theme: any): string[] {
   const lines: string[] = [];
   lines.push(theme.fg("accent", "🖥️  System Info").bold());
   lines.push("");
@@ -153,7 +161,7 @@ export function renderResult(result: any, options: any, theme: any): any {
   lines.push(`Node: ${theme.fg("text", data.node.version)}`);
   lines.push(`Up:   ${formatUptime(data.node.uptime)}`);
 
-  return new Text(lines.join("\n"));
+  return lines;
 }
 
 function createBar(percent: number, length: number): string {

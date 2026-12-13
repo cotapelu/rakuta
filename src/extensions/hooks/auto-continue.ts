@@ -155,25 +155,34 @@ function registerGnpiCommand(
 		description: 'Toggle auto-continue: /gnpi [on|off|seconds]',
 		handler: async (args: string, ctx: ExtensionContext) => {
 			const cmd = parseGnpiCommand(args);
-
-			if (cmd.type === 'off') {
-				handleOffCommand(state, ctx);
-				return;
-			}
-
-			if (cmd.type === 'on') {
-				if (handleOnCommand(state, ctx)) startIdleTimer(state, pi);
-				return;
-			}
-
-			if (cmd.type === 'timeout') {
-				handleTimeoutCommand(state, cmd.seconds!, ctx);
-				return;
-			}
-
-			if (handleToggleCommand(state, ctx)) startIdleTimer(state, pi);
+			await handleGnpiCommand(cmd, state, ctx, pi);
 		},
 	});
+}
+
+/** Xử lý command gnpi đã được parse. */
+async function handleGnpiCommand(
+	cmd: GnpiCommand,
+	state: AutoContinueState,
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+): Promise<void> {
+	if (cmd.type === 'off') {
+		handleOffCommand(state, ctx);
+		return;
+	}
+
+	if (cmd.type === 'on') {
+		if (handleOnCommand(state, ctx)) startIdleTimer(state, pi);
+		return;
+	}
+
+	if (cmd.type === 'timeout') {
+		handleTimeoutCommand(state, cmd.seconds!, ctx);
+		return;
+	}
+
+	if (handleToggleCommand(state, ctx)) startIdleTimer(state, pi);
 }
 
 function registerSessionShutdown(

@@ -146,35 +146,45 @@ export class CommandExecutor {
     }
     const startTime = Date.now();
     try {
-      // Load module (with error handling)
-      let module: CommandModule;
-      try {
-        module = await this.loadModule(commandName, entry);
-      } catch (e) {
-        return this.handleLoadError(e, entry, commandName);
-      }
-
-      // Validate arguments and security
-      const validationErr = this.validateAll(commandName, args, module);
-      if (validationErr) return validationErr;
-
-      // Prepare state and mutex
-      const { state, releaseMutex } = await this.ensureStatePrepared(module, execCtx);
-      try {
-        // Execute command (hooks, before/after, state save, output limits, audit)
-        const result = await this.runCommandPhases(module, args, execCtx, state, startTime);
-        // Update metadata on success
-        entry.loadCount++;
-        entry.lastLoaded = Date.now();
-        return result;
-      } finally {
-        if (releaseMutex) releaseMutex();
-      }
+      return await this.executeCommandFlow(commandName, args, execCtx, entry, startTime);
     } catch (err) {
-      // Unexpected errors
       return this.handleExecutionError(err, entry, commandName, execCtx, startTime);
     } finally {
       this.updateCommandStats(commandName, Date.now() - startTime);
+    }
+  }
+
+  /** Execute the main command flow: load, validate, run with state. */
+  private async executeCommandFlow(
+    commandName: string,
+    args: any,
+    execCtx: ExecutionContext,
+    entry: CommandRegistryEntry,
+    startTime: number
+  ): Promise<CommandResult> {
+    // Load module (with error handling)
+    let module: CommandModule;
+    try {
+      module = await this.loadModule(commandName, entry);
+    } catch (e) {
+      return this.handleLoadError(e, entry, commandName);
+    }
+
+    // Validate arguments and security
+    const validationErr = this.validateAll(commandName, args, module);
+    if (validationErr) return validationErr;
+
+    // Prepare state and mutex
+    const { state, releaseMutex } = await this.ensureStatePrepared(module, execCtx);
+    try {
+      // Execute command (hooks, before/after, state save, output limits, audit)
+      const result = await this.runCommandPhases(module, args, execCtx, state, startTime);
+      // Update metadata on success
+      entry.loadCount++;
+      entry.lastLoaded = Date.now();
+      return result;
+    } finally {
+      if (releaseMutex) releaseMutex();
     }
   }
 

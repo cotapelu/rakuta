@@ -42,15 +42,7 @@ export class CommandValidator {
     }
 
     const now = Date.now();
-    const entry = this.rateLimits.get(commandName);
-
-    if (!entry || now > entry.resetTime) {
-      this.rateLimits.set(commandName, {
-        count: 1,
-        resetTime: now + 60 * 1000
-      });
-      return { allowed: true, remaining: this.rateLimitPerMinute - 1, resetIn: 60 };
-    }
+    const entry = this.getOrInitRateLimitEntry(commandName, now);
 
     if (entry.count >= this.rateLimitPerMinute) {
       return {
@@ -66,6 +58,20 @@ export class CommandValidator {
       remaining: this.rateLimitPerMinute - entry.count,
       resetIn: Math.ceil((entry.resetTime - now) / 1000)
     };
+  }
+
+  /** Lấy hoặc khởi tạo rate limit entry cho command. */
+  private getOrInitRateLimitEntry(commandName: string, now: number): { count: number; resetTime: number } {
+    const entry = this.rateLimits.get(commandName);
+    if (!entry || now > entry.resetTime) {
+      const newEntry = {
+        count: 1,
+        resetTime: now + 60 * 1000
+      };
+      this.rateLimits.set(commandName, newEntry);
+      return newEntry;
+    }
+    return entry;
   }
 
   /**

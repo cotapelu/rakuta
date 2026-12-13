@@ -206,28 +206,15 @@ export class PluginLoader {
     capMan: CapabilityManifest,
     pluginMan: PluginManifest
   ): Promise<Capability> {
-    // Manifests reference the TypeScript sources; the `.mjs` sibling emitted by
-    // `vp pack` wins when the source is absent, so the same manifest works in
-    // development and from a published package.
-    const executePath = resolveRuntimeModulePath(join(pluginPath, capMan.execute));
-    const rendererPath = capMan.renderer ? resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
-
+    const { executePath, rendererPath } = resolveCapabilityPaths(pluginPath, capMan);
     const { executeFn } = await this.loadExecuteModule(executePath);
     const renderResultFn = rendererPath ? await this.loadRendererModule(rendererPath) : undefined;
 
     const capabilityId = `${pluginMan.id}.${capMan.id}`;
-    const finalGuidelines = generateCapabilityGuidelines(
+    const { finalGuidelines, promptSnippet } = buildCapabilityMetadata(
       capabilityId,
-      capMan.inputSchema,
-      capMan.outputSchema,
-      capMan.promptGuidelines || []
+      capMan,
     );
-    const minimalParams = extractMinimalParams(capMan.inputSchema);
-    const promptSnippet = JSON.stringify({
-      capability: capabilityId,
-      params: minimalParams
-    }, null, 2);
-
     return this.buildCapability(
       pluginId,
       capMan,
@@ -270,21 +257,16 @@ export class PluginLoader {
     finalGuidelines: string[],
     promptSnippet: string
   ): Capability {
-    return {
-      id: capabilityId,
-      name: capMan.name,
-      description: capMan.description,
+    const base = buildCapabilityBase(
       pluginId,
-      promptSnippet,
-      promptGuidelines: finalGuidelines,
-      parameters: capMan.inputSchema,
-      outputSchema: capMan.outputSchema,
-      execute: this.createExecuteHandler(capabilityId, executeFn),
-      ...(renderResultFn && { renderResult: renderResultFn }),
-      tags: pluginMan.tags,
-      dependencies: capMan.dependencies,
-      permissions: capMan.permissions
-    };
+      capabilityId,
+      capMan,
+      pluginMan,
+      finalGuidelines,
+      promptSnippet
+    );
+    base.execute = this.createExecuteHandler(capabilityId, executeFn);
+    return renderResultFn ? { ...base, renderResult: renderResultFn } : base;
   }
 
   /**
@@ -560,6 +542,60 @@ export async function waitForInitialization(): Promise<void> {
     throw new Error("Capability system not initialized. Ensure the capabilitySystemExtension has been called.");
   }
   await loader.waitForLoad();
+}
+
+/** Resolve execute/renderer module paths from manifest references. */
+function resolveCapabilityPaths(
+  pluginPath: string,
+  capMan: CapabilityManifest
+): { executePath: string; rendererPath: string | null } {
+  const executePath = resolveRuntimeModulePath(join(pluginPath, capMan.execute));
+  const rendererPath = capMan.renderer ? resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
+  return { executePath, rendererPath };
+}
+
+/** Build guidelines and prompt snippet for a capability. */
+function buildCapabilityMetadata(
+  capabilityId: string,
+  capMan: CapabilityManifest
+): { finalGuidelines: string[]; promptSnippet: string } {
+  const finalGuidelines = generateCapabilityGuidelines(
+    capabilityId,
+    capMan.inputSchema,
+    capMan.outputSchema,
+    capMan.promptGuidelines || []
+  );
+  const minimalParams = extractMinimalParams(capMan.inputSchema);
+  const promptSnippet = JSON.stringify({
+    capability: capabilityId,
+    params: minimalParams
+  }, null, 2);
+  return { finalGuidelines, promptSnippet };
+}
+
+/** Xây dựng object capability cơ bản (không có renderResult, chưa gán execute). */
+function buildCapabilityBase(
+  pluginId: string,
+  capabilityId: string,
+  capMan: CapabilityManifest,
+  pluginMan: PluginManifest,
+  finalGuidelines: string[],
+  promptSnippet: string
+): Capability {
+  return {
+    id: capabilityId,
+    name: capMan.name,
+    description: capMan.description,
+    pluginId,
+    promptSnippet,
+    promptGuidelines: finalGuidelines,
+    parameters: capMan.inputSchema,
+    outputSchema: capMan.outputSchema,
+    execute: undefined as unknown as Capability["execute"],
+    tags: pluginMan.tags,
+    dependencies: capMan.dependencies,
+    permissions: capMan.permissions
+  };
 }
 
 export default PluginLoader;

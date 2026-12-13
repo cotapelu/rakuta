@@ -104,35 +104,48 @@ function parseSessionCommand(argv: string[]): CliCommand | undefined {
 
 async function parseAgentCommand(argv: string[]): Promise<CliCommand> {
   bootMark('parseAgentCommand-start');
-  let parsed;
-  try {
-    // The SDK parses the flags of the agent mode; it is loaded on demand
-    // because it costs about two seconds to import.
-    bootMark('parseAgentCommand-before-import-sdk');
-    const { parseArgs } = await import("@earendil-works/pi-coding-agent");
-    bootMark('parseAgentCommand-after-import-sdk');
-    parsed = parseArgs(argv);
-  } catch (error: unknown) {
-    return { kind: "error", message: error instanceof Error ? error.message : String(error) };
-  }
-  const unknown = [...parsed.unknownFlags.keys()];
-  if (unknown.length > 0) {
-    return { kind: "error", message: `Unknown option(s): ${unknown.map((flag) => `--${flag}`).join(", ")}.` };
-  }
-  const errors = parsed.diagnostics.filter((diagnostic) => diagnostic.type === "error");
-  if (errors.length > 0) {
-    return { kind: "error", message: errors.map((diagnostic) => diagnostic.message).join("; ") };
-  }
+  const parsed = await importSdkParseArgs(argv);
+  bootMark('parseAgentCommand-after-import-sdk');
+  const unknownError = checkUnknownFlags(parsed);
+  if (unknownError) return unknownError;
+  const diagnosticError = checkDiagnostics(parsed);
+  if (diagnosticError) return diagnosticError;
   if (parsed.help) {
     return { kind: "help" };
   }
   if (parsed.version) {
     return { kind: "version" };
   }
-  return toAgentCommand(parsed);
+  return buildAgentCommand(parsed);
 }
 
-function toAgentCommand(parsed: SdkParsedArgs): CliCommand {
+/** Import the SDK and parse agent-mode flags (loaded on demand due to ~2s import cost). */
+async function importSdkParseArgs(argv: string[]): Promise<SdkParsedArgs> {
+  bootMark('parseAgentCommand-before-import-sdk');
+  const { parseArgs } = await import("@earendil-works/pi-coding-agent");
+  return parseArgs(argv);
+}
+
+/** Trả về lỗi nếu có cờ không được nhận biết. */
+function checkUnknownFlags(parsed: SdkParsedArgs): CliCommand | undefined {
+  const unknown = [...parsed.unknownFlags.keys()];
+  if (unknown.length > 0) {
+    return { kind: "error", message: `Unknown option(s): ${unknown.map((flag) => `--${flag}`).join(", ")}.` };
+  }
+  return undefined;
+}
+
+/** Trả về lỗi nếu có diagnostic từ SDK. */
+function checkDiagnostics(parsed: SdkParsedArgs): CliCommand | undefined {
+  const errors = parsed.diagnostics.filter((diagnostic) => diagnostic.type === "error");
+  if (errors.length > 0) {
+    return { kind: "error", message: errors.map((diagnostic) => diagnostic.message).join("; ") };
+  }
+  return undefined;
+}
+
+/** Xây dựng CliCommand loại agent từ kết quả parse của SDK. */
+function buildAgentCommand(parsed: SdkParsedArgs): CliCommand {
   const options: CliOptions = {
     ...DEFAULT_OPTIONS,
     resume: parsed.continue === true,

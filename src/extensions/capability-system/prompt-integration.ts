@@ -100,26 +100,27 @@ export function createCapabilityDiscoveryCapability(): Capability {
     execute: async (toolCallId: string, params: Record<string, any>, _signal: AbortSignal | null | undefined, _onUpdate: any, _ctx: any) => {
       const registry = getCapabilityRegistry();
       const filterTag = params.tag as string | undefined;
-      const capabilities = filterTag
-        ? registry.listByTag(filterTag)
-        : registry.listAll();
-
-      const list = capabilities.map(cap => ({
-        id: cap.id,
-        name: cap.name,
-        description: cap.description,
-        tags: cap.tags,
-        guidelines: cap.promptGuidelines.slice(0, 2)
-      }));
-
-      return {
-        content: [{ type: "text", text: JSON.stringify(list, null, 2) }],
-        details: { count: list.length, filter: filterTag },
-        isError: false
-      };
+      const capabilities = filterTag ? registry.listByTag(filterTag) : registry.listAll();
+      return buildDiscoveryResponse(capabilities, filterTag);
     },
     tags: ["system", "meta"],
     dependencies: []
+  };
+}
+
+/** Xây dựng response cho capability discovery. */
+function buildDiscoveryResponse(capabilities: Capability[], filterTag: string | undefined): any {
+  const list = capabilities.map(cap => ({
+    id: cap.id,
+    name: cap.name,
+    description: cap.description,
+    tags: cap.tags,
+    guidelines: cap.promptGuidelines.slice(0, 2)
+  }));
+  return {
+    content: [{ type: "text", text: JSON.stringify(list, null, 2) }],
+    details: { count: list.length, filter: filterTag },
+    isError: false
   };
 }
 

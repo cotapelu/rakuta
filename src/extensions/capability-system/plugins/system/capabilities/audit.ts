@@ -64,7 +64,8 @@ function securitySummary(result: ExecResult): { hasErrors: boolean; text: string
   };
 }
 
-function buildReport(
+/** Xây dựng báo cáo markdown từ 3 kết quả tóm tắt. */
+function buildAuditReport(
   lint: { hasErrors: boolean; text: string },
   typecheck: { hasErrors: boolean; text: string },
   security: { hasErrors: boolean; text: string },
@@ -72,9 +73,7 @@ function buildReport(
   return `# System Audit Report
 
 ## Summary
-- Lint: ${lint.hasErrors ? 'FAIL' : 'PASS'}
-- Type Check: ${typecheck.hasErrors ? 'FAIL' : 'PASS'}
-- Security Audit: ${security.hasErrors ? 'FAIL' : 'PASS'}
+${buildSummarySection(lint, typecheck, security)}
 
 ## Details
 
@@ -92,35 +91,60 @@ ${security.text}
 `;
 }
 
+/** Xây dựng phần summary của báo cáo. */
+function buildSummarySection(
+  lint: { hasErrors: boolean },
+  typecheck: { hasErrors: boolean },
+  security: { hasErrors: boolean },
+): string {
+  return `- Lint: ${lint.hasErrors ? 'FAIL' : 'PASS'}\n- Type Check: ${typecheck.hasErrors ? 'FAIL' : 'PASS'}\n- Security Audit: ${security.hasErrors ? 'FAIL' : 'PASS'}`;
+}
+
 export async function execute(params: any, ctx: any): Promise<any> {
   if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext');
   const cwd = ctx.cwd || process.cwd();
 
   try {
-    const lintResult = await runCommand(ctx, cwd, 'npm', ['run', 'lint']);
-    const typecheckResult = await runCommand(ctx, cwd, 'npm', ['run', 'typecheck']);
-    const auditResult = await runCommand(ctx, cwd, 'npm', ['audit', '--audit-level=high']);
-
-    const lint = lintSummary(lintResult);
-    const typecheck = typecheckSummary(typecheckResult);
-    const security = securitySummary(auditResult);
-
-    const report = buildReport(lint, typecheck, security);
-    const isError = lint.hasErrors || typecheck.hasErrors || security.hasErrors;
-
-    return {
-      content: [{ type: 'text', text: report }],
-      details: {
-        lint: { code: lintResult.code },
-        typecheck: { code: typecheckResult.code },
-        audit: { code: auditResult.code },
-      },
-      isError,
-    };
+    const { lint, typecheck, security, codes } = await runAudits(ctx, cwd);
+    const report = buildAuditReport(lint, typecheck, security);
+    return formatAuditResponse(report, codes);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     return { content: [{ type: 'text', text: `❌ Audit execution error: ${msg}` }], isError: true, details: { error: msg } };
   }
+}
+
+/** Chạy 3 audit commands (lint, typecheck, security) và trả về kết quả tóm tắt. */
+async function runAudits(ctx: any, cwd: string): Promise<{
+  lint: { hasErrors: boolean; text: string };
+  typecheck: { hasErrors: boolean; text: string };
+  security: { hasErrors: boolean; text: string };
+  codes: { lint: number; typecheck: number; audit: number };
+}> {
+  const lintResult = await runCommand(ctx, cwd, 'npm', ['run', 'lint']);
+  const typecheckResult = await runCommand(ctx, cwd, 'npm', ['run', 'typecheck']);
+  const auditResult = await runCommand(ctx, cwd, 'npm', ['audit', '--audit-level=high']);
+
+  return {
+    lint: lintSummary(lintResult),
+    typecheck: typecheckSummary(typecheckResult),
+    security: securitySummary(auditResult),
+    codes: { lint: lintResult.code, typecheck: typecheckResult.code, audit: auditResult.code },
+  };
+}
+
+/** Format response cuối cùng từ report và exit codes. */
+function formatAuditResponse(report: string, codes: { lint: number; typecheck: number; audit: number }): any {
+  const isError = codes.lint !== 0 || codes.typecheck !== 0 || codes.audit !== 0;
+  return {
+    content: [{ type: 'text', text: report }],
+    details: {
+      lint: { code: codes.lint },
+      typecheck: { code: codes.typecheck },
+      audit: { code: codes.audit },
+    },
+    isError,
+  };
 }
 
 export default { execute, schema };

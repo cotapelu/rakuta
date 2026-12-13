@@ -64,35 +64,43 @@ export class StateManager {
     StateClass?: new () => CommandState,
     persistencePath?: (ctx: ExtensionContext, commandName: string) => string
   ): CommandState {
+    const ctxStates = this.ensureCtxStates(ctx);
+    if (ctxStates.has(commandName)) {
+      return ctxStates.get(commandName)!;
+    }
+
+    const state = this.createCommandState(StateClass);
+    this.setupStatePersistence(state, ctx, commandName, persistencePath);
+    state.isDirty = false;
+    ctxStates.set(commandName, state);
+    return state;
+  }
+
+  /** Đảm bảo Map cho context tồn tại. */
+  private ensureCtxStates(ctx: ExtensionContext): Map<string, CommandState> {
     let ctxStates = this.states.get(ctx);
     if (!ctxStates) {
       ctxStates = new Map();
       this.states.set(ctx, ctxStates);
     }
+    return ctxStates;
+  }
 
-    if (!ctxStates.has(commandName)) {
-      let state: CommandState;
+  /** Tạo CommandState mới (tùy vào StateClass). */
+  private createCommandState(StateClass?: new () => CommandState): CommandState {
+    return StateClass ? new StateClass() : createGenericState();
+  }
 
-      if (StateClass) {
-        // Create new instance
-        state = new StateClass();
-      } else {
-        // Generic state (for simple commands)
-        state = createGenericState();
-      }
-
-      // Setup file persistence nếu có persistencePath
-      if (persistencePath) {
-        state._filePath = persistencePath(ctx, commandName);
-      }
-
-      // Initial dirty = false
-      state.isDirty = false;
-
-      ctxStates.set(commandName, state);
+  /** Thiết lập persistence path cho state nếu có. */
+  private setupStatePersistence(
+    state: CommandState,
+    ctx: ExtensionContext,
+    commandName: string,
+    persistencePath?: (ctx: ExtensionContext, commandName: string) => string
+  ): void {
+    if (persistencePath) {
+      state._filePath = persistencePath(ctx, commandName);
     }
-
-    return ctxStates.get(commandName)!;
   }
 
   /**

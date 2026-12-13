@@ -103,15 +103,7 @@ export class CommandCache {
     const now = Date.now();
     return {
       size: this.cache.size,
-      entries: Array.from(this.cache.entries()).map(([key, entry]) => ({
-        key,
-        name: entry.metadata.name,
-        category: entry.metadata.category,
-        loadCount: entry.loadCount,
-        errorCount: entry.errorCount,
-        ageMs: now - entry.lastLoaded,
-        lastError: entry.lastError
-      }))
+      entries: Array.from(this.cache.entries()).map(([key, entry]) => buildStatsEntry(key, entry, now))
     };
   }
 
@@ -132,6 +124,19 @@ export class CommandCache {
       }
     }
   }
+}
+
+/** Xây dựng entry thống kê cho một cache item. */
+function buildStatsEntry(key: string, entry: any, now: number) {
+  return {
+    key,
+    name: entry.metadata.name,
+    category: entry.metadata.category,
+    loadCount: entry.loadCount,
+    errorCount: entry.errorCount,
+    ageMs: now - entry.lastLoaded,
+    lastError: entry.lastError
+  };
 }
 
 // Global cache instance (per master tool instance)

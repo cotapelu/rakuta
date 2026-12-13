@@ -13,27 +13,35 @@ export async function execute(params: { files: string[] }, ctx: any): Promise<an
   if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext');
   const cwd = ctx.cwd || process.cwd();
 
-  // Validation returns on the isError contract (finding N-10).
   if (!params.files?.length) {
-    return {
-      content: [{ type: "text" as const, text: `❌ files array required` }],
-      isError: true,
-      details: { error: "files array required" }
-    };
+    return buildFormatError("files array required");
   }
 
   try {
     const result = await ctx.exec("npx", ["prettier", "--write", ...params.files], { cwd });
-
-    return {
-      content: [{ type: "text" as const, text: result.stdout || result.stderr || "✅ Formatted" }],
-      details: { files: params.files },
-      isError: result.code !== 0
-    };
+    return buildFormatResult(result, params.files);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     return { content: [{ type: "text" as const, text: `❌ Error: ${msg}` }], isError: true, details: { error: msg } };
   }
+}
+
+/** Xây dựng response lỗi khi files array không hợp lệ. */
+function buildFormatError(message: string): any {
+  return {
+    content: [{ type: "text" as const, text: `❌ ${message}` }],
+    isError: true,
+    details: { error: message }
+  };
+}
+
+/** Xây dựng response thành công sau khi format. */
+function buildFormatResult(result: { stdout: string; stderr: string; code: number }, files: string[]): any {
+  return {
+    content: [{ type: "text" as const, text: result.stdout || result.stderr || "✅ Formatted" }],
+    details: { files },
+    isError: result.code !== 0
+  };
 }
 
 export default { execute, schema };

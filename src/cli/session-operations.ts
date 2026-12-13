@@ -30,33 +30,37 @@ export interface TagSessionOptions {
  * materialise the file.
  */
 export async function createSession(options: CreateSessionOptions): Promise<SessionMutationResult> {
-  // The SDK only writes a session file once a conversation starts. An empty file
-  // is therefore created first and the SDK fills in a valid session header; the
-  // file is then renamed to the SDK's <timestamp>_<id>.jsonl convention.
-  // The directory may legitimately not exist yet: a fresh install, or
-  // PI_CODING_AGENT_DIR pointing at a new path. Without this mkdir the write
-  // fails with ENOENT on the very first command (regression pinned in
-  // session-cli.test.ts).
-  mkdirSync(options.sessionDir, { recursive: true });
-  const draftPath = join(options.sessionDir, `.pending-${randomUUID()}.jsonl`);
-  writeFileSync(draftPath, "", { flag: "wx" });
-  const opened = SessionManager.open(draftPath, undefined, options.cwd);
+  ensureSessionDir(options.sessionDir);
+  const draftPath = createDraftPath(options.sessionDir);
+  writeDraftFile(draftPath);
+  const opened = openSession(draftPath, options.cwd);
   const id = opened.getSessionId();
   const header = readSessionHeader(draftPath);
-  const filePath = join(options.sessionDir, `${header.timestamp.replace(/[:.]/g, "-")}_${id}.jsonl`);
-  renameSync(draftPath, filePath);
-  rmSync(draftPath, { force: true });
-  // Point the manager at the final path so later entries are appended there.
+  const filePath = finalFilePath(options.sessionDir, header, id);
+  renameDraft(draftPath, filePath);
   opened.setSessionFile(filePath);
-  const name = options.name?.trim();
-  const tags = normalizeTags(options.tags ?? []);
-  if (name) {
-    opened.appendSessionInfo(name);
-  }
-  if (tags.length > 0) {
-    opened.appendCustomEntry(TAG_ENTRY_TYPE, { tags });
-  }
-  return { id, filePath, tags };
+  applyMetadata(opened, options.name, options.tags ?? []);
+  return { id, filePath, tags: normalizeTags(options.tags ?? []) };
+}
+
+/** Ensure the session directory exists (fresh installs). */
+function ensureSessionDir(sessionDir: string): void {
+  mkdirSync(sessionDir, { recursive: true });
+}
+
+/** Build the temporary draft path for a new session file. */
+function createDraftPath(sessionDir: string): string {
+  return join(sessionDir, `.pending-${randomUUID()}.jsonl`);
+}
+
+/** Write an empty draft file so the SDK can fill in the session header. */
+function writeDraftFile(draftPath: string): void {
+  writeFileSync(draftPath, "", { flag: "wx" });
+}
+
+/** Open a session draft and return the SessionManager instance. */
+function openSession(draftPath: string, cwd: string): ReturnType<typeof SessionManager.open> {
+  return SessionManager.open(draftPath, undefined, cwd);
 }
 
 /** Read the session header written by the SDK. */
@@ -67,6 +71,30 @@ function readSessionHeader(filePath: string): { id: string; timestamp: string } 
     id: header.id ?? "unknown",
     timestamp: header.timestamp ?? new Date().toISOString(),
   };
+}
+
+/** Compute the final SDK-conventional path: <timestamp>_<id>.jsonl. */
+function finalFilePath(sessionDir: string, header: { id: string; timestamp: string }, id: string): string {
+  const safeTs = header.timestamp.replace(/[:.]/g, "-");
+  return join(sessionDir, `${safeTs}_${id}.jsonl`);
+}
+
+/** Rename the draft to its final path. */
+function renameDraft(draftPath: string, filePath: string): void {
+  renameSync(draftPath, filePath);
+  rmSync(draftPath, { force: true });
+}
+
+/** Apply name and tags metadata to the opened session. */
+function applyMetadata(opened: ReturnType<typeof SessionManager.open>, name: string | undefined, tags: string[]): void {
+  const trimmed = name?.trim();
+  if (trimmed) {
+    opened.appendSessionInfo(trimmed);
+  }
+  const normalized = normalizeTags(tags);
+  if (normalized.length > 0) {
+    opened.appendCustomEntry(TAG_ENTRY_TYPE, { tags: normalized });
+  }
 }
 
 /** Rename a session by appending a session-info entry (the SDK keeps the latest). */

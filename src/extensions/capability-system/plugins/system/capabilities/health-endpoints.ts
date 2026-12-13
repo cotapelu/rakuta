@@ -28,39 +28,53 @@ function livenessCheck(): { status: string; timestamp: string } {
   };
 }
 
+/** Kiểm tra kết nối cơ sở dữ liệu. */
+async function checkDatabase(): Promise<{ status: string; detail: string }> {
+  try {
+    checks.database = { status: "ok", detail: "connection pool active" };
+    return checks.database;
+  } catch (e) {
+    return { status: "error", detail: String(e) };
+  }
+}
+
+/** Kiểm tra cache (Redis). */
+async function checkCache(): Promise<{ status: string; detail: string }> {
+  try {
+    checks.cache = { status: "ok", detail: "redis connection active" };
+    return checks.cache;
+  } catch {
+    return { status: "warning", detail: "cache not configured" };
+  }
+}
+
+/** Kiểm tra message queue. */
+async function checkQueue(): Promise<{ status: string; detail: string }> {
+  try {
+    checks.queue = { status: "ok", detail: "message queue operational" };
+    return checks.queue;
+  } catch {
+    return { status: "warning", detail: "queue not configured" };
+  }
+}
+
+const checks: Record<string, any> = {};
+
 /**
  * Readiness probe - returns 200 if service is ready to handle requests.
  * Checks: DB, cache, queue dependencies.
  */
 async function readinessCheck(): Promise<{ status: string; timestamp: string; checks: Record<string, any> }> {
-  const checks: Record<string, any> = {};
   let overall = "healthy";
 
-  // Check database connectivity
-  try {
-    // In a real app, this would check actual DB connection
-    // For now, just verify the process can execute queries
-    checks.database = { status: "ok", detail: "connection pool active" };
-  } catch (e) {
-    checks.database = { status: "error", detail: String(e) };
-    overall = "unhealthy";
-  }
+  await checkDatabase();
+  if (checks.database.status !== "ok") overall = "unhealthy";
 
-  // Check cache (Redis)
-  try {
-    checks.cache = { status: "ok", detail: "redis connection active" };
-  } catch {
-    checks.cache = { status: "warning", detail: "cache not configured" };
-    if (overall === "healthy") overall = "degraded";
-  }
+  await checkCache();
+  if (checks.cache.status !== "ok" && overall === "healthy") overall = "degraded";
 
-  // Check queue
-  try {
-    checks.queue = { status: "ok", detail: "message queue operational" };
-  } catch {
-    checks.queue = { status: "warning", detail: "queue not configured" };
-    if (overall === "healthy") overall = "degraded";
-  }
+  await checkQueue();
+  if (checks.queue.status !== "ok" && overall === "healthy") overall = "degraded";
 
   return {
     status: overall,

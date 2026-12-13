@@ -97,27 +97,43 @@ function formatSearchOutput(matches: SearchMatch[], query: string): string {
 }
 
 export async function execute(params: { query: string; filePattern?: string; maxResults?: number; caseSensitive?: boolean }, ctx: any): Promise<any> {
-  const cwd = ctx.cwd || process.cwd();
-  const query = params.query;
-  if (!query) {
-    return { content: [{ type: "text", text: "Query is required" }], isError: true };
-  }
-  const maxResults = params.maxResults ?? 50;
-  const caseSensitive = params.caseSensitive ?? false;
-  const filePattern = params.filePattern?.toLowerCase();
+  const prepared = validateAndPrepare(params, ctx);
+  if (prepared.isError) return prepared;
 
+  const { cwd, query, maxResults, caseSensitive, filePattern } = prepared;
   const matches: SearchMatch[] = [];
-
   const context: ScanContext = { cwd, query, maxResults, caseSensitive, filePattern, matches };
+
   try {
     await walkDir(cwd, async (fp) => {
-      if (matches.length >= maxResults) return; // Stop early when enough results
+      if (matches.length >= maxResults) return;
       await handleFile(fp, context);
     });
   } catch {
     // ignore
   }
 
+  return formatSearchResult(matches, query);
+}
+
+/** Validate input and prepare search configuration. Returns error if query missing. */
+function validateAndPrepare(params: { query: string; filePattern?: string; maxResults?: number; caseSensitive?: boolean }, ctx: any): { cwd: string; query: string; maxResults: number; caseSensitive: boolean; filePattern: string | undefined; isError?: never } | { isError: true; content: [{ type: string; text: string }] } {
+  const cwd = ctx.cwd || process.cwd();
+  const query = params.query;
+  if (!query) {
+    return { isError: true, content: [{ type: "text", text: "Query is required" }] };
+  }
+  return {
+    cwd,
+    query,
+    maxResults: params.maxResults ?? 50,
+    caseSensitive: params.caseSensitive ?? false,
+    filePattern: params.filePattern?.toLowerCase(),
+  };
+}
+
+/** Format matches into final response object. */
+function formatSearchResult(matches: SearchMatch[], query: string): any {
   const output = formatSearchOutput(matches, query);
   return {
     content: [{ type: "text" as const, text: output }],

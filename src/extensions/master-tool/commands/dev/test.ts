@@ -72,74 +72,62 @@ export async function execute(
   ctx?: any
 ): Promise<{ code: number; stdout: string; stderr: string; data?: TestResult }> {
   try {
-    // Build command
-    const cmdArgs: string[] = ['test'];
-    
-    if (args.coverage) cmdArgs.push('--coverage');
-    if (args.watch) cmdArgs.push('--watch');
-    if (args.silent) cmdArgs.push('--silent');
-    if (args.threads) cmdArgs.push(`--threads=${args.threads}`);
-    
-    if (args.name) {
-      cmdArgs.push('--testNamePattern', args.name);
-    }
-    
-    if (args.files?.length) {
-      cmdArgs.push(...args.files);
-    }
-    
-    // Execute via npm (assumes project uses npm scripts)
-    const result = await ctx?.exec?.('npm', cmdArgs, { cwd, signal })
-      ?? { code: 0, stdout: "", stderr: "" };
-
-    // Parse output for stats (simple regex)
+    const cmdArgs = buildTestCmdArgs(args);
+    const result = await runTestCommand(ctx, cwd, signal, cmdArgs);
     const stats = parseTestOutput(result.stdout);
-    
-    return {
-      code: result.code,
-      stdout: result.stdout,
-      stderr: result.stderr,
-      data: stats
-    };
-
+    return { code: result.code, stdout: result.stdout, stderr: result.stderr, data: stats };
   } catch (error: any) {
-    return {
-      code: 1,
-      stdout: "",
-      stderr: `Test execution error: ${error.message}`,
-      data: undefined
-    };
+    return { code: 1, stdout: "", stderr: `Test execution error: ${error.message}`, data: undefined };
   }
+}
+
+/** Xây dựng danh sách arguments cho lệnh test. */
+function buildTestCmdArgs(args: {
+  files?: string[];
+  pattern?: string;
+  name?: string;
+  coverage?: boolean;
+  watch?: boolean;
+  threads?: number;
+  silent?: boolean;
+}): string[] {
+  const cmdArgs: string[] = ['test'];
+  if (args.coverage) cmdArgs.push('--coverage');
+  if (args.watch) cmdArgs.push('--watch');
+  if (args.silent) cmdArgs.push('--silent');
+  if (args.threads) cmdArgs.push(`--threads=${args.threads}`);
+  if (args.name) cmdArgs.push('--testNamePattern', args.name);
+  if (args.files?.length) cmdArgs.push(...args.files);
+  return cmdArgs;
+}
+
+/** Chạy lệnh test qua npm exec. */
+async function runTestCommand(ctx: any, cwd: string, signal: AbortSignal | undefined, cmdArgs: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  return await ctx?.exec?.('npm', cmdArgs, { cwd, signal }) ?? { code: 0, stdout: "", stderr: "" };
 }
 
 // Simple parser for test output (customize based on your test runner)
 export function parseTestOutput(stdout: string): TestResult {
   const result: TestResult = {
-    passed: 0,
-    failed: 0,
-    skipped: 0,
-    duration: 0
+    passed: countTestMatches(stdout, /✓|PASS|passed/gi),
+    failed: countTestMatches(stdout, /✗|FAIL|failed/gi),
+    skipped: countTestMatches(stdout, /⊘|pending|skipped/gi),
+    duration: extractDuration(stdout),
   };
-
-  // Vitest pattern: "✓ src/utils/format.test.ts (45)"
-  // Jest pattern: "PASS src/utils/format.test.ts"
-  
-  // Rough estimation - in real implementation, use proper parser
-  const passedMatches = stdout.match(/✓|PASS|passed/gi);
-  const failedMatches = stdout.match(/✗|FAIL|failed/gi);
-  
-  result.passed = passedMatches?.length ?? 0;
-  result.failed = failedMatches?.length ?? 0;
-  result.skipped = (stdout.match(/⊘|pending|skipped/gi)?.length ?? 0);
-  
-  // Extract duration if available: "Test Files  X passed ( TIME )"
-  const durationMatch = stdout.match(/\(\s*(\d+)\s*(ms|s)\s*\)/);
-  if (durationMatch) {
-    const value = parseInt(durationMatch[1], 10);
-    result.duration = durationMatch[2] === 's' ? value * 1000 : value;
-  }
-
   return result;
+}
+
+/** Đếm số lần pattern xuất hiện trong stdout. */
+function countTestMatches(stdout: string, pattern: RegExp): number {
+  return stdout.match(pattern)?.length ?? 0;
+}
+
+/** Trích xuất thời gian chạy từ stdout. */
+function extractDuration(stdout: string): number {
+  const durationMatch = stdout.match(/\(\s*(\d+)\s*(ms|s)\s*\)/);
+  if (!durationMatch) return 0;
+  const value = parseInt(durationMatch[1], 10);
+  return durationMatch[2] === 's' ? value * 1000 : value;
 }
 function buildTestResultLines(data: TestResult, theme: any): string[] {
   const lines: string[] = [];

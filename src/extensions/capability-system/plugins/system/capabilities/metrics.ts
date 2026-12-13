@@ -26,27 +26,39 @@ async function collectFiles(dir: string): Promise<string[]> {
 export async function execute(params: Record<string, never>, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
   const srcDir = join(cwd, 'src');
-  let fileCount = 0;
-  let totalLines = 0;
   try {
-    const files = await collectFiles(srcDir);
-    for (const file of files) {
-      fileCount++;
-      const content = await fs.readFile(file, 'utf-8');
-      totalLines += content.split('\n').length;
-    }
+    const result = await collectMetrics(srcDir);
+    return buildMetricsResponse(result);
   } catch {
     // src may not exist
+    return buildMetricsResponse({ srcFiles: 0, totalLines: 0 });
   }
-  const result = {
-    srcFiles: fileCount,
-    totalLines,
+}
+
+/** Thu thập metrics từ thư mục src. */
+async function collectMetrics(srcDir: string): Promise<{ srcFiles: number; totalLines: number }> {
+  const files = await collectFiles(srcDir);
+  let fileCount = 0;
+  let totalLines = 0;
+  for (const file of files) {
+    fileCount++;
+    const content = await fs.readFile(file, 'utf-8');
+    totalLines += content.split('\n').length;
+  }
+  return { srcFiles: fileCount, totalLines };
+}
+
+/** Xây dựng response metrics. */
+function buildMetricsResponse(result: { srcFiles: number; totalLines: number }): any {
+  const metrics = {
+    srcFiles: result.srcFiles,
+    totalLines: result.totalLines,
     memory: process.memoryUsage(),
     uptime: process.uptime(),
   };
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
-    details: result,
+    content: [{ type: 'text' as const, text: JSON.stringify(metrics, null, 2) }],
+    details: metrics,
     isError: false,
   };
 }

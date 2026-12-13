@@ -10,6 +10,27 @@ import { getBuiltinPrompt, getAllBuiltinPrompts } from './prompts/index.js';
 
 const logger = createLogger('PromptHook');
 
+/** Đọc nội dung file GOAL.md. Trả về null nếu không tìm thấy hoặc lỗi. */
+async function readGoalFile(goalPath: string): Promise<string | null> {
+  try {
+    const content = await readFile(goalPath, 'utf-8');
+    return content;
+  } catch (err) {
+    if (err instanceof Error) {
+      const nodeErr = err as NodeJS.ErrnoException;
+      if (nodeErr.code === 'ENOENT') {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+/** Thông báo lỗi khi không đọc được GOAL.md. */
+function notifyGoalError(ctx: ExtensionContext): void {
+  ctx.ui.notify('GOAL.md not found in project root.', 'error');
+}
+
 // ============================================================================
 // 2. PUBLIC API
 // ============================================================================
@@ -25,21 +46,12 @@ export default function(pi: ExtensionAPI) {
     description: 'Send GOAL.md content to the conversation',
     handler: async (_argsString: string, ctx: ExtensionContext) => {
       const goalPath = join(ctx.cwd, 'GOAL.md');
-      try {
-        const content = await readFile(goalPath, 'utf-8');
-        pi.sendUserMessage(content);
-      } catch (err) {
-        if (err instanceof Error) {
-          const nodeErr = err as NodeJS.ErrnoException;
-          if (nodeErr.code === 'ENOENT') {
-            ctx.ui.notify('GOAL.md not found in project root.', 'error');
-          } else {
-            ctx.ui.notify(`Error reading GOAL.md: ${err.message}`, 'error');
-          }
-        } else {
-          ctx.ui.notify(`Unexpected error: ${String(err)}`, 'error');
-        }
+      const content = await readGoalFile(goalPath);
+      if (content === null) {
+        notifyGoalError(ctx);
+        return;
       }
+      pi.sendUserMessage(content);
     },
   });
 
@@ -58,30 +70,7 @@ export default function(pi: ExtensionAPI) {
         }));
     },
     handler: async (_argsString: string, ctx: ExtensionContext) => {
-      const args = parseCommandArgs(_argsString);
-      if (args.length === 0) {
-        const names = prompts.map(p => p.name).join(', ');
-        ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${names}`, 'info');
-        return;
-      }
-      const promptName = args[0];
-      const promptArgs = args.slice(1);
-      const prompt = getBuiltinPrompt(promptName);
-      if (!prompt) {
-        const names = prompts.map(p => p.name).join(', ');
-        ctx.ui.notify(`Prompt "${promptName}" not found. Available: ${names}`, 'error');
-        return;
-      }
-      try {
-        const content = substitutePromptArgs(prompt.content, promptArgs);
-        pi.sendUserMessage(content);
-      } catch (err) {
-        if (err instanceof Error) {
-          ctx.ui.notify(`Error: ${err.message}`, 'error');
-        } else {
-          ctx.ui.notify(`Unexpected error: ${String(err)}`, 'error');
-        }
-      }
+      await handlePromptCommand(_argsString, ctx, prompts, pi);
     },
   });
 }
@@ -158,4 +147,37 @@ export function substitutePromptArgs(content: string, args: string[]): string {
   });
 
   return result;
+}
+
+/** Xử lý lệnh /prompt: parse args, tìm prompt, substitute và gửi. */
+async function handlePromptCommand(
+  argsString: string,
+  ctx: ExtensionContext,
+  prompts: any[],
+  pi: ExtensionAPI
+): Promise<void> {
+  const args = parseCommandArgs(argsString);
+  if (args.length === 0) {
+    const names = prompts.map(p => p.name).join(', ');
+    ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${names}`, 'info');
+    return;
+  }
+  const promptName = args[0];
+  const promptArgs = args.slice(1);
+  const prompt = getBuiltinPrompt(promptName);
+  if (!prompt) {
+    const names = prompts.map(p => p.name).join(', ');
+    ctx.ui.notify(`Prompt "${promptName}" not found. Available: ${names}`, 'error');
+    return;
+  }
+  try {
+    const content = substitutePromptArgs(prompt.content, promptArgs);
+    pi.sendUserMessage(content);
+  } catch (err) {
+    if (err instanceof Error) {
+      ctx.ui.notify(`Error: ${err.message}`, 'error');
+    } else {
+      ctx.ui.notify(`Unexpected error: ${String(err)}`, 'error');
+    }
+  }
 }

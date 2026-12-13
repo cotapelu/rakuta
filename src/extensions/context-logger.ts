@@ -74,65 +74,82 @@ function redactPII(obj: unknown): unknown {
   return obj
 }
 
+/** Resolve the effective log file path from flags or default. */
+function resolveLogFile(pi: ExtensionAPI): string {
+  const logFile = pi.getFlag("contextLogFile") as string | undefined;
+  return logFile ?? DEFAULT_LOG_PATH;
+}
+
+/** True when logging is explicitly disabled via empty/"false" flag. */
+function isLoggingDisabled(logFile: string): boolean {
+  return !logFile || logFile === "false" || logFile === "";
+}
+
+/** Ensure the log directory exists. */
+function ensureLogDir(logFile: string): void {
+  const logDir = dirname(logFile);
+  if (!existsSync(logDir)) {
+    mkdirSync(logDir, { recursive: true });
+  }
+}
+
+/** Extract the payload object from a provider request event. */
+function extractPayload(event: any): Record<string, unknown> {
+  return (event.payload ?? {}) as Record<string, unknown>;
+}
+
+/** Build the log entry JSON string from the payload. */
+function buildLogEntry(payload: Record<string, unknown>): string {
+  const context = payload.context ?? payload;
+  const entry = {
+    timestamp: new Date().toISOString(),
+    model: payload.model,
+    context: redactPII(context),
+    options: redactPII(payload.options),
+  };
+  return JSON.stringify(entry) + "\n";
+}
+
+/** Write the log entry to the file with restricted permissions. */
+async function writeLogEntry(logFile: string, entry: string): Promise<void> {
+  await appendFile(logFile, entry, { mode: 0o600 });
+}
+
+/** Handle a single before_provider_request event. */
+async function handleProviderRequest(pi: ExtensionAPI, event: any): Promise<void> {
+  const logFile = resolveLogFile(pi);
+  if (isLoggingDisabled(logFile)) return;
+
+  ensureLogDir(logFile);
+  const payload = extractPayload(event);
+  const entry = buildLogEntry(payload);
+
+  try {
+    await writeLogEntry(logFile, entry);
+  } catch (err) {
+    log.error("Failed to write log:", err);
+  }
+}
+
 export default function (pi: ExtensionAPI): any {
-	// Register CLI flags for this extension
-	pi.registerFlag("contextLogFile", {
-		description: "Path to file where LLM context will be logged (default: .piclaw/context/context.log)",
-		type: "string",
-		default: undefined,
-	});
+  // Register CLI flags for this extension
+  pi.registerFlag("contextLogFile", {
+    description: "Path to file where LLM context will be logged (default: .piclaw/context/context.log)",
+    type: "string",
+    default: undefined,
+  });
 
-	pi.registerFlag("contextLogAppend", {
-		description: "Append to context log (default: true)",
-		type: "boolean",
-		default: true,
-	});
+  pi.registerFlag("contextLogAppend", {
+    description: "Append to context log (default: true)",
+    type: "boolean",
+    default: true,
+  });
 
-	// Hook into before_provider_request to capture context
-	pi.on("before_provider_request", async (event: any) => {
-		const logFile = pi.getFlag("contextLogFile") as string | undefined;
+  // Hook into before_provider_request to capture context
+  pi.on("before_provider_request", async (event: any) => {
+    await handleProviderRequest(pi, event);
+  });
 
-		// If no log file specified, use default in cwd
-		const effectiveLogFile = logFile ?? DEFAULT_LOG_PATH;
-
-		// If explicitly set to empty string or "false", disable logging
-		if (!effectiveLogFile || effectiveLogFile === "false" || effectiveLogFile === "") {
-			return;
-		}
-
-		try {
-			const logDir = dirname(effectiveLogFile);
-			if (!existsSync(logDir)) {
-				mkdirSync(logDir, { recursive: true });
-			}
-
-			// The event payload is the PROVIDER REQUEST PARAMS (model, messages,
-			// system, tools, ...) — pi-ai passes them straight through
-			// (e.g. anthropic-messages buildParams). It is NOT the
-			// { model, context, options } triple, so logging payload.context
-				// logged null for every request and captured no context at all.
-			const payload = (event.payload ?? {}) as Record<string, unknown>;
-
-			// The payload is logged under the `{ model, context, options }` triple
-			// the flag documents: `context` is the redacted request, so a reader
-			// finds the same shape whether the upstream handed a triple or a flat
-			// provider-request body.
-			const context = payload.context ?? payload;
-			const redactedContext = redactPII(context);
-
-			const logEntry = JSON.stringify({
-				timestamp: new Date().toISOString(),
-				model: payload.model,
-				context: redactedContext,
-				options: redactPII(payload.options),
-			}) + "\n";
-
-			await appendFile(effectiveLogFile, logEntry, { mode: 0o600 });
-		} catch (err) {
-			// Log error but don't break the request flow
-			log.error("Failed to write log:", err);
-		}
-	});
-	// Return empty object to satisfy extension discovery
-	return {};
+  // Return empty object to satisfy extension discovery
+  return {};
 }

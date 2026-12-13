@@ -153,33 +153,10 @@ class RegistryImpl implements CapabilityRegistry {
 
   private applyFilter(capabilities: Capability[], options: any): Capability[] {
     let result = capabilities;
-
-    // Filter by tags
-    if (options.filterTags && options.filterTags.length > 0) {
-      result = result.filter(cap =>
-        options.filterTags.some((tag: string) => cap.tags.includes(tag))
-      );
-    }
-
-    // Exclude by tags
-    if (options.excludeTags && options.excludeTags.length > 0) {
-      result = result.filter(cap =>
-        !options.excludeTags.some((tag: string) => cap.tags.includes(tag))
-      );
-    }
-
-    // Sort
-    if (options.sortBy === 'name') {
-      result.sort((a, b) => a.name.localeCompare(b.name));
-    } else if (options.sortBy === 'plugin') {
-      result.sort((a, b) => a.pluginId.localeCompare(b.pluginId) || a.name.localeCompare(b.name));
-    }
-
-    // Limit
-    if (options.maxCapabilities && options.maxCapabilities > 0) {
-      result = result.slice(0, options.maxCapabilities);
-    }
-
+    result = filterByTags(result, options.filterTags);
+    result = excludeByTags(result, options.excludeTags);
+    result = sortCapabilities(result, options.sortBy);
+    result = limitCapabilities(result, options.maxCapabilities);
     return result;
   }
 
@@ -228,6 +205,40 @@ class RegistryImpl implements CapabilityRegistry {
 // ============================================================================
 // SINGLETON
 // ============================================================================
+
+/** Lọc capabilities theo danh sách tag. */
+function filterByTags(capabilities: Capability[], filterTags?: string[]): Capability[] {
+  if (!filterTags || filterTags.length === 0) return capabilities;
+  return capabilities.filter(cap =>
+    filterTags.some((tag: string) => cap.tags.includes(tag))
+  );
+}
+
+/** Loại bỏ capabilities có tag trong excludeTags. */
+function excludeByTags(capabilities: Capability[], excludeTags?: string[]): Capability[] {
+  if (!excludeTags || excludeTags.length === 0) return capabilities;
+  return capabilities.filter(cap =>
+    !excludeTags.some((tag: string) => cap.tags.includes(tag))
+  );
+}
+
+/** Sắp xếp capabilities theo sortBy. */
+function sortCapabilities(capabilities: Capability[], sortBy?: string): Capability[] {
+  if (!sortBy) return capabilities;
+  const sorted = [...capabilities];
+  if (sortBy === 'name') {
+    sorted.sort((a, b) => a.name.localeCompare(b.name));
+  } else if (sortBy === 'plugin') {
+    sorted.sort((a, b) => a.pluginId.localeCompare(b.pluginId) || a.name.localeCompare(b.name));
+  }
+  return sorted;
+}
+
+/** Giới hạn số lượng capabilities trả về. */
+function limitCapabilities(capabilities: Capability[], maxCapabilities?: number): Capability[] {
+  if (!maxCapabilities || maxCapabilities <= 0) return capabilities;
+  return capabilities.slice(0, maxCapabilities);
+}
 
 let globalRegistry: RegistryImpl | null = null;
 
