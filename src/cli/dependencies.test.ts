@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readPackageVersion, createDefaultDependencies } from './dependencies.js';
+import { defaultSessionRoot, currentProjectSessionRoot, resolveSessionFile, readPackageVersion, createDefaultDependencies } from './dependencies.js';
 
 const mocks = vi.hoisted(() => ({
   existsSync: vi.fn(),
@@ -17,6 +17,7 @@ vi.mock('./session-store.js', () => ({
 vi.mock('../utils/package-root.js', () => ({
   findPackageRoot: vi.fn(() => '/home/user/project'),
 }));
+vi.mock('../utils/program-name.js', () => ({ readProgramName: vi.fn(() => 'rakuta') }));
 vi.mock('./run.js', () => ({ CliOptions: {}, CliDependencies: {}, SessionOperations: {} }));
 
 const { dirname, join } = await import('node:path');
@@ -34,6 +35,21 @@ describe('cli/dependencies', () => {
   });
   afterEach(() => {
     vi.resetAllMocks();
+  });
+
+  describe('defaultSessionRoot', () => {
+    it('returns agentDir/sessions', () => {
+      expect(defaultSessionRoot()).toBe('/home/user/.pi/sessions');
+      expect(agentDir).toHaveBeenCalled();
+    });
+  });
+
+  describe('currentProjectSessionRoot', () => {
+    it('returns project session root', () => {
+      expect(currentProjectSessionRoot()).toBe('/home/user/.pi/sessions/project');
+      expect(agentDir).toHaveBeenCalled();
+      expect(projectSessionRoot).toHaveBeenCalledWith('/home/user/.pi', process.cwd());
+    });
   });
 
   describe('readPackageVersion', () => {
@@ -65,9 +81,14 @@ describe('cli/dependencies', () => {
       const result = readPackageVersion();
       expect(result).toBe('unknown');
     });
+
+    it('returns "unknown" when package.json has no version field', () => {
+      findPackageRoot.mockReturnValue('/home/user/project');
+      mocks.readFileSync.mockReturnValue('{}');
+      const result = readPackageVersion();
+      expect(result).toBe('unknown');
+    });
   });
-
-
 
   describe('createDefaultDependencies', () => {
     it('returns all required dependency functions', () => {
@@ -85,6 +106,20 @@ describe('cli/dependencies', () => {
       expect(typeof deps.writeError).toBe('function');
       expect(typeof deps.runAgent).toBe('function');
       expect(typeof deps.sessionOperations).toBe('function');
+    });
+
+    it('uses correct global session root path', () => {
+      findPackageRoot.mockReturnValue('/home/user/project');
+      mocks.readFileSync.mockReturnValue('{"version": "2.0.0"}');
+      const deps = createDefaultDependencies();
+      expect(defaultSessionRoot()).toBe('/home/user/.pi/sessions');
+    });
+
+    it('uses correct project session root path', () => {
+      findPackageRoot.mockReturnValue('/home/user/project');
+      mocks.readFileSync.mockReturnValue('{"version": "2.0.0"}');
+      const deps = createDefaultDependencies();
+      expect(currentProjectSessionRoot()).toBe('/home/user/.pi/sessions/project');
     });
   });
 });

@@ -11,6 +11,7 @@ export const schema = Type.Object({
 }, { additionalProperties: false });
 
 export async function execute(params: { files?: string[]; watch?: boolean } = {}, ctx: any): Promise<any> {
+  if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext');
   const cwd = ctx.cwd || process.cwd();
 
   try {

@@ -8,6 +8,7 @@ import { Type } from "typebox";
 export const schema = Type.Object({}, { additionalProperties: false });
 
 export async function execute(params: Record<string, never>, ctx: any): Promise<any> {
+  if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext');
   const cwd = ctx.cwd || process.cwd();
 
   try {

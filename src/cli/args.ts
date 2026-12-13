@@ -15,6 +15,8 @@ export interface CliOptions {
   json: boolean;
   /** Force non-interactive execution. */
   print: boolean;
+  /** Output Prometheus-formatted metrics and exit. */
+  metrics: boolean;
 }
 
 /** The subset of the SDK argument result that the CLI uses. */
@@ -36,6 +38,7 @@ export interface SdkParsedArgs {
 export type CliCommand =
   | { kind: "help" }
   | { kind: "version" }
+  | { kind: "metrics" }
   | { kind: "agent"; message?: string; options: CliOptions }
   | { kind: "session"; action: SessionAction; args: string[] }
   | { kind: "error"; message: string };
@@ -46,6 +49,7 @@ const DEFAULT_OPTIONS: CliOptions = {
   resume: false,
   json: false,
   print: false,
+  metrics: false,
 };
 
 export async function parseCliArgs(argv: string[]): Promise<CliCommand> {
@@ -69,6 +73,7 @@ const FAST_COMMANDS: Record<string, CliCommand> = {
   "-h": { kind: "help" },
   "--version": { kind: "version" },
   "-v": { kind: "version" },
+  "--metrics": { kind: "metrics" },
 };
 
 /**

@@ -53,3 +53,10 @@ logs/
 .DS_Store
 Thumbs.db
 .eslintcache
+
+# Architecture compliance snapshot (regenerated on every check run)
+.arch-compliance.json
+
+# Scratch fixtures created by dependency-cruiser / architecture tests
+/callgraph-*/
+/dep-tree-*/

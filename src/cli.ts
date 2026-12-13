@@ -420,16 +420,22 @@ import { runCli } from './cli/run.js';
 bootMark('cli-after-import-runCli');
 
 import { guardOutputStreams } from './cli/output-guard.js';
-bootMark('cli-after-import-output-guard');
-
+import { formatMetrics } from './extensions/tools/utils/index.js';
 import { logger } from "./logger.js";
-bootMark('cli-after-import-logger');
+bootMark('cli-after-import-output-guard');
 
 guardOutputStreams();
 bootMark('cli-after-guardOutputStreams');
 bootMark('cli-before-runCli');
 
-runCli(process.argv.slice(2), createDefaultDependencies())
+const argv = process.argv.slice(2);
+if (argv.includes('--metrics')) {
+  process.stdout.write(formatMetrics());
+  process.exitCode = 0;
+  process.exit(0);
+}
+
+runCli(argv, createDefaultDependencies())
   .then((exitCode: number) => {
     bootMark('cli-after-runCli-resolve');
     process.exitCode = exitCode;

@@ -1,1 +1,0 @@
-import { c } from './c'; export const d = 4;

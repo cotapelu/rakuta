@@ -38,6 +38,11 @@ export async function runCli(argv: string[], deps: CliDependencies): Promise<num
     case "version":
       deps.write(deps.version);
       return 0;
+    case "metrics":
+      // The --metrics fast path is handled in cli.ts before runCli is called;
+      // this case keeps the switch exhaustive for callers that construct the
+      // command through parseCliArgs directly.
+      return 0;
     case "error":
       return reportError(command.message, deps);
     case "session":

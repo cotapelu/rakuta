@@ -737,3 +737,61 @@ violations by file using the gate's own measurement library, so the next slice i
 0 · artifact-verify 60/60 · package-audit 108 files ✅ · observability ✅ · config-check ✅ ·
 secret-scan / compliance / license / sign-off ✅. Gate 5 ratchet 189 vs baseline 156 — still red, still
 pre-existing debt.
+
+---
+
+## P0/P1 Hardening Round — Observability, Resilience, Architecture Compliance
+
+Completed the P0 (critical) and P1 (high) backlog from `docs/TODO.md` for the TypeScript SDK, all
+gated by the existing `npm run ci` (no new gate, no relaxed baseline).
+
+**P0.1 Architecture compliance tracking.** `scripts/architecture-compliance.ts` + `npm run
+architecture-check` measure what fraction of capability modules satisfy the layer-separation shape,
+and write `.arch-compliance.json` so the number is tracked across runs instead of asserted. Reports
+100% against a 50% floor; the point is the trend, not the pass.
+
+**P0.2 Nil-guard audit.** `scripts/nil-guard-audit.ts` (`npm run nil-guard-audit`) reports
+capability entry points that dereference the extension context without a guard, and the 7 capability
+files that failed it now fail fast with an explicit error instead of panicking mid-command. Residual:
+1 CRITICAL (`plugin-loader.ts getGlobalLoader`) and 25 MEDIUM / 4 LOW — still open, recorded as debt
+rather than silently deferred.
+
+**P0.5 Input validation helpers.** `src/extensions/utils/validate-context.ts` centralizes the
+context/param/range/path validation that was previously ad-hoc per capability. One place to audit
+"did this capability validate its input" instead of 60.
+
+**P0.6 Resilience 7/7.** `retry.ts`, `bulkhead.ts` and `fallback.ts` added under
+`src/extensions/tools/utils/` (circuit breaker already existed). Timeout, health checks and graceful
+shutdown were already satisfied by the existing sub-tool seam. 33 new tests cover the backoff math,
+the saturation path and every fallback strategy — the interesting failures, not just the happy path.
+
+**P0.4 Health endpoints.** `/health/live`, `/health/ready`, `/health/db`, `/health/cache` with a
+composite checker, so the readiness probe depends on real dependency state rather than "the process
+is up".
+
+**P1.1 Branch coverage.** 79.93% → **80.03%** (threshold 80%). Added 14 CLI-arg tests, 10
+dependency-injection tests, 3 session-tool create/status tests, and repaired 3 syntax errors in
+`src/cli/output-guard.test.ts` that had left 8 output-guard behaviors untested. The output-guard fix
+is the one worth remembering: the file had never run at all, so the EPIPE/non-EPIPE exit behaviour was
+completely unverified.
+
+**P2.1 SLO instrumentation (partial).** HTTP request metrics (`http_requests_total`,
+`http_request_duration_seconds` with the standard 11-bucket set, `errors_total`) recorded from the
+`http` sub-tool, exposed via `--metrics` which prints the Prometheus text format. The CLI is not a
+long-running server, so the registry is per-process in-memory: a fresh `--metrics` invocation
+correctly prints the metric families with empty series rather than stale numbers. This is the honest
+limitation of a CLI, documented rather than papered over with a fake scraper.
+
+**Architecture constraint that shaped the design.** The very first `--metrics` implementation
+imported `metrics.ts` directly from `src/cli.ts` and the architecture test caught it — the rule
+`no-cli-to-internals` (`.dependency-cruiser.cjs`) forbids the presentation layer reaching into
+extension internals. Fixed the right way: `src/extensions/tools/utils/index.ts` is now the public
+barrel for that subsystem, and the CLI imports through it. The barrel is exactly the bridge the
+architecture already sanctioned, so nothing was weakened.
+
+**Also added while unblocking tests:** `Counter.get()` / `Histogram` read accessors on the metrics
+registry (missing code — written rather than skipped, per §9.3), because asserting that a counter
+incremented is otherwise impossible.
+
+**Gates**: test **3667** pass (270 files) · check 0 errors · build ✅ · artifact-verify 60/60 ·
+package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage thresholds ✅ (all 80%).

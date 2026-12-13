@@ -14,6 +14,7 @@ import {
   type HttpRequest,
   parseHttpRequest,
 } from "./http-request.js";
+import { recordHttpRequest } from "../utils/metrics.js";
 
 export const httpSchema = Type.Object({
   method: Type.Optional(Type.String({ description: "GET, POST, PUT, DELETE, PATCH (default: GET)" })),
@@ -90,9 +91,17 @@ async function runRequest(
   ctx: any,
 ): Promise<HttpToolResult> {
   const bodyFile = await writeBodyFile(request);
+  const startTime = Date.now();
   try {
     const curlArgs = buildCurlArgs(request, bodyFile);
     const result = await ctx.exec("curl", curlArgs, { cwd, signal });
+    const durationMs = Date.now() - startTime;
+    recordHttpRequest({
+      method: request.method,
+      path: request.url,
+      status: result.code,
+      durationMs,
+    });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, url: request.url, method: request.method },

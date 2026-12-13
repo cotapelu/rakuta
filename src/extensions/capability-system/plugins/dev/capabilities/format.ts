@@ -10,6 +10,7 @@ export const schema = Type.Object({
 }, { additionalProperties: false });
 
 export async function execute(params: { files: string[] }, ctx: any): Promise<any> {
+  if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext');
   const cwd = ctx.cwd || process.cwd();
 
   // Validation returns on the isError contract (finding N-10).

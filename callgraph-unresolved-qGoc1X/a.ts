@@ -1,5 +1,0 @@
-
-function caller() {
-  missing(); // undefined
-}
-    
