@@ -52,21 +52,37 @@ export function statsFilePath(): string {
  * `at` or without `stats` is dropped rather than carried into `allSavings`,
  * which would make `/ofm saver stats` report garbage for a lane.
  */
-export function parseReadings(raw: string): Record<string, LaneSavings> {
-  let parsed: unknown
+function parseReadingsRaw(raw: string): unknown {
   try {
-    parsed = JSON.parse(raw)
+    return JSON.parse(raw)
   } catch {
-    return {}
+    return null
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+}
+
+function isValidParsed(parsed: unknown): boolean {
+  return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+}
+
+function isValidReading(reading: unknown): boolean {
+  if (reading === null || typeof reading !== 'object') return false
+  const candidate = reading as Record<string, unknown>
+  if (typeof candidate.at !== 'number' || !Number.isFinite(candidate.at)) return false
+  if (candidate.stats === null || typeof candidate.stats !== 'object') return false
+  return true
+}
+
+function extractReading(candidate: Record<string, unknown>): LaneSavings {
+  return { at: candidate.at as number, stats: candidate.stats as RtkStats }
+}
+
+export function parseReadings(raw: string): Record<string, LaneSavings> {
+  const parsed = parseReadingsRaw(raw)
+  if (!isValidParsed(parsed)) return {}
   const out: Record<string, LaneSavings> = {}
   for (const [provider, reading] of Object.entries(parsed as Record<string, unknown>)) {
-    if (reading === null || typeof reading !== 'object') continue
-    const candidate = reading as Record<string, unknown>
-    if (typeof candidate.at !== 'number' || !Number.isFinite(candidate.at)) continue
-    if (candidate.stats === null || typeof candidate.stats !== 'object') continue
-    out[provider] = { at: candidate.at, stats: candidate.stats as RtkStats }
+    if (!isValidReading(reading)) continue
+    out[provider] = extractReading(reading as Record<string, unknown>)
   }
   return out
 }

@@ -50,100 +50,165 @@ function loadReminderMessage(): string {
 
 const IDLE_MESSAGE = loadReminderMessage();
 
-export default function (pi: ExtensionAPI): any {
-	logger.info('Extension loaded - registering gnpi command');
-	let enabled = false;
-	let idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS;
-	let idleTimer: ReturnType<typeof setTimeout> | null = null;
+type GnpiCommand = { type: 'off' | 'on' | 'timeout' | 'toggle'; seconds?: number };
 
-	pi.on("session_shutdown", () => {
-		if (idleTimer) {
-			clearTimeout(idleTimer);
-			idleTimer = null;
+interface AutoContinueState {
+	enabled: boolean;
+	idleTimeoutMs: number;
+	idleTimer: ReturnType<typeof setTimeout> | null;
+}
+
+function parseGnpiCommand(args: string): GnpiCommand {
+	const parts = args.trim().split(/\s+/);
+	const command = parts[0].toLowerCase();
+
+	if (command === 'off' || command === '0') return { type: 'off' };
+	if (command === 'on' || command === '1') return { type: 'on' };
+
+	const timeoutSec = parseInt(parts[0], 10);
+	if (!isNaN(timeoutSec) && timeoutSec > 0) return { type: 'timeout', seconds: timeoutSec };
+
+	return { type: 'toggle' };
+}
+
+function handleOffCommand(
+	state: AutoContinueState,
+	ctx: ExtensionContext,
+): void {
+	state.enabled = false;
+	if (state.idleTimer) {
+		clearTimeout(state.idleTimer);
+		state.idleTimer = null;
+	}
+	if (ctx.hasUI) {
+		ctx.ui.notify('Auto-continue đã TẮT', 'info');
+	}
+}
+
+function handleOnCommand(
+	state: AutoContinueState,
+	ctx: ExtensionContext,
+): boolean {
+	const shouldStart = ctx.isIdle();
+	if (ctx.hasUI) {
+		ctx.ui.notify(`Auto-continue đã BẬT - ${state.idleTimeoutMs / 1000}s timeout`, 'info');
+	}
+	state.enabled = true;
+	state.idleTimer = null;
+	return shouldStart;
+}
+
+function handleTimeoutCommand(
+	state: AutoContinueState,
+	timeoutSec: number,
+	ctx: ExtensionContext,
+): void {
+	state.idleTimeoutMs = timeoutSec * 1000;
+	if (ctx.hasUI) {
+		ctx.ui.notify(`Auto-continue timeout set to ${timeoutSec} giây`, 'info');
+	}
+}
+
+function handleToggleCommand(
+	state: AutoContinueState,
+	ctx: ExtensionContext,
+): boolean {
+	state.enabled = !state.enabled;
+	if (state.enabled) {
+		if (ctx.hasUI) {
+			ctx.ui.notify(`Auto-continue đã BẬT - timeout=${state.idleTimeoutMs / 1000}s`, 'info');
 		}
-	});
+		return ctx.isIdle();
+	}
+	if (state.idleTimer) {
+		clearTimeout(state.idleTimer);
+		state.idleTimer = null;
+	}
+	if (ctx.hasUI) {
+		ctx.ui.notify('Auto-continue đã TẮT', 'info');
+	}
+	return false;
+}
 
-	const startIdleTimer = () => {
-		if (!enabled) return;
-		if (idleTimer) return;
-		idleTimer = setTimeout(() => {
-			if (enabled) {
-				pi.sendMessage(
-					{ customType: "auto-continue", content: IDLE_MESSAGE, display: false },
-					{ triggerTurn: true, deliverAs: "followUp" }
-				);
-			}
-			idleTimer = null;
-		}, idleTimeoutMs);
-	};
+function startIdleTimer(
+	state: AutoContinueState,
+	pi: ExtensionAPI,
+): void {
+	if (!state.enabled) return;
+	if (state.idleTimer) return;
+	state.idleTimer = setTimeout(() => {
+		if (state.enabled) {
+			pi.sendMessage(
+				{ customType: 'auto-continue', content: IDLE_MESSAGE, display: false },
+				{ triggerTurn: true, deliverAs: 'followUp' },
+			);
+		}
+		state.idleTimer = null;
+	}, state.idleTimeoutMs);
+}
 
-	pi.registerCommand("gnpi", {
-		description: "Toggle auto-continue: /gnpi [on|off|seconds]",
+function registerGnpiCommand(
+	pi: ExtensionAPI,
+	state: AutoContinueState,
+): void {
+	pi.registerCommand('gnpi', {
+		description: 'Toggle auto-continue: /gnpi [on|off|seconds]',
 		handler: async (args: string, ctx: ExtensionContext) => {
-			const parts = args.trim().split(/\s+/);
-			const command = parts[0].toLowerCase();
+			const cmd = parseGnpiCommand(args);
 
-			if (command === "off" || command === "0") {
-				enabled = false;
-				if (idleTimer) {
-					clearTimeout(idleTimer);
-					idleTimer = null;
-				}
-				if (ctx.hasUI) {
-					ctx.ui.notify("Auto-continue đã TẮT", "info");
-				}
+			if (cmd.type === 'off') {
+				handleOffCommand(state, ctx);
 				return;
 			}
 
-			if (command === "on" || command === "1") {
-				enabled = true;
-				if (ctx.hasUI) {
-					ctx.ui.notify(`Auto-continue đã BẬT - ${idleTimeoutMs / 1000}s timeout`, "info");
-				}
-				if (ctx.isIdle()) {
-					startIdleTimer();
-				}
+			if (cmd.type === 'on') {
+				if (handleOnCommand(state, ctx)) startIdleTimer(state, pi);
 				return;
 			}
 
-			const timeoutSec = parseInt(parts[0], 10);
-			if (!isNaN(timeoutSec) && timeoutSec > 0) {
-				idleTimeoutMs = timeoutSec * 1000;
-				if (ctx.hasUI) {
-					ctx.ui.notify(`Auto-continue timeout set to ${timeoutSec} giây`, "info");
-				}
+			if (cmd.type === 'timeout') {
+				handleTimeoutCommand(state, cmd.seconds!, ctx);
 				return;
 			}
 
-			enabled = !enabled;
-			if (enabled) {
-				if (ctx.hasUI) {
-					ctx.ui.notify(`Auto-continue đã BẬT - timeout=${idleTimeoutMs / 1000}s`, "info");
-				}
-				if (ctx.isIdle()) {
-					startIdleTimer();
-				}
-			} else {
-				if (idleTimer) {
-					clearTimeout(idleTimer);
-					idleTimer = null;
-				}
-				if (ctx.hasUI) {
-					ctx.ui.notify("Auto-continue đã TẮT", "info");
-				}
-			}
+			if (handleToggleCommand(state, ctx)) startIdleTimer(state, pi);
 		},
 	});
+}
 
-	pi.on("agent_end", () => {
-		if (!enabled) return;
-		startIdleTimer();
+function registerSessionShutdown(
+	pi: ExtensionAPI,
+	state: AutoContinueState,
+): void {
+	pi.on('session_shutdown', () => {
+		if (state.idleTimer) {
+			clearTimeout(state.idleTimer);
+			state.idleTimer = null;
+		}
+	});
+}
+
+export default function (pi: ExtensionAPI): any {
+	logger.info('Extension loaded - registering gnpi command');
+	const state: AutoContinueState = {
+		enabled: false,
+		idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
+		idleTimer: null,
+	};
+
+	registerSessionShutdown(pi, state);
+	registerGnpiCommand(pi, state);
+
+	pi.on('agent_end', () => {
+		if (!state.enabled) return;
+		startIdleTimer(state, pi);
 	});
 
-	pi.on("session_compact", () => {
-		if (!enabled) return;
-		startIdleTimer();
+	pi.on('session_compact', () => {
+		if (!state.enabled) return;
+		startIdleTimer(state, pi);
 	});
+
 	// Return empty object to satisfy extension discovery
 	return {};
 }

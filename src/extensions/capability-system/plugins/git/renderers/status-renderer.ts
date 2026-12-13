@@ -5,26 +5,44 @@
 
 import { Text } from "@earendil-works/pi-tui";
 
-export function renderResult(result: any, options: any, theme: any) {
-  if (result.isError) {
-    return new Text(theme.fg("error", result.details?.error || "Unknown error"), 0, 0);
-  }
+function renderError(result: any, theme: any): Text {
+  return new Text(theme.fg("error", result.details?.error || "Unknown error"), 0, 0)
+}
 
-  const { branch, staged = [], unstaged = [], untracked = [] } = result.details || {};
+function renderBranch(branch: string | undefined, theme: any): string {
+  return `Branch: ${theme.fg("muted", branch || "unknown")}`
+}
+
+function renderCategory(
+  label: string,
+  files: string[],
+  emptyStyle: string,
+  itemStyle: string,
+  itemIcon: string,
+  theme: any,
+): string[] {
+  const countLine = `${label}: ${theme.fg(files.length > 0 ? emptyStyle : "text", `${files.length}`)}`
+  const itemLines = files.length > 0
+    ? files.map((f) => `  ${theme.fg(itemStyle, itemIcon)} ${f}`)
+    : []
+  return [countLine, ...itemLines]
+}
+
+export function renderResult(result: any, options: any, theme: any): Text {
+  if (result.isError) return renderError(result, theme)
+
+  const { branch, staged = [], unstaged = [], untracked = [] } = result.details || {}
 
   const lines = [
     theme.fg("accent", "📋 Git Status").bold(),
     "",
-    `Branch: ${theme.fg("muted", branch || "unknown")}`,
-    `Staged: ${theme.fg(staged.length > 0 ? "success" : "text", `${staged.length}`)}`,
-    ...(staged.length > 0 ? staged.map((f: string) => `  ${theme.fg("success", "✓")} ${f}`) : []),
-    `Unstaged: ${theme.fg(unstaged.length > 0 ? "warning" : "text", `${unstaged.length}`)}`,
-    ...(unstaged.length > 0 ? unstaged.map((f: string) => `  ${theme.fg("warning", "✗")} ${f}`) : []),
-    `Untracked: ${theme.fg(untracked.length > 0 ? "dim" : "text", `${untracked.length}`)}`,
-    ...(untracked.length > 0 ? untracked.map((f: string) => `  ${theme.fg("dim", "?")} ${f}`) : [])
-  ].filter(Boolean);
+    renderBranch(branch, theme),
+    ...renderCategory("Staged", staged, "success", "success", "✓", theme),
+    ...renderCategory("Unstaged", unstaged, "warning", "warning", "✗", theme),
+    ...renderCategory("Untracked", untracked, "dim", "dim", "?", theme),
+  ].filter(Boolean)
 
-  return new Text(lines.join('\n'), 0, 0);
+  return new Text(lines.join('\n'), 0, 0)
 }
 
 export default { renderResult };

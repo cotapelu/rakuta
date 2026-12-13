@@ -117,6 +117,15 @@
 5. **Bundlers hoist shared code, and path-based loaders break silently.** `resolveWorkerPath()` carried its own comment claiming the ancestor walk kept the search correct; the walk simply started one directory too high, so a built package could never find its worker while the source tree always could. **Any `import.meta.url`-relative resolution needs a test that runs against the BUILT output, not only the source layout.**
 6. **A ratchet gate reports the accumulated drift, not your change.** Gate 5 failed at 289 against a baseline of 156, but the working tree already measured 338 before this cycle touched anything, and the difference is spread across files this cycle never opened. **Attribute a ratchet failure by measuring the committed tree, and per-function by re-measuring with the edit removed — otherwise you either blame yourself for someone else's debt or "fix" it by moving the baseline.**
 
+## Weaknesses (updated Cycle 29 — 2026-12-13)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Helper functions inside class body** | `resolveParentId`, `checkSessionLimit`, `createChildSession`, `registerChildMetadata` declared inside `MultiSessionManager` class body without `async`/`static` | OxC parser: `Expected ';' but found 'Identifier'` on every method after the helper |
+| **Missing `await` on async rollback** | `handleValidationError` called `rollbackAll(backups, cwd)` without `await` | Rollback never completes; files stay modified after failure; tests assert rolled-back content but get modified content |
+| **Wrong argument to `resolveRealCwd`** | `resolveRealCwd(absolutePath)` instead of `resolveRealCwd(absoluteCwd)` | Symlink containment check fails: real CWD resolved from symlink target instead of actual CWD, allowing path traversal |
+| **Vitest `vi.mock` mock isolation** | `vi.mock('fs/promises')` mock implementations lost when `vi.resetModules()` re-imports the module | Test failures on skill-reader error-path tests; mock `readFile`/`stat` implementations not applied |
+
 ---
 
 ## Lesson (2026-12-13, Cycle 28) — a green build can ship an empty runtime

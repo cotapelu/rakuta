@@ -32,6 +32,49 @@ function perMillion(value: unknown): number {
   return n * 1_000_000;
 }
 
+function getInputModalities(row: any): string[] {
+  return Array.isArray(row?.architecture?.input_modalities)
+    ? row.architecture.input_modalities
+    : [];
+}
+
+function hasVision(inputMods: string[]): boolean {
+  return inputMods.includes('image');
+}
+
+function getSupportedParameters(row: any): string[] {
+  return Array.isArray(row?.supported_parameters) ? row.supported_parameters : [];
+}
+
+function hasReasoning(params: string[]): boolean {
+  return params.includes('reasoning') || params.includes('reasoning_effort');
+}
+
+function getContextWindow(row: any): number {
+  if (typeof row?.context_length === 'number' && row.context_length) return row.context_length;
+  if (typeof row?.top_provider?.context_length === 'number') return row.top_provider.context_length;
+  return 4096;
+}
+
+function getMaxTokens(row: any): number {
+  if (
+    typeof row?.top_provider?.max_completion_tokens === 'number' &&
+    row.top_provider.max_completion_tokens
+  )
+    return row.top_provider.max_completion_tokens;
+  if (typeof row?.top_provider?.max_tokens === 'number') return row.top_provider.max_tokens;
+  return 4096;
+}
+
+function buildCost(pricing: any): { input: number; output: number; cacheRead: number; cacheWrite: number } {
+  return {
+    input: perMillion(pricing.prompt),
+    output: perMillion(pricing.completion),
+    cacheRead: perMillion(pricing.input_cache_read),
+    cacheWrite: perMillion(pricing.input_cache_write),
+  };
+}
+
 /**
  * Map one Kilo gateway listing row onto pi's model config.
  *
@@ -43,39 +86,26 @@ function perMillion(value: unknown): number {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function kiloRowToModel(row: any): any {
-  if (!row || typeof row.id !== "string" || row.id.trim() === "") return null;
-  if (row.isFree === true) return null; // free pool belongs to ofm-kilo, not here
+  if (!row || typeof row.id !== 'string' || row.id.trim() === '') return null;
+  if (row.isFree === true) return null;
 
-  const inputMods: string[] = Array.isArray(row?.architecture?.input_modalities)
-    ? row.architecture.input_modalities
-    : [];
-  const vision = inputMods.includes("image");
-  const params: string[] = Array.isArray(row?.supported_parameters) ? row.supported_parameters : [];
-  const reasoning = params.includes("reasoning") || params.includes("reasoning_effort");
-
+  const inputMods = getInputModalities(row);
+  const vision = hasVision(inputMods);
+  const params = getSupportedParameters(row);
+  const reasoning = hasReasoning(params);
   const pricing = row?.pricing ?? {};
-  const contextWindow =
-    (typeof row?.context_length === "number" && row.context_length) ||
-    (typeof row?.top_provider?.context_length === "number" && row.top_provider.context_length) ||
-    4096;
-  const maxTokens =
-    (typeof row?.top_provider?.max_completion_tokens === "number" && row.top_provider.max_completion_tokens) ||
-    (typeof row?.top_provider?.max_tokens === "number" && row.top_provider.max_tokens) ||
-    4096;
+  const contextWindow = getContextWindow(row);
+  const maxTokens = getMaxTokens(row);
+  const name = typeof row.name === 'string' && row.name ? row.name : row.id;
 
   return {
     id: row.id,
-    name: typeof row.name === "string" && row.name ? row.name : row.id,
+    name,
     baseUrl: KILO_BASE_URL,
-    api: "openai-completions",
+    api: 'openai-completions',
     reasoning,
-    input: vision ? (["text", "image"] as any) : (["text"] as any),
-    cost: {
-      input: perMillion(pricing.prompt),
-      output: perMillion(pricing.completion),
-      cacheRead: perMillion(pricing.input_cache_read),
-      cacheWrite: perMillion(pricing.input_cache_write),
-    },
+    input: vision ? (['text', 'image'] as any) : (['text'] as any),
+    cost: buildCost(pricing),
     contextWindow,
     maxTokens,
   };

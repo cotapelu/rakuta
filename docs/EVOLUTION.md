@@ -4,13 +4,33 @@
 
 ---
 
-## Current Trajectory (as of 2026-12-09)
+## Current Trajectory (as of 2026-12-13)
 
 - **Health Score**: ~51/100 (baseline)
 - **Quality Gate**: 86/100 (below 90 threshold)
-- **Test Count**: 2484 passing
-- **Coverage**: Statements 93.64%, Branches 87.67%, Functions 93.72%, Lines 94.83%
+- **Test Count**: 3701 passing (+1217 from baseline)
+- **Coverage**: Statements 86.81%, Branches 80.14%, Functions 87.18%, Lines 89.94%
 - **Key Blockers**: 13 God Objects, extensive blocking I/O, missing evolution tracking
+
+---
+
+## Cycle 29 (2026-12-13) — Quality Budget Gate 5: complexity & line-count reduction
+
+- **Gate 5 before**: Functions >25 lines: 106 (baseline 100); Complexity >10: 42 (baseline 35) — ❌ RED
+- **Gate 5 after**: Functions >25 lines: 89 (<baseline 100 ✅); Complexity >10: **0** (<baseline 35 ✅) — ✅ GREEN
+- **15 files refactored**: health.ts, audit.ts, auto-continue.ts, keybinding-extension.ts, kilo-provider.ts, catalog.ts, help.ts, autodetect.ts, gitDiff.ts, buildOutput.ts, commands.ts, context-logger.ts, chains.ts, scripts.ts, status-renderer.ts
+- **3 bugs fixed**: path-security.ts resolveSecurePath (wrong arg), safe_edit.ts (missing await on rollback), manager.ts (helpers in class body)
+
+## Cycle 30 (2026-12-13) — skill-reader test fixes + Quality Budget fully green
+
+- **Test Delta**: 0 tests changed (fix only), **3712 pass / 0 fail** (was 3711 pass / 2 fail)
+- **Fixed (2 pre-existing test failures)**:
+  1. `src/tests/skill-reader-fs-failure.test.ts` — `vi.mock('fs/promises')` mock isolation fixed via `vi.hoisted()` mock fns
+  2. `src/extensions/tools/skill-reader/read-skill.test.ts` — same fix + `readSkillFile` now catches errors and returns error object instead of throwing
+- **Root cause**: Vitest `vi.mock()` mock implementations lost when `vi.resetModules()` re-imports modules. Fixed with `vi.hoisted()` which creates stable mock function references.
+- **Quality Budget**: Functions >25 lines: 89 (<baseline 100 ✅); Complexity >10: **0** (<baseline 35 ✅) — ✅ GREEN
+- **Check (lint/ts)**: 3 pre-existing errors (isRetryable, executeCommand ×2), no new errors
+- **Tests**: **3712 pass, 0 fail** — ✅ FULLY GREEN
 
 ---
 

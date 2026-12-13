@@ -32,85 +32,141 @@ type LineType =
   | 'skip'
   | 'unknown'
 
+type BuildAccumulator = {
+  errors: string[]
+  warnings: string[]
+  deprecations: string[]
+  summary: string | null
+  inCargoError: boolean
+  compilingCount: number
+  downloadingCount: number
+}
+
+function newAccumulator(): BuildAccumulator {
+  return {
+    errors: [],
+    warnings: [],
+    deprecations: [],
+    summary: null,
+    inCargoError: false,
+    compilingCount: 0,
+    downloadingCount: 0,
+  }
+}
+
+function recordError(line: string, acc: BuildAccumulator): void {
+  acc.errors.push(line)
+}
+
+function recordWarning(line: string, acc: BuildAccumulator): void {
+  acc.warnings.push(line)
+}
+
+function recordDeprecation(line: string, acc: BuildAccumulator): void {
+  acc.deprecations.push(line)
+}
+
+function recordCompiling(acc: BuildAccumulator): void {
+  acc.compilingCount += 1
+}
+
+function recordDownloading(acc: BuildAccumulator): void {
+  acc.downloadingCount += 1
+}
+
+function recordSummary(line: string, acc: BuildAccumulator): void {
+  acc.summary = acc.summary ? `${acc.summary}\n${line}` : line
+}
+
+function startCargoError(line: string, acc: BuildAccumulator): void {
+  acc.errors.push(line)
+  acc.inCargoError = true
+}
+
+function startCargoWarning(line: string, acc: BuildAccumulator): void {
+  acc.warnings.push(line)
+  acc.inCargoError = true
+}
+
+function handleLineType(
+  lineType: string,
+  line: string,
+  acc: BuildAccumulator,
+): void {
+  const handlers: Record<string, (line: string, acc: BuildAccumulator) => void> = {
+    error: recordError,
+    warning: recordWarning,
+    deprecation: recordDeprecation,
+    compiling: (_line, a) => recordCompiling(a),
+    downloading: (_line, a) => recordDownloading(a),
+    summary: recordSummary,
+    'cargo-error-start': startCargoError,
+    'cargo-warning-start': startCargoWarning,
+    'cargo-continuation': () => {},
+  }
+  const handler = handlers[lineType]
+  if (handler) handler(line, acc)
+}
+
 export function buildOutput(input: string): string {
   const lines = input.split('\n')
   if (lines.length === 0) return input
 
-  const errors: string[] = []
-  const warnings: string[] = []
-  const deprecations: string[] = []
-  let summary: string | null = null
-  let compilingCount = 0
-  let downloadingCount = 0
+  const acc = newAccumulator()
   let inCargoError = false
 
   for (const line of lines) {
     const trimmed = line.trim()
 
-    // Continuation of cargo error block: keep verbatim while in block
     if (inCargoError) {
       if (!trimmed) { inCargoError = false; continue }
-      if (isCargoContinuation(line)) { errors.push(line); continue }
+      if (isCargoContinuation(line)) { acc.errors.push(line); continue }
       inCargoError = false
     }
 
     if (!trimmed) continue
 
     const lineType = classifyLine(trimmed)
-    switch (lineType) {
-      case 'error':
-        errors.push(line)
-        break
-      case 'warning':
-        warnings.push(line)
-        break
-      case 'deprecation':
-        deprecations.push(line)
-        break
-      case 'compiling':
-        compilingCount++
-        break
-      case 'downloading':
-        downloadingCount++
-        break
-      case 'summary':
-        summary = summary ? `${summary}\n${line}` : line
-        break
-      case 'cargo-error-start':
-        errors.push(line)
-        inCargoError = true
-        break
-      case 'cargo-warning-start':
-        warnings.push(line)
-        inCargoError = true
-        break
-      case 'cargo-continuation':
-        // This is handled in the inCargoError block above
-        break
-      case 'skip':
-        break
-      default:
-        break
+    handleLineType(lineType, trimmed, acc)
+
+    if (lineType === 'cargo-error-start' || lineType === 'cargo-warning-start') {
+      inCargoError = true
     }
   }
 
-  return formatOutput(errors, warnings, deprecations, summary, compilingCount, downloadingCount, input)
+  return formatOutput(
+    acc.errors,
+    acc.warnings,
+    acc.deprecations,
+    acc.summary,
+    acc.compilingCount,
+    acc.downloadingCount,
+    input,
+  )
 }
 
+type LineClassifier = { test: (t: string) => boolean; type: LineType }
+
+const LINE_CLASSIFIERS: LineClassifier[] = [
+  { test: isNpmOrYarnError, type: 'error' },
+  { test: isDeprecation, type: 'deprecation' },
+  { test: isNpmOrYarnWarning, type: 'warning' },
+  { test: isCargoErrorStart, type: 'cargo-error-start' },
+  { test: isCargoWarningStart, type: 'cargo-warning-start' },
+  { test: isErrorLine, type: 'error' },
+  { test: isWarningLine, type: 'warning' },
+  { test: isErrorPrefix, type: 'error' },
+  { test: isBuildFailed, type: 'error' },
+  { test: isWarningPrefix, type: 'warning' },
+  { test: isCompiling, type: 'compiling' },
+  { test: isDownloading, type: 'downloading' },
+  { test: isSummaryLine, type: 'summary' },
+]
+
 function classifyLine(trimmed: string): LineType {
-  if (isNpmOrYarnError(trimmed)) return 'error'
-  if (isDeprecation(trimmed)) return 'deprecation'
-  if (isNpmOrYarnWarning(trimmed)) return 'warning'
-  if (isCargoErrorStart(trimmed)) return 'cargo-error-start'
-  if (isCargoWarningStart(trimmed)) return 'cargo-warning-start'
-  if (isErrorLine(trimmed)) return 'error'
-  if (isWarningLine(trimmed)) return 'warning'
-  if (isErrorPrefix(trimmed)) return 'error'
-  if (isBuildFailed(trimmed)) return 'error'
-  if (isWarningPrefix(trimmed)) return 'warning'
-  if (isCompiling(trimmed)) return 'compiling'
-  if (isDownloading(trimmed)) return 'downloading'
-  if (isSummaryLine(trimmed)) return 'summary'
+  for (const { test, type } of LINE_CLASSIFIERS) {
+    if (test(trimmed)) return type
+  }
   return 'unknown'
 }
 

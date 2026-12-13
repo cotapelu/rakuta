@@ -11,6 +11,96 @@ import { logger } from '../../../logger.js';
  * - keepCount: keep at least N most recent files (default: 100)
  * - dryRun: if true, only report what would be deleted (default: false)
  */
+type FileStat = { file: string; mtime: Date; size: number }
+
+function getSessionDir(sessionManager: any): string {
+  const sessionDir = sessionManager.dir || sessionManager.sessionDir;
+  if (!sessionDir) {
+    throw new Error('Cannot determine session directory');
+  }
+  return sessionDir;
+}
+
+async function readSessionFiles(sessionDir: string): Promise<string[]> {
+  const entries = await fs.readdir(sessionDir, { withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && e.name.endsWith('.jsonl'))
+    .map((e) => path.join(sessionDir, e.name));
+}
+
+async function getFileStats(files: string[]): Promise<FileStat[]> {
+  const stats = await Promise.all(
+    files.map(async (file) => {
+      const stat = await fs.stat(file);
+      return { file, mtime: stat.mtime, size: stat.size };
+    })
+  );
+  return stats.sort((a, b) => a.mtime.getTime() - b.mtime.getTime());
+}
+
+function selectFilesToDelete(
+  fileStats: FileStat[],
+  olderThanDays: number,
+  keepCount: number,
+): string[] {
+  const now = Date.now();
+  const cutoff = now - olderThanDays * 24 * 60 * 60 * 1000;
+  const toDelete: string[] = [];
+
+  for (let i = 0; i < fileStats.length; i++) {
+    const { file, mtime } = fileStats[i];
+    if (fileStats.length - i > keepCount) {
+      toDelete.push(file);
+    } else if (mtime.getTime() < cutoff) {
+      toDelete.push(file);
+    }
+  }
+  return [...new Set(toDelete)];
+}
+
+async function deleteFiles(files: string[]): Promise<void> {
+  await Promise.all(
+    files.map((file) =>
+      fs.unlink(file).catch((err) => logger.error(`Failed to delete ${file}: ${err}`))
+    )
+  );
+}
+
+function recordCleanupStats(mgr: MultiSessionManager, count: number): void {
+  (mgr as any).recordCleanup?.(count);
+}
+
+function buildCleanupResult(
+  operation: 'dry-run' | 'complete',
+  filesConsidered: number,
+  filesAffected: number,
+  deletedFiles: string[],
+  olderThanDays: number,
+  keepCount: number,
+): { content: { type: string; text: string }[]; details: any } {
+  const isDryRun = operation === 'dry-run';
+  const verb = isDryRun ? 'would delete' : 'deleted';
+  const emoji = isDryRun ? '🧹' : '✅';
+  const action = isDryRun ? 'Cleanup dry-run' : 'Cleanup complete';
+
+  return {
+    content: [
+      {
+        type: 'text',
+        text: `${emoji} ${action}: ${verb} ${filesAffected} session files (older than ${olderThanDays} days, keep most recent ${keepCount}).`,
+      },
+    ],
+    details: {
+      operation: 'cleanup',
+      dryRun: isDryRun,
+      filesConsidered,
+      filesAffected: isDryRun ? filesAffected : filesAffected,
+      deletedFiles: isDryRun ? deletedFiles : deletedFiles,
+      ...(isDryRun ? { filesToDelete: filesAffected } : { filesDeleted: filesAffected }),
+    },
+  };
+}
+
 export async function operationCleanup(
   mgr: MultiSessionManager,
   params: {
@@ -20,101 +110,40 @@ export async function operationCleanup(
   }
 ) {
   const runtime = mgr.getRuntime();
-  const services = (runtime as any).services; // AgentSessionServices
+  const services = (runtime as any).services;
   const sessionManager = services?.sessionManager;
   if (!sessionManager) {
     throw new Error('Session manager not available');
   }
 
-  // Get session directory path from sessionManager internals.
-  // Pi SDK's SessionManager has a `dir` property.
-  const sessionDir = sessionManager.dir || sessionManager.sessionDir;
-  if (!sessionDir) {
-    throw new Error('Cannot determine session directory');
-  }
+  const sessionDir = getSessionDir(sessionManager);
+  const files = await readSessionFiles(sessionDir);
+  const fileStats = await getFileStats(files);
 
-  // Read all .jsonl files
-  const entries = await fs.readdir(sessionDir, { withFileTypes: true });
-  const files = entries
-    .filter((e) => e.isFile() && e.name.endsWith('.jsonl'))
-    .map((e) => path.join(sessionDir, e.name));
-
-  // Get stats for each file
-  const fileStats = await Promise.all(
-    files.map(async (file) => {
-      const stat = await fs.stat(file);
-      return { file, mtime: stat.mtime, size: stat.size };
-    })
-  );
-
-  // Sort by mtime ascending (oldest first)
-  fileStats.sort((a, b) => a.mtime.getTime() - b.mtime.getTime());
-
-  const now = Date.now();
-  const olderThanMs = (params.olderThanDays ?? 30) * 24 * 60 * 60 * 1000;
-  const cutoff = now - olderThanMs;
-
-  const toDelete: string[] = [];
-  const keep = params.keepCount ?? 100;
-
-  // Collect files older than cutoff OR beyond keepCount (oldest ones)
-  for (let i = 0; i < fileStats.length; i++) {
-    const { file, mtime } = fileStats[i];
-    if (fileStats.length - i > keep) {
-      toDelete.push(file);
-    } else if (mtime.getTime() < cutoff) {
-      toDelete.push(file);
-    }
-  }
-
-  // Deduplicate (some may satisfy both)
-  const uniqueDelete = [...new Set(toDelete)];
+  const olderThanDays = params.olderThanDays ?? 30;
+  const keepCount = params.keepCount ?? 100;
+  const uniqueDelete = selectFilesToDelete(fileStats, olderThanDays, keepCount);
 
   if (params.dryRun) {
-    // No deletion
-    return {
-      content: [
-        {
-          type: 'text',
-          text: `🧹 Cleanup dry-run: would delete ${uniqueDelete.length} session files (older than ${params.olderThanDays} days, keep most recent ${keep}).`,
-        },
-      ],
-      details: {
-        operation: 'cleanup',
-        dryRun: true,
-        filesConsidered: fileStats.length,
-        filesToDelete: uniqueDelete.length,
-        deletionCandidates: uniqueDelete.map((f) => path.basename(f)),
-      },
-    };
+    return buildCleanupResult(
+      'dry-run',
+      fileStats.length,
+      uniqueDelete.length,
+      uniqueDelete.map((f) => path.basename(f)),
+      olderThanDays,
+      keepCount,
+    );
   }
 
-  // Actually delete
-  await Promise.all(
-    uniqueDelete.map(
-      (file) =>
-        fs.unlink(file).catch((err) => logger.error(`Failed to delete ${file}: ${err}`))
-    )
+  await deleteFiles(uniqueDelete);
+  recordCleanupStats(mgr, uniqueDelete.length);
+
+  return buildCleanupResult(
+    'complete',
+    fileStats.length,
+    uniqueDelete.length,
+    uniqueDelete.map((f) => path.basename(f)),
+    olderThanDays,
+    keepCount,
   );
-
-  // Record cleanup stats (only if not dry-run)
-  if (!params.dryRun) {
-    (mgr as any).recordCleanup?.(uniqueDelete.length);
-  }
-
-  return {
-    content: [
-      {
-        type: 'text',
-        text: `✅ Cleanup complete: deleted ${uniqueDelete.length} session files.`,
-      },
-    ],
-    details: {
-      operation: 'cleanup',
-      dryRun: false,
-      filesConsidered: fileStats.length,
-      filesDeleted: uniqueDelete.length,
-      deletedFiles: uniqueDelete.map((f) => path.basename(f)),
-    },
-  };
 }

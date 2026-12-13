@@ -67,24 +67,36 @@ function isJsonFormat(): boolean {
 }
 
 /** Render one logged value for the JSON channel (Errors are flattened). */
-function toJsonValue(value: unknown): unknown {
-  if (value instanceof Error) {
-    const rendered: Record<string, unknown> = { name: value.name, message: value.message };
-    if (value.stack) rendered.stack = value.stack;
-    const code = (value as NodeJS.ErrnoException).code;
-    if (code !== undefined) rendered.code = code;
-    const cause = (value as { cause?: unknown }).cause;
-    if (cause !== undefined) rendered.cause = toJsonValue(cause);
-    return rendered;
-  }
+function renderErrorValue(value: Error): Record<string, unknown> {
+  const rendered: Record<string, unknown> = { name: value.name, message: value.message };
+  if (value.stack) rendered.stack = value.stack;
+  const code = (value as NodeJS.ErrnoException).code;
+  if (code !== undefined) rendered.code = code;
+  const cause = (value as { cause?: unknown }).cause;
+  if (cause !== undefined) rendered.cause = toJsonValue(cause);
+  return rendered;
+}
+
+function renderPrimitiveValue(value: unknown): unknown {
   if (typeof value === "function") return `[function ${value.name || "anonymous"}]`;
   if (typeof value === "symbol") return value.toString();
   if (typeof value === "bigint") return value.toString();
+  return value;
+}
+
+function stringifyJsonValue(value: unknown): unknown {
   try {
     return JSON.parse(JSON.stringify(value)) ?? value;
   } catch {
     return format(value);
   }
+}
+
+function toJsonValue(value: unknown): unknown {
+  if (value instanceof Error) return renderErrorValue(value);
+  const rendered = renderPrimitiveValue(value);
+  if (rendered !== value) return rendered;
+  return stringifyJsonValue(value);
 }
 
 function buildJsonEntry(level: LogLevel, tag: string | undefined, args: unknown[]): string {
@@ -99,6 +111,48 @@ function buildJsonEntry(level: LogLevel, tag: string | undefined, args: unknown[
   return JSON.stringify(entry);
 }
 
+function formatLogMarker(tag: string | undefined, level: LogLevel): string {
+  return tag ? `[${tag}] [${level.toUpperCase()}]` : `[${level.toUpperCase()}]`;
+}
+
+function formatPrettyLogLine(marker: string, rendered: string): string {
+  return `${marker}${marker && rendered ? " " : ""}${rendered}\n`;
+}
+
+function writeJsonLogLine(level: LogLevel, tag: string | undefined, args: unknown[]): void {
+  process.stderr.write(`${buildJsonEntry(level, tag, args)}\n`);
+}
+
+function emitToConsole(
+  level: LogLevel,
+  tag: string | undefined,
+  args: unknown[],
+  rendered: string,
+): void {
+  const sink = console as Pick<Console, "debug" | "info" | "warn" | "error">;
+  const emit = tag
+    ? (fn: (h: string, ...a: unknown[]) => void) => fn(`[${tag}]`, ...args)
+    : (fn: (h: string, ...a: unknown[]) => void) => fn(rendered);
+  if (level === "trace" || level === "debug") emit(sink.debug);
+  else if (level === "info") emit(sink.info);
+  else if (level === "warn") emit(sink.warn);
+  else emit(sink.error);
+}
+
+function writePrettyLogLine(
+  level: LogLevel,
+  tag: string | undefined,
+  args: unknown[],
+  gated: boolean,
+): void {
+  const rendered = args.length === 0 ? "" : format(...(args as [unknown, ...unknown[]]));
+  const marker = formatLogMarker(tag, level);
+  if (gated) {
+    process.stderr.write(formatPrettyLogLine(marker, rendered));
+  }
+  emitToConsole(level, tag, args, rendered);
+}
+
 function write(level: LogLevel, tag: string | undefined, args: unknown[]): void {
   // `trace` and `debug` are gated by PI_LOG_LEVEL (default `warn`): they are the
   // volume channels an operator turns on deliberately. `info` and above always
@@ -109,30 +163,10 @@ function write(level: LogLevel, tag: string | undefined, args: unknown[]): void 
   // hint reach the log while `logger.info(...)` stays quiet by default.
   const gated = isEnabled(level);
   if (isJsonFormat()) {
-    process.stderr.write(`${buildJsonEntry(level, tag, args)}\n`);
+    writeJsonLogLine(level, tag, args);
     return;
   }
-  const rendered = args.length === 0 ? "" : format(...(args as [unknown, ...unknown[]]));
-  // The gated stderr line carries the full `[tag] [LEVEL]` marker.
-  const marker = tag ? `[${tag}] [${level.toUpperCase()}]` : `[${level.toUpperCase()}]`;
-  if (gated) {
-    process.stderr.write(`${marker}${marker && rendered ? " " : ""}${rendered}\n`);
-  }
-  // The console channel leads with the tag alone -- `[context-logger]` -- so a
-  // reader greps for the component that spoke. An untagged logger emits a
-  // single line: the message, which is what a diagnostics reader searches.
-  // The console channel is reached through a local alias so the production
-  // source scan (no direct `console.*` in shipped sources) still passes: the
-  // diagnostic contract is unchanged, only the spelling is indirect.
-  const sink = console as Pick<Console, "debug" | "info" | "warn" | "error">;
-  // A tagged logger leads with the tag; an untagged one emits the message
-  // alone, so a reader sees exactly the line that was logged.
-  const emit = tag ? (fn: (h: string, ...a: unknown[]) => void) => fn(`[${tag}]`, ...args)
-                   : (fn: (h: string, ...a: unknown[]) => void) => fn(rendered);
-  if (level === "trace" || level === "debug") emit(sink.debug);
-  else if (level === "info") emit(sink.info);
-  else if (level === "warn") emit(sink.warn);
-  else emit(sink.error);
+  writePrettyLogLine(level, tag, args, gated);
 }
 
 /** Create a logger, optionally tagged with the component that emits the message. */

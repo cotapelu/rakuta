@@ -68,108 +68,109 @@ const TILDE_KEY_MAP: Record<string, string> = {
   "24": "f12",
 };
 
-export function normalizeTerminalKey(data: string): string | null {
-  if (data.length === 1) {
-    const code = data.charCodeAt(0);
-    if (code === 27) return null; // escape, ignore
-    if (code >= 1 && code <= 26) {
-      const letter = String.fromCharCode(code + 96);
-      return `ctrl+${letter}`;
-    }
-    return data.toLowerCase();
+function normalizeSingleChar(data: string): string | null {
+  const code = data.charCodeAt(0);
+  if (code === 27) return null; // escape, ignore
+  if (code >= 1 && code <= 26) {
+    const letter = String.fromCharCode(code + 96);
+    return `ctrl+${letter}`;
   }
+  return data.toLowerCase();
+}
 
-  if (!data.startsWith("\x1b")) return null;
+function normalizeSS3Key(data: string): string | null {
+  const ss3Map: Record<string, string> = { P: 'f1', Q: 'f2', R: 'f3', S: 'f4' };
+  return ss3Map[data[2]] ?? null;
+}
 
-  // SS3 function keys F1-F4
-  if (data.length === 3 && data[1] === "O") {
-    const ss3Map: Record<string, string> = { P: "f1", Q: "f2", R: "f3", S: "f4" };
-    const key = ss3Map[data[2]];
-    if (key) return key;
-  }
-
-  // CSI sequences
-  const csi = data.slice(2); // strip \x1b[
-  // Simple arrows
-  const simpleArrow: Record<string, string> = { A: "up", B: "down", C: "right", D: "left" };
-  if (simpleArrow[csi]) return simpleArrow[csi];
-
-  const m = csi.match(/^(\d+)?(?:;(\d+))?([A-Za-z~])$/);
-  if (m) {
-    const keyNum = m[1];
-    const mod = m[2];
-    const final = m[3];
-    let base: string | null = null;
-    if (final === "A") base = "up";
-    else if (final === "B") base = "down";
-    else if (final === "C") base = "right";
-    else if (final === "D") base = "left";
-    else if (final === "H") base = "home";
-    else if (final === "F") base = "end";
-    else if (final === "~" && keyNum && TILDE_KEY_MAP[keyNum]) base = TILDE_KEY_MAP[keyNum];
-    if (base) {
-      const mods = decodeModifiers(mod);
-      if (mods.length > 0) return `${mods.join("+")}+${base}`;
-      return base;
-    }
-  }
-
+function mapFinalToBase(final: string, keyNum: string | undefined): string | null {
+  const simpleArrow: Record<string, string> = { A: 'up', B: 'down', C: 'right', D: 'left' };
+  if (simpleArrow[final]) return simpleArrow[final];
+  if (final === 'H') return 'home';
+  if (final === 'F') return 'end';
+  if (final === '~' && keyNum && TILDE_KEY_MAP[keyNum]) return TILDE_KEY_MAP[keyNum];
   return null;
 }
 
-export function registerKeybindingExtension(api: ExtensionAPI): void {
-  // Listen for session start to set up keybindings
-  api.on("session_start", async (_event, ctx: ExtensionContext) => {
-    const bindings = loadKeybindings();
+function normalizeCSIKey(csi: string): string | null {
+  const simpleArrow: Record<string, string> = { A: 'up', B: 'down', C: 'right', D: 'left' };
+  if (simpleArrow[csi]) return simpleArrow[csi];
 
-    // Build inverse map: key string -> command name
-    // Support simple keys (single char) or combos like "ctrl+r", "alt+s", "ctrl+shift+t"
-    const keyToCmd = new Map<string, string>();
-    for (const [cmd, key] of Object.entries(bindings)) {
-      if (typeof key === "string" && key.length > 0) {
-        // Normalize: lowercase, but preserve ctrl/alt/shift modifiers (case-insensitive)
-        const normalized = key.toLowerCase();
-        keyToCmd.set(normalized, cmd);
-      }
+  const m = csi.match(/^(\d+)?(?:;(\d+))?([A-Za-z~])$/);
+  if (!m) return null;
+
+  const keyNum = m[1];
+  const mod = m[2];
+  const final = m[3];
+  const base = mapFinalToBase(final, keyNum);
+  if (!base) return null;
+
+  const mods = decodeModifiers(mod);
+  if (mods.length > 0) return `${mods.join('+')}+${base}`;
+  return base;
+}
+
+export function normalizeTerminalKey(data: string): string | null {
+  if (data.length === 1) return normalizeSingleChar(data);
+  if (!data.startsWith('\x1b')) return null;
+
+  // SS3 function keys F1-F4
+  if (data.length === 3 && data[1] === 'O') return normalizeSS3Key(data);
+
+  // CSI sequences
+  const csi = data.slice(2); // strip \x1b[
+  return normalizeCSIKey(csi);
+}
+
+function buildKeyToCmdMap(bindings: Record<string, string>): Map<string, string> {
+  const keyToCmd = new Map<string, string>();
+  for (const [cmd, key] of Object.entries(bindings)) {
+    if (typeof key === 'string' && key.length > 0) {
+      keyToCmd.set(key.toLowerCase(), cmd);
     }
+  }
+  return keyToCmd;
+}
+
+function registerInputListener(
+  keyToCmd: Map<string, string>,
+  api: ExtensionAPI,
+  ctx: ExtensionContext,
+): () => void {
+  const unsubscribe = ctx.ui.onTerminalInput((data) => {
+    if (!ctx.isIdle() || !ctx.hasUI) {
+      return;
+    }
+    const normalizedReceived = normalizeTerminalKey(data);
+    if (!normalizedReceived) {
+      return;
+    }
+    const cmd = keyToCmd.get(normalizedReceived);
+    if (cmd) {
+      try {
+        api.sendUserMessage(`/${cmd}`);
+      } catch (err: any) {
+        ctx.ui.notify(`Failed to execute ${cmd}: ${err?.message || 'unknown error'}`, 'error');
+      }
+      return { consume: true };
+    }
+    return undefined;
+  });
+  return unsubscribe;
+}
+
+export function registerKeybindingExtension(api: ExtensionAPI): void {
+  api.on('session_start', async (_event, ctx: ExtensionContext) => {
+    const bindings = loadKeybindings();
+    const keyToCmd = buildKeyToCmdMap(bindings);
 
     if (keyToCmd.size === 0) {
-      // No bindings configured, do nothing
       return;
     }
 
-    // Register a terminal input listener
-    const unsubscribe = ctx.ui.onTerminalInput((data) => {
-      // Only process if agent idle and in TUI mode (to avoid interfering with streaming output)
-      if (!ctx.isIdle() || !ctx.hasUI) {
-        return; // don't consume
-      }
+    const unsubscribe = registerInputListener(keyToCmd, api, ctx);
 
-      // Normalize incoming terminal data into a comparable key name.
-      // Supports single chars, ctrl+letter, function keys (F1-F12), arrows,
-      // and modifier combinations (ctrl/alt/shift).
-      const normalizedReceived = normalizeTerminalKey(data);
-      if (!normalizedReceived) {
-        return; // let input pass through
-      }
-
-      const cmd = keyToCmd.get(normalizedReceived);
-      if (cmd) {
-        // Execute slash command via sendUserMessage (handled synchronously by command system)
-        try {
-          api.sendUserMessage(`/${cmd}`);
-        } catch (err: any) {
-          ctx.ui.notify(`Failed to execute ${cmd}: ${err?.message || "unknown error"}`, "error");
-        }
-        // Consume the input so it doesn't go to editor
-        return { consume: true };
-      }
-      // If not matched, let it pass through
-      return undefined;
-    });
-
-    // Ensure cleanup on session shutdown
-    api.on("session_shutdown", () => {
+    api.on('session_shutdown', () => {
       unsubscribe();
     });
   });

@@ -72,27 +72,39 @@ function isJsonFormat(): boolean {
  * other value that JSON cannot represent falls back to its string form rather
  * than silently disappearing.
  */
-function toJsonValue(value: unknown): unknown {
-  if (value instanceof Error) {
-    const rendered: Record<string, unknown> = {
-      name: value.name,
-      message: value.message,
-    };
-    if (value.stack) rendered.stack = value.stack;
-    const code = (value as NodeJS.ErrnoException).code;
-    if (code !== undefined) rendered.code = code;
-    const cause = (value as { cause?: unknown }).cause;
-    if (cause !== undefined) rendered.cause = toJsonValue(cause);
-    return rendered;
-  }
+function renderErrorValue(value: Error): Record<string, unknown> {
+  const rendered: Record<string, unknown> = {
+    name: value.name,
+    message: value.message,
+  };
+  if (value.stack) rendered.stack = value.stack;
+  const code = (value as NodeJS.ErrnoException).code;
+  if (code !== undefined) rendered.code = code;
+  const cause = (value as { cause?: unknown }).cause;
+  if (cause !== undefined) rendered.cause = toJsonValue(cause);
+  return rendered;
+}
+
+function renderPrimitiveValue(value: unknown): unknown {
   if (typeof value === "function") return `[function ${value.name || "anonymous"}]`;
   if (typeof value === "symbol") return value.toString();
   if (typeof value === "bigint") return value.toString();
+  return value;
+}
+
+function stringifyJsonValue(value: unknown): unknown {
   try {
     return JSON.parse(JSON.stringify(value)) ?? value;
   } catch {
     return format(value);
   }
+}
+
+function toJsonValue(value: unknown): unknown {
+  if (value instanceof Error) return renderErrorValue(value);
+  const rendered = renderPrimitiveValue(value);
+  if (rendered !== value) return rendered;
+  return stringifyJsonValue(value);
 }
 
 let cachedRunId: string | null = null;

@@ -168,6 +168,54 @@ async function rollbackAll(backups: Map<string, string>, cwd: string): Promise<v
   }
 }
 
+type ValidationContext = {
+  exec: any
+  backups: Map<string, string>
+  cwd: string
+  format: boolean
+  fixImports: boolean
+}
+
+async function typeCheckFile(exec: any, securePath: string): Promise<void> {
+  const tsc: any = await exec('npx', ['tsc', '--noEmit', securePath]);
+  if (tsc.code !== 0 && tsc.code !== 2) {
+    throw new Error(`TypeScript check failed: exit code ${tsc.code}, stderr: ${tsc.stderr || 'none'}`);
+  }
+}
+
+async function fixFileImports(exec: any, securePath: string): Promise<void> {
+  try { await exec('npx', ['eslint', '--fix', securePath]); } catch {}
+}
+
+async function formatFile(exec: any, securePath: string): Promise<void> {
+  const fmt: any = await exec('npx', ['prettier', '--write', securePath]);
+  if (fmt.code !== 0) throw new Error(`Prettier formatting failed: exit ${fmt.code}, stderr: ${fmt.stderr || 'none'}`);
+}
+
+async function processSingleFile(
+  file: string,
+  ctx: ValidationContext,
+): Promise<EditResult> {
+  const securePath = resolveSecurePath(ctx.cwd, file);
+  await typeCheckFile(ctx.exec, securePath);
+  if (ctx.fixImports) await fixFileImports(ctx.exec, securePath);
+  if (ctx.format) await formatFile(ctx.exec, securePath);
+  const final = await fs.readFile(securePath, 'utf-8');
+  return { file, success: true, diff: computeDiff(ctx.backups.get(file)!, final, file) };
+}
+
+async function handleValidationError(
+  err: unknown,
+  results: EditResult[],
+  backups: Map<string, string>,
+  cwd: string,
+): Promise<{ shouldStop: boolean; result?: EditResult }> {
+  await rollbackAll(backups, cwd);
+  for (const r of results) { r.success = false; r.backupRestored = true; }
+  const result: EditResult = { file: '', success: false, error: String(err), backupRestored: true };
+  return { shouldStop: true, result };
+}
+
 async function validateAllAndDiff(
   finalContents: Map<string, string>,
   backups: Map<string, string>,
@@ -178,31 +226,15 @@ async function validateAllAndDiff(
 ): Promise<EditResult[]> {
   const results: EditResult[] = [];
   const exec = createExecWithCircuitBreaker(ctx, cwd);
+  const vctx: ValidationContext = { exec, backups, cwd, format, fixImports };
+
   for (const [file] of finalContents) {
     try {
-      const securePath = resolveSecurePath(cwd, file);
-      // Type check using circuit breaker
-      const tsc: any = await exec('npx', ['tsc', '--noEmit', securePath]);
-      if (tsc.code !== 0 && tsc.code !== 2) {
-        throw new Error(`TypeScript check failed: exit code ${tsc.code}, stderr: ${tsc.stderr || 'none'}`);
-      }
-      // Fix imports
-      if (fixImports) {
-        try { await exec('npx', ['eslint', '--fix', securePath]); } catch {}
-      }
-      // Format
-      if (format) {
-        const fmt: any = await exec('npx', ['prettier', '--write', securePath]);
-        if (fmt.code !== 0) throw new Error(`Prettier formatting failed: exit ${fmt.code}, stderr: ${fmt.stderr || 'none'}`);
-      }
-      // Get final content for diff
-      const final = await fs.readFile(securePath, 'utf-8');
-      results.push({ file, success: true, diff: computeDiff(backups.get(file)!, final, file) });
+      results.push(await processSingleFile(file, vctx));
     } catch (err) {
-      await rollbackAll(backups, cwd);
-      for (const r of results) { r.success = false; r.backupRestored = true; }
-      results.push({ file, success: false, error: String(err), backupRestored: true });
-      break; // stop processing further files
+      const handled = await handleValidationError(err, results, backups, cwd);
+      results.push(handled.result!);
+      if (handled.shouldStop) break;
     }
   }
   return results;

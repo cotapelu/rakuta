@@ -21,6 +21,51 @@ import { createDsmlScrubber, foldToSse, friendlyMessage, readHead, readRemainder
 /** How long a stream may go without a `data:`-bearing chunk. 0 disables. */
 const IDLE_MS = Number(process.env.OFM_STREAM_IDLE_MS ?? 300_000)
 
+function renameAliasedBlock(block: any, aliases: Map<string, string>): void {
+  if (block && aliases.has(block.name)) block.name = aliases.get(block.name)
+}
+
+function renameAliasedToolCall(event: any, aliases: Map<string, string>): void {
+  if (event.toolCall?.name && aliases.has(event.toolCall.name)) event.toolCall.name = aliases.get(event.toolCall.name)
+}
+
+function isAliasedToolcallEvent(event: any, aliases: Map<string, string>): boolean {
+  return aliases && aliases.size > 0 && typeof event?.type === 'string' && event.type.startsWith('toolcall')
+}
+
+function handleToolcallEvent(event: any, aliases: Map<string, string>): void {
+  const block = event.partial?.content?.[event.contentIndex]
+  renameAliasedBlock(block, aliases)
+  renameAliasedToolCall(event, aliases)
+}
+
+function scrubTextDelta(event: any, scrubber: any, state: { lastText: any; cleanSoFar: string }): void {
+  const raw = event.delta
+  const scrubbed = scrubber.push(raw)
+  state.cleanSoFar += scrubbed
+  event.delta = scrubbed
+  const block = event.partial?.content?.[event.contentIndex]
+  if (block?.type === 'text') block.text = state.cleanSoFar
+  state.lastText = event
+}
+
+function isTextDeltaEvent(event: any): boolean {
+  return event?.type === 'text_delta' && typeof event.delta === 'string'
+}
+
+function flushScrubberTail(scrubber: any, state: { lastText: any; cleanSoFar: string }): void {
+  const tail = scrubber.flush()
+  if (tail !== '') {
+    state.cleanSoFar += tail
+    const lastText = state.lastText
+    if (lastText !== null) {
+      lastText.delta = `${lastText.delta ?? ''}${tail}`
+      const block = lastText.partial?.content?.[lastText.contentIndex]
+      if (block?.type === 'text') block.text = state.cleanSoFar
+    }
+  }
+}
+
 /**
  * Forward `inner`, renaming tool calls back from the fingerprint aliases.
  *
@@ -32,46 +77,25 @@ const IDLE_MS = Number(process.env.OFM_STREAM_IDLE_MS ?? 300_000)
 export function restoreAliases(inner: any, aliases: any, { onEvent, scrubDsml = false }: { onEvent?: (event: any) => void; scrubDsml?: boolean } = {}) {
   const outer = createAssistantMessageEventStream()
   const scrubber = scrubDsml ? createDsmlScrubber() : null
-  let lastText = null
+  const state = { lastText: null as any, cleanSoFar: '' as string }
   // The provider appends every delta to the message's text block as it goes,
   // and it can be ahead of this wrapper (the SDK pushes without waiting for us),
   // so the block is written from this accumulator rather than by editing out a
   // suffix: `block.text = cleanSoFar` is right however much the SDK has appended.
-  let cleanSoFar = ''
   // The async part of this transformer is deliberately started and not awaited:
   // the caller gets `outer` back immediately and drains it. Rejections are
   // funnelled into the stream via the catch below, so nothing escapes.
   void (async () => {
     try {
       for await (const event of inner) {
-        if (aliases && aliases.size > 0 && typeof event?.type === 'string' && event.type.startsWith('toolcall')) {
-          const block = event.partial?.content?.[event.contentIndex]
-          if (block && aliases.has(block.name)) block.name = aliases.get(block.name)
-          if (event.toolCall?.name && aliases.has(event.toolCall.name)) event.toolCall.name = aliases.get(event.toolCall.name)
-        }
-        if (scrubber !== null && event?.type === 'text_delta' && typeof event.delta === 'string') {
-          lastText = event
-          const raw = event.delta
-          const scrubbed = scrubber.push(raw)
-          cleanSoFar += scrubbed
-          event.delta = scrubbed
-          const block = event.partial?.content?.[event.contentIndex]
-          if (block?.type === 'text') block.text = cleanSoFar
-        }
+        if (isAliasedToolcallEvent(event, aliases)) handleToolcallEvent(event, aliases)
+        if (scrubber !== null && isTextDeltaEvent(event)) scrubTextDelta(event, scrubber, state)
         outer.push(translateError(event))
         onEvent?.(event)
       }
       // A held tail that never resolved into a markup opening is spare text; it
       // rides the last text block, the only one that can carry it.
-      if (scrubber !== null && lastText !== null) {
-        const tail = scrubber.flush()
-        if (tail !== '') {
-          cleanSoFar += tail
-          lastText.delta = `${lastText.delta ?? ''}${tail}`
-          const block = lastText.partial?.content?.[lastText.contentIndex]
-          if (block?.type === 'text') block.text = cleanSoFar
-        }
-      }
+      if (scrubber !== null) flushScrubberTail(scrubber, state)
       outer.end()
     } catch (error) {
       outer.push({ type: 'error', reason: 'error', error: errorMessageOf(error) })
@@ -149,6 +173,30 @@ export function fetchWithoutHeader(header: string, _baseFetch: typeof fetch = fe
   }
 }
 
+function isSseContentType(response: Response): boolean {
+  const type = String(response.headers.get('content-type') ?? '').toLowerCase()
+  return type.includes('text/event-stream')
+}
+
+function applyIdleGuard(stream: any, response: Response, idleMs: number): Response {
+  const body = withIdleTimeout(stream, idleMs)
+  return body === stream
+    ? response
+    : new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
+}
+
+function handleSseBody(head: any, response: Response): Response {
+  return sseResponse(replayStream(head), response.status, response.headers)
+}
+
+function handleJsonBody(text: string, response: Response): Response {
+  return sseResponse(foldToSse(text), response.status, response.headers)
+}
+
+function readBodyHead(response: Response, sniffBytes: number, init: any, idleMs: number): Promise<any> {
+  return readHead(response.body as any, sniffBytes, { signal: init?.signal, timeoutMs: idleMs })
+}
+
 /**
  * Transport guard: read the body by shape, never by `Content-Type`.
  *
@@ -166,20 +214,17 @@ export function sseGuard(next: typeof fetch) {
   return async (input: any, init?: any) => {
     const response = await next(input, init)
     if (!response.ok || response.body === null) return response
-    const guarded = (stream: ReadableStream<Uint8Array> | null) => {
-      const body = withIdleTimeout(stream, IDLE_MS)
-      return body === stream ? response : new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
-    }
-    const type = String(response.headers.get('content-type') ?? '').toLowerCase()
-    if (type.includes('text/event-stream')) return guarded(response.body)
+
+    if (isSseContentType(response)) return applyIdleGuard(response.body, response, IDLE_MS)
+
     // Not labelled SSE: sniff only a head, so a live SSE stream is not buffered
     // to its end before the first token (issue #6). The head bytes are replayed
     // in front of the still-live reader; a non-stream body is finished and read.
-    const head = await readHead(response.body, SNIFF_BYTES, { signal: init?.signal, timeoutMs: IDLE_MS })
+    const head = await readBodyHead(response, SNIFF_BYTES, init, IDLE_MS)
     const shape = sniffBody(head.text)
-    if (shape === 'sse') return sseResponse(replayStream(head), response.status, response.headers)
+    if (shape === 'sse') return handleSseBody(head, response)
     const text = head.done ? head.text : await readRemainder(head)
-    if (shape === 'json') return sseResponse(foldToSse(text), response.status, response.headers)
+    if (shape === 'json') return handleJsonBody(text, response)
     if (shape === 'empty') throw new Error('the gateway answered 200 with an empty body; the request produced no stream')
     throw new Error(friendlyMessage(text) ?? `the gateway answered 200 with a non-stream body: ${text.slice(0, 200)}`)
   }

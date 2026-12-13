@@ -2,15 +2,19 @@ import { describe, it, expect, vi } from 'vitest';
 import { createSkillLoaderTool } from '../extensions/tools/skill-reader.js';
 
 describe('Skill Reader Tool - Error Paths', () => {
+  let tool: any;
+
+  beforeAll(async () => {
+    tool = await createSkillLoaderTool();
+  });
+
   it('should return error when command not found', async () => {
-    const tool = createSkillLoaderTool();
     const result = await tool.execute('test', { command: 'unknown_cmd', args: {} });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Unknown command');
   });
 
   it('should return error when command throws', async () => {
-    const tool = createSkillLoaderTool();
     const result = await tool.execute('test', { command: 'unknown_cmd', args: {} });
     expect(result.isError).toBe(true);
     // The message might include 'Unknown command' or other error.
@@ -19,8 +23,13 @@ describe('Skill Reader Tool - Error Paths', () => {
 });
 
 describe('Skill Reader - skill name validation', () => {
+  let tool: any;
+
+  beforeAll(async () => {
+    tool = await createSkillLoaderTool();
+  });
+
   it('refuses a skill name that traverses out of the skills directory', async () => {
-    const tool = createSkillLoaderTool();
     const result = await tool.execute('test', { command: 'read_skill', args: { skill: '../../../etc/passwd' } });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Invalid skill name');
@@ -28,14 +37,12 @@ describe('Skill Reader - skill name validation', () => {
   });
 
   it('refuses a name carrying a path separator', async () => {
-    const tool = createSkillLoaderTool();
     const result = await tool.execute('test', { command: 'read_skill', args: { skill: 'foo/bar' } });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Invalid skill name');
   });
 
   it('refuses a non-string skill name', async () => {
-    const tool = createSkillLoaderTool();
     const result = await tool.execute('test', { command: 'read_skill', args: { skill: 42 } });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Invalid skill name');
@@ -44,7 +51,6 @@ describe('Skill Reader - skill name validation', () => {
   it('accepts a well-formed skill name, reaching the not-found path rather than the validator', async () => {
     // The validation is defense in depth: a legitimate name must not be rejected
     // by it, and a name that simply does not exist still reports not-found.
-    const tool = createSkillLoaderTool();
     const result = await tool.execute('test', { command: 'read_skill', args: { skill: 'no-such_skill' } });
     expect(result.content[0].text).not.toContain('Invalid skill name');
   });

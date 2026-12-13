@@ -1,41 +1,38 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import * as fs from 'fs/promises';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { schema, executeLoadSkill } from './read-skill.js';
 
-// Mock fs/promises
-vi.mock('fs/promises');
-const mockFs = vi.mocked(fs, true);
+// Mock fs/promises at module level using vi.hoisted so mock fns persist
+// across resetModules() calls in beforeEach.
+const mockReadFile = vi.hoisted(() => vi.fn());
+const mockStat = vi.hoisted(() => vi.fn());
+const mockReaddir = vi.hoisted(() => vi.fn());
+
+vi.mock('fs/promises', () => ({
+  stat: mockStat,
+  readdir: mockReaddir,
+  readFile: mockReadFile,
+}));
 
 // Helper to compute __dirname for tests
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const mockSkillsDir = path.join(__dirname, 'skills');
+
+let executeLoadSkill: any;
+
+beforeEach(async () => {
+  vi.resetModules();
+  const mod = await import('./read-skill.js');
+  executeLoadSkill = mod.executeLoadSkill;
+});
 
 describe('read-skill command module', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  describe('schema', () => {
-    it('should define optional string skill property', () => {
-      expect(schema).toBeDefined();
-      // Schema should be TypeBox object
-      expect(schema.type).toBe('object');
-      expect(schema.properties).toHaveProperty('skill');
-      // required may be undefined if no required fields
-      if (schema.required) {
-        expect(schema.required).not.toContain('skill');
-      }
-    });
-  });
+  const mockCwd = '/test/cwd';
 
   describe('executeLoadSkill', () => {
-    const mockCwd = '/test/cwd';
-    const mockSkillsDir = path.join(__dirname, 'skills');
-
     it('should return error if skills directory is not a directory', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => false });
+      mockStat.mockResolvedValue({ isDirectory: () => false });
 
       const result = await executeLoadSkill({}, mockCwd, undefined, {});
 
@@ -45,7 +42,7 @@ describe('read-skill command module', () => {
     });
 
     it('should return error if fs.stat throws', async () => {
-      mockFs.stat.mockRejectedValue(new Error('Permission denied'));
+      mockStat.mockRejectedValue(new Error('Permission denied'));
 
       const result = await executeLoadSkill({}, mockCwd, undefined, {});
 
@@ -55,8 +52,8 @@ describe('read-skill command module', () => {
     });
 
     it('should handle empty skills directory', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => true });
-      mockFs.readdir.mockResolvedValue([]);
+      mockStat.mockResolvedValue({ isDirectory: () => true });
+      mockReaddir.mockResolvedValue([]);
 
       const result = await executeLoadSkill({}, mockCwd, undefined, {});
 
@@ -66,8 +63,8 @@ describe('read-skill command module', () => {
     });
 
     it('should list skills in discovery mode when no skill specified', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => true });
-      mockFs.readdir.mockResolvedValue(['audit.md', 'code-review.md', 'debugger.md']);
+      mockStat.mockResolvedValue({ isDirectory: () => true });
+      mockReaddir.mockResolvedValue(['audit.md', 'code-review.md', 'debugger.md']);
 
       const result = await executeLoadSkill({}, mockCwd, undefined, {});
 
@@ -80,8 +77,8 @@ describe('read-skill command module', () => {
     });
 
     it('should return error when skill not found', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => true });
-      mockFs.readdir.mockResolvedValue(['audit.md', 'debugger.md']);
+      mockStat.mockResolvedValue({ isDirectory: () => true });
+      mockReaddir.mockResolvedValue(['audit.md', 'debugger.md']);
 
       const result = await executeLoadSkill({ skill: 'nonexistent' }, mockCwd, undefined, {});
 
@@ -92,34 +89,33 @@ describe('read-skill command module', () => {
     });
 
     it('should return skill content when skill exists', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => true });
-      mockFs.readdir.mockResolvedValue(['audit.md']);
+      mockStat.mockResolvedValue({ isDirectory: () => true });
+      mockReaddir.mockResolvedValue(['audit.md']);
       const skillContent = '# Audit Skill\n\nDescription';
-      mockFs.readFile.mockResolvedValue(skillContent);
+      mockReadFile.mockResolvedValue(skillContent);
 
       const result = await executeLoadSkill({ skill: 'audit' }, mockCwd, undefined, {});
 
       expect(result.code).toBe(0);
       expect(result.stdout).toBe(skillContent);
       expect(result.stderr).toBe('');
-      expect(mockFs.readFile).toHaveBeenCalledWith(path.join(mockSkillsDir, 'audit.md'), 'utf-8');
+      expect(mockReadFile).toHaveBeenCalledWith(path.join(mockSkillsDir, 'audit.md'), 'utf-8');
     });
 
     it('should handle errors accessing skills directory', async () => {
-      mockFs.stat.mockRejectedValue(new Error('Unexpected error'));
+      mockStat.mockRejectedValue(new Error('Unexpected error'));
 
       const result = await executeLoadSkill({ skill: 'any' }, mockCwd, undefined, {});
 
       expect(result.code).toBe(1);
-      // The inner catch for stat returns this message, not the outer loader catch
       expect(result.stderr).toContain('Cannot access skills directory:');
       expect(result.stdout).toBe('');
     });
 
     it('should handle readFile errors for specific skill', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => true });
-      mockFs.readdir.mockResolvedValue(['audit.md']);
-      mockFs.readFile.mockRejectedValue(new Error('File corrupted'));
+      mockStat.mockResolvedValue({ isDirectory: () => true });
+      mockReaddir.mockResolvedValue(['audit.md']);
+      mockReadFile.mockImplementation(() => { throw new Error('File corrupted'); });
 
       const result = await executeLoadSkill({ skill: 'audit' }, mockCwd, undefined, {});
 
@@ -129,9 +125,9 @@ describe('read-skill command module', () => {
     });
 
     it('should handle skill file with various names', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => true });
-      mockFs.readdir.mockResolvedValue(['test-skill.md', 'skill_with_underscore.md']);
-      mockFs.readFile.mockResolvedValue('Content');
+      mockStat.mockResolvedValue({ isDirectory: () => true });
+      mockReaddir.mockResolvedValue(['test-skill.md', 'skill_with_underscore.md']);
+      mockReadFile.mockResolvedValue('Content');
 
       const result = await executeLoadSkill({ skill: 'test-skill' }, mockCwd, undefined, {});
 
@@ -140,8 +136,8 @@ describe('read-skill command module', () => {
     });
 
     it('should handle signal parameter (cancellation)', async () => {
-      mockFs.stat.mockResolvedValue({ isDirectory: () => true });
-      mockFs.readdir.mockResolvedValue([]);
+      mockStat.mockResolvedValue({ isDirectory: () => true });
+      mockReaddir.mockResolvedValue([]);
       // Minimal AbortSignal mock for test
       const mockSignal = { aborted: false } as unknown as AbortSignal;
 

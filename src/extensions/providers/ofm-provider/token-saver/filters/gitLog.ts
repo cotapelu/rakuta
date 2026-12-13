@@ -16,12 +16,6 @@
 import { GIT_LOG_MAX_LINES } from '../constants.js'
 import type { RtkFilter } from '../applyFilter.js'
 
-/** State tracked while iterating through git log lines. */
-interface CommitState {
-  inCommit: boolean
-  subjectSeen: boolean
-}
-
 /** Strip graph decoration characters (*, |, /, \) from the start of a line. */
 function stripGraphDecoration(line: string): string {
   return line.replace(/^[*|/\\]+/, '')
@@ -38,7 +32,7 @@ function isCommitHeader(stripped: string, raw: string): boolean {
 /** Process a line while inside a commit block (excluding subject detection). */
 function processCommitLine(
   stripped: string,
-  pushLine: (l: string) => boolean
+  pushLine: (l: string) => void
 ): boolean {
   // Author / Date — keep as-is
   if (/^(Author|Date):/i.test(stripped)) {
@@ -64,7 +58,7 @@ function processCommitLine(
 /** Process a line in --oneline or --graph mode (not inside a commit block). */
 function processOnelineOrGraphLine(
   stripped: string,
-  pushLine: (l: string) => boolean
+  pushLine: (l: string) => void
 ): boolean {
   // Graph decoration + sha + subject: "*|/\ <sha7> <subject>"
   const graphMatch = stripped.match(/^[*|/\\ ]+([0-9a-f]{7,40}\s+.+)/i)
@@ -100,6 +94,50 @@ function formatOutput(out: string[], skipped: number, input: string): string {
   return result
 }
 
+type GitLogState = {
+  inCommit: boolean
+  subjectSeen: boolean
+}
+
+function newGitLogState(): GitLogState {
+  return { inCommit: false, subjectSeen: false }
+}
+
+function handleCommitHeader(
+  stripped: string,
+  raw: string,
+  state: GitLogState,
+  pushLine: (l: string) => void,
+): void {
+  state.inCommit = true
+  state.subjectSeen = false
+  pushLine(stripped)
+}
+
+function handleInCommitLine(
+  stripped: string,
+  strippedNoTrim: string,
+  state: GitLogState,
+  pushLine: (l: string) => void,
+): void {
+  if (!state.subjectSeen && /^ {4,}\S/.test(strippedNoTrim)) {
+    pushLine('  Subject: ' + stripped)
+    state.subjectSeen = true
+    return
+  }
+  if (processCommitLine(stripped, pushLine)) return
+}
+
+function handleNonCommitLine(
+  stripped: string,
+  pushLine: (l: string) => void,
+): boolean {
+  if (processOnelineOrGraphLine(stripped, pushLine)) return true
+  if (stripped === '') return true
+  pushLine(stripped)
+  return true
+}
+
 export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
   if (!text) return ''
 
@@ -107,53 +145,32 @@ export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
   const lines = input.split('\n')
   const out: string[] = []
   let skipped = 0
+  const state = newGitLogState()
 
-  const state: CommitState = { inCommit: false, subjectSeen: false }
-
-  function pushLine(l: string): boolean {
+  function pushLine(l: string): void {
     if (out.length < maxLines) {
       out.push(l)
-      return true
+    } else {
+      skipped++
     }
-    skipped++
-    return false
   }
 
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i]
+  for (const raw of lines) {
     const line = raw.trimEnd()
     const strippedNoTrim = stripGraphDecoration(line)
     const stripped = strippedNoTrim.trim()
 
     if (isCommitHeader(stripped, raw)) {
-      state.inCommit = true
-      state.subjectSeen = false
-      pushLine(stripped)
+      handleCommitHeader(stripped, raw, state, pushLine)
       continue
     }
 
     if (state.inCommit) {
-      // Check for indented subject (4+ spaces) — uses strippedNoTrim (graph decoration removed, spaces preserved)
-      if (!state.subjectSeen && /^ {4,}\S/.test(strippedNoTrim)) {
-        pushLine('  Subject: ' + stripped)
-        state.subjectSeen = true
-        continue
-      }
-      if (processCommitLine(stripped, pushLine)) {
-        continue
-      }
+      handleInCommitLine(stripped, strippedNoTrim, state, pushLine)
       continue
     }
 
-    // Not in a commit block (--oneline / --graph modes):
-    if (processOnelineOrGraphLine(stripped, pushLine)) {
-      continue
-    }
-
-    if (stripped === '') continue
-
-    // catch-all pass-through
-    pushLine(stripped)
+    handleNonCommitLine(stripped, pushLine)
   }
 
   return formatOutput(out, skipped, input)

@@ -69,6 +69,14 @@ function calculateBackoffDelay(
   return cappedDelay + jitter;
 }
 
+async function waitAsyncMs(delay: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, delay));
+}
+
+function isRetryable(error: Error, options: RetryOptions): boolean {
+  return isRetryableError(error, options.retryableErrors ?? DEFAULT_RETRYABLE_ERRORS);
+}
+
 /**
  * Retry an async function with exponential backoff + jitter.
  *
@@ -98,28 +106,39 @@ async function retryWithBackoff<T>(
     } catch (error: unknown) {
       lastError = error instanceof Error ? error : new Error(String(error));
 
-      const isLastAttempt = attempt === maxAttempts - 1;
-
-      if (!isLastAttempt && isRetryableError(lastError, retryableErrors)) {
-        const delay = calculateBackoffDelay(attempt, baseDelayMs, maxDelayMs);
-        if (onRetry) {
-          onRetry(attempt + 1, lastError);
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        continue;
+      if (!shouldRetryOn(attempt, maxAttempts, lastError, retryableErrors)) {
+        if (onExhausted) onExhausted(lastError);
+        throw lastError;
       }
 
-      // Not retryable or last attempt - throw
-      if (onExhausted) {
-        onExhausted(lastError);
-      }
-      throw lastError;
+      const delay = calculateBackoffDelay(attempt, baseDelayMs, maxDelayMs);
+      if (onRetry) onRetry(attempt + 1, lastError);
+      await waitAsyncMs(delay);
     }
   }
 
-  // Should not reach here, but TypeScript needs a return
   throw lastError ?? new Error('Retry exhausted without error');
+}
+
+/**
+ * Blocking wait for sync retry (delay between attempts).
+ * Sync retry cannot use async timers; this is a bounded spin-wait.
+ */
+function waitSyncMs(delay: number): void {
+  const start = Date.now();
+  while (Date.now() - start < delay) {
+    /* bounded spin-wait for sync retry delay */
+  }
+}
+
+function shouldRetryOn(
+  attempt: number,
+  maxAttempts: number,
+  error: Error,
+  retryableErrors: string[]
+): boolean {
+  const isLast = attempt === maxAttempts - 1;
+  return !isLast && isRetryableError(error, retryableErrors);
 }
 
 /**
@@ -146,26 +165,14 @@ function retrySyncWithBackoff<T>(
     } catch (error: unknown) {
       lastError = error instanceof Error ? error : new Error(String(error));
 
-      const isLastAttempt = attempt === maxAttempts - 1;
-
-      if (!isLastAttempt && isRetryableError(lastError, retryableErrors)) {
-        const delay = calculateBackoffDelay(attempt, baseDelayMs, maxDelayMs);
-        if (onRetry) {
-          onRetry(attempt + 1, lastError);
-        }
-
-        // For sync retry, we still wait (blocking)
-        const start = Date.now();
-        while (Date.now() - start < delay) {
-          /* busy wait - acceptable for sync retry pattern */
-        }
-        continue;
+      if (!shouldRetryOn(attempt, maxAttempts, lastError, retryableErrors)) {
+        if (onExhausted) onExhausted(lastError);
+        throw lastError;
       }
 
-      if (onExhausted) {
-        onExhausted(lastError);
-      }
-      throw lastError;
+      const delay = calculateBackoffDelay(attempt, baseDelayMs, maxDelayMs);
+      if (onRetry) onRetry(attempt + 1, lastError);
+      waitSyncMs(delay);
     }
   }
 

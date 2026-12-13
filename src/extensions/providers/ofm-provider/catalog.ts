@@ -96,15 +96,23 @@ const KILO_NO_DISABLE_IDS = new Set(['kilo-auto/free', 'openrouter/free'])
  * from the picker instead of emitting a 400). `xhigh` rides `max` when the model
  * declares `max` but not `xhigh`, and `max` falls back to `xhigh` the other way.
  */
+function mapSingleLevel(level: string, set: Set<string>): string | null {
+  if (level === 'xhigh') return set.has('xhigh') ? 'xhigh' : set.has('max') ? 'max' : null
+  if (level === 'max') return set.has('max') ? 'max' : set.has('xhigh') ? 'xhigh' : null
+  return set.has(level) ? level : null
+}
+
+function mapOffRung(set: Set<string>): string | null {
+  return set.has('none') || set.has('disabled') ? OPENECODE_OFF : null
+}
+
 export function effortMap(declared: string[]) {
   const set = new Set(declared ?? [])
   const map: Record<string, string | null> = {}
   for (const level of PI_LEVELS) {
-    if (level === 'xhigh') map[level] = set.has('xhigh') ? 'xhigh' : set.has('max') ? 'max' : null
-    else if (level === 'max') map[level] = set.has('max') ? 'max' : set.has('xhigh') ? 'xhigh' : null
-    else map[level] = set.has(level) ? level : null
+    map[level] = mapSingleLevel(level, set)
   }
-  map.off = set.has('none') || set.has('disabled') ? OPENECODE_OFF : null
+  map.off = mapOffRung(set)
   return map
 }
 
@@ -228,37 +236,90 @@ function freeCapabilitiesFor(base: string) {
  * `union-alpha` on `/messages`, or an Anthropic/Google `base_url`) are skipped:
  * this extension speaks one wire, and an id on the wrong one fails every turn.
  */
-export function opencodeModel(row: any) {
-  if (!row || typeof row.id !== 'string' || !isOpencodeFreeId(row.id)) return null
+function isValidOpencodeRow(row: any): boolean {
+  return typeof row.id === 'string' && isOpencodeFreeId(row.id)
+}
+
+function getChatApi(row: any): any {
   const api = row.api ?? {}
-  const chat = api['chat-completions']
-  if (chat === undefined || chat === null) return null
-  const caps = freeCapabilitiesFor(row.id)
-  const declared = Array.isArray(caps.efforts) ? caps.efforts : row.capabilities?.reasoning?.effort
-  const reasoning = Array.isArray(declared) && declared.length > 0
-  const limit = row.limit ?? {}
-  const vision = caps.vision === true
-    || (row.modalities?.input ?? []).some((m: string) => String(m).startsWith('image/'))
-  const model: any = {
+  return api['chat-completions']
+}
+
+function getDeclaredEfforts(caps: any, row: any): string[] | undefined {
+  if (Array.isArray(caps.efforts)) return caps.efforts
+  return row.capabilities?.reasoning?.effort
+}
+
+function getVision(caps: any, row: any): boolean {
+  if (caps.vision === true) return true
+  return (row.modalities?.input ?? []).some((m: string) => String(m).startsWith('image/'))
+}
+
+function getContextWindow(caps: any, limit: any): number {
+  return caps.contextWindow ?? limit?.context ?? 200000
+}
+
+function getMaxTokens(caps: any, limit: any): number {
+  return caps.maxOutput ?? limit?.output ?? 32000
+}
+
+function buildBaseModel(row: any, vision: boolean, reasoning: boolean): any {
+  return {
     id: safeId(row.id),
     name: typeof row.name === 'string' && row.name ? row.name : row.id,
     reasoning,
     input: vision ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: caps.contextWindow ?? limit.context ?? 200000,
-    maxTokens: caps.maxOutput ?? limit.output ?? 32000,
   }
-  if (reasoning) model.thinkingLevelMap = effortMap(declared)
+}
+
+function addDimensions(model: any, caps: any, limit: any): void {
+  model.contextWindow = getContextWindow(caps, limit)
+  model.maxTokens = getMaxTokens(caps, limit)
+}
+
+function addThinkingLevelMap(model: any, declared: string[] | undefined, reasoning: boolean): void {
+  if (reasoning && declared) model.thinkingLevelMap = effortMap(declared)
+}
+
+function buildOpencodeModel(
+  row: any,
+  caps: any,
+  vision: boolean,
+  declared: string[] | undefined,
+  reasoning: boolean,
+): any {
+  const limit = row.limit ?? {}
+  const model = buildBaseModel(row, vision, reasoning)
+  addDimensions(model, caps, limit)
+  addThinkingLevelMap(model, declared, reasoning)
+  return model
+}
+
+export function opencodeModel(row: any) {
+  if (!row || !isValidOpencodeRow(row)) return null
+  const chat = getChatApi(row)
+  if (chat === undefined || chat === null) return null
+  const caps = freeCapabilitiesFor(row.id)
+  const declared = getDeclaredEfforts(caps, row)
+  const reasoning = Array.isArray(declared) && declared.length > 0
+  const vision = getVision(caps, row)
+  const model = buildOpencodeModel(row, caps, vision, declared, reasoning)
   if (typeof chat.base_url === 'string' && chat.base_url) model.baseUrl = chat.base_url
   return model
 }
 
 /** One Kilo listing row -> pi chat model config, `null` when the row is not free. */
-export function kiloModel(row: any) {
-  if (!row || row.isFree !== true || typeof row.id !== 'string' || row.id.trim() === '') return null
-  const map = kiloEffortMap(row)
-  const vision = (row.architecture?.input_modalities ?? []).includes('image')
-  const model: any = {
+function isValidKiloRow(row: any): boolean {
+  return !!row && row.isFree === true && typeof row.id === 'string' && row.id.trim() !== ''
+}
+
+function getKiloVision(row: any): boolean {
+  return (row.architecture?.input_modalities ?? []).includes('image')
+}
+
+function buildKiloModel(row: any, map: any, vision: boolean): any {
+  return {
     id: safeId(row.id),
     name: typeof row.name === 'string' && row.name ? row.name : row.id,
     reasoning: map !== undefined,
@@ -271,6 +332,13 @@ export function kiloModel(row: any) {
     // rows only take `max_tokens`.
     compat: { supportsStore: false, maxTokensField: 'max_tokens' },
   }
+}
+
+export function kiloModel(row: any) {
+  if (!isValidKiloRow(row)) return null
+  const map = kiloEffortMap(row)
+  const vision = getKiloVision(row)
+  const model = buildKiloModel(row, map, vision)
   if (map !== undefined) model.thinkingLevelMap = map
   return model
 }

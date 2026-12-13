@@ -210,21 +210,41 @@ function compressChatPayload(payload: Record<string, unknown>, stats: RtkStats) 
   }
 }
 
+function isToolResultBlock(block: any): boolean {
+  return block && typeof block === 'object' && (block as Record<string, unknown>).type === 'tool_result'
+}
+
+function isErroredToolResult(entry: Record<string, unknown>): boolean {
+  return entry.is_error === true
+}
+
+function compressToolResultBlock(
+  block: any,
+  stats: RtkStats,
+): void {
+  const entry = block as Record<string, unknown>
+  if (isErroredToolResult(entry)) return
+  compressTextField(entry, 'content', stats, 'claude-string')
+}
+
+function compressMessageContent(
+  content: any,
+  stats: RtkStats,
+): void {
+  if (!Array.isArray(content)) return
+  for (const block of content as unknown[]) {
+    if (!isToolResultBlock(block)) continue
+    compressToolResultBlock(block, stats)
+  }
+}
+
 /** `messages`: Anthropic — `tool_result` blocks inside a user turn. */
 function compressMessagesPayload(payload: Record<string, unknown>, stats: RtkStats) {
   const items = Array.isArray(payload.messages) ? payload.messages as unknown[] : []
   for (const msg of items) {
     if (!msg || typeof msg !== 'object') continue
-    const content = (msg as Record<string, unknown>).content
-    if (!Array.isArray(content)) continue
-    for (const block of content as unknown[]) {
-      if (!block || typeof block !== 'object') continue
-      const entry = block as Record<string, unknown>
-      if (entry.type !== 'tool_result') continue
-      // An errored tool result is the model's only evidence of the failure.
-      if (entry.is_error === true) continue
-      compressTextField(entry, 'content', stats, 'claude-string')
-    }
+    const entry = msg as Record<string, unknown>
+    compressMessageContent(entry.content, stats)
   }
 }
 

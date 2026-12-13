@@ -59,52 +59,76 @@ function parseLsLine(line: string): LsRow | null {
   return { fileType, size, name }
 }
 
+type LsCollect = {
+  dirs: string[]
+  files: Array<[string, string]>
+  byExt: Map<string, number>
+}
+
+function newLsCollect(): LsCollect {
+  return { dirs: [], files: [], byExt: new Map() }
+}
+
+function shouldSkipLine(line: string): boolean {
+  return line.startsWith('total ') || line.length === 0
+}
+
+function shouldSkipName(name: string): boolean {
+  return name === '.' || name === '..' || LS_NOISE_DIRS.includes(name)
+}
+
+function collectRow(parsed: LsRow, acc: LsCollect): void {
+  if (shouldSkipName(parsed.name)) return
+
+  if (parsed.fileType === 'd') {
+    acc.dirs.push(parsed.name)
+    return
+  }
+
+  if (parsed.fileType !== '-' && parsed.fileType !== 'l') return
+
+  const dot = parsed.name.lastIndexOf('.')
+  const ext = dot > 0 ? parsed.name.slice(dot) : 'no ext'
+  acc.byExt.set(ext, (acc.byExt.get(ext) || 0) + 1)
+  acc.files.push([parsed.name, humanSize(parsed.size)])
+}
+
+function buildLsBody(acc: LsCollect): string {
+  let out = ''
+  for (const d of acc.dirs) out += `${d}/\n`
+  for (const [name, size] of acc.files) out += `${name}  ${size}\n`
+  return out
+}
+
+function buildLsSummary(acc: LsCollect): string {
+  let summary = `\nSummary: ${acc.files.length} files, ${acc.dirs.length} dirs`
+  if (acc.byExt.size === 0) return summary
+
+  const ext = Array.from(acc.byExt.entries()).sort((a, b) => b[1] - a[1])
+  const parts = ext.slice(0, LS_EXT_SUMMARY_TOP).map(([e, c]) => `${c} ${e}`)
+  summary += ` (${parts.join(', ')}`
+  if (ext.length > LS_EXT_SUMMARY_TOP) {
+    summary += `, +${ext.length - LS_EXT_SUMMARY_TOP} more`
+  }
+  summary += ')'
+  return summary
+}
+
 export function ls(input: string): string {
-  const dirs: string[] = []
-  const files: Array<[string, string]> = [] // [name, sizeStr]
-  const byExt = new Map<string, number>()
+  const acc = newLsCollect()
 
   for (const line of input.split('\n')) {
-    if (line.startsWith('total ') || line.length === 0) continue
+    if (shouldSkipLine(line)) continue
     const parsed = parseLsLine(line)
     if (!parsed) continue
-    if (parsed.name === '.' || parsed.name === '..') continue
-
-    // Rust ls.rs: show_all flag respected — for LLM context always skip noise
-    if (LS_NOISE_DIRS.includes(parsed.name)) continue
-
-    if (parsed.fileType === 'd') {
-      dirs.push(parsed.name)
-    } else if (parsed.fileType === '-' || parsed.fileType === 'l') {
-      const dot = parsed.name.lastIndexOf('.')
-      // dot > 0, not >= 0: a leading dot is a dotfile, not an extension.
-      const ext = dot > 0 ? parsed.name.slice(dot) : 'no ext'
-      byExt.set(ext, (byExt.get(ext) || 0) + 1)
-      files.push([parsed.name, humanSize(parsed.size)])
-    }
+    collectRow(parsed, acc)
   }
 
   // Nothing recognisable: not an `ls -l` listing, so pass it through rather
   // than answer with an empty or misleading compaction.
-  if (dirs.length === 0 && files.length === 0) return input
+  if (acc.dirs.length === 0 && acc.files.length === 0) return input
 
-  let out = ''
-  for (const d of dirs) out += `${d}/\n`
-  for (const [name, size] of files) out += `${name}  ${size}\n`
-
-  // Summary line (Rust port)
-  let summary = `\nSummary: ${files.length} files, ${dirs.length} dirs`
-  if (byExt.size > 0) {
-    const ext = Array.from(byExt.entries()).sort((a, b) => b[1] - a[1])
-    const parts = ext.slice(0, LS_EXT_SUMMARY_TOP).map(([e, c]) => `${c} ${e}`)
-    summary += ` (${parts.join(', ')}`
-    if (ext.length > LS_EXT_SUMMARY_TOP) {
-      summary += `, +${ext.length - LS_EXT_SUMMARY_TOP} more`
-    }
-    summary += ')'
-  }
-
-  return out + summary
+  return buildLsBody(acc) + buildLsSummary(acc)
 }
 
 ;(ls as RtkFilter).filterName = 'ls'

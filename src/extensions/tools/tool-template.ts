@@ -226,32 +226,60 @@ function handleExecutionError(command: string, error: any): { content: any[]; de
  * - promptGuidelines: Các ví dụ cụ thể để LLM hiểu cách dùng
  * - parameters: JSON Schema cho tham số đầu vào
  */
-export function createYourTool(): ToolDefinition {
-  const commandMeta = buildCommandMeta();
-  const commandLoaders = buildCommandLoaders();
-  const promptGuidelines = buildPromptGuidelines(commandMeta);
+function unknownToolCommand(command: string, available: string[]) {
+  return {
+    content: [{ type: "text", text: `Unknown command: ${command}. Available: ${available.join(', ')}` }],
+    details: null,
+    isError: true
+  } as const;
+}
 
+function runDiscoveryMode(command: string, meta: CommandMeta | undefined) {
+  return handleDiscoveryMode(command, meta);
+}
+
+async function executeLoadedCommand(
+  command: string,
+  args: any,
+  meta: CommandMeta | undefined,
+  mod: CommandModule,
+  cwd: string,
+  signal: AbortSignal | undefined,
+  ctx: any
+): Promise<any> {
+  return await executeCommand(command, args, meta, mod, cwd, signal, ctx);
+}
+
+function buildToolParameters(commandLoaders: Record<string, CommandLoader>): ToolDefinition['parameters'] {
+  return {
+    type: "object",
+    properties: {
+      command: {
+        type: "string",
+        enum: Object.keys(commandLoaders),
+        description: "Tên sub-command để thực thi"
+      },
+      args: {
+        type: "object",
+        description: "Arguments cho command cụ thể (xem schema của từng command)"
+      }
+    },
+    required: ["command", "args"]
+  };
+}
+
+function buildToolDefinition(
+  commandMeta: Record<string, CommandMeta>,
+  commandLoaders: Record<string, CommandLoader>,
+  promptGuidelines: string[]
+): ToolDefinition {
   return {
     name: "tool_template",
     label: "Tool Template",
     description: "Multi-command tool. Call with empty args {} to see subcommand help.",
     promptSnippet: "tool_template({ command:'<cmd>', args:{...} })",
     promptGuidelines,
-    parameters: {
-      type: "object",
-      properties: {
-        command: {
-          type: "string",
-          enum: Object.keys(commandLoaders),
-          description: "Tên sub-command để thực thi"
-        },
-        args: {
-          type: "object",
-          description: "Arguments cho command cụ thể (xem schema của từng command)"
-        }
-      },
-      required: ["command", "args"]
-    },
+    parameters: buildToolParameters(commandLoaders),
 
     // @ts-expect-error - custom field for tool template
     commandMeta,
@@ -261,17 +289,13 @@ export function createYourTool(): ToolDefinition {
       const loader = commandLoaders[command];
 
       if (!loader) {
-        return {
-          content: [{ type: "text", text: `Unknown command: ${command}. Available: ${Object.keys(commandLoaders).join(', ')}` }],
-          details: null,
-          isError: true
-        } as const;
+        return unknownToolCommand(command, Object.keys(commandLoaders));
       }
 
       try {
         // Discovery mode: empty args → help
         if (Object.keys(args).length === 0) {
-          return handleDiscoveryMode(command, commandMeta[command]);
+          return runDiscoveryMode(command, commandMeta[command]);
         }
 
         const meta = commandMeta[command];
@@ -281,7 +305,7 @@ export function createYourTool(): ToolDefinition {
         }
 
         const cwd = ctx.session?.cwd ?? process.cwd();
-        return await executeCommand(command, args, meta, mod, cwd, signal, ctx);
+        return await executeLoadedCommand(command, args, meta, mod, cwd, signal, ctx);
 
       } catch (error: any) {
         return handleExecutionError(command, error);
@@ -301,6 +325,13 @@ export function createYourTool(): ToolDefinition {
  *   import { registerToolTemplate } from './tools/tool-template.js';
  *   registerToolTemplate(api);
  */
+export function createYourTool(): ToolDefinition {
+  const commandMeta = buildCommandMeta();
+  const commandLoaders = buildCommandLoaders();
+  const promptGuidelines = buildPromptGuidelines(commandMeta);
+  return buildToolDefinition(commandMeta, commandLoaders, promptGuidelines);
+}
+
 export function registerToolTemplate(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): void {
   api.registerTool(createYourTool());
 }

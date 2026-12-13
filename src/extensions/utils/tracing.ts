@@ -161,6 +161,85 @@ function withNoopSpan<T>(
  * Returns `fn`'s own value (a sync `fn` returns sync) and rethrows `fn`'s own
  * error. Any failure in the tracing machinery degrades to the no-op path.
  */
+function resolveTracer(otel: any): any {
+  try {
+    return otel.trace.getTracer("piclaw", "1.0.0");
+  } catch {
+    return null;
+  }
+}
+
+function startSpan(tracer: any, name: string, attributes: Record<string, string | number | boolean>): Span | null {
+  try {
+    return tracer.startSpan(name, { attributes });
+  } catch {
+    return null;
+  }
+}
+
+function setSpanOk(span: Span, otel: any): void {
+  try {
+    span.setStatus({ code: otel.SpanStatusCode.OK });
+  } catch {
+    /* contained */
+  }
+}
+
+function setSpanError(span: Span, otel: any, err: unknown): void {
+  try {
+    span.setStatus({
+      code: otel.SpanStatusCode.ERROR,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    if (err instanceof Error) span.recordException(err);
+  } catch {
+    /* contained */
+  }
+}
+
+function endSpan(span: Span): void {
+  try {
+    span.end();
+  } catch {
+    /* contained */
+  }
+}
+
+async function runInSpan<T>(
+  span: Span,
+  otel: any,
+  fn: (span: Span) => Promise<T> | T,
+): Promise<T> {
+  try {
+    const result = await fn(span);
+    setSpanOk(span, otel);
+    return result;
+  } catch (err: unknown) {
+    setSpanError(span, otel, err);
+    throw err;
+  } finally {
+    endSpan(span);
+  }
+}
+
+function activateSpan<T>(
+  otel: any,
+  span: Span,
+  run: () => Promise<T>,
+): Promise<T> | T {
+  try {
+    const activated = otel.context.with(
+      otel.trace.setSpan(otel.context.active(), span),
+      run,
+    );
+    return activated;
+  } catch {
+    // The context machinery threw before `run` could start. Run anyway; `run`
+    // owns `span.end()`, so the span is still ended exactly once.
+    return run();
+  }
+}
+
 export function withSpan<T>(
   name: string,
   attributes: Record<string, string | number | boolean>,
@@ -171,48 +250,14 @@ export function withSpan<T>(
     return withNoopSpan(name, attributes, fn);
   }
 
-  let span: Span;
-  try {
-    const t = otel.trace.getTracer("piclaw", "1.0.0");
-    span = t.startSpan(name, { attributes });
-  } catch {
+  const tracer = resolveTracer(otel);
+  const span = startSpan(tracer, name, attributes);
+  if (!span) {
     return withNoopSpan(name, attributes, fn);
   }
 
-  const run = async (): Promise<T> => {
-    try {
-      const result = await fn(span);
-      try {
-        span.setStatus({ code: otel.SpanStatusCode.OK });
-      } catch {
-        /* contained */
-      }
-      return result;
-    } catch (err: unknown) {
-      try {
-        span.setStatus({ code: otel.SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
-        if (err instanceof Error) span.recordException(err);
-      } catch {
-        /* contained */
-      }
-      throw err;
-    } finally {
-      try {
-        span.end();
-      } catch {
-        /* contained */
-      }
-    }
-  };
-
-  try {
-    const activated = otel.context.with(otel.trace.setSpan(otel.context.active(), span), run);
-    return activated;
-  } catch {
-    // The context machinery threw before `run` could start. Run anyway; `run`
-    // owns `span.end()`, so the span is still ended exactly once.
-    return run();
-  }
+  const run = () => runInSpan(span, otel, fn);
+  return activateSpan(otel, span, run);
 }
 
 /**

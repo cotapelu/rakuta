@@ -19,8 +19,8 @@ describe('skill-reader coverage (unreadable skills dir)', () => {
     createSkillLoaderTool = mod.createSkillLoaderTool;
   });
 
-  it('should handle unreadable skills directory and show no skills', () => {
-    const tool = createSkillLoaderTool();
+  it('should handle unreadable skills directory and show no skills', async () => {
+    const tool = await createSkillLoaderTool();
     const guidelines = tool.promptGuidelines as string[];
     expect(guidelines).toContain('CURRENT SKILLS (auto-discovered):');
   });

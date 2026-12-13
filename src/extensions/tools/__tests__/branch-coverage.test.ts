@@ -10,8 +10,8 @@ const { createSkillLoaderTool } = await import('../skill-reader.js');
 describe('skill-reader branch coverage', () => {
   let tool: any;
 
-  beforeAll(() => {
-    tool = createSkillLoaderTool();
+  beforeAll(async () => {
+    tool = await createSkillLoaderTool();
   });
 
   it('covers if(meta) false branch (command without commandMeta)', async () => {

@@ -9,78 +9,99 @@ import { getSessionManager } from "../../../../session-tool/index.js";
 
 export const schema = Type.Object({}, { additionalProperties: false });
 
-export async function execute(_params: Record<string, never>, _ctx: any): Promise<any> {
-  const checks: Record<string, { status: string; detail?: string }> = {};
-  let overall = "healthy";
+type HealthCheck = { status: string; detail?: string };
 
-  // Check 1: Node.js runtime
+function nodeHealthCheck(): HealthCheck {
   try {
-    checks.node = { status: "ok", detail: process.version };
+    return { status: "ok", detail: process.version };
   } catch (e) {
-    checks.node = { status: "error", detail: String(e) };
-    overall = "unhealthy";
+    return { status: "error", detail: String(e) };
   }
+}
 
-  // Check 2: Memory usage
+function memoryHealthCheck(): HealthCheck {
   try {
     const mem = process.memoryUsage();
     const heapUsedMB = Math.round(mem.heapUsed / 1024 / 1024);
     const heapTotalMB = Math.round(mem.heapTotal / 1024 / 1024);
-    checks.memory = { status: heapUsedMB < heapTotalMB * 0.9 ? "ok" : "warning", detail: `${heapUsedMB}MB / ${heapTotalMB}MB` };
-    if (checks.memory.status === "warning") overall = "degraded";
+    return {
+      status: heapUsedMB < heapTotalMB * 0.9 ? "ok" : "warning",
+      detail: `${heapUsedMB}MB / ${heapTotalMB}MB`,
+    };
   } catch (e) {
-    checks.memory = { status: "error", detail: String(e) };
-    overall = "unhealthy";
+    return { status: "error", detail: String(e) };
   }
+}
 
-  // Check 3: Uptime
+function uptimeHealthCheck(): HealthCheck {
   try {
     const uptime = Math.round(process.uptime());
-    checks.uptime = { status: "ok", detail: `${uptime}s` };
+    return { status: "ok", detail: `${uptime}s` };
   } catch (e) {
-    checks.uptime = { status: "error", detail: String(e) };
-    overall = "unhealthy";
+    return { status: "error", detail: String(e) };
   }
+}
 
-  // Check 4: Session manager
+function sessionManagerHealthCheck(): HealthCheck {
   try {
     const sm = getSessionManager();
-    if (sm) {
-      checks.sessionManager = { status: "ok", detail: `active sessions available` };
-    } else {
-      checks.sessionManager = { status: "warning", detail: "not initialized" };
-      if (overall === "healthy") overall = "degraded";
-    }
+    if (sm) return { status: "ok", detail: "active sessions available" };
+    return { status: "warning", detail: "not initialized" };
   } catch (e) {
-    checks.sessionManager = { status: "error", detail: String(e) };
-    overall = "unhealthy";
+    return { status: "error", detail: String(e) };
   }
+}
 
-  // Check 5: Plugin loader
+function pluginLoaderHealthCheck(): HealthCheck {
   try {
     const loader = getGlobalLoader();
     if (loader) {
       const stats = loader.getStats();
-      checks.pluginLoader = { status: "ok", detail: `${stats.totalPlugins} plugins, ${stats.totalCapabilities} capabilities` };
-    } else {
-      checks.pluginLoader = { status: "warning", detail: "not initialized" };
-      if (overall === "healthy") overall = "degraded";
+      return {
+        status: "ok",
+        detail: `${stats.totalPlugins} plugins, ${stats.totalCapabilities} capabilities`,
+      };
     }
+    return { status: "warning", detail: "not initialized" };
   } catch (e) {
-    checks.pluginLoader = { status: "error", detail: String(e) };
-    overall = "unhealthy";
+    return { status: "error", detail: String(e) };
   }
+}
 
-  // Check 6: Provider connectivity (basic: env keys present)
+function providerConnectivityHealthCheck(): HealthCheck {
   try {
-    const hasProviderKey = Boolean(process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.KILO_API_KEY);
-    checks.providerConnectivity = { status: hasProviderKey ? "ok" : "warning", detail: hasProviderKey ? "provider credentials present" : "no provider credentials detected" };
-    if (!hasProviderKey && overall === "healthy") overall = "degraded";
+    const hasProviderKey = Boolean(
+      process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.KILO_API_KEY,
+    );
+    return {
+      status: hasProviderKey ? "ok" : "warning",
+      detail: hasProviderKey ? "provider credentials present" : "no provider credentials detected",
+    };
   } catch (e) {
-    checks.providerConnectivity = { status: "error", detail: String(e) };
-    overall = "unhealthy";
+    return { status: "error", detail: String(e) };
   }
+}
 
+function overallStatus(checks: Record<string, HealthCheck>): string {
+  let overall = "healthy";
+  for (const check of Object.values(checks)) {
+    if (check.status === "error") overall = "unhealthy";
+    else if (check.status === "warning" && overall === "healthy") overall = "degraded";
+  }
+  return overall;
+}
+
+export async function execute(_params: Record<string, never>, _ctx: any): Promise<any> {
+  const checks: Record<string, HealthCheck> = {
+    node: nodeHealthCheck(),
+    memory: memoryHealthCheck(),
+    uptime: uptimeHealthCheck(),
+    sessionManager: sessionManagerHealthCheck(),
+    pluginLoader: pluginLoaderHealthCheck(),
+    providerConnectivity: providerConnectivityHealthCheck(),
+  };
+
+  const overall = overallStatus(checks);
   const result = {
     status: overall,
     timestamp: new Date().toISOString(),

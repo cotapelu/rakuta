@@ -16,73 +16,71 @@ import { realpathSync, existsSync } from 'fs';
  * @returns The resolved absolute path (guaranteed within cwd)
  * @throws Error if path resolves outside cwd or attempts traversal
  */
-export function resolveSecurePath(cwd: string, userPath: string): string {
+function validateUserPath(userPath: string): void {
   if (!userPath || typeof userPath !== 'string') {
     throw new Error('Invalid path: must be a non-empty string');
   }
+}
 
-  // Resolve to absolute path
+function resolveAbsolutePath(cwd: string, userPath: string): string {
   const absoluteCwd = resolve(cwd);
-  let absolutePath: string;
-
   try {
-    absolutePath = resolve(absoluteCwd, userPath);
+    return resolve(absoluteCwd, userPath);
   } catch {
     throw new Error(`Invalid path: ${userPath}`);
   }
+}
 
-  // Resolve symlinks: use realpathSync on the existing portion of the path.
-  // If the full path exists, resolve it fully. Otherwise, resolve the parent
-  // directory and append the basename. This prevents symlink-based traversal.
-  let realCwd: string;
-  let realPath: string;
+function resolveRealCwd(absoluteCwd: string): string {
   try {
-    realCwd = realpathSync(absoluteCwd);
+    return realpathSync(absoluteCwd);
   } catch {
-    realCwd = absoluteCwd;
+    return absoluteCwd;
   }
+}
+
+function resolveRealPath(absolutePath: string): string {
   try {
     if (existsSync(absolutePath)) {
-      realPath = realpathSync(absolutePath);
-    } else {
-      // File doesn't exist yet (e.g., new file write): resolve parent dir
-      const parentDir = dirname(absolutePath);
-      if (existsSync(parentDir)) {
-        realPath = resolve(realpathSync(parentDir), basename(absolutePath));
-      } else {
-        realPath = absolutePath;
-      }
+      return realpathSync(absolutePath);
     }
-  } catch {
-    realPath = absolutePath;
-  }
+    const parentDir = dirname(absolutePath);
+    if (existsSync(parentDir)) {
+      return resolve(realpathSync(parentDir), basename(absolutePath));
+    }
+  } catch {}
+  return absolutePath;
+}
 
-  // Check resolved (symlink-aware) path against real cwd
-  let normalizedCwd: string;
-  if (realCwd.endsWith(sep)) {
-    normalizedCwd = realCwd;
-  } else {
-    normalizedCwd = realCwd + sep;
-  }
-  let normalizedPath: string;
-  if (realPath.endsWith(sep)) {
-    normalizedPath = realPath;
-  } else {
-    normalizedPath = realPath + sep;
-  }
+function normalizePathWithSep(p: string): string {
+  return p.endsWith(sep) ? p : p + sep;
+}
 
+function isPathWithinCwd(realPath: string, realCwd: string, userPath: string): void {
+  const normalizedCwd = normalizePathWithSep(realCwd);
+  const normalizedPath = normalizePathWithSep(realPath);
   if (!normalizedPath.startsWith(normalizedCwd)) {
     throw new Error(`Access denied: path '${userPath}' is outside working directory`);
   }
+}
 
-  // Additional check: prevent '..' in real path segments (defense in depth)
+function checkParentDirectoryRefs(realPath: string, userPath: string): void {
   const pathSegments = realPath.split(sep);
   for (const segment of pathSegments) {
     if (segment === '..') {
       throw new Error(`Access denied: path '${userPath}' contains parent directory reference`);
     }
   }
+}
 
+export function resolveSecurePath(cwd: string, userPath: string): string {
+  validateUserPath(userPath);
+  const absoluteCwd = resolve(cwd);
+  const absolutePath = resolveAbsolutePath(cwd, userPath);
+  const realCwd = resolveRealCwd(absoluteCwd);
+  const realPath = resolveRealPath(absolutePath);
+  isPathWithinCwd(realPath, realCwd, userPath);
+  checkParentDirectoryRefs(realPath, userPath);
   return absolutePath;
 }
 

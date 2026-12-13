@@ -23,14 +23,9 @@ export { getSkillsDir };
  * IMPORTANT: This tool only RETRIEVES skill content for LLM inspection.
  * It does NOT register skills with Pi or modify system state.
  */
-export async function executeLoadSkill(
-  args: any,
-  _cwd: string,
-  _signal?: AbortSignal,
-  _ctx?: any
-) {
-  const { skill } = args;
-  // Validate skill name to prevent path traversal
+type SkillResult = { stdout: string; stderr: string; code: number }
+
+function validateSkillName(skill: any): SkillResult | null {
   if (skill && (typeof skill !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(skill))) {
     return {
       stdout: '',
@@ -38,98 +33,107 @@ export async function executeLoadSkill(
       code: 1,
     };
   }
-  const skillsDir = getSkillsDir();
+  return null;
+}
 
+async function checkSkillsDir(skillsDir: string): Promise<SkillResult | null> {
   try {
-    // Check directory exists
-    try {
-      const stat = await fs.stat(skillsDir);
-      if (!stat.isDirectory()) {
-        return {
-          stdout: "",
-          stderr: `Skills directory not found: ${skillsDir}`,
-          code: 1,
-        };
-      }
-    } catch (e: any) {
-      return {
-        stdout: "",
-        stderr: `Cannot access skills directory: ${skillsDir} (${e.message})`,
-        code: 1,
-      };
+    const stat = await fs.stat(skillsDir);
+    if (!stat.isDirectory()) {
+      return { stdout: "", stderr: `Skills directory not found: ${skillsDir}`, code: 1 };
     }
+    return null;
+  } catch (e: any) {
+    return { stdout: "", stderr: `Cannot access skills directory: ${skillsDir} (${e.message})`, code: 1 };
+  }
+}
 
-    // Read all .md files
+function buildSkillMap(skillsDir: string, mdFiles: string[]): Map<string, string> {
+  const skillMap = new Map<string, string>();
+  for (const file of mdFiles) {
+    const name = path.basename(file, '.md');
+    skillMap.set(name, path.join(skillsDir, file));
+  }
+  return skillMap;
+}
+
+function listSkills(skillMap: Map<string, string>, skillsDir: string): SkillResult {
+  const lines = [
+    `Available skills (${skillMap.size}) in ${skillsDir}:`,
+    ...Array.from(skillMap.keys()).sort().map((s) => `  • ${s}`),
+    "",
+    `To view a skill: skill_loader({ command:'load_skill', args:{ skill:'<name>' } })`,
+  ];
+  return { stdout: lines.join('\n'), stderr: "", code: 0 };
+}
+
+async function tryResourceLoader(skill: string, ctx: any): Promise<SkillResult | null> {
+  const resourceLoader = ctx?.session?.services?.resourceLoader;
+  if (resourceLoader && typeof resourceLoader.loadSkill === 'function') {
+    try {
+      const resource = await resourceLoader.loadSkill(skill);
+      return { stdout: resource.content, stderr: "", code: 0 };
+    } catch {}
+  }
+  return null;
+}
+
+function skillNotFoundError(skill: string, skillMap: Map<string, string>): SkillResult {
+  return {
+    stdout: "",
+    stderr: `Skill '${skill}' not found. Available: ${Array.from(skillMap.keys()).join(', ')}`,
+    code: 1,
+  };
+}
+
+async function readSkillFile(filePath: string): Promise<SkillResult> {
+  try {
+    const content = await fs.readFile(filePath, 'utf-8');
+    return { stdout: content, stderr: "", code: 0 };
+  } catch (error: any) {
+    return { stdout: "", stderr: `load_skill error: ${error.message}`, code: 1 };
+  }
+}
+
+export async function executeLoadSkill(
+  args: any,
+  _cwd: string,
+  _signal?: AbortSignal,
+  _ctx?: any
+): Promise<SkillResult> {
+  try {
+    const { skill } = args;
+
+    const validation = validateSkillName(skill);
+    if (validation) return validation;
+
+    const skillsDir = getSkillsDir();
+    const dirError = await checkSkillsDir(skillsDir);
+    if (dirError) return dirError;
+
     const files = await fs.readdir(skillsDir);
-    const mdFiles = files.filter(f => f.endsWith('.md'));
+    const mdFiles = files.filter((f) => f.endsWith('.md'));
 
     if (mdFiles.length === 0) {
-      return {
-        stdout: `No skill templates found in ${skillsDir}`,
-        stderr: "",
-        code: 0,
-      };
+      return { stdout: `No skill templates found in ${skillsDir}`, stderr: "", code: 0 };
     }
 
-    // Build skill map: name → file path
-    const skillMap = new Map<string, string>();
-    for (const file of mdFiles) {
-      const name = path.basename(file, '.md');
-      skillMap.set(name, path.join(skillsDir, file));
-    }
+    const skillMap = buildSkillMap(skillsDir, mdFiles);
 
-    // ── DISCOVERY MODE: No skill specified → list all ────────────────────────
     if (!skill) {
-      const lines = [
-        `Available skills (${skillMap.size}) in ${skillsDir}:`,
-        ...Array.from(skillMap.keys()).sort().map(s => `  • ${s}`),
-        "",
-        `To view a skill: skill_loader({ command:'load_skill', args:{ skill:'<name>' } })`
-      ];
-      return {
-        stdout: lines.join('\n'),
-        stderr: "",
-        code: 0,
-      };
+      return listSkills(skillMap, skillsDir);
     }
 
-    // ── GET MODE: Retrieve specific skill content ────────────────────────────
     if (!skillMap.has(skill)) {
-      // Fallback: try resourceLoader from context if available (supports extension-provided skills)
-      const resourceLoader = _ctx?.session?.services?.resourceLoader;
-      if (resourceLoader && typeof resourceLoader.loadSkill === 'function') {
-        try {
-          const resource = await resourceLoader.loadSkill(skill);
-          return {
-            stdout: resource.content,
-            stderr: "",
-            code: 0,
-          };
-        } catch {}
-      }
-      return {
-        stdout: "",
-        stderr: `Skill '${skill}' not found. Available: ${Array.from(skillMap.keys()).join(', ')}`,
-        code: 1,
-      };
+      const resourceResult = await tryResourceLoader(skill, _ctx);
+      if (resourceResult) return resourceResult;
+      return skillNotFoundError(skill, skillMap);
     }
 
     const filePath = skillMap.get(skill)!;
-    const content = await fs.readFile(filePath, 'utf-8');
-
-    // Return full content for LLM to read
-    return {
-      stdout: content,
-      stderr: "",
-      code: 0,
-    };
-
+    return readSkillFile(filePath);
   } catch (error: any) {
-    return {
-      stdout: "",
-      stderr: `load_skill error: ${error.message}`,
-      code: 1,
-    };
+    return { stdout: "", stderr: `load_skill error: ${error.message}`, code: 1 };
   }
 }
 

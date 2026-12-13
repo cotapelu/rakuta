@@ -213,6 +213,48 @@ function setChainLinks(setInput: string, state: OfmCommandState, notify: (messag
   return true
 }
 
+type ChainFieldPatch = { strategy?: string; stickyLimit?: number }
+
+function parseStrategyValue(value: string): { strategy: string; stickyLimit?: number } | null {
+  const parsed = /^(fallback|round-robin)(?::([1-9][0-9]{0,3}))?$/i.exec(value.trim())
+  if (parsed === null) return null
+  return {
+    strategy: parsed[1].toLowerCase(),
+    stickyLimit: parsed[2] === undefined ? undefined : Math.min(16, Number(parsed[2])),
+  }
+}
+
+function parseStickyValue(value: string): { stickyLimit: number } | null {
+  const sticky = Number(value.trim())
+  if (!Number.isInteger(sticky) || sticky < 1 || sticky > 16) return null
+  return { stickyLimit: sticky }
+}
+
+function buildChainFieldPatch(
+  field: string,
+  value: string,
+  named: any,
+): ChainFieldPatch | null {
+  if (field.toLowerCase() === 'strategy') {
+    const parsed = parseStrategyValue(value)
+    if (parsed === null) return null
+    return { strategy: parsed.strategy, stickyLimit: parsed.stickyLimit ?? named.stickyLimit }
+  }
+  const parsed = parseStickyValue(value)
+  if (parsed === null) return null
+  return parsed
+}
+
+function resolveChainFieldState(
+  named: any,
+  patch: ChainFieldPatch | null,
+): { shown: string; sticky: number } {
+  if (!patch) return { shown: named.strategy, sticky: named.stickyLimit }
+  const shown = patch.strategy ?? named.strategy
+  const sticky = patch.stickyLimit ?? named.stickyLimit
+  return { shown, sticky }
+}
+
 /** `/ofm chain set <id|name> strategy <…>` and `… sticky <n>` */
 function setChainField(setInput: string, state: OfmCommandState, notify: (message: string) => void) {
   const match = /^([^\s]+)\s+(strategy|sticky)\s+(.+)$/i.exec(setInput)
@@ -221,29 +263,20 @@ function setChainField(setInput: string, state: OfmCommandState, notify: (messag
     notify(CHAIN_SET_USAGE)
     return
   }
-  let patch: any = null
-  if (match[2].toLowerCase() === 'strategy') {
-    const parsed = /^(fallback|round-robin)(?::([1-9][0-9]{0,3}))?$/i.exec(match[3].trim())
-    if (parsed === null) {
+
+  const patch = buildChainFieldPatch(match[2], match[3], named)
+  if (patch === null) {
+    if (match[2].toLowerCase() === 'strategy') {
       notify('strategy must be fallback or round-robin, optionally round-robin:<sticky>')
-      return
-    }
-    patch = {
-      strategy: parsed[1].toLowerCase(),
-      stickyLimit: parsed[2] === undefined ? named.stickyLimit : Math.min(16, Number(parsed[2])),
-    }
-  } else {
-    const sticky = Number(match[3].trim())
-    if (!Number.isInteger(sticky) || sticky < 1 || sticky > 16) {
+    } else {
       notify('sticky must be 1..16')
-      return
     }
-    patch = { stickyLimit: sticky }
+    return
   }
+
   const updated = applyChainEdit(state, named, { ...named, ...patch })
-  const shown = patch.strategy ?? updated?.strategy ?? named.strategy
-  const sticky = patch.stickyLimit ?? updated?.stickyLimit ?? named.stickyLimit
-  notify(`chain ${named.id} updated (${shown}${sticky > 1 ? `:${sticky}` : ''})`)
+  const state2 = resolveChainFieldState(updated ?? named, patch)
+  notify(`chain ${named.id} updated (${state2.shown}${state2.sticky > 1 ? `:${state2.sticky}` : ''})`)
 }
 
 /** `/ofm chain set …`, whichever of the three shapes the user typed. */

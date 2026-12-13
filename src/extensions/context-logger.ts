@@ -30,29 +30,48 @@ const DEFAULT_LOG_PATH = join(homedir(), CONFIG_DIR_NAME, "context", "context.lo
  * Redact PII from an object before logging.
  * Replaces common PII patterns (emails, phone numbers, SSNs, tokens) with [REDACTED].
  */
-function redactPII(obj: unknown): unknown {
-  if (obj === null || obj === undefined) return obj;
-  if (typeof obj === 'string') {
-    return obj
-      .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[REDACTED_EMAIL]')
-      .replace(/\b\d{3}[-.]?\d{2}[-.]?\d{4}\b/g, '[REDACTED_SSN]')
-      .replace(/\b\d{10,}\b/g, '[REDACTED_PHONE]')
-      .replace(/(?:api[_-]?key|token|secret|password|passwd)\s*[:=]\s*(?:['"`][^'"`]{8,}['"`]|\S{8,})/gi, '[REDACTED_SECRET]');
-  }
-  if (Array.isArray(obj)) return obj.map(redactPII);
-  if (typeof obj === 'object') {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
-      const lowerKey = key.toLowerCase();
-      if (lowerKey.includes('password') || lowerKey.includes('secret') || lowerKey.includes('token') || lowerKey.includes('apikey') || lowerKey.includes('api_key')) {
-        result[key] = '[REDACTED]';
-      } else {
-        result[key] = redactPII(value);
-      }
+const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
+const SSN_RE = /\b\d{3}[-.]?\d{2}[-.]?\d{4}\b/g
+const PHONE_RE = /\b\d{10,}\b/g
+const SECRET_RE = /(?:api[_-]?key|token|secret|password|passwd)\s*[:=]\s*(?:['"`][^'"`]{8,}['"`]|\S{8,})/gi
+
+function redactString(value: string): string {
+  return value
+    .replace(EMAIL_RE, '[REDACTED_EMAIL]')
+    .replace(SSN_RE, '[REDACTED_SSN]')
+    .replace(PHONE_RE, '[REDACTED_PHONE]')
+    .replace(SECRET_RE, '[REDACTED_SECRET]')
+}
+
+function isPiiKey(key: string): boolean {
+  const lowerKey = key.toLowerCase()
+  return (
+    lowerKey.includes('password') ||
+    lowerKey.includes('secret') ||
+    lowerKey.includes('token') ||
+    lowerKey.includes('apikey') ||
+    lowerKey.includes('api_key')
+  )
+}
+
+function redactObject(obj: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(obj)) {
+    if (isPiiKey(key)) {
+      result[key] = '[REDACTED]'
+    } else {
+      result[key] = redactPII(value)
     }
-    return result;
   }
-  return obj;
+  return result
+}
+
+function redactPII(obj: unknown): unknown {
+  if (obj === null || obj === undefined) return obj
+  if (typeof obj === 'string') return redactString(obj)
+  if (Array.isArray(obj)) return obj.map(redactPII)
+  if (typeof obj === 'object') return redactObject(obj as Record<string, unknown>)
+  return obj
 }
 
 export default function (pi: ExtensionAPI): any {

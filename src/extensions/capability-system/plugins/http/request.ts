@@ -67,62 +67,108 @@ function parseResponse(response: Response): Promise<HttpResponse> {
   });
 }
 
-export async function execute(params: HttpRequestParams, _ctx: any): Promise<any> {
-  const startTime = Date.now();
-  const {
-    method = "GET",
-    url,
-    headers = {},
-    body,
-    timeout = 30000,
-    followRedirects = true,
-    validateStatus = true
-  } = params;
+type HttpResult = {
+  content: { type: string; text: string }[];
+  isError: boolean;
+  details: any;
+};
 
+function buildRequestHeaders(headers: Record<string, string>, contentType: string | undefined): Record<string, string> {
+  const requestHeaders: Record<string, string> = { ...headers };
+  if (contentType && !requestHeaders["content-type"]) {
+    requestHeaders["content-type"] = contentType;
+  }
+  return requestHeaders;
+}
+
+function buildFetchOptions(method: string, requestHeaders: Record<string, string>, bodyStr: string | undefined, controller: AbortController, followRedirects: boolean) {
+  const redirect: RequestRedirect = followRedirects ? "follow" : "manual";
+  return {
+    method,
+    headers: requestHeaders,
+    body: bodyStr,
+    signal: controller.signal,
+    redirect,
+  };
+}
+
+function errorResult(msg: string, url: string, method: string, startTime: number): HttpResult {
+  return {
+    content: [{ type: "text" as const, text: `❌ HTTP Error: ${msg}` }],
+    isError: true,
+    details: { error: msg, url, method, durationMs: Date.now() - startTime },
+  };
+}
+
+function successResult(result: HttpResponse, startTime: number): HttpResult {
+  result.durationMs = Date.now() - startTime;
+  const text = typeof result.data === "string" ? result.data : JSON.stringify(result.data, null, 2);
+  return {
+    content: [{ type: "text" as const, text: `✅ HTTP ${result.status} ${result.statusText} (${result.durationMs}ms)\n${text}` }],
+    isError: false,
+    details: result,
+  };
+}
+
+function failureResult(result: HttpResponse): HttpResult {
+  return {
+    content: [{ type: "text" as const, text: `❌ HTTP ${result.status} ${result.statusText}\n${JSON.stringify(result.data, null, 2)}` }],
+    isError: true,
+    details: { error: `HTTP ${result.status}`, ...result },
+  };
+}
+
+type ResolvedParams = {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body: string | Record<string, any> | null | undefined;
+  timeout: number;
+  followRedirects: boolean;
+  validateStatus: boolean;
+};
+
+function resolveRequestParams(params: HttpRequestParams): ResolvedParams {
+  return {
+    method: params.method ?? "GET",
+    url: params.url,
+    headers: params.headers ?? {},
+    body: params.body,
+    timeout: params.timeout ?? 30000,
+    followRedirects: params.followRedirects ?? true,
+    validateStatus: params.validateStatus ?? true,
+  };
+}
+
+function setupTimeout(timeout: number): { controller: AbortController; timeoutId: ReturnType<typeof setTimeout> } {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
+  return { controller, timeoutId };
+}
+
+async function performFetch(params: ResolvedParams, controller: AbortController): Promise<HttpResponse> {
+  const { body: bodyStr, contentType } = parseBody(params.body, params.headers);
+  const requestHeaders = buildRequestHeaders(params.headers, contentType);
+  const response = await fetch(params.url, buildFetchOptions(params.method, requestHeaders, bodyStr, controller, params.followRedirects));
+  return parseResponse(response);
+}
+
+export async function execute(params: HttpRequestParams, _ctx: any): Promise<any> {
+  const startTime = Date.now();
+  const resolved = resolveRequestParams(params);
+  const { controller, timeoutId } = setupTimeout(resolved.timeout);
 
   try {
-    const { body: bodyStr, contentType } = parseBody(body, headers);
-    const requestHeaders: Record<string, string> = { ...headers };
-    if (contentType && !requestHeaders["content-type"]) {
-      requestHeaders["content-type"] = contentType;
-    }
-
-    const response = await fetch(url, {
-      method,
-      headers: requestHeaders,
-      body: bodyStr,
-      signal: controller.signal,
-      redirect: followRedirects ? "follow" : "manual"
-    });
-
+    const result = await performFetch(resolved, controller);
     clearTimeout(timeoutId);
-    const result = await parseResponse(response);
-    result.durationMs = Date.now() - startTime;
-
-    if (validateStatus && (result.status < 200 || result.status >= 300)) {
-      return {
-        content: [{ type: "text" as const, text: `❌ HTTP ${result.status} ${result.statusText}\n${JSON.stringify(result.data, null, 2)}` }],
-        isError: true,
-        details: { error: `HTTP ${result.status}`, ...result }
-      };
+    if (resolved.validateStatus && (result.status < 200 || result.status >= 300)) {
+      return failureResult(result);
     }
-
-    return {
-      content: [{ type: "text" as const, text: `✅ HTTP ${result.status} ${result.statusText} (${result.durationMs}ms)\n${typeof result.data === "string" ? result.data : JSON.stringify(result.data, null, 2)}` }],
-      isError: false,
-      details: result
-    };
-
+    return successResult(result, startTime);
   } catch (error: any) {
     clearTimeout(timeoutId);
-    const msg = error.name === "AbortError" ? `Request timeout after ${timeout}ms` : error.message;
-    return {
-      content: [{ type: "text" as const, text: `❌ HTTP Error: ${msg}` }],
-      isError: true,
-      details: { error: msg, url, method, durationMs: Date.now() - startTime }
-    };
+    const msg = error.name === "AbortError" ? `Request timeout after ${resolved.timeout}ms` : error.message;
+    return errorResult(msg, resolved.url, resolved.method, startTime);
   }
 }
 

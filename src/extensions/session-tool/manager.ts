@@ -73,34 +73,30 @@ export class MultiSessionManager {
   }
 
   async createChild(options: {
-    name?: string;
-    tags?: string[];
-    parentSession?: string;
-  } = {}): Promise<import('./registry.js').SessionMetadata> {
-    return this.sessionMutex.run(async () => {
-      const parentId = options.parentSession ?? this.registry.getActive()?.id ?? this.rootSessionId;
-      if (!parentId) {
-        throw new Error('No parent session available');
-      }
-      if (this.options.maxSessions > 0 && this.registry.count >= this.options.maxSessions) {
-        throw new Error(`Max sessions limit (${this.options.maxSessions}) reached. Dispose old sessions before creating new ones.`);
-      }
-      const parentMeta = this.registry.get(parentId);
-      const result = await this.runtime.newSession({ parentSession: parentMeta?.filePath ?? undefined });
-      if (result.cancelled) {
-        throw new Error('Session creation was cancelled');
-      }
-      const childSession = this.runtime.session;
-      const metadata = this.registry.register(childSession.sessionFile ?? '', {
-        name: options.name ?? `child-${this.registry.count}`,
-        tags: [...(options.tags ?? []), 'child'],
-        parentId,
-      });
-      logger.debug(`Created child session: ${metadata.id} (parent: ${parentId})`);
-      await this.persistRegistry();
-      return metadata;
-    });
-  }
+  name?: string;
+  tags?: string[];
+  parentSession?: string;
+} = {}): Promise<import('./registry.js').SessionMetadata> {
+  return this.sessionMutex.run(async () => {
+    const parentId = resolveParentId(options, this.registry, this.rootSessionId);
+    if (!parentId) {
+      throw new Error('No parent session available');
+    }
+    checkSessionLimit(this.options.maxSessions, this.registry.count);
+    const parentMeta = this.registry.get(parentId);
+    const childSession = await createChildSession(this.runtime, parentMeta?.filePath ?? undefined);
+    const metadata = registerChildMetadata(
+      this.registry,
+      childSession.sessionFile ?? '',
+      options,
+      parentId,
+      this.registry.count,
+    );
+    logger.debug(`Created child session: ${metadata.id} (parent: ${parentId})`);
+    await this.persistRegistry();
+    return metadata;
+  });
+}
 
   async switchTo(sessionId: string): Promise<void> {
     return this.sessionMutex.run(async () => {
@@ -327,4 +323,43 @@ export class MultiSessionManager {
     }
     return meta;
   }
+}
+
+function resolveParentId(
+  options: { parentSession?: string },
+  registry: any,
+  rootSessionId: string | null,
+): string | null {
+  return options.parentSession ?? registry.getActive()?.id ?? rootSessionId;
+}
+
+function checkSessionLimit(maxSessions: number, count: number): void {
+  if (maxSessions > 0 && count >= maxSessions) {
+    throw new Error(`Max sessions limit (${maxSessions}) reached. Dispose old sessions before creating new ones.`);
+  }
+}
+
+async function createChildSession(
+  runtime: any,
+  parentFilePath: string | undefined,
+): Promise<{ sessionFile: string }> {
+  const result = await runtime.newSession({ parentSession: parentFilePath });
+  if (result.cancelled) {
+    throw new Error('Session creation was cancelled');
+  }
+  return runtime.session;
+}
+
+function registerChildMetadata(
+  registry: any,
+  sessionFile: string,
+  options: { name?: string; tags?: string[] },
+  parentId: string,
+  count: number,
+): import('./registry.js').SessionMetadata {
+  return registry.register(sessionFile, {
+    name: options.name ?? `child-${count}`,
+    tags: [...(options.tags ?? []), 'child'],
+    parentId,
+  });
 }

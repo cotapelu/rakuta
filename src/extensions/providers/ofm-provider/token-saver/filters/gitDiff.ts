@@ -21,102 +21,165 @@ import type { RtkFilter } from '../applyFilter.js'
  *   the cap is hit, so the caller can tell a complete compaction from a
  *   truncated one.
  */
-export function gitDiff(diff: string, maxLines = 500): string {
-  const result: string[] = []
-  let currentFile = ''
-  let added = 0
-  let removed = 0
-  let inHunk = false
-  let hunkShown = 0
-  let hunkSkipped = 0
-  let wasTruncated = false
-  const maxHunkLines = GIT_DIFF_HUNK_MAX_LINES
+type DiffState = {
+  currentFile: string
+  added: number
+  removed: number
+  inHunk: boolean
+  hunkShown: number
+  hunkSkipped: number
+  wasTruncated: boolean
+}
 
-  const lines = diff.split('\n')
+function newDiffState(): DiffState {
+  return {
+    currentFile: '',
+    added: 0,
+    removed: 0,
+    inHunk: false,
+    hunkShown: 0,
+    hunkSkipped: 0,
+    wasTruncated: false,
+  }
+}
 
-  // The labeled break is what lets the cap stop mid-diff; the per-hunk flush
-  // below still runs, so the last partial hunk reports its skipped lines.
-  outer: for (const line of lines) {
-    if (line.startsWith('diff --git')) {
-      if (hunkSkipped > 0) {
-        result.push(`  ... (${hunkSkipped} lines truncated)`)
-        wasTruncated = true
-        hunkSkipped = 0
-      }
-      // Close out the previous file's change counts before starting the next.
-      if (currentFile && (added > 0 || removed > 0)) {
-        result.push(`  +${added} -${removed}`)
-      }
-      // "diff --git a/x b/y" — take everything after the first " b/" so a path
-      // that itself contains " b/" is not cut short.
-      const parts = line.split(' b/')
-      currentFile = parts.length > 1 ? parts.slice(1).join(' b/') : 'unknown'
-      result.push(`\n${currentFile}`)
-      added = 0
-      removed = 0
-      inHunk = false
-      hunkShown = 0
-    } else if (line.startsWith('@@')) {
-      if (hunkSkipped > 0) {
-        result.push(`  ... (${hunkSkipped} lines truncated)`)
-        wasTruncated = true
-        hunkSkipped = 0
-      }
-      inHunk = true
-      hunkShown = 0
-      result.push(`  ${line}`)
-    } else if (inHunk) {
-      // `+++`/`---` are file headers, not content: counting them as changes
-      // would inflate every file's +N -M and mislead the model about scale.
-      if (line.startsWith('+') && !line.startsWith('+++')) {
-        added += 1
-        if (hunkShown < maxHunkLines) {
-          result.push(`  ${line}`)
-          hunkShown += 1
-        } else {
-          hunkSkipped += 1
-        }
-      } else if (line.startsWith('-') && !line.startsWith('---')) {
-        removed += 1
-        if (hunkShown < maxHunkLines) {
-          result.push(`  ${line}`)
-          hunkShown += 1
-        } else {
-          hunkSkipped += 1
-        }
-      } else if (hunkShown < maxHunkLines && !line.startsWith('\\')) {
-        // Context lines only make sense next to a shown change: a hunk whose
-        // first 100 lines were all context would otherwise arrive as noise.
-        if (hunkShown > 0) {
-          result.push(`  ${line}`)
-          hunkShown += 1
-        }
-      }
+function flushHunk(result: string[], state: DiffState): void {
+  if (state.hunkSkipped <= 0) return
+  result.push(`  ... (${state.hunkSkipped} lines truncated)`)
+  state.wasTruncated = true
+  state.hunkSkipped = 0
+}
+
+function closeFile(result: string[], state: DiffState): void {
+  if (!state.currentFile) return
+  if (state.added > 0 || state.removed > 0) {
+    result.push(`  +${state.added} -${state.removed}`)
+  }
+}
+
+function fileHeader(line: string, state: DiffState, result: string[]): void {
+  flushHunk(result, state)
+  closeFile(result, state)
+  const parts = line.split(' b/')
+  state.currentFile = parts.length > 1 ? parts.slice(1).join(' b/') : 'unknown'
+  result.push(`\n${state.currentFile}`)
+  state.added = 0
+  state.removed = 0
+  state.inHunk = false
+  state.hunkShown = 0
+}
+
+function hunkHeader(line: string, state: DiffState, result: string[]): void {
+  flushHunk(result, state)
+  state.inHunk = true
+  state.hunkShown = 0
+  result.push(`  ${line}`)
+}
+
+function handleAddedLine(
+  line: string,
+  state: DiffState,
+  result: string[],
+  maxHunkLines: number,
+): void {
+  state.added += 1
+  if (state.hunkShown < maxHunkLines) {
+    result.push(`  ${line}`)
+    state.hunkShown += 1
+  } else {
+    state.hunkSkipped += 1
+  }
+}
+
+function handleRemovedLine(
+  line: string,
+  state: DiffState,
+  result: string[],
+  maxHunkLines: number,
+): void {
+  state.removed += 1
+  if (state.hunkShown < maxHunkLines) {
+    result.push(`  ${line}`)
+    state.hunkShown += 1
+  } else {
+    state.hunkSkipped += 1
+  }
+}
+
+function handleContextLine(
+  line: string,
+  state: DiffState,
+  result: string[],
+  maxHunkLines: number,
+): void {
+  if (state.hunkShown >= maxHunkLines || line.startsWith('\\')) return
+  if (state.hunkShown > 0) {
+    result.push(`  ${line}`)
+    state.hunkShown += 1
+  }
+}
+
+function processDiffLine(
+  line: string,
+  state: DiffState,
+  result: string[],
+  maxHunkLines: number,
+): { stop: boolean } | null {
+  if (line.startsWith('diff --git')) {
+    fileHeader(line, state, result)
+    return null
+  }
+  if (line.startsWith('@@')) {
+    hunkHeader(line, state, result)
+    return null
+  }
+  if (state.inHunk) {
+    if (line.startsWith('+') && !line.startsWith('+++')) {
+      handleAddedLine(line, state, result, maxHunkLines)
+      return null
     }
-
-    if (result.length >= maxLines) {
-      result.push('\n... (more changes truncated)')
-      wasTruncated = true
-      break outer
+    if (line.startsWith('-') && !line.startsWith('---')) {
+      handleRemovedLine(line, state, result, maxHunkLines)
+      return null
     }
+    handleContextLine(line, state, result, maxHunkLines)
+    return null
   }
+  return null
+}
 
-  if (hunkSkipped > 0) {
-    result.push(`  ... (${hunkSkipped} lines truncated)`)
-    wasTruncated = true
-  }
+function truncateCapReached(result: string[], state: DiffState): void {
+  result.push('\n... (more changes truncated)')
+  state.wasTruncated = true
+}
 
-  if (currentFile && (added > 0 || removed > 0)) {
-    result.push(`  +${added} -${removed}`)
-  }
-
-  // Tell the model how to get the whole thing rather than letting it assume
-  // the compacted diff is complete.
-  if (wasTruncated) {
+function finalizeDiff(result: string[], state: DiffState): void {
+  flushHunk(result, state)
+  closeFile(result, state)
+  if (state.wasTruncated) {
     result.push('[full diff: rtk git diff --no-compact]')
   }
+}
 
+export function gitDiff(diff: string, maxLines = 500): string {
+  const result: string[] = []
+  const state = newDiffState()
+  const maxHunkLines = GIT_DIFF_HUNK_MAX_LINES
+  const lines = diff.split('\n')
+
+  for (const line of lines) {
+    const stop = processDiffLine(line, state, result, maxHunkLines)
+    if (stop?.stop) break
+    if (result.length >= maxLines) {
+      truncateCapReached(result, state)
+      break
+    }
+  }
+
+  finalizeDiff(result, state)
   return result.join('\n')
 }
+
+;(gitDiff as RtkFilter).filterName = 'git-diff'
 
 ;(gitDiff as RtkFilter).filterName = 'git-diff'

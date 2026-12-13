@@ -344,20 +344,49 @@ function applyAddTaskOp(file: TodoFile, op: any): { file: TodoFile; errors: stri
   return { file, errors };
 }
 
-function applyUpdateOp(file: TodoFile, op: any): { file: TodoFile; errors: string[] } {
-  const errors: string[] = [];
-  if (!op || typeof op !== "object") { errors.push("update must be an object"); return { file, errors }; }
-  let taskIds: string[];
-  if (op.ids && Array.isArray(op.ids)) taskIds = op.ids;
-  else if (op.id && typeof op.id === "string") taskIds = [op.id];
-  else { errors.push("update must have either 'id' (string) or 'ids' (array of strings)"); return { file, errors }; }
+function resolveTaskIds(op: any): string[] | null {
+  if (op.ids && Array.isArray(op.ids)) return op.ids;
+  if (op.id && typeof op.id === "string") return [op.id];
+  return null;
+}
+
+function validateUpdateOp(op: any, errors: string[]): string[] | null {
+  if (!op || typeof op !== "object") {
+    errors.push("update must be an object");
+    return null;
+  }
+  const taskIds = resolveTaskIds(op);
+  if (!taskIds) {
+    errors.push("update must have either 'id' (string) or 'ids' (array of strings)");
+    return null;
+  }
+  return taskIds;
+}
+
+function applyUpdatesToTasks(
+  file: TodoFile,
+  taskIds: string[],
+  op: any,
+  errors: string[],
+): boolean {
   let hasValidUpdates = false;
   for (const taskId of taskIds) {
     const task = findTask(file.phases, taskId);
-    if (!task) { errors.push(`Task "${taskId}" not found`); continue; }
+    if (!task) {
+      errors.push(`Task "${taskId}" not found`);
+      continue;
+    }
     hasValidUpdates = true;
     applyTaskUpdates(task, op, errors);
   }
+  return hasValidUpdates;
+}
+
+function applyUpdateOp(file: TodoFile, op: any): { file: TodoFile; errors: string[] } {
+  const errors: string[] = [];
+  const taskIds = validateUpdateOp(op, errors);
+  if (!taskIds) return { file, errors };
+  const hasValidUpdates = applyUpdatesToTasks(file, taskIds, op, errors);
   if (!hasValidUpdates && taskIds.length > 0) errors.push("No valid tasks found to update");
   normalizeInProgress(file.phases);
   return { file, errors };

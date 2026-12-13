@@ -1,1 +1,100 @@
-import type { ToolDefinition, AgentToolResult, AgentToolUpdateCallback, ExtensionContext } from '@earendil-works/pi-coding-agent'; import { MultiSessionManager } from './manager.js'; import { operationCreate, operationSwitch, operationList, operationInfo, operationRename, operationTag, operationDelete, operationExport, operationTree, operationHistory, operationStatus, operationDiagnostics, operationCleanup, operationPrepareChild, operationChildRead, operationChildWrite, operationParentRead, operationCompleteChild, } from './operations/index.js'; import { formatListOutput } from './utils.js'; import { SESSION_TOOL_DESCRIPTION, SESSION_TOOL_PROMPT_SNIPPET, SESSION_TOOL_PROMPT_GUIDELINES, SESSION_TOOL_PARAMETERS, } from './definition.js'; export interface SessionToolContext { initialize: () => MultiSessionManager; } function toResult<T>(value: { content: { type: string; text: string }[]; details: T }): AgentToolResult<unknown> { return { content: value.content.map((c) => ({ type: 'text' as const, text: c.text })), details: value.details, }; } export function createSessionToolRouter(context: SessionToolContext): ToolDefinition { return { name: 'session', label: 'Session Management', description: SESSION_TOOL_DESCRIPTION, promptSnippet: SESSION_TOOL_PROMPT_SNIPPET, promptGuidelines: SESSION_TOOL_PROMPT_GUIDELINES, parameters: SESSION_TOOL_PARAMETERS, async execute(toolCallId: string, params: unknown, _signal?: AbortSignal, _onUpdate?: AgentToolUpdateCallback<unknown>, _ctx?: ExtensionContext): Promise<AgentToolResult<unknown>> { const p = params as { operation: string; sessionId?: string; name?: string; tags?: string[]; tagAction?: 'add' | 'remove'; exportFormat?: 'json' | 'html'; exportPath?: string; filterState?: 'active' | 'inactive' | 'all'; sortBy?: 'created' | 'name' | 'id'; limit?: number; olderThanDays?: number; keepCount?: number; dryRun?: boolean; contract?: { mission: string; allowedFiles?: string[]; outputPath?: string; doneCriteria?: string[]; }; content?: string; checkpoint?: string; }; const mgr = context.initialize(); try { switch (p.operation) { case 'create': return toResult(await operationCreate(mgr, p)); case 'switch': return toResult(await operationSwitch(mgr, p)); case 'list': { const { sessions } = operationList(mgr, p); return toResult({ content: [{ type: 'text', text: formatListOutput(sessions, mgr) }], details: { operation: 'list', count: sessions.length, sessions: sessions.map((s) => ({ id: s.id, name: s.name, isActive: s.isActive, tags: s.tags, filePath: s.filePath, })), }, }); } case 'info': return toResult(operationInfo(mgr, p)); case 'rename': return toResult(operationRename(mgr, p)); case 'tag': return toResult(operationTag(mgr, p)); case 'delete': return toResult(await operationDelete(mgr, p)); case 'export': return toResult(operationExport(mgr, p)); case 'tree': return toResult(operationTree(mgr)); case 'history': return toResult(operationHistory(mgr, p)); case 'status': return toResult(operationStatus(mgr)); case 'diagnostics': return toResult(operationDiagnostics(mgr)); case 'cleanup': { const res = await operationCleanup(mgr, p); return toResult(res as { content: { type: string; text: string }[]; details: unknown }); } case 'prepare_child': { if (!p.contract?.mission) throw new Error('contract.mission is required for prepare_child'); return toResult(await operationPrepareChild(mgr, { name: p.name, tags: p.tags, contract: { mission: p.contract.mission, allowedFiles: p.contract.allowedFiles, outputPath: p.contract.outputPath, doneCriteria: p.contract.doneCriteria } })); } case 'child_read': return toResult(await operationChildRead(mgr, { sessionId: p.sessionId })); case 'child_write': { if (!p.content) throw new Error('content is required for child_write'); return toResult(await operationChildWrite(mgr, { sessionId: p.sessionId, content: p.content, checkpoint: p.checkpoint })); } case 'parent_read': { if (!p.sessionId) throw new Error('sessionId is required for parent_read'); return toResult(await operationParentRead(mgr, { sessionId: p.sessionId })); } case 'complete_child': return toResult(await operationCompleteChild(mgr, { sessionId: p.sessionId })); default: throw new Error(`Unknown operation: ${p.operation}`); } } catch (error) { const message = error instanceof Error ? error.message : String(error); return { content: [{ type: 'text', text: `Error: ${message}` }], details: { operation: p.operation, error: message }, isError: true, }; } }, }; }
+import type { ToolDefinition, AgentToolResult, AgentToolUpdateCallback, ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { MultiSessionManager } from './manager.js';
+import { operationCreate, operationSwitch, operationList, operationInfo, operationRename, operationTag, operationDelete, operationExport, operationTree, operationHistory, operationStatus, operationDiagnostics, operationCleanup, operationPrepareChild, operationChildRead, operationChildWrite, operationParentRead, operationCompleteChild, } from './operations/index.js';
+import { formatListOutput } from './utils.js';
+import { SESSION_TOOL_DESCRIPTION, SESSION_TOOL_PROMPT_SNIPPET, SESSION_TOOL_PROMPT_GUIDELINES, SESSION_TOOL_PARAMETERS, } from './definition.js';
+
+export interface SessionToolContext {
+  initialize: () => MultiSessionManager;
+}
+
+function toResult<T>(value: { content: { type: string; text: string }[]; details: T }): AgentToolResult<unknown> {
+  return { content: value.content.map((c) => ({ type: 'text' as const, text: c.text })), details: value.details };
+}
+
+type OpHandler = (mgr: MultiSessionManager, p: any) => any;
+
+type OpDef = { handler: OpHandler; sync?: boolean; guard?: (p: any) => void };
+
+type OpMap = Record<string, OpDef>;
+
+function buildOps(_mgr: MultiSessionManager): OpMap {
+  return {
+    create: { handler: (m, p) => operationCreate(m, p) },
+    switch: { handler: (m, p) => operationSwitch(m, p) },
+    list: { sync: true, handler: (m, p) => {
+      const { sessions } = operationList(m, p);
+      return {
+        content: [{ type: 'text', text: formatListOutput(sessions, m) }],
+        details: {
+          operation: 'list',
+          count: sessions.length,
+          sessions: sessions.map((s) => ({ id: s.id, name: s.name, isActive: s.isActive, tags: s.tags, filePath: s.filePath })),
+        },
+      };
+    } },
+    info: { sync: true, handler: (m, p) => operationInfo(m, p) },
+    rename: { sync: true, handler: (m, p) => operationRename(m, p) },
+    tag: { sync: true, handler: (m, p) => operationTag(m, p) },
+    delete: { handler: (m, p) => operationDelete(m, p) },
+    export: { sync: true, handler: (m, p) => operationExport(m, p) },
+    tree: { sync: true, handler: (mgr: MultiSessionManager, _p: any) => operationTree(mgr) },
+    history: { sync: true, handler: (_m, _p) => operationHistory(_m, {}) },
+    status: { sync: true, handler: (_m, _p) => operationStatus(_m) },
+    diagnostics: { sync: true, handler: (_m, _p) => operationDiagnostics(_m) },
+    cleanup: { handler: async (m, p) => operationCleanup(m, p) },
+    prepare_child: {
+      guard: (p) => { if (!p.contract?.mission) throw new Error('contract.mission is required for prepare_child'); },
+      handler: async (m, p) => operationPrepareChild(m, {
+        name: p.name,
+        tags: p.tags,
+        contract: {
+          mission: p.contract.mission,
+          allowedFiles: p.contract.allowedFiles,
+          outputPath: p.contract.outputPath,
+          doneCriteria: p.contract.doneCriteria,
+        },
+      }),
+    },
+    child_read: { handler: (m, p) => operationChildRead(m, { sessionId: p.sessionId }) },
+    child_write: {
+      guard: (p) => { if (!p.content) throw new Error('content is required for child_write'); },
+      handler: async (m, p) => operationChildWrite(m, { sessionId: p.sessionId, content: p.content, checkpoint: p.checkpoint }),
+    },
+    parent_read: {
+      guard: (p) => { if (!p.sessionId) throw new Error('sessionId is required for parent_read'); },
+      handler: async (m, p) => operationParentRead(m, { sessionId: p.sessionId }),
+    },
+    complete_child: { handler: (m, p) => operationCompleteChild(m, { sessionId: p.sessionId }) },
+  };
+}
+
+async function runOp(opDef: OpDef, mgr: MultiSessionManager, p: any): Promise<any> {
+  if (opDef.guard) opDef.guard(p);
+  return opDef.handler(mgr, p);
+}
+
+export function createSessionToolRouter(context: SessionToolContext): ToolDefinition {
+  return {
+    name: 'session',
+    label: 'Session Management',
+    description: SESSION_TOOL_DESCRIPTION,
+    promptSnippet: SESSION_TOOL_PROMPT_SNIPPET,
+    promptGuidelines: SESSION_TOOL_PROMPT_GUIDELINES,
+    parameters: SESSION_TOOL_PARAMETERS,
+    async execute(toolCallId: string, params: unknown, _signal?: AbortSignal, _onUpdate?: AgentToolUpdateCallback<unknown>, _ctx?: ExtensionContext): Promise<AgentToolResult<unknown>> {
+      const p = params as any;
+      const mgr = context.initialize();
+      const ops = buildOps(mgr);
+      try {
+        const opDef = ops[p.operation];
+        if (!opDef) throw new Error(`Unknown operation: ${p.operation}`);
+        const result = await runOp(opDef, mgr, p);
+        return toResult(result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { content: [{ type: 'text', text: `Error: ${message}` }], details: { operation: p.operation, error: message }, isError: true };
+      }
+    },
+  };
+}

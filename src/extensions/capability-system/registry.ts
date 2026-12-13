@@ -9,6 +9,45 @@
 import type { Capability, CapabilityRegistry } from "./types.js";
 // Type import removed - unused
 
+function renderCapabilityGuidelines(cap: Capability): string[] {
+  if (!cap.promptGuidelines || cap.promptGuidelines.length === 0) return [];
+  const lines: string[] = ["**Guidelines:**", ""];
+  for (const guideline of cap.promptGuidelines) {
+    lines.push(`- ${guideline}`);
+  }
+  lines.push("");
+  return lines;
+}
+
+function renderCapabilityParameters(cap: Capability, summarizeParameters: (p: any) => string | undefined): string[] {
+  const paramSummary = summarizeParameters(cap.parameters);
+  if (!paramSummary) return [];
+  return [`**Parameters:** \`${paramSummary}\``, ""];
+}
+
+function renderCapabilityBlock(cap: Capability, summarizeParameters: (p: any) => string | undefined): string[] {
+  const lines: string[] = [
+    `### ${cap.name}`,
+    `ID: \`${cap.id}\``,
+    cap.description,
+    "",
+    ...renderCapabilityGuidelines(cap),
+    ...renderCapabilityParameters(cap, summarizeParameters),
+    "---",
+    "",
+  ];
+  return lines;
+}
+
+function buildSystemPromptHeader(): string[] {
+  return [
+    "## Available Capabilities",
+    "",
+    "You have access to the following capabilities (tools):",
+    "",
+  ];
+}
+
 class RegistryImpl implements CapabilityRegistry {
   private capabilities: Map<string, Capability> = new Map();
   private pluginCapabilities: Map<string, Set<string>> = new Map(); // pluginId -> Set<capabilityId>
@@ -97,43 +136,16 @@ class RegistryImpl implements CapabilityRegistry {
   // SYSTEM PROMPT GENERATION
   // ============================================================================
 
-  getSystemPromptSection(options: CapabilityRegistry["getSystemPromptSection"] extends (...args: any) => any ? Parameters<CapabilityRegistry["getSystemPromptSection"]>[0] : any = {}): string {
+  public getSystemPromptSection(options: any = {}): string {
     const capabilities = this.applyFilter(this.listAll(), options);
 
     if (capabilities.length === 0) {
       return "";
     }
 
-    const lines: string[] = [
-      "## Available Capabilities",
-      "",
-      "You have access to the following capabilities (tools):",
-      ""
-    ];
-
+    const lines: string[] = [...buildSystemPromptHeader()];
     for (const cap of capabilities) {
-      lines.push(`### ${cap.name}`);
-      lines.push(`ID: \`${cap.id}\``);
-      lines.push(cap.description);
-      lines.push("");
-
-      if (cap.promptGuidelines && cap.promptGuidelines.length > 0) {
-        lines.push("**Guidelines:**");
-        for (const guideline of cap.promptGuidelines) {
-          lines.push(`- ${guideline}`);
-        }
-        lines.push("");
-      }
-
-      // Show parameters inline (simplified)
-      const paramSummary = this.summarizeParameters(cap.parameters);
-      if (paramSummary) {
-        lines.push(`**Parameters:** \`${paramSummary}\``);
-        lines.push("");
-      }
-
-      lines.push("---");
-      lines.push("");
+      lines.push(...renderCapabilityBlock(cap, this.summarizeParameters.bind(this)));
     }
 
     return lines.join('\n');

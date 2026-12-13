@@ -174,23 +174,37 @@ function resolveEditLinks(links: any): string[] {
   return Array.isArray(links) ? links : parseLinkList(links).links
 }
 
+function resolveChainName(name: any, current: any): string {
+  if (typeof name === 'string' && name.trim() !== '') return name.trim()
+  return current.name
+}
+
+function resolveChainStrategy(strategy: any, current: any): string {
+  const wanted = String(strategy ?? current.strategy ?? 'fallback').toLowerCase()
+  return validateStrategy(wanted) ? wanted : 'fallback'
+}
+
+function resolveChainSticky(stickyLimit: any, current: any): number {
+  const wanted = Number(stickyLimit)
+  if (Number.isInteger(wanted) && wanted > 0) return clampStickyLimit(wanted)
+  return current.stickyLimit ?? 1
+}
+
 export function buildChainEdit({ current, name, links, strategy, stickyLimit }: any) {
   if (current === undefined || current === null) return { error: 'no such chain' }
 
   const parsedLinks = resolveEditLinks(links)
   if (!Array.isArray(parsedLinks) || parsedLinks.length === 0) return { error: 'the chain needs at least one link' }
 
-  const wantedStrategy = String(strategy ?? current.strategy ?? 'fallback').toLowerCase()
-  const nextStrategy = validateStrategy(wantedStrategy) ? wantedStrategy : 'fallback'
-
-  const wantedSticky = Number(stickyLimit)
-  const nextSticky = Number.isInteger(wantedSticky) && wantedSticky > 0
-    ? clampStickyLimit(wantedSticky)
-    : current.stickyLimit ?? 1
-
-  const nextName = typeof name === 'string' && name.trim() !== '' ? name.trim() : current.name
-
-  return { chain: { ...current, name: nextName, models: parsedLinks, strategy: nextStrategy, stickyLimit: nextSticky } }
+  return {
+    chain: {
+      ...current,
+      name: resolveChainName(name, current),
+      models: parsedLinks,
+      strategy: resolveChainStrategy(strategy, current),
+      stickyLimit: resolveChainSticky(stickyLimit, current),
+    },
+  }
 }
 
 /**

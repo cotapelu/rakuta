@@ -17,23 +17,17 @@ import type { RtkFilter } from '../applyFilter.js'
 
 const HEADER_RE = /^Result of search in '[^']*' \(total (\d+) files?\):/
 
-export function searchList(input: string): string {
-  const lines = input.split('\n')
-  if (lines.length === 0) return input
-
-  // First line must be the header (validated by autodetect too)
-  const header = lines[0] || ''
-  const rest = lines.slice(1)
-
+function extractPaths(lines: string[]): string[] {
   const paths: string[] = []
-  for (const raw of rest) {
+  for (const raw of lines) {
     const t = raw.trim()
     if (!t.startsWith('- ')) continue
     paths.push(t.slice(2))
   }
-  // A header with no list is not this shape; rewriting it would only mangle it.
-  if (paths.length === 0) return input
+  return paths
+}
 
+function groupByDir(paths: string[]): Map<string, string[]> {
   const byDir = new Map<string, string[]>()
   for (const p of paths) {
     const slash = p.lastIndexOf('/')
@@ -42,22 +36,41 @@ export function searchList(input: string): string {
     if (!byDir.has(dir)) byDir.set(dir, [])
     byDir.get(dir)!.push(name)
   }
+  return byDir
+}
 
+function renderDirEntry(dir: string, names: string[]): string {
+  let out = `${dir}/ (${names.length}):\n`
+  for (const n of names.slice(0, SEARCH_LIST_PER_DIR_MAX)) out += `  ${n}\n`
+  if (names.length > SEARCH_LIST_PER_DIR_MAX) {
+    out += `  +${names.length - SEARCH_LIST_PER_DIR_MAX}\n`
+  }
+  return out + '\n'
+}
+
+function renderRemainingDirs(total: number, shown: number): string {
+  return total > shown ? `+${total - shown} more dirs\n` : ''
+}
+
+export function searchList(input: string): string {
+  const lines = input.split('\n')
+  if (lines.length === 0) return input
+
+  const header = lines[0] || ''
+  const paths = extractPaths(lines.slice(1))
+  // A header with no list is not this shape; rewriting it would only mangle it.
+  if (paths.length === 0) return input
+
+  const byDir = groupByDir(paths)
   const dirs = Array.from(byDir.keys()).sort()
   let out = `${header}\n${paths.length} files in ${dirs.length} dirs:\n\n`
 
-  for (const dir of dirs.slice(0, SEARCH_LIST_TOTAL_DIR_MAX)) {
+  const shownDirs = dirs.slice(0, SEARCH_LIST_TOTAL_DIR_MAX)
+  for (const dir of shownDirs) {
     const names = byDir.get(dir)!
-    out += `${dir}/ (${names.length}):\n`
-    for (const n of names.slice(0, SEARCH_LIST_PER_DIR_MAX)) out += `  ${n}\n`
-    if (names.length > SEARCH_LIST_PER_DIR_MAX) {
-      out += `  +${names.length - SEARCH_LIST_PER_DIR_MAX}\n`
-    }
-    out += '\n'
+    out += renderDirEntry(dir, names)
   }
-  if (dirs.length > SEARCH_LIST_TOTAL_DIR_MAX) {
-    out += `+${dirs.length - SEARCH_LIST_TOTAL_DIR_MAX} more dirs\n`
-  }
+  out += renderRemainingDirs(dirs.length, shownDirs.length)
 
   return out.replace(/\n+$/, '')
 }

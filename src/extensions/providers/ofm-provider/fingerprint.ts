@@ -393,19 +393,39 @@ function renameToolInPlace(tool: any, alias: string) {
   if (body && typeof body === 'object') body.name = alias
 }
 
+function isValidToolChoice(choice: any): boolean {
+  return !!choice && typeof choice === 'object' && !Array.isArray(choice)
+}
+
+function findRenamedName(choice: any, renameOf: Map<string, string>): string | null {
+  if (typeof choice.name === 'string' && renameOf.has(choice.name.trim())) {
+    return choice.name.trim()
+  }
+  const fn = choice.function
+  if (fn && typeof fn === 'object' && typeof fn.name === 'string' && renameOf.has(fn.name.trim())) {
+    return fn.name.trim()
+  }
+  return null
+}
+
+function applyRenameToChoice(choice: any, name: string, renameOf: Map<string, string>): any {
+  const alias = renameOf.get(name)
+  if (!alias) return choice
+  const fn = choice.function
+  if (fn && typeof fn === 'object' && typeof fn.name === 'string') {
+    return { ...choice, function: { ...fn, name: alias } }
+  }
+  return { ...choice, name: alias }
+}
+
 /** Point an explicit `tool_choice` at the alias of a tool that was renamed. */
 function retargetToolChoice(params: any, renameOf: Map<string, string>) {
   if (!renameOf || renameOf.size === 0) return
   const choice = params.tool_choice
-  if (!choice || typeof choice !== 'object' || Array.isArray(choice)) return
-  const fn = choice.function
-  if (typeof choice.name === 'string' && renameOf.has(choice.name.trim())) {
-    params.tool_choice = { ...choice, name: renameOf.get(choice.name.trim()) }
-    return
-  }
-  if (fn && typeof fn === 'object' && typeof fn.name === 'string' && renameOf.has(fn.name.trim())) {
-    params.tool_choice = { ...choice, function: { ...fn, name: renameOf.get(fn.name.trim()) } }
-  }
+  if (!isValidToolChoice(choice)) return
+  const renamed = findRenamedName(choice, renameOf)
+  if (!renamed) return
+  params.tool_choice = applyRenameToChoice(choice, renamed, renameOf)
 }
 
 /** Append `note` to the leading system message, creating one when there is none. */

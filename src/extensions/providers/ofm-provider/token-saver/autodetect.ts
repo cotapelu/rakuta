@@ -53,70 +53,113 @@ const RE_TREE_GLYPH = /[├└]──|│  /
 const RE_LS_ROW = /^[-dlbcps][rwx-]{9}/m
 const RE_LS_TOTAL = /^total \d+$/m
 
+type Detector = (head: string, text: string, lines: string[], nonEmpty: string[]) => RtkFilter | null;
+
+const DETECTORS: Detector[] = [
+  (head, _text, _lines, _nonEmpty) => detectGitLog(head),
+  (head, _text, _lines, _nonEmpty) => detectGitDiff(head),
+  (head, _text, _lines, _nonEmpty) => detectGitStatus(head),
+  (head, _text, _lines, _nonEmpty) => detectBuildOutput(head),
+  (head, _text, _lines, _nonEmpty) => detectPorcelain(head),
+  (_head, text, _lines, _nonEmpty) => detectGrep(text, first5(text)),
+  (_head, _text, _lines, nonEmpty) => detectFind(nonEmpty),
+  (head, _text, _lines, _nonEmpty) => detectTree(head),
+  (head, _text, _lines, _nonEmpty) => detectLs(head),
+  (head, _text, _lines, _nonEmpty) => detectSearchList(head),
+  (_head, text, lines, _nonEmpty) => detectLineNumbered(text, lines),
+  (_head, _text, _lines, nonEmpty) => detectDedupLog(nonEmpty),
+  (_head, text, _lines, _nonEmpty) => detectSmartTruncate(text),
+];
+
 export function autoDetectFilter(text: string): RtkFilter | null {
-  // Rust: floor_char_boundary to avoid UTF-8 split — JS .slice() by char is safe
-  const head = text.length > DETECT_WINDOW ? text.slice(0, DETECT_WINDOW) : text
-
-  if (RE_GIT_LOG.test(head)) return gitLog
-  if (RE_GIT_DIFF.test(head) || RE_GIT_DIFF_HUNK.test(head)) return gitDiff
-  if (RE_GIT_STATUS.test(head)) return gitStatus
-
-  // Build output BEFORE porcelain check: prevents cargo "Compiling" misdetection as git-status
-  if (RE_BUILD_OUTPUT.test(head)) return buildOutput
-
-  if (isMostlyPorcelain(head)) return gitStatus
-
+  const head = detectWindow(text)
   const lines = head.split('\n')
   const nonEmpty = lines.filter((l) => l.trim().length > 0)
 
-  // Inspect whole lines, not a line cut by DETECT_WINDOW. A candidate may be
-  // a webpage timestamp or source citation. If the complete blob is mixed,
-  // return null immediately: another lossy fallback must not claim its prose.
-  // Stop sampling at the fifth non-empty row; only a candidate needs the
-  // complete-output validation below.
-  const first5: string[] = []
-  for (let start = 0; start < text.length && first5.length < 5;) {
-    const newline = text.indexOf('\n', start)
-    const end = newline === -1 ? text.length : newline
-    const line = text.slice(start, end)
-    if (line.trim()) first5.push(line)
-    start = end + 1
+  for (const detect of DETECTORS) {
+    const result = detect(head, text, lines, nonEmpty)
+    if (result) return result
   }
-  const hasCandidate = first5.some((line) => {
+  return null
+}
+
+function detectWindow(text: string): string {
+  return text.length > DETECT_WINDOW ? text.slice(0, DETECT_WINDOW) : text
+}
+
+function detectGitLog(head: string): RtkFilter | null {
+  return RE_GIT_LOG.test(head) ? gitLog : null
+}
+
+function detectGitDiff(head: string): RtkFilter | null {
+  return (RE_GIT_DIFF.test(head) || RE_GIT_DIFF_HUNK.test(head)) ? gitDiff : null
+}
+
+function detectGitStatus(head: string): RtkFilter | null {
+  return RE_GIT_STATUS.test(head) ? gitStatus : null
+}
+
+function detectBuildOutput(head: string): RtkFilter | null {
+  return RE_BUILD_OUTPUT.test(head) ? buildOutput : null
+}
+
+function detectPorcelain(head: string): RtkFilter | null {
+  return isMostlyPorcelain(head) ? gitStatus : null
+}
+
+function hasGrepCandidate(first5: string[]): boolean {
+  return first5.some((line) => {
     const hit = splitGrepHit(line)
     return hit !== null && /^\d+$/.test(hit.line)
   })
-  if (hasCandidate) {
-    return first5.some(isGrepHit) && parseGrepOutput(text) !== null ? (grep) : null
+}
+
+function detectGrep(text: string, first5: string[]): RtkFilter | null {
+  if (!hasGrepCandidate(first5)) return null
+  const allHit = first5.every(isGrepHit)
+  const outputParses = parseGrepOutput(text) !== null
+  return allHit && outputParses ? grep : null
+}
+
+function detectFind(nonEmpty: string[]): RtkFilter | null {
+  return nonEmpty.length >= 3 && nonEmpty.every(isPathLike) ? find : null
+}
+
+function detectTree(head: string): RtkFilter | null {
+  return RE_TREE_GLYPH.test(head) ? tree : null
+}
+
+function detectLs(head: string): RtkFilter | null {
+  return (RE_LS_TOTAL.test(head) || countMatches(head, RE_LS_ROW) >= 3) ? ls : null
+}
+
+function detectSearchList(head: string): RtkFilter | null {
+  return SEARCH_LIST_HEADER_RE.test(head) ? searchList : null
+}
+
+function detectLineNumbered(text: string, lines: string[]): RtkFilter | null {
+  if (text.split('\n').length < SMART_TRUNCATE_MIN_LINES) return null
+  return isLineNumbered(lines) ? readNumbered : null
+}
+
+function detectDedupLog(nonEmpty: string[]): RtkFilter | null {
+  return nonEmpty.length >= 5 ? dedupLog : null
+}
+
+function detectSmartTruncate(text: string): RtkFilter | null {
+  return text.split('\n').length >= SMART_TRUNCATE_MIN_LINES ? smartTruncate : null
+}
+
+function first5(text: string): string[] {
+  const result: string[] = []
+  for (let start = 0; start < text.length && result.length < 5;) {
+    const newline = text.indexOf('\n', start)
+    const end = newline === -1 ? text.length : newline
+    const line = text.slice(start, end)
+    if (line.trim()) result.push(line)
+    start = end + 1
   }
-
-  // Rust find rule: ALL non-empty lines path-like (no ':'), >=3 lines
-  if (nonEmpty.length >= 3 && nonEmpty.every(isPathLike)) return find
-
-  // Tree: contains box-drawing glyphs typical of `tree` command
-  if (RE_TREE_GLYPH.test(head)) return tree
-
-  // ls -la: has "total N" header or >=3 rows starting with perms string
-  if (RE_LS_TOTAL.test(head) || countMatches(head, RE_LS_ROW) >= 3) return ls
-
-  // Cursor Glob search list header
-  if (SEARCH_LIST_HEADER_RE.test(head)) return searchList
-
-  // Line-numbered file dump ("  N|content") — fire only if many lines match.
-  // The gate counts the WHOLE blob: `lines` comes from the detect window, so
-  // gating on it made this branch unreachable for any real dump — a 250-line
-  // numbered file already exceeds the 1024-char window (finding N-92).
-  if (text.split('\n').length >= SMART_TRUNCATE_MIN_LINES && isLineNumbered(lines)) {
-    return readNumbered
-  }
-
-  // Fallback: dedupLog for generic multi-line noise with duplicates
-  if (nonEmpty.length >= 5) return dedupLog
-
-  // Last resort: big blob with no structure — smart truncate
-  if (text.split('\n').length >= SMART_TRUNCATE_MIN_LINES) return smartTruncate
-
-  return null
+  return result
 }
 
 /**

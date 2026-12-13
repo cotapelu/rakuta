@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 // import type { Static } from "typebox"; // unused
-import * as fs from "fs";
+import * as fsp from "fs/promises";
 import * as skillsDir from "./skill-reader/skills-dir.js";
 
 // ============================================================================
@@ -102,10 +102,10 @@ function getSkillsDir(): string {
   return skillsDir.getSkillsDir();
 }
 
-function getAvailableSkills(): string[] {
+async function getAvailableSkills(): Promise<string[]> {
   try {
-    const skillsDir = getSkillsDir();
-    const files = fs.readdirSync(skillsDir);
+    const skillsDirPath = getSkillsDir();
+    const files = await fsp.readdir(skillsDirPath);
     return files
       .filter(f => f.endsWith('.md'))
       .map(f => f.slice(0, -3)) // remove '.md'
@@ -161,31 +161,60 @@ function getSkillParameters(): any {
   };
 }
 
+function unknownCommand(command: string, available: string[]) {
+  return {
+    content: [{ type: 'text', text: `Unknown command: ${command}. Available: ${available.join(', ')}` }],
+    details: null,
+    isError: true,
+  };
+}
+
+function commandFailed(command: string, result: any) {
+  const message = result.stderr || result.stdout || `skill_reader ${command} failed`;
+  return { content: [{ type: 'text', text: message }], details: result, isError: true };
+}
+
+function commandError(command: string, error: Error) {
+  return {
+    content: [{ type: 'text', text: `skill_reader ${command} error: ${error.message}` }],
+    details: { error: error.message, command },
+    isError: true,
+  };
+}
+
+function commandOk(result: any) {
+  return { content: [{ type: 'text', text: result.stdout }], details: result, isError: false };
+}
+
+async function runCommand(loader: () => Promise<any>, args: any, cwd: string, signal?: AbortSignal, ctx?: any): Promise<any> {
+  const mod = await loader();
+  const execFn = mod.execute || mod.executeLoadSkill;
+  if (!execFn) throw new Error("Command module missing execute function");
+  return await execFn(args, cwd, signal, ctx);
+}
+
 async function skillLoaderExecute(_toolCallId: string, params: any, signal?: AbortSignal, _onUpdate?: any, ctx?: any): Promise<any> {
   const { command, args } = params;
   const loader = commands[command];
-  if (!loader) return { content: [{ type: 'text', text: `Unknown command: ${command}. Available: ${Object.keys(commands).join(', ')}` }], details: null, isError: true };
+  if (!loader) return unknownCommand(command, Object.keys(commands));
   try {
     if (Object.keys(args).length === 0) {
       const meta = cm[command];
       if (meta) return buildDiscoveryOutput(command, meta);
     }
     const cwd = ctx?.session?.cwd ?? process.cwd();
-    const result = await executeCommand(loader, args, cwd, signal, ctx);
+    const result = await runCommand(loader, args, cwd, signal, ctx);
     if (result.code !== 0) {
-      // Surface the diagnostic on stdout-adjacent text: a non-zero exit means
-      // the sub-command refused, and the caller reads `content` for why.
-      const message = result.stderr || result.stdout || `skill_reader ${command} failed`;
-      return { content: [{ type: 'text', text: message }], details: result, isError: true };
+      return commandFailed(command, result);
     }
-    return { content: [{ type: 'text', text: result.stdout }], details: result, isError: false };
+    return commandOk(result);
   } catch (error: any) {
-    return { content: [{ type: 'text', text: `skill_reader ${command} error: ${error.message}` }], details: { error: error.message, command }, isError: true };
+    return commandError(command, error);
   }
 }
 
-export function createSkillLoaderTool(): ToolDefinition {
-  const skills = getAvailableSkills();
+export async function createSkillLoaderTool(): Promise<ToolDefinition> {
+  const skills = await getAvailableSkills();
   return {
     name: "skill_reader",
     label: "Skill Reader",
@@ -196,7 +225,7 @@ export function createSkillLoaderTool(): ToolDefinition {
     execute: skillLoaderExecute
   };
 }
-export function registerSkillReaderExtension(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): void {
-  api.registerTool(createSkillLoaderTool());
+export async function registerSkillReaderExtension(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): Promise<void> {
+  api.registerTool(await createSkillLoaderTool());
 }
 
