@@ -23,6 +23,16 @@ export {
 } from "./circuit-breaker.ts";
 
 export {
+	correlationHeaders,
+	generateRequestId,
+	MAX_REQUEST_ID_LENGTH,
+	REQUEST_ID_HEADER,
+	resolveRequestId,
+	sanitizeRequestId,
+	withRequestIdHeader,
+} from "./correlation-id.ts";
+
+export {
 	Fallback,
 	type FallbackOptions,
 	type FallbackResult,
@@ -35,10 +45,12 @@ export {
 	HTTP_DURATION_BUCKETS,
 	httpRequestDurationSeconds,
 	httpRequestsTotal,
+	METRIC_PATH_UNKNOWN,
 	MetricsRegistry,
 	metricsRegistry,
 	recordError,
 	recordHttpRequest,
+	sanitizeMetricPath,
 } from "./metrics.ts";
 
 export { resolveSecurePath, resolveSecurePaths } from "./path-security.ts";

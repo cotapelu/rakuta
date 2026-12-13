@@ -7,8 +7,8 @@
 	typecheck unit-tests coverage-gate integration-tests contract-tests \
 	migration-validation seed-data security-scan secrets-scan compliance-check \
 	license-scan performance-sanity load-stress endurance spike-test \
-	chaos-test circuit-breaker retry-backoff observability config-validation \
-	packaging sign-off
+	chaos-test circuit-breaker retry-backoff observability pii-scan \
+	config-validation packaging sign-off
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -175,6 +175,10 @@ observability: ## Gate 24: Observability validation (logger channels and stdout 
 	@echo "=== Gate 24: Observability Validation ==="
 	@npm run observability-check
 
+pii-scan: ## Gate 24b: PII & secrets-in-logs scan (no identifying field at a logger call site)
+	@echo "=== Gate 24b: PII & Secrets-in-Logs Scan ==="
+	@npm run pii-scan
+
 config-validation: ## Gate 25: Configuration validation (manifest, tsconfig, coverage thresholds, gates)
 	@echo "=== Gate 25: Config Validation ==="
 	@npm run config-check
@@ -203,7 +207,7 @@ all-gates: quality-gates integration-tests contract-tests migration-validation \
 	seed-data security-scan secrets-scan compliance-check license-scan \
 	performance-sanity load-stress endurance spike-test \
 	chaos-test circuit-breaker retry-backoff \
-	observability config-validation packaging sign-off ## Run all 27 gates (includes stubs)
+	observability pii-scan config-validation packaging sign-off ## Run all 27 gates (includes stubs)
 
 quick: source-hygiene dependency-check clean-build static-analysis typecheck unit-tests coverage-gate ## Quick gates for local development
 

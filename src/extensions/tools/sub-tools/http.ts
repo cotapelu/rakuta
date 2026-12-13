@@ -15,6 +15,7 @@ import {
   parseHttpRequest,
 } from "./http-request.js";
 import { recordHttpRequest } from "../utils/metrics.js";
+import { correlationHeaders, REQUEST_ID_HEADER } from "../utils/correlation-id.js";
 
 export const httpSchema = Type.Object({
   method: Type.Optional(Type.String({ description: "GET, POST, PUT, DELETE, PATCH (default: GET)" })),
@@ -67,11 +68,24 @@ async function removeBodyFile(filePath: string | null): Promise<void> {
   }
 }
 
-/** Build the curl arguments of a request. */
-export function buildCurlArgs(request: HttpRequest, bodyFile: string | null): string[] {
+/**
+ * Build the curl arguments of a request.
+ *
+ * `requestId`, when present, is sent as the correlation header so the outgoing
+ * request can be joined with its metrics line and its error message. When the
+ * caller already supplied that header it is not repeated — two headers with
+ * one name is how a trace chain silently breaks.
+ */
+export function buildCurlArgs(
+  request: HttpRequest,
+  bodyFile: string | null,
+  requestId?: string,
+): string[] {
   const args: string[] = ["-sS"];
   if (request.method !== "GET") args.push("-X", request.method);
+  if (requestId) args.push("-H", `${REQUEST_ID_HEADER}: ${requestId}`);
   for (const [key, value] of Object.entries(request.headers)) {
+    if (key.toLowerCase() === REQUEST_ID_HEADER.toLowerCase()) continue;
     args.push("-H", `${key}: ${value}`);
   }
   if (bodyFile) args.push("--data", `@${bodyFile}`);
@@ -91,9 +105,10 @@ async function runRequest(
   ctx: any,
 ): Promise<HttpToolResult> {
   const bodyFile = await writeBodyFile(request);
+  const { requestId } = correlationHeaders(request.headers);
   const startTime = Date.now();
   try {
-    const curlArgs = buildCurlArgs(request, bodyFile);
+    const curlArgs = buildCurlArgs(request, bodyFile, requestId);
     const result = await ctx.exec("curl", curlArgs, { cwd, signal });
     const durationMs = Date.now() - startTime;
     recordHttpRequest({
@@ -104,9 +119,27 @@ async function runRequest(
     });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
-      details: { exitCode: result.code, killed: result.killed, url: request.url, method: request.method },
+      details: {
+        exitCode: result.code,
+        killed: result.killed,
+        url: request.url,
+        method: request.method,
+        requestId,
+      },
       isError: result.code !== 0,
     };
+  } catch (error: any) {
+    // The request never produced a curl exit code (spawn failure, abort,
+    // timeout). Record it so the error is visible in metrics, and surface the
+    // request ID with the message so the failure is diagnosable after the fact.
+    const durationMs = Date.now() - startTime;
+    recordHttpRequest({
+      method: request.method,
+      path: request.url,
+      status: 0,
+      durationMs,
+    });
+    throw new Error(`HTTP request ${requestId} failed: ${error.message}`);
   } finally {
     await removeBodyFile(bodyFile);
   }
@@ -127,6 +160,8 @@ export async function executeHttp(
   try {
     return await runRequest(request, cwd, signal, ctx);
   } catch (error: any) {
+    // The rethrow carries the request ID, so the outer wrapper keeps it in
+    // the user-facing message instead of dropping it on the floor.
     return errorResult(`HTTP error: ${error.message}`);
   }
 }

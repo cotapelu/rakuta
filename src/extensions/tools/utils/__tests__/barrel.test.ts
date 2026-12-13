@@ -3,7 +3,12 @@ import { formatMetrics, httpRequestsTotal, recordError, recordHttpRequest } from
 
 describe("tools/utils barrel", () => {
   it("exposes the metrics instrumentation seam", () => {
-    recordHttpRequest({ method: "GET", path: "/health/live", status: 200, durationSeconds: 0.01 });
+    recordHttpRequest({
+      method: "GET",
+      path: "https://api.example.com/health/live",
+      status: 200,
+      durationMs: 10,
+    });
     recordError({ type: "validation", component: "tools" });
     const text = formatMetrics();
 
@@ -11,6 +16,12 @@ describe("tools/utils barrel", () => {
     expect(text).toContain("http_request_duration_seconds_bucket");
     expect(text).toContain("errors_total");
     expect(text).toContain("# TYPE http_requests_total counter");
-    expect(httpRequestsTotal.get({ method: "GET", path: "/health/live", status: "200" })).toBeGreaterThan(0);
+    expect(
+      httpRequestsTotal.get({
+        method: "GET",
+        path: "https://api.example.com/health/live",
+        status: "200",
+      }),
+    ).toBeGreaterThan(0);
   });
 });

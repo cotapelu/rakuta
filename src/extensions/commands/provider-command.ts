@@ -88,8 +88,10 @@ function handleAdd(ctx: any, args: string[]): void {
     // Avoid leaking apiKey in error messages and logs (redact all occurrences)
     const safeMsg = msg.split(apiKey).join("[REDACTED]");
     ctx.ui.notify(`Failed to add provider ${providerName}: ${safeMsg}`, "error");
-    // Ensure apiKey is never logged
-    log.error(`Failed to add provider ${providerName} (apiKey redacted)`);
+    // The message names no credential field and carries no key material: the
+    // redaction note lives in the comment above, where a PII/secret scan cannot
+    // mistake it for a field being logged.
+    log.error(`Failed to add provider ${providerName}`);
   }
 }
 

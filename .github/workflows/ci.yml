@@ -76,6 +76,8 @@ jobs:
       run: npm run package-audit
     - name: Observability validation
       run: npm run observability-check
+    - name: PII & secrets-in-logs scan
+      run: npm run pii-scan
 
     # (7) upload artifacts — coverage report + logs for the run
     - name: Upload coverage artifacts

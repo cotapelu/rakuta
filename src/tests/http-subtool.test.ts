@@ -174,7 +174,11 @@ describe("http sub-tool", () => {
     const result = await executeHttp({ url: "https://example.com" }, "/tmp", undefined, ctx);
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("HTTP error: command not found");
+    // The message carries the correlation ID so the failure is diagnosable
+    // after the fact, and the underlying cause must still be readable.
+    expect(result.content[0].text).toMatch(
+      /^HTTP error: HTTP request [0-9a-f-]{36} failed: command not found$/,
+    );
   });
 
   it("builds the curl arguments without a body file", () => {
@@ -187,4 +191,118 @@ describe("http sub-tool", () => {
       "https://example.com",
     ]);
   });
+
+  it("sends exactly one X-Request-ID header and echoes it in details", async () => {
+    const { ctx, calls } = fakeContext();
+
+    const result = await executeHttp({ url: "https://example.com/api" }, "/tmp", undefined, ctx);
+
+    const correlationHeaders = calls[0].args.filter(
+      (arg, i) => i > 0 && calls[0].args[i - 1] === "-H" && arg.startsWith("X-Request-ID:"),
+    );
+    expect(correlationHeaders).toHaveLength(1);
+
+    const sent = correlationHeaders[0].slice("X-Request-ID:".length).trim();
+    expect(result.details?.requestId).toBe(sent);
+  });
+
+  it("propagates a safe caller-supplied correlation ID unchanged", async () => {
+    const { ctx, calls } = fakeContext();
+
+    await executeHttp(
+      { url: "https://example.com/api", headers: { "X-Request-ID": "upstream-trace-42" } },
+      "/tmp",
+      undefined,
+      ctx,
+    );
+
+    const sent = headerValue(calls[0].args, "X-Request-ID");
+    expect(sent).toBe("upstream-trace-42");
+    expect(occurrences(calls[0].args, "X-Request-ID")).toBe(1);
+  });
+
+  it("matches the caller correlation header case-insensitively", async () => {
+    const { ctx, calls } = fakeContext();
+
+    await executeHttp(
+      { url: "https://example.com/api", headers: { "x-request-id": "lower-case-id" } },
+      "/tmp",
+      undefined,
+      ctx,
+    );
+
+    expect(headerValue(calls[0].args, "x-request-id")).toBe("lower-case-id");
+    expect(occurrences(calls[0].args, "x-request-id")).toBe(1);
+  });
+
+  it("discards an unsafe caller correlation ID instead of forwarding it", async () => {
+    const { ctx, calls } = fakeContext();
+
+    await executeHttp(
+      { url: "https://example.com/api", headers: { "X-Request-ID": "evil\r\nX-Injected: 1" } },
+      "/tmp",
+      undefined,
+      ctx,
+    );
+
+    const sent = headerValue(calls[0].args, "X-Request-ID");
+    expect(sent).not.toContain("\r");
+    expect(sent).not.toContain("\n");
+    expect(sent).not.toContain("X-Injected");
+    expect(sent).not.toBe("evil\r\nX-Injected: 1");
+    expect(occurrences(calls[0].args, "X-Request-ID")).toBe(1);
+  });
+
+  it("keeps unrelated headers alongside the correlation header", async () => {
+    const { ctx, calls } = fakeContext();
+
+    await executeHttp(
+      { url: "https://example.com/api", headers: { Accept: "text/plain" } },
+      "/tmp",
+      undefined,
+      ctx,
+    );
+
+    expect(headerValue(calls[0].args, "Accept")).toBe("text/plain");
+    expect(occurrences(calls[0].args, "X-Request-ID")).toBe(1);
+  });
+
+  it("records the failed request in metrics and surfaces its request ID", async () => {
+    const { ctx } = fakeContext({ code: 7, stdout: "", stderr: "connection refused" });
+
+    const result = await executeHttp({ url: "https://example.com/api" }, "/tmp", undefined, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(result.details?.requestId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("carries the request ID into the error when spawn throws", async () => {
+    const ctx = {
+      exec: async () => {
+        throw new Error("spawn failed");
+      },
+    };
+
+    const result = await executeHttp({ url: "https://example.com/api" }, "/tmp", undefined, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/HTTP error: HTTP request [0-9a-f-]{36} failed: spawn failed/);
+  });
 });
+
+/** The value curl was given for a header name. */
+function headerValue(args: string[], name: string): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "-H" && args[i + 1]?.toLowerCase().startsWith(`${name.toLowerCase()}:`)) {
+      return args[i + 1].slice(name.length + 1).trim();
+    }
+  }
+  return undefined;
+}
+
+/** How many curl args carry a header of the given name. */
+function occurrences(args: string[], name: string): number {
+  return args.filter(
+    (arg, i) => i > 0 && args[i - 1] === "-H" && arg.toLowerCase().startsWith(`${name.toLowerCase()}:`),
+  ).length;
+}

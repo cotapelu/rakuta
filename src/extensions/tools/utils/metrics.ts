@@ -15,6 +15,35 @@
 /** Standard histogram buckets for HTTP request duration (seconds). */
 export const HTTP_DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 
+/** The bounded placeholder used when a URL cannot be parsed. */
+export const METRIC_PATH_UNKNOWN = "unknown";
+
+/**
+ * Reduce a URL to a metric-safe path label.
+ *
+ * A raw URL is the worst possible metric label value. `?token=`, `?session=`,
+ * `#fragment` and `user:password@` all carry unbounded, high-cardinality, and
+ * frequently secret values, so passing a URL straight through makes the
+ * registry grow without limit *and* copies credentials into whatever consumes
+ * the metrics output.
+ *
+ * So the query string, the fragment and the userinfo are dropped and only
+ * `origin + pathname` survives. That does not collapse the remaining
+ * cardinality from ids embedded in a pathname (`/users/123`), which only the
+ * owning route template can express — a documented residual, not a hidden one.
+ */
+export function sanitizeMetricPath(raw: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    // A relative or malformed value never becomes a label verbatim.
+    return METRIC_PATH_UNKNOWN;
+  }
+  const path = `${parsed.origin}${parsed.pathname}`;
+  return path === parsed.origin ? `${parsed.origin}/` : path;
+}
+
 /**
  * Counter metric - monotonic counter with labels.
  */
@@ -210,12 +239,14 @@ export const errorsTotal = metricsRegistry.registerCounter('errors_total', ['typ
  */
 export function recordHttpRequest(params: {
   method: string;
+  /** A URL or path metric label; reduced to origin+pathname before recording. */
   path: string;
   status: number;
   durationMs: number;
 }): void {
-  httpRequestsTotal.inc({ method: params.method, path: params.path, status: String(params.status) });
-  httpRequestDurationSeconds.observe({ method: params.method, path: params.path, status: String(params.status) }, params.durationMs / 1000);
+  const path = sanitizeMetricPath(params.path);
+  httpRequestsTotal.inc({ method: params.method, path, status: String(params.status) });
+  httpRequestDurationSeconds.observe({ method: params.method, path, status: String(params.status) }, params.durationMs / 1000);
 }
 
 /**
