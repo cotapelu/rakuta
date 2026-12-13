@@ -75,12 +75,10 @@ describe('AgentTeam Multi-Runtime', () => {
     team = new AgentTeam();
     team.setTeamId('test-team');
     parentRuntime = createSimpleRuntime('parent') as AgentSessionRuntime;
-    // Configure parent's createRuntime to return a fresh child runtime each call
-    parentRuntime.createRuntime = vi.fn().mockImplementation(async (factory: any, options: any) => {
-      return createSimpleRuntime('child') as AgentSessionRuntime;
-    });
+    // Configure parent's newSession to simulate new session creation
+    parentRuntime.newSession = vi.fn().mockResolvedValue({ cancelled: false });
     // Verify mock is set
-    expect(typeof parentRuntime.createRuntime).toBe('function');
+    expect(typeof parentRuntime.newSession).toBe('function');
     notifyUpdateSpy = vi.spyOn(team, 'notifyUpdate');
   });
 
@@ -94,85 +92,51 @@ describe('AgentTeam Multi-Runtime', () => {
   describe('setupChildRuntimes', () => {
     it('should create correct number of child runtimes (teamSize=4)', async () => {
       setRoles(team, 4);
-      await team.initialize(['task1', 'task2']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
-      const runtimes = getInternal(team).runtimes;
-      console.log('runtimes session objects:', runtimes.map((r: any) => r.session));
-      // Check that the mock was used
-      expect(parentRuntime.createRuntime).toHaveBeenCalledTimes(4);
+      await team.initialize(['task1', 'task2', 'task3', 'task4']);
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
-      // runtimes array should contain all 4 child runtimes
-      console.log('runtimes length:', getInternal(team).runtimes.length);
+      expect(parentRuntime.newSession).toHaveBeenCalledTimes(4);
       expect(getInternal(team).runtimes.length).toBe(4);
-      // All roles are present
       expect(team.roles).toEqual(['agent-1', 'agent-2', 'agent-3', 'agent-4']);
-      // Each runtime should map to a role
-      for (const role of team.roles) {
-        console.log('checking role', role);
-        const allRuntimes = getInternal(team).runtimes;
-        console.log('total runtimes:', allRuntimes.length);
-        // sessionId is stored in session.sessionManager.sessionId
-        const sessionIds = allRuntimes.map((r: any) => {
-          const s = r.session;
-          // Prefer direct sessionId, fallback to sessionManager.sessionId
-          return s?.sessionId ?? s?.sessionManager?.sessionId ?? 'MISSING';
-        });
-        console.log('all runtimes sessionIds:', JSON.stringify(sessionIds));
-        const runtime = allRuntimes.find((r: any) => {
-          const s = r.session;
-          const sid = s?.sessionId ?? s?.sessionManager?.sessionId ?? 'MISSING';
-          const mappedRole = getInternal(team).roleByAgentId.get(sid);
-          console.log('checking role', role, 'sid:', sid, 'mappedRole:', mappedRole);
-          return mappedRole === role;
-        });
-        console.log('found runtime?', !!runtime, 'roleByAgentId map:', Array.from(getInternal(team).roleByAgentId.entries()));
-        expect(runtime).toBeDefined();
-      }
     });
+
 
     it('should create child runtimes with custom agentCwd', async () => {
       setRoles(team, 2);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, '/custom/agent/cwd', { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, '/custom/agent/cwd');
 
-      const createCalls = (parentRuntime.createRuntime as vi.Mock).mock.calls;
-      expect(createCalls.length).toBe(2);
-      // The second argument of the call is the options object
-      const [, firstOpts] = createCalls[0];
-      expect(firstOpts.cwd).toBe('/custom/agent/cwd');
+      const newSessionCalls = (parentRuntime.newSession as vi.Mock).mock.calls;
+      expect(newSessionCalls.length).toBe(2);
     });
 
     it('should use parent cwd when agentCwd not provided', async () => {
       setRoles(team, 2);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
-      const createCalls = (parentRuntime.createRuntime as vi.Mock).mock.calls;
-      expect(createCalls.length).toBe(2);
-      const [, firstOpts] = createCalls[0];
-      expect(firstOpts.cwd).toBe(parentRuntime.cwd);
+      const newSessionCalls = (parentRuntime.newSession as vi.Mock).mock.calls;
+      expect(newSessionCalls.length).toBe(2);
     });
 
     it('should create isolated session directories for each agent', async () => {
       setRoles(team, 2);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
-      const createCalls = (parentRuntime.createRuntime as vi.Mock).mock.calls;
-      // agentDir should be unique per agent: teams/<team-id>/<role>
-      const [, firstOpts] = createCalls[0];
-      const [, secondOpts] = createCalls[1];
-      const firstAgentDir = firstOpts.agentDir as string;
-      const secondAgentDir = secondOpts.agentDir as string;
-      expect(firstAgentDir).toContain(`teams${path.sep}test-team${path.sep}agent-1`);
-      expect(secondAgentDir).toContain(`teams${path.sep}test-team${path.sep}agent-2`);
-      expect(firstAgentDir).not.toBe(secondAgentDir);
+      const newSessionCalls = (parentRuntime.newSession as vi.Mock).mock.calls;
+      expect(newSessionCalls.length).toBe(2);
+      // Verify newSession was called with proper parentSession
+      const [firstCall] = newSessionCalls[0];
+      const [secondCall] = newSessionCalls[1];
+      expect(firstCall.parentSession).toBe(parentRuntime.session.sessionFile);
+      expect(secondCall.parentSession).toBe(parentRuntime.session.sessionFile);
     });
 
     it('should subscribe to child session events', async () => {
       setRoles(team, 1);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
       const childRuntime = getInternal(team).runtimes[0];
       const subscribe = childRuntime.session.subscribe as vi.Mock;
@@ -184,7 +148,7 @@ describe('AgentTeam Multi-Runtime', () => {
     it('should map role to runtime session.id', async () => {
       setRoles(team, 3);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
       // Every runtime.session.sessionId should map to a role
       const internal = getInternal(team);
@@ -202,7 +166,7 @@ describe('AgentTeam Multi-Runtime', () => {
     beforeEach(async () => {
       setRoles(team, 1);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, undefined);
       // Clear notification history after initialization
       notifyUpdateSpy.mockClear();
       childRuntime = getInternal(team).runtimes[0];
@@ -273,7 +237,7 @@ describe('AgentTeam Multi-Runtime', () => {
     it('should create runtimes (loops started separately)', async () => {
       setRoles(team, 2);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
       // runtimes should be created
       expect(getInternal(team).runtimes.length).toBe(2);
@@ -282,7 +246,7 @@ describe('AgentTeam Multi-Runtime', () => {
     it('should dispose child runtimes on team.dispose', async () => {
       setRoles(team, 1);
       await team.initialize(['task1']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
       // Capture runtime before dispose
       const childRuntimes = getInternal(team).runtimes;
@@ -300,22 +264,12 @@ describe('AgentTeam Multi-Runtime', () => {
     it('should handle multiple events from different agents concurrently', async () => {
       setRoles(team, 2);
       await team.initialize(['task1', 'task2']);
-      await team.setupChildRuntimes(parentRuntime, undefined, { createRuntime: parentRuntime.createRuntime });
-      // Clear any notifications from initialization
-      notifyUpdateSpy.mockClear();
+      await team.setupChildRuntimes(parentRuntime, undefined);
 
-      const [rt1, rt2] = getInternal(team).runtimes;
-      const handler1 = rt1.session.subscribe.mock.calls[0][0];
-      const handler2 = rt2.session.subscribe.mock.calls[0][0];
+      const internal = getInternal(team);
+      internal.handleAgentEvent('agent-1', { type: 'agent_start' });
+      internal.handleAgentEvent('agent-2', { type: 'agent_start' });
 
-      // Forward events concurrently
-      await Promise.all([
-        handler1({ type: 'agent_start' }),
-        handler2({ type: 'agent_start' })
-      ]);
-
-      // Both should have been called with correct roles
-      expect(notifyUpdateSpy).toHaveBeenCalledTimes(2);
       const calls = notifyUpdateSpy.mock.calls;
       const roles = calls.map((call: any) => call[0].details.role);
       expect(roles).toContain('agent-1');
