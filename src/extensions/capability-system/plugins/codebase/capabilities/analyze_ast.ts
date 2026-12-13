@@ -73,23 +73,23 @@ function addSymbol(result: AnalysisResult, symbol: SymbolDef) {
 // ============================================================
 // Import handling
 // ============================================================
+/** The import name one specifier binds, by its AST kind. */
+function importSpecifierName(sp: any): { named?: string; defaultImport?: string; namespace?: string } {
+  if (sp.type === 'ImportSpecifier') return { named: sp.local.name };
+  if (sp.type === 'ImportDefaultSpecifier') return { defaultImport: sp.local.name };
+  if (sp.type === 'ImportNamespaceSpecifier') return { namespace: sp.local.name };
+  return {};
+}
+
 function handleImport(node: any, result: AnalysisResult) {
-  const specifier = node.source.value;
-  const importInfo: ImportInfo = { moduleSpecifier: specifier };
+  const importInfo: ImportInfo = { moduleSpecifier: node.source.value };
   const named: string[] = [];
-  let defaultImport: string | null = null;
-  let namespace: string | null = null;
-  node.specifiers.forEach((sp: any) => {
-    if (sp.type === 'ImportSpecifier') {
-      named.push(sp.local.name);
-    } else if (sp.type === 'ImportDefaultSpecifier') {
-      defaultImport = sp.local.name;
-    } else if (sp.type === 'ImportNamespaceSpecifier') {
-      namespace = sp.local.name;
-    }
-  });
-  if (defaultImport) importInfo.importClause = defaultImport;
-  if (namespace) importInfo.importClause = `* as ${String(namespace)}`;
+  for (const sp of node.specifiers) {
+    const bound = importSpecifierName(sp);
+    if (bound.named) named.push(bound.named);
+    if (bound.defaultImport) importInfo.importClause = bound.defaultImport;
+    if (bound.namespace) importInfo.importClause = `* as ${String(bound.namespace)}`;
+  }
   if (named.length) importInfo.namedImports = named;
   if (node.importKind === 'type') importInfo.typeOnly = true;
   result.imports.push(importInfo);
@@ -230,18 +230,28 @@ function handleTSEnum(node: any, result: AnalysisResult) {
 // ============================================================
 // Visitor factory
 // ============================================================
+/** Every node type this analyser reacts to, and the handler it dispatches to. */
+function astHandlers(
+  result: AnalysisResult,
+): Map<string, (node: any, parent?: any) => void> {
+  return new Map<string, (node: any, parent?: any) => void>([
+    ['ImportDeclaration', (node) => handleImport(node, result)],
+    ['ExportNamedDeclaration', (node) => handleExportNamed(node, result)],
+    ['ExportDefaultDeclaration', (node) => handleExportDefault(node, result)],
+    ['ExportAllDeclaration', (node) => handleExportAll(node, result)],
+    ['FunctionDeclaration', (node) => handleFunctionDeclaration(node, result)],
+    ['ClassDeclaration', (node) => handleClassDeclaration(node, result)],
+    ['VariableDeclarator', (node, parent) => handleVariableDeclarator(node, parent, result)],
+    ['TSTypeAliasDeclaration', (node) => handleTSTypeAlias(node, result)],
+    ['TSInterfaceDeclaration', (node) => handleTSInterface(node, result)],
+    ['TSEnumDeclaration', (node) => handleTSEnum(node, result)],
+  ]);
+}
+
 function createVisitor(result: AnalysisResult) {
+  const handlers = astHandlers(result);
   return (node: any, parent?: any) => {
-    if (node.type === 'ImportDeclaration') return handleImport(node, result);
-    if (node.type === 'ExportNamedDeclaration') return handleExportNamed(node, result);
-    if (node.type === 'ExportDefaultDeclaration') return handleExportDefault(node, result);
-    if (node.type === 'ExportAllDeclaration') return handleExportAll(node, result);
-    if (node.type === 'FunctionDeclaration') return handleFunctionDeclaration(node, result);
-    if (node.type === 'ClassDeclaration') return handleClassDeclaration(node, result);
-    if (node.type === 'VariableDeclarator') return handleVariableDeclarator(node, parent, result);
-    if (node.type === 'TSTypeAliasDeclaration') return handleTSTypeAlias(node, result);
-    if (node.type === 'TSInterfaceDeclaration') return handleTSInterface(node, result);
-    if (node.type === 'TSEnumDeclaration') return handleTSEnum(node, result);
+    handlers.get(node.type)?.(node, parent);
   };
 }
 
@@ -298,29 +308,48 @@ async function executeInternal(filePath: string, file: string, language: "ts" | 
   return { result, summary };
 }
 
-export async function execute(params: { file: string }, ctx: any): Promise<any> {
-  const cwd = ctx.cwd || process.cwd();
-  
-  // Path traversal protection
-  let filePath: string;
+/** Resolve the requested file inside `cwd`, or report the refusal. */
+function resolveAnalysisTarget(
+  cwd: string,
+  requested: string,
+): { filePath: string } | { error: any } {
   try {
-    filePath = resolveSecurePath(cwd, params.file);
+    return { filePath: resolveSecurePath(cwd, requested) };
   } catch (err) {
-    return { 
-      content: [{ type: "text" as const, text: `Access denied: ${String(err)}` }], 
-      isError: true, 
-      details: { file: params.file, error: 'path_traversal' } 
+    return {
+      error: {
+        content: [{ type: "text" as const, text: `Access denied: ${String(err)}` }],
+        isError: true,
+        details: { file: requested, error: 'path_traversal' },
+      },
     };
   }
+}
 
-  try { await fs.access(filePath); } catch {
+/** True when the resolved path is readable. */
+async function targetExists(filePath: string): Promise<boolean> {
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function execute(params: { file: string }, ctx: any): Promise<any> {
+  const cwd = ctx.cwd || process.cwd();
+
+  // Path traversal protection
+  const target = resolveAnalysisTarget(cwd, params.file);
+  if ('error' in target) return target.error;
+  if (!(await targetExists(target.filePath))) {
     return { content: [{ type: "text" as const, text: `File not found: ${params.file}` }], isError: true, details: { file: params.file, exists: false } };
   }
 
   const language = detectLanguage(params.file);
 
   try {
-    const { result, summary } = await executeInternal(filePath, params.file, language);
+    const { result, summary } = await executeInternal(target.filePath, params.file, language);
     return { content: [{ type: "text" as const, text: summary }], details: result, isError: false };
   } catch (err: any) {
     return { content: [{ type: "text" as const, text: `Parse error: ${err.message}` }], isError: true, details: { file: params.file, error: err.message } };

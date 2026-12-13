@@ -235,6 +235,38 @@ function parentMatches(container: any, parentName: string): boolean {
 }
 
 // --- Main collection ---
+/** One AST match, in the shape the query reports it. */
+function toMatch(node: any, nodeKind: string, nodeName: string | undefined, container: any): Match {
+  return {
+    kind: nodeKind,
+    name: nodeName,
+    line: node.loc?.start?.line ?? 0,
+    column: node.loc?.start?.column,
+    parent: container?.id?.name,
+  };
+}
+
+/** Record one node when it survives the query's filters. */
+function recordMatch(
+  node: any,
+  query: { kind: string; name?: string; parent?: string },
+  directParent: any,
+  matches: Match[],
+): void {
+  const matchInfo = getMatchInfo(node, query.kind);
+  if (!matchInfo) return;
+
+  const container = getParentContainer(node, directParent);
+
+  // Apply parent filter
+  if (query.parent && !parentMatches(container, query.parent)) return;
+
+  // Apply name filter
+  if (matchInfo.name && query.name && !nameMatches(matchInfo.name, query.name)) return;
+
+  matches.push(toMatch(node, matchInfo.kind, matchInfo.name, container));
+}
+
 function createCollectMatchesVisitor(
   matches: Match[],
   kind: string,
@@ -246,30 +278,9 @@ function createCollectMatchesVisitor(
   return (node: any, directParent?: any) => {
     if (abortRef.value) return;
 
-    const matchInfo = getMatchInfo(node, kind);
-    if (!matchInfo) return;
+    recordMatch(node, { kind, name, parent: parentName }, directParent, matches);
 
-    const { name: nodeName, kind: nodeKind } = matchInfo;
-    const line = node.loc?.start?.line ?? 0;
-    const column = node.loc?.start?.column;
-
-    // Resolve container for parent relationship
-    const container = getParentContainer(node, directParent);
-
-    // Apply parent filter
-    if (parentName && !parentMatches(container, parentName)) {
-      return;
-    }
-
-    // Apply name filter
-    if (nodeName && name && !nameMatches(nodeName, name)) {
-      return;
-    }
-
-    matches.push({ kind: nodeKind, name: nodeName, line, column, parent: container?.id?.name });
-    if (matches.length >= maxResults) {
-      abortRef.value = true;
-    }
+    if (matches.length >= maxResults) abortRef.value = true;
   };
 }
 
@@ -301,28 +312,47 @@ ${matches.map((m, i) => `  ${i+1}. ${m.kind} ${m.name || ''} (line ${m.line}${m.
 `.trim();
 }
 
-export async function execute(params: { file: string; query: any }, ctx: any): Promise<any> {
-  const cwd = ctx.cwd || process.cwd();
-  const filePath = join(cwd, params.file);
+/** The envelope for a query target that is not readable. */
+function targetMissing(requested: string): any {
+  return {
+    content: [{ type: "text" as const, text: `File not found: ${requested}` }],
+    isError: true,
+    details: { file: requested, exists: false },
+  };
+}
 
-  try { await fs.access(filePath); } catch {
-    return { content: [{ type: "text" as const, text: `File not found: ${params.file}` }], isError: true, details: { file: params.file, exists: false } };
-  }
+/** The envelope for a query target the parser rejected. */
+function parseFailed(requested: string, err: any): any {
+  return {
+    content: [{ type: "text" as const, text: `Parse error: ${err.message}` }],
+    isError: true,
+    details: { file: requested, error: err.message },
+  };
+}
 
+/** Parse the target file, or return the failure envelope. */
+async function parseQueryTarget(
+  cwd: string,
+  requested: string,
+): Promise<{ ast: any } | { error: any }> {
+  const filePath = join(cwd, requested);
+  try { await fs.access(filePath); } catch { return { error: targetMissing(requested) }; }
   const content = await fs.readFile(filePath, "utf-8");
-
-  let ast;
   try {
-    ast = await parseAST(content);
+    return { ast: await parseAST(content) };
   } catch (err: any) {
-    return { content: [{ type: "text" as const, text: `Parse error: ${err.message}` }], isError: true, details: { file: params.file, error: err.message } };
+    return { error: parseFailed(requested, err) };
   }
+}
 
-  const matches = collectMatches(ast, params.query);
-  const summary = buildQuerySummary(params.query, params.file, matches);
+export async function execute(params: { file: string; query: any }, ctx: any): Promise<any> {
+  const parsed = await parseQueryTarget(ctx.cwd || process.cwd(), params.file);
+  if ('error' in parsed) return parsed.error;
+
+  const matches = collectMatches(parsed.ast, params.query);
 
   return {
-    content: [{ type: "text" as const, text: summary }],
+    content: [{ type: "text" as const, text: buildQuerySummary(params.query, params.file, matches) }],
     details: { file: params.file, query: params.query, matches },
     isError: false
   };

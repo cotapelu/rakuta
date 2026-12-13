@@ -15,28 +15,35 @@
 const DSML_OPENING = '<｜DSML｜'
 const DSML_TAG = /<｜DSML｜[^>]*>/g
 
+/**
+ * Split text at a trailing `<` that might still grow into a DSML opening.
+ *
+ * `held` is only ever a strict prefix of the opening, or an opening-prefixed
+ * tail without a closing `>` — exactly the two guards here.
+ */
+function splitPendingTag(text: string): { text: string; held: string } {
+  const cut = text.lastIndexOf('<')
+  if (cut === -1) return { text, held: '' }
+  const tail = text.slice(cut)
+  if (DSML_OPENING.startsWith(tail) || (tail.startsWith(DSML_OPENING) && !tail.includes('>'))) {
+    return { text: text.slice(0, cut), held: tail }
+  }
+  return { text, held: '' }
+}
+
 /** Scrub `<｜DSML｜…>` from a text stream, holding a tail that could still grow. */
 export function createDsmlScrubber() {
   let held = ''
   return {
     push(delta: string) {
-      let text = held + delta
-      held = ''
-      const cut = text.lastIndexOf('<')
-      if (cut !== -1) {
-        const tail = text.slice(cut)
-        if (DSML_OPENING.startsWith(tail) || (tail.startsWith(DSML_OPENING) && !tail.includes('>'))) {
-          held = tail
-          text = text.slice(0, cut)
-        }
-      }
-      return text.replace(DSML_TAG, '')
+      const split = splitPendingTag(held + delta)
+      held = split.held
+      return split.text.replace(DSML_TAG, '')
     },
     flush() {
-      // `held` is only ever assigned a strict prefix of the opening or an
-      // opening-prefixed tail without '>' (see push's two guards), so every
-      // flush withholds — the tag-replacing alternate was unreachable and has
-      // been removed (Cycle 175).
+      // Every flush withholds: `held` is a partial tag by construction (see
+      // splitPendingTag), and the tag-replacing alternate was unreachable and
+      // has been removed (Cycle 175).
       held = ''
       return ''
     },
@@ -53,11 +60,72 @@ export function sniffBody(text: unknown) {
   return 'unknown'
 }
 
+/** One tool call of a completed message, in the SDK's streaming shape. */
+function toolCallToSdk(call: any, position: number) {
+  const fn = call?.function ?? {}
+  const args = fn?.arguments ?? call?.arguments ?? {}
+  return {
+    index: position,
+    id: call?.id,
+    type: 'function',
+    function: { name: fn?.name ?? call?.name ?? '', arguments: typeof args === 'string' ? args : JSON.stringify(args) },
+  }
+}
+
+/**
+ * The SDK-readable delta for one choice of a completed document.
+ *
+ * The SDK reads `choices[].delta`; a gateway that answers a stream request
+ * with the whole document carries `choices[].message`, so the message has to
+ * be re-shaped into delta fields or the decoder drops it as "no SSE lines".
+ * `role` belongs only on the first choice's first frame, as before.
+ */
+function choiceToDelta(message: any, firstChoice: boolean) {
+  const delta: any = {}
+  if (firstChoice && message.role !== undefined) delta.role = message.role
+  if (typeof message.content === 'string' && message.content !== '') delta.content = message.content
+  const reasoning = message.reasoning_content
+  if (reasoning !== undefined && reasoning !== null && reasoning !== '') delta.reasoning_content = reasoning
+  if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
+    delta.tool_calls = message.tool_calls.map(toolCallToSdk)
+  }
+  return delta
+}
+
+/** One SSE frame carrying a chunk of a folded document. */
+function chunkFrame(chunk: any): string {
+  return `data: ${JSON.stringify(chunk)}\n\n`
+}
+
+/** The frame carrying one choice's delta. */
+function deltaFrame(document: any, index: number, delta: any): string {
+  return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta, finish_reason: null }] })
+}
+
+/** The frame that closes a choice with its finish reason. */
+function finishFrame(document: any, index: number, finish: any): string {
+  return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta: {}, finish_reason: finish }] })
+}
+
+/** The frame carrying the response's usage tally. */
+function usageFrame(document: any): string {
+  return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [], usage: document.usage })
+}
+
+/** The frames one choice contributes to the folded stream. */
+function choiceFrames(document: any, index: number, choice: any): string[] {
+  const message = choice?.message ?? choice?.delta ?? {}
+  const delta = choiceToDelta(message, index === 0)
+  const frames = []
+  if (Object.keys(delta).length > 0 || index === 0) frames.push(deltaFrame(document, index, delta))
+  const finish = choice?.finish_reason
+  if (finish !== undefined && finish !== null) frames.push(finishFrame(document, index, finish))
+  return frames
+}
+
 /**
  * Fold one complete Chat-Completion document into the SSE frame sequence the
- * OpenAI SDK can read: the SDK reads `choices[].delta` frames, and a gateway
- * that answers a *stream* request with the whole document carries
- * `choices[].message`, which the decoder drops as "no SSE lines".
+ * OpenAI SDK can read.
  */
 export function foldToSse(text: string) {
   let document
@@ -66,31 +134,12 @@ export function foldToSse(text: string) {
   } catch {
     return `data: ${text.trim()}\n\ndata: [DONE]\n\n`
   }
-  const frame = (chunk: any) => `data: ${JSON.stringify(chunk)}\n\n`
-  const frames = []
   const choices = Array.isArray(document?.choices) ? document.choices : []
+  const frames = []
   for (const [index, choice] of choices.entries()) {
-    const message = choice?.message ?? choice?.delta ?? {}
-    const delta: any = {}
-    if (index === 0 && message.role !== undefined) delta.role = message.role
-    if (typeof message.content === 'string' && message.content !== '') delta.content = message.content
-    if (message.reasoning_content !== undefined && message.reasoning_content !== null && message.reasoning_content !== '') delta.reasoning_content = message.reasoning_content
-    if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
-      delta.tool_calls = message.tool_calls.map((call: any, position: number) => ({
-        index: position,
-        id: call?.id,
-        type: 'function',
-        function: { name: call?.function?.name ?? call?.name ?? '', arguments: typeof call?.function?.arguments === 'string' ? call.function.arguments : JSON.stringify(call?.function?.arguments ?? call?.arguments ?? {}) },
-      }))
-    }
-    if (Object.keys(delta).length > 0 || index === 0) frames.push(frame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta, finish_reason: null }] }))
-    if (choice?.finish_reason !== undefined && choice?.finish_reason !== null) {
-      frames.push(frame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta: {}, finish_reason: choice.finish_reason }] }))
-    }
+    frames.push(...choiceFrames(document, index, choice))
   }
-  if (document?.usage !== undefined && document.usage !== null) {
-    frames.push(frame({ id: document?.id, object: 'chat.completion.chunk', choices: [], usage: document.usage }))
-  }
+  if (document?.usage !== undefined && document.usage !== null) frames.push(usageFrame(document))
   frames.push('data: [DONE]\n\n')
   return frames.join('')
 }
@@ -115,47 +164,102 @@ function abortError() {
  * Returns the reader that follows the head, the chunks already read, and the
  * decoded head text — the pieces `replayStream` stitches back into one stream.
  */
-export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF_BYTES, { signal, timeoutMs = 30000 }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+/**
+ * Read one chunk, racing an abort and the head deadline.
+ *
+ * The deadline is absolute (shared across chunks) rather than per-chunk, so a
+ * slow-but-steady stream cannot keep resetting it and never time out.
+ */
+async function readOneChunk(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal | undefined, deadline: number, timeoutMs: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  const halted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(abortError())
+    signal?.addEventListener('abort', onAbort, { once: true })
+    timer = setTimeout(
+      () => reject(new Error(`the gateway sent no bytes before its head deadline (${timeoutMs}ms)`)),
+      Math.max(0, deadline - Date.now()),
+    )
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([reader.read(), halted])
+  } finally {
+    clearTimeout(timer)
+    // onAbort is assigned in the synchronous executor above, so it is always defined here.
+    signal?.removeEventListener('abort', onAbort!)
+  }
+}
+
+/** The bytes read while sniffing, and the reader positioned after them. */
+interface HeadBuffer {
+  reader: ReadableStreamDefaultReader<Uint8Array>;
+  chunks: Uint8Array[];
+  done: boolean;
+  text: string;
+  decoder: TextDecoder;
+}
+
+/** The head accumulator `readHeadBuffer` folds each chunk into. */
+interface HeadAccumulator {
+  chunks: Uint8Array[];
+  size: number;
+  text: string;
+}
+
+/** One read result from a stream reader. */
+interface HeadReadResult {
+  done?: boolean;
+  value?: Uint8Array;
+}
+
+/**
+ * Fold one read result into the head accumulator.
+ *
+ * Returns true when the accumulated head already says the body is SSE, so
+ * sniffing can stop and the rest of the stream can keep flowing.
+ */
+function absorbHeadChunk(
+  acc: HeadAccumulator,
+  row: HeadReadResult,
+  decoder: TextDecoder,
+): boolean {
+  if (row.value !== undefined) {
+    acc.chunks.push(row.value)
+    acc.size += row.value.byteLength ?? 0
+    acc.text += decoder.decode(row.value, { stream: true })
+  }
+  return sniffBody(acc.text) === 'sse'
+}
+
+/**
+ * Read until the body is identified, the limit is reached, or the stream ends.
+ *
+ * Stops at the first SSE-looking head: the rest must keep flowing instead of
+ * being buffered. Returns the accumulated head so it can be replayed.
+ */
+async function readHeadBuffer(stream: ReadableStream<Uint8Array>, limit: number, signal: AbortSignal | undefined, timeoutMs: number): Promise<HeadBuffer> {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
-  const chunks = []
-  let size = 0
-  let text = ''
+  const acc: HeadAccumulator = { chunks: [], size: 0, text: '' }
   let done = false
   const deadline = Date.now() + timeoutMs
   try {
-    while (size < limit) {
+    while (acc.size < limit && !done) {
       if (signal?.aborted === true) throw abortError()
-      let timer: ReturnType<typeof setTimeout> | undefined
-      let onAbort: (() => void) | undefined
-      const halted = new Promise<never>((_, reject) => {
-        onAbort = () => reject(abortError())
-        signal?.addEventListener('abort', onAbort, { once: true })
-        timer = setTimeout(() => reject(new Error(`the gateway sent no bytes before its head deadline (${timeoutMs}ms)`)), Math.max(0, deadline - Date.now()))
-        timer.unref?.()
-      })
-      let row
-      try {
-        row = await Promise.race([reader.read(), halted])
-      } finally {
-        clearTimeout(timer)
-        // onAbort is assigned inside the synchronous Promise executor above, so
-        // it is always defined here; the falsy guard was unreachable (Cycle 175).
-        signal?.removeEventListener('abort', onAbort!)
-      }
+      const row = await readOneChunk(reader, signal, deadline, timeoutMs)
       if (row.done === true) { done = true; break }
-      if (row.value !== undefined) {
-        chunks.push(row.value)
-        size += row.value.byteLength ?? 0
-        text += decoder.decode(row.value, { stream: true })
-      }
-      if (sniffBody(text) === 'sse') break
+      if (absorbHeadChunk(acc, row, decoder)) break
     }
   } catch (error) {
     await reader.cancel().catch(() => {})
     throw error
   }
-  return { reader, chunks, done, text, decoder }
+  return { reader, chunks: acc.chunks, done, text: acc.text, decoder }
+}
+
+export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF_BYTES, { signal, timeoutMs = 30000 }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+  return readHeadBuffer(stream, limit, signal, timeoutMs)
 }
 
 /**
@@ -164,32 +268,42 @@ export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF
  * This is what keeps a mislabelled-SSE turn streaming — only the head spent
  * deciding the shape is replayed; every later byte flows as it arrives.
  */
+/** Pump the reader that follows the head into the replayed stream. */
+async function pumpHead(controller: ReadableStreamDefaultController<Uint8Array>, head: any): Promise<void> {
+  try {
+    const row = await head.reader.read()
+    if (row.done) { controller.close(); return }
+    if (row.value !== undefined) controller.enqueue(row.value)
+  } catch (error) {
+    controller.error(error)
+  }
+}
+
+/** Replay the buffered head bytes, closing when the head already ended. */
+function replayHeadChunks(controller: ReadableStreamDefaultController<Uint8Array>, head: any): void {
+  try {
+    // The cancelled flag is only set by cancel(), which the stream machinery
+    // cannot invoke before this synchronous start() returns; the per-chunk
+    // guard was unreachable and has been removed (Cycle 175).
+    for (const chunk of head.chunks) {
+      controller.enqueue(chunk)
+    }
+    if (head.done) controller.close()
+  } catch (error) {
+    controller.error(error)
+  }
+}
+
 export function replayStream(head: any) {
   return new ReadableStream({
     start(controller) {
-      try {
-        // The cancelled flag is only set by cancel(), which the stream machinery
-        // cannot invoke before this synchronous start() returns; the per-chunk
-        // guard was unreachable and has been removed (Cycle 175).
-        for (const chunk of head.chunks) {
-          controller.enqueue(chunk)
-        }
-        if (head.done) controller.close()
-      } catch (error) {
-        controller.error(error)
-      }
+      replayHeadChunks(controller, head)
     },
-    async pull(controller) {
-      // head.done is fixed for the head object's lifetime, and start() already
-      // closed the stream when it was true, so pull only ever runs with
-      // head.done false; the guard was unreachable (Cycle 175).
-      try {
-        const row = await head.reader.read()
-        if (row.done) { controller.close(); return }
-        if (row.value !== undefined) controller.enqueue(row.value)
-      } catch (error) {
-        controller.error(error)
-      }
+    // head.done is fixed for the head object's lifetime, and start() already
+    // closed the stream when it was true, so pull only ever runs with
+    // head.done false; the guard was unreachable (Cycle 175).
+    pull(controller) {
+      return pumpHead(controller, head)
     },
     cancel(reason) {
       if (!head.done) head.reader.cancel(reason).catch(() => {})
@@ -222,6 +336,70 @@ export async function readRemainder(head: any) {
  * same stream when the watchdog is off, so the caller can pass it straight
  * through.
  */
+/** The idle-timeout rejection for one pending read, with its timer. */
+interface IdleGuard {
+  promise: Promise<never>;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Arm one idle deadline for the next read.
+ *
+ * Reject BEFORE cancelling: cancel() resolves the pending reader.read() with
+ * {done:true}, and Promise.race would then settle the idle timeout as a normal
+ * end of stream — the watchdog's error would never reach the turn (finding
+ * N-89).
+ */
+function armIdleGuard(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  deadline: number,
+  ms: number,
+): IdleGuard {
+  let timer: ReturnType<typeof setTimeout>
+  const promise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`upstream stream went idle past ${ms}ms without a data frame; the turn was cut`))
+      reader.cancel().catch(() => {})
+    }, Math.max(0, deadline - Date.now()))
+    timer.unref?.()
+  })
+  return { promise, timer: timer! }
+}
+
+/** Read one chunk raced against its idle deadline, disarming the timer. */
+async function readWithIdleGuard(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  deadline: number,
+  ms: number,
+): Promise<HeadReadResult> {
+  const guard = armIdleGuard(reader, deadline, ms)
+  try {
+    return await Promise.race([reader.read(), guard.promise])
+  } finally {
+    clearTimeout(guard.timer)
+  }
+}
+
+/** True when a chunk carries a `data:` line, i.e. it is not just a keepalive. */
+function carriesDataFrame(decoder: TextDecoder, chunk: Uint8Array | undefined): boolean {
+  return chunk !== undefined && decoder.decode(chunk, { stream: true }).includes('data:')
+}
+
+/** One watchdog read, reporting a failure downstream instead of throwing. */
+async function guardedIdleRead(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  deadline: number,
+  ms: number,
+  onError: (error: unknown) => void,
+): Promise<HeadReadResult | null> {
+  try {
+    return await readWithIdleGuard(reader, deadline, ms)
+  } catch (error) {
+    onError(error)
+    return null
+  }
+}
+
 export function withIdleTimeout(body: ReadableStream<Uint8Array> | null | undefined, ms: number): ReadableStream<Uint8Array> | null | undefined {
   if (!(ms > 0) || body === null || body === undefined) return body
   const reader = body.getReader()
@@ -229,33 +407,11 @@ export function withIdleTimeout(body: ReadableStream<Uint8Array> | null | undefi
   let deadline = Date.now() + ms
   return new ReadableStream({
     async pull(controller) {
-      let timer
-      try {
-        const row = await Promise.race([
-          reader.read(),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-              // Reject BEFORE cancelling: cancel() resolves the pending
-              // reader.read() with {done:true}, and Promise.race would then
-              // settle the idle timeout as a normal end of stream — the
-              // watchdog's error would never reach the turn (finding N-89).
-              reject(new Error(`upstream stream went idle past ${ms}ms without a data frame; the turn was cut`))
-              reader.cancel().catch(() => {})
-            }, Math.max(0, deadline - Date.now()))
-            timer.unref?.()
-          }),
-        ])
-        if (row.done === true) {
-          controller.close()
-          return
-        }
-        if (decoder.decode(row.value, { stream: true }).includes('data:')) deadline = Date.now() + ms
-        controller.enqueue(row.value)
-      } catch (error) {
-        controller.error(error)
-      } finally {
-        clearTimeout(timer)
-      }
+      const row = await guardedIdleRead(reader, deadline, ms, e => controller.error(e))
+      if (row === null) return
+      if (row.done === true) { controller.close(); return }
+      if (carriesDataFrame(decoder, row.value)) deadline = Date.now() + ms
+      controller.enqueue(row.value!)
     },
     cancel(reason) {
       reader.cancel(reason).catch(() => {})
@@ -269,39 +425,35 @@ export function withIdleTimeout(body: ReadableStream<Uint8Array> | null | undefi
  * stringifies that body into `errorMessage`; a bare `HTTP 403` tells nobody
  * anything.
  */
+/** One gateway refusal pattern and the words a user can act on for it. */
+interface FriendlyRule {
+  when: (message: string) => boolean;
+  advice: string;
+}
+
+/**
+ * The two lanes' failure vocabulary, first match wins.
+ *
+ * Order matters: the quota rule must see the upstream's own `FreeUsageLimitError`
+ * discriminator before anything else claims it — pi-ai reads that name as a
+ * non-retryable account limit, and rewriting it into a bare "429" would put
+ * quota walls into the retryable set, i.e. the same turn paid three times,
+ * arriving later.
+ */
+const FRIENDLY_RULES: FriendlyRule[] = [
+  { when: m => /FreeTierError/i.test(m), advice: 'upstream refused the free lane: the client fingerprint no longer matches (the gateway tightened its gate). Update this extension; the lane needs no key, so nothing on your side is wrong.' },
+  { when: m => /FreeUsageLimitError|429|usage limit|rate limit/i.test(m), advice: 'free quota for this egress is spent (429 FreeUsageLimitError). The lane meters per session/IP; wait for the reset, change egress, or fall back to another lane/model.' },
+  { when: m => /RegionError|not available in your country/i.test(m) || (/region/i.test(m) && /403|forbidden/i.test(m)), advice: 'upstream blocks this model for this egress region (403). Route the request through a proxy (NODE_USE_ENV_PROXY=1 with HTTPS_PROXY) and retry.' },
+  { when: m => /HTML error page/i.test(m) || /^\s*<(!doctype|html[\s>])/i.test(m), advice: 'the gateway\'s front proxy answered with an HTML error page — usually a WAF or a body-size limit in front of the gateway; if this hit a long conversation, its request size is the likely trigger.' },
+  { when: m => /Model is unavailable|ModelError/i.test(m), advice: 'the gateway no longer routes this model id on the free pool; pick another model.' },
+  { when: m => /PAID_MODEL_AUTH_REQUIRED/i.test(m), advice: 'this model is not on the free pool: it needs a Kilo account, so this keyless lane does not serve it; pick a model from the free roster.' },
+  { when: m => /INVALID_TOKEN|authentication_required/i.test(m), advice: 'the gateway refused the request\'s credentials — this lane is keyless, so this means the request carried a token it should not have; update the extension.' },
+  { when: m => /signature rejected|signature mismatch/i.test(m), advice: 'the gateway rejected the request signature — the request body was modified in transit; if a local proxy plugin is installed, disable it for this lane.' },
+  { when: m => /moderation|flagged|filtered/i.test(m), advice: 'the upstream blocked this request\'s content (moderation): the free model refused it, which is a terms problem, not a key or transport fault.' },
+]
+
 export function friendlyMessage(message: string) {
-  if (/FreeTierError/i.test(message)) {
-    return 'upstream refused the free lane: the client fingerprint no longer matches (the gateway tightened its gate). Update this extension; the lane needs no key, so nothing on your side is wrong.'
-  }
-  if (/FreeUsageLimitError|429|usage limit|rate limit/i.test(message)) {
-    // The upstream's own discriminator stays in the text on purpose: pi-ai reads
-    // `FreeUsageLimitError` as a non-retryable account limit, and rewriting it
-    // into a bare "429" would put quota walls into the retryable set — the same
-    // turn, paid three times, arriving later.
-    return 'free quota for this egress is spent (429 FreeUsageLimitError). The lane meters per session/IP; wait for the reset, change egress, or fall back to another lane/model.'
-  }
-  if (/RegionError|not available in your country/i.test(message) || (/region/i.test(message) && /403|forbidden/i.test(message))) {
-    return 'upstream blocks this model for this egress region (403). Route the request through a proxy (NODE_USE_ENV_PROXY=1 with HTTPS_PROXY) and retry.'
-  }
-  if (/HTML error page/i.test(message) || /^\s*<(!doctype|html[\s>])/i.test(message)) {
-    return 'the gateway\'s front proxy answered with an HTML error page — usually a WAF or a body-size limit in front of the gateway; if this hit a long conversation, its request size is the likely trigger.'
-  }
-  if (/Model is unavailable|ModelError/i.test(message)) {
-    return 'the gateway no longer routes this model id on the free pool; pick another model.'
-  }
-  if (/PAID_MODEL_AUTH_REQUIRED/i.test(message)) {
-    return 'this model is not on the free pool: it needs a Kilo account, so this keyless lane does not serve it; pick a model from the free roster.'
-  }
-  if (/INVALID_TOKEN|authentication_required/i.test(message)) {
-    return 'the gateway refused the request\'s credentials — this lane is keyless, so this means the request carried a token it should not have; update the extension.'
-  }
-  if (/signature rejected|signature mismatch/i.test(message)) {
-    return 'the gateway rejected the request signature — the request body was modified in transit; if a local proxy plugin is installed, disable it for this lane.'
-  }
-  if (/moderation|flagged|filtered/i.test(message)) {
-    return 'the upstream blocked this request\'s content (moderation): the free model refused it, which is a terms problem, not a key or transport fault.'
-  }
-  return null
+  return FRIENDLY_RULES.find(rule => rule.when(message))?.advice ?? null
 }
 
 /**
@@ -314,16 +466,23 @@ export function friendlyMessage(message: string) {
  * links, deduplicate, and append so a bare "fetch failed" reads "fetch failed —
  * getaddrinfo ENOTFOUND opencode.ai". Returns '' when the chain names nothing.
  */
+/** The one-line socket fact one cause link says about itself, or '' if none. */
+function causeLine(node: any): string {
+  const code = typeof node.code === 'string' && node.code !== '' ? node.code : ''
+  const line = typeof node.message === 'string' ? node.message.split('\n')[0].trim() : ''
+  if (line === '' && code === '') return ''
+  if (line === '' || line.includes(code)) return line === '' ? code : line
+  return `${line} (${code})`
+}
+
 export function transportCause(error: unknown) {
   const parts: string[] = []
   let node: any = error
   for (let depth = 0; depth < 3 && node?.cause !== undefined; depth += 1) {
     node = node.cause
     if (node === null || typeof node !== 'object') break
-    const code = typeof node.code === 'string' && node.code !== '' ? node.code : ''
-    const line = typeof node.message === 'string' ? node.message.split('\n')[0].trim() : ''
-    if (line === '' && code === '') continue
-    const fact = line === '' || line.includes(code) ? (line === '' ? code : line) : `${line} (${code})`
+    const fact = causeLine(node)
+    if (fact === '') continue
     if (!parts.includes(fact)) parts.push(fact)
   }
   return parts.length > 0 ? ` — ${parts.join('; ')}` : ''

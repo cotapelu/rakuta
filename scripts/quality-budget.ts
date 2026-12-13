@@ -44,9 +44,17 @@ function listSourceFiles(dir: string): string[] {
   return out;
 }
 
+/** True for test files: never shipped, so never part of the shipped-code budget. */
+function isTestFile(filePath: string): boolean {
+  return (/\.(test|spec)\.[cm]?[jt]sx?$/.test(filePath) || filePath.includes('__tests__') || filePath.includes('/test/'));
+}
+
 function currentViolations(): { over20: FunctionMetric[]; over10: FunctionMetric[] } {
   const files = listSourceFiles(resolve('src')).filter(
-    (f) => !f.includes(`${resolve('src')}${resolve('/')}tests`) && !f.includes('__tests__') && !f.endsWith('.d.ts'),
+    (f) =>
+      !f.includes(`${resolve('src')}${resolve('/')}tests`) &&
+      !isTestFile(f) &&
+      !f.endsWith('.d.ts'),
   );
   const found: FunctionMetric[] = [];
   for (const file of files) {

@@ -14,6 +14,7 @@ import {
 
 import { createRuntimeFactory } from './factory.js';
 import { setCurrentRuntime, getCurrentRuntime } from './context.js';
+import { bootMark } from '../utils/boot-mark.js';
 
 /** Options for creating a runtime. */
 export interface RuntimeOptions {
@@ -29,14 +30,18 @@ export interface RuntimeOptions {
  * Tạo runtime cho CLI, tôn trọng session được yêu cầu resume.
  */
 export async function createRuntime(options: RuntimeOptions = {}): Promise<AgentSessionRuntime> {
+  bootMark('createRuntime-start');
   const cwd = options.cwd ?? process.cwd();
   const sessionManager = createSessionManager(cwd, options);
+  bootMark('createRuntime-after-sessionManager');
   const runtime = await createAgentSessionRuntime(createRuntimeFactory(), {
     cwd,
     agentDir: getAgentDir(),
     sessionManager,
   });
+  bootMark('createRuntime-after-createAgentSessionRuntime');
   setCurrentRuntime(runtime);
+  bootMark('createRuntime-end');
   return runtime;
 }
 

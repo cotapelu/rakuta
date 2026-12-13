@@ -1,4 +1,4 @@
-import type { AgentSession } from '@earendil-works/pi-coding-agent';
+
 
 /**
  * Session metadata tracked in the registry
@@ -18,8 +18,6 @@ export interface SessionMetadata {
   tags: string[];
   /** Current state: 'active', 'inactive', 'disposed' */
   state: SessionState;
-  /** Reference to the actual AgentSession (if still alive) */
-  sessionRef: WeakRef<AgentSession> | null;
   /** Whether this session is the current active session in the runtime */
   isActive: boolean;
 }
@@ -155,7 +153,6 @@ export class SessionRegistry {
           name: s.name,
           tags: s.tags ?? [],
           state: s.state ?? SessionState.INACTIVE,
-          sessionRef: null,
           isActive: s.isActive ?? false,
         };
         this.sessions.set(meta.id, meta);
@@ -169,20 +166,20 @@ export class SessionRegistry {
 
   /**
    * Register a new session with optional metadata
-   * @param session The AgentSession instance
+   * @param sessionFile The session JSONL file path
    * @param options Optional metadata (name, tags, parentId)
    * @returns The created SessionMetadata
    */
   register(
-    session: AgentSession,
+    sessionFile: string,
     options: {
       name?: string;
       tags?: string[];
       parentId?: string | null;
     } = {}
   ): SessionMetadata {
-    const sessionId = this.generateSessionId(session);
-    const filePath = session.sessionFile ?? undefined;
+    const sessionId = this.generateSessionId(sessionFile);
+    const filePath = sessionFile ?? undefined;
 
     if (this.sessions.has(sessionId)) {
       throw new Error(`Session already registered: ${sessionId}`);
@@ -190,13 +187,12 @@ export class SessionRegistry {
 
     const metadata: SessionMetadata = {
       id: sessionId,
-      filePath: filePath!,
+      filePath: filePath,
       parentId: options.parentId ?? null,
       createdAt: new Date(),
       name: options.name,
       tags: options.tags ?? [],
       state: SessionState.ACTIVE,
-      sessionRef: new WeakRef(session),
       isActive: true,
     };
 
@@ -280,7 +276,6 @@ export class SessionRegistry {
 
     meta.state = SessionState.DISPOSED;
     meta.isActive = false;
-    meta.sessionRef = null;
 
     if (this.activeSessionId === sessionId) {
       this.activeSessionId = null;
@@ -398,11 +393,11 @@ export class SessionRegistry {
   /**
    * Generate a unique session ID
    */
-  private generateSessionId(session: AgentSession): string {
+  private generateSessionId(sessionFile: string): string {
     // Try to derive from session file name first
-    if (session.sessionFile) {
+    if (sessionFile) {
       // Extract filename and remove .jsonl extension without complex regex
-      const parts = session.sessionFile.split('/').filter(Boolean);
+      const parts = sessionFile.split('/').filter(Boolean);
       const filename = parts[parts.length - 1] || '';
       const base = filename
         .replace(/\.jsonl$/, '')

@@ -29,440 +29,411 @@ export function walk(node: any, visitor: (n: any, parent?: any) => void, parent?
   }
 }
 
-export async function detectSqlInjection(content: string): Promise<{ line: number; column: number } | null> {
+/** Method name of a CallExpression callee, whichever spelling arrived. */
+function calleeMethodName(node: any): string | null {
+  const callee = node.callee;
+  if (callee.type === 'MemberExpression' && callee.property.type === 'Identifier') {
+    return callee.property.name;
+  }
+  if (callee.type === 'Identifier') return callee.name;
+  return null;
+}
+
+/** True when the node is a static string literal. */
+function isStringLiteral(node: any): boolean {
+  return node.type === 'Literal' && typeof node.value === 'string';
+}
+
+/**
+ * True when the node interpolates or concatenates a string — the shape every
+ * detector below treats as dynamic (user-controlled) input.
+ */
+function isDynamicString(node: any): boolean {
+  if (node.type === 'TemplateLiteral') return node.expressions.length > 0;
+  if (node.type !== 'BinaryExpression' || node.operator !== '+') return false;
+  return (
+    isStringLiteral(node.left) || node.left.type === 'TemplateLiteral' ||
+    isStringLiteral(node.right) || node.right.type === 'TemplateLiteral'
+  );
+}
+
+/** One-based location of an AST node. */
+function locationOf(node: any): { line: number; column: number } {
+  return { line: node.loc.start.line, column: node.loc.start.column };
+}
+
+/**
+ * Parse, then report the FIRST node for which `isFinding` returns true.
+ *
+ * A parse failure is not a finding: every detector swallows it (the caller
+ * asked about a file that does not parse, which the type gate reports).
+ */
+async function detectFirst(
+  content: string,
+  isFinding: (node: any) => boolean,
+): Promise<{ line: number; column: number } | null> {
   try {
-    const ast = await parseAST(content);
     let found: any = null;
-    walk(ast, (node) => {
+    walk(await parseAST(content), (node) => {
       if (found) return;
-      if (node.type === 'CallExpression') {
-        const callee = node.callee;
-        let methodName: string | null = null;
-        if (callee.type === 'MemberExpression') {
-          if (callee.property.type === 'Identifier') methodName = callee.property.name;
-        } else if (callee.type === 'Identifier') {
-          methodName = callee.name;
-        }
-        const queryMethods = ['query', 'execute', 'raw', 'exec', 'selection', 'find', 'findOne', 'findAll', 'update', 'delete', 'insert'];
-        if (methodName && queryMethods.includes(methodName)) {
-          const firstArg = node.arguments[0];
-          if (!firstArg) return;
-          // Safe: static string literal
-          if (firstArg.type === 'Literal' && typeof firstArg.value === 'string') return;
-          // Unsafe: template literal with expressions
-          if (firstArg.type === 'TemplateLiteral' && firstArg.expressions.length > 0) {
-            found = node;
-            return;
-          }
-          // Unsafe: binary '+' concatenation with string parts
-          if (firstArg.type === 'BinaryExpression' && firstArg.operator === '+') {
-            const leftString = firstArg.left.type === 'Literal' && typeof firstArg.left.value === 'string' || firstArg.left.type === 'TemplateLiteral';
-            const rightString = firstArg.right.type === 'Literal' && typeof firstArg.right.value === 'string' || firstArg.right.type === 'TemplateLiteral';
-            if (leftString || rightString) {
-              found = node;
-              return;
-            }
-          }
-        }
-      }
+      if (isFinding(node)) found = node;
     });
-    if (found) {
-      return { line: found.loc.start.line, column: found.loc.start.column };
-    }
+    return found ? locationOf(found) : null;
   } catch {
     // ignore parse errors
   }
   return null;
+}
+
+/** Query methods whose first argument is the SQL that must never be built. */
+const QUERY_METHODS = [
+  'query', 'execute', 'raw', 'exec', 'selection',
+  'find', 'findOne', 'findAll', 'update', 'delete', 'insert',
+];
+
+/** Command-spawning methods whose first argument is the executable line. */
+const DANGEROUS_METHODS = ['exec', 'spawn', 'fork'];
+
+/**
+ * Detect SQL injection: a query method whose first argument is built from
+ * fragments. A static string literal is the only safe shape — and a caller tool
+ * that already carries the verbatim declaration is not a collision.
+ */
+export async function detectSqlInjection(content: string): Promise<{ line: number; column: number } | null> {
+  return detectFirst(content, (node) => {
+    if (node.type !== 'CallExpression') return false;
+    const methodName = calleeMethodName(node);
+    if (!methodName || !QUERY_METHODS.includes(methodName)) return false;
+    const firstArg = node.arguments[0];
+    if (!firstArg) return false;
+    if (isStringLiteral(firstArg)) return false; // Safe: static string literal
+    return isDynamicString(firstArg); // Unsafe: interpolation or concatenation
+  });
 }
 
 // Detect command injection via exec/spawn/fork with dynamic input (template literals or concatenation)
 export async function detectCommandInjection(content: string): Promise<{ line: number; column: number } | null> {
-  try {
-    const ast = await parseAST(content);
-    let found: any = null;
-    walk(ast, (node) => {
-      if (found) return;
-      if (node.type === 'CallExpression') {
-        const callee = node.callee;
-        let methodName: string | null = null;
-        if (callee.type === 'MemberExpression') {
-          if (callee.property.type === 'Identifier') methodName = callee.property.name;
-        } else if (callee.type === 'Identifier') {
-          methodName = callee.name;
-        }
-        const dangerousMethods = ['exec', 'spawn', 'fork'];
-        if (methodName && dangerousMethods.includes(methodName)) {
-          const firstArg = node.arguments[0];
-          if (!firstArg) return;
-          // Unsafe if argument is dynamic: template literal with expressions or binary concatenation
-          if (firstArg.type === 'TemplateLiteral' && firstArg.expressions.length > 0) {
-            found = node;
-            return;
-          }
-          if (firstArg.type === 'BinaryExpression' && firstArg.operator === '+') {
-            // Check if either side is string-like (literal or template)
-            const leftString = firstArg.left.type === 'Literal' && typeof firstArg.left.value === 'string' || firstArg.left.type === 'TemplateLiteral';
-            const rightString = firstArg.right.type === 'Literal' && typeof firstArg.right.value === 'string' || firstArg.right.type === 'TemplateLiteral';
-            if (leftString || rightString) {
-              found = node;
-              return;
-            }
-          }
-          // Also unsafe if argument is a variable (likely from user input)
-          if (firstArg.type === 'Identifier') {
-            found = node;
-            return;
-          }
-        }
-      }
-    });
-    if (found) {
-      return { line: found.loc.start.line, column: found.loc.start.column };
-    }
-  } catch {
-    // ignore parse errors
+  return detectFirst(content, (node) => {
+    if (node.type !== 'CallExpression') return false;
+    const methodName = calleeMethodName(node);
+    if (!methodName || !DANGEROUS_METHODS.includes(methodName)) return false;
+    const firstArg = node.arguments[0];
+    if (!firstArg) return false;
+    // Dynamic argument, or a bare variable — likely straight from user input.
+    return isDynamicString(firstArg) || firstArg.type === 'Identifier';
+  });
+}
+
+/** The right-hand side of an `x.innerHTML = …` assignment, or null. */
+function innerHtmlAssignment(node: any): any {
+  if (node.type !== 'AssignmentExpression') return null;
+  const prop = node.left?.type === 'MemberExpression' ? node.left.property : null;
+  return prop?.type === 'Identifier' && prop.name === 'innerHTML' ? node.right : null;
+}
+
+/** The argument of `document.write(…)`, or null for any other write. */
+function documentWriteArgument(node: any): any {
+  const callee = node.callee;
+  if (callee.type !== 'MemberExpression') return null;
+  if (callee.property?.type !== 'Identifier' || callee.property.name !== 'write') return null;
+  const obj = callee.object?.type === 'Identifier' ? callee.object.name : '';
+  return obj === 'document' ? node.arguments[0] : null;
+}
+
+/** The argument of `res.send(…)` / `response.send(…)`, or null. */
+function responseSendArgument(node: any): any {
+  const callee = node.callee;
+  if (callee.type !== 'MemberExpression') return null;
+  const objName = callee.object?.type === 'Identifier' ? callee.object.name : '';
+  if ((objName === 'res' || objName === 'response') && callee.property?.name === 'send') {
+    return node.arguments[0];
   }
   return null;
 }
 
+/**
+ * The argument a DOM/response sink would echo back, or null when the node is
+ * not one of those sinks.
+ */
+function xssSinkArgument(node: any): any {
+  if (node.type === 'AssignmentExpression') return innerHtmlAssignment(node);
+  if (node.type !== 'CallExpression') return null;
+  return documentWriteArgument(node) ?? responseSendArgument(node);
+}
+
 // Detect XSS via innerHTML, document.write, res.send with unsanitized user input
 export async function detectXSS(content: string): Promise<{ line: number; column: number } | null> {
-  try {
-    const ast = await parseAST(content);
-    let found: any = null;
-    walk(ast, (node) => {
-      if (found) return;
+  return detectFirst(content, (node) => {
+    const target = xssSinkArgument(node);
+    if (!target) return false;
+    // Unsafe when the echoed value is built from fragments, or is a variable.
+    return isDynamicString(target) || target.type === 'Identifier';
+  });
+}
 
-      // Pattern 1: innerHTML assignment with dynamic content
-      if (node.type === 'AssignmentExpression' || node.type === 'CallExpression') {
-        let target: any = null;
-        if (node.type === 'AssignmentExpression') {
-          if (node.left?.type === 'MemberExpression') {
-            const prop = node.left.property;
-            if (prop.type === 'Identifier' && prop.name === 'innerHTML') {
-              target = node.right;
-            }
-          }
-        } else if (node.type === 'CallExpression') {
-          // document.write(...)
-          const callee = node.callee;
-          if (callee.type === 'MemberExpression' && callee.property.type === 'Identifier' && callee.property.name === 'write') {
-            if (callee.object.type === 'Identifier' && callee.object.name === 'document') {
-              target = node.arguments[0];
-            }
-          }
-          // res.send with raw HTML and dynamic input
-          if (callee.type === 'MemberExpression') {
-            const objName = callee.object?.type === 'Identifier' ? callee.object.name : '';
-            if (objName === 'res' || objName === 'response') {
-              if (callee.property?.type === 'Identifier' && callee.property.name === 'send') {
-                target = node.arguments[0];
-              }
-            }
-          }
-        }
+/** True when a CallExpression targets the official jwt object. */
+function isJwtCall(node: any): boolean {
+  const callee = node.callee;
+  return (
+    callee.type === 'MemberExpression' &&
+    callee.object?.type === 'Identifier' &&
+    (callee.object.name === 'jwt' || callee.object.name === 'JWT')
+  );
+}
 
-        if (target) {
-          // Unsafe if target is template literal with expressions
-          if (target.type === 'TemplateLiteral' && target.expressions.length > 0) {
-            found = node;
-            return;
-          }
-          // Unsafe if binary string concatenation
-          if (target.type === 'BinaryExpression' && target.operator === '+') {
-            const leftString = target.left.type === 'Literal' && typeof target.left.value === 'string' || target.left.type === 'TemplateLiteral';
-            const rightString = target.right.type === 'Literal' && typeof target.right.value === 'string' || target.right.type === 'TemplateLiteral';
-            if (leftString || rightString) {
-              found = node;
-              return;
-            }
-          }
-          // Unsafe if variable (likely user input)
-          if (target.type === 'Identifier') {
-            found = node;
-            return;
-          }
-        }
-      }
-    });
-    if (found) {
-      return { line: found.loc.start.line, column: found.loc.start.column };
+/** Symmetric algorithms the v2 gate rejects for signing. */
+const HMAC_ALGORITHMS = ['HS256', 'HS384', 'HS512'];
+
+/** True when a jwt.sign options argument names a symmetric algorithm. */
+function signsWithHmac(optionsArg: any): boolean {
+  if (optionsArg?.type === 'Literal') return HMAC_ALGORITHMS.includes(optionsArg.value);
+  if (optionsArg?.type !== 'ObjectExpression') return false;
+  for (const prop of optionsArg.properties) {
+    if (prop.type === 'Property' && prop.key?.name === 'algorithm') {
+      if (prop.value.type === 'Literal' && HMAC_ALGORITHMS.includes(prop.value.value)) return true;
     }
-  } catch {
-    // ignore parse errors
   }
-  return null;
+  return false;
+}
+
+/** The `algorithms` array of a jwt options argument, or [] when absent. */
+function declaredAlgorithms(optionsArg: any): any[] {
+  if (optionsArg?.type !== 'ObjectExpression') return [];
+  for (const prop of optionsArg.properties) {
+    if (prop.type === 'Property' && prop.key?.name === 'algorithms') {
+      if (prop.value.type === 'ArrayExpression') return prop.value.elements;
+    }
+  }
+  return [];
+}
+
+/** True when one of the declared algorithm literals equals `value`. */
+function declaresAlgorithm(algorithms: any[], value: string): boolean {
+  return algorithms.some((el: any) => el.type === 'Literal' && el.value === value);
+}
+
+/** What one jwt.* call contributes to the scan. */
+interface JwtScan {
+  /** Immediate finding: HS256 sign, or a verify that does not name RS256. */
+  found: any;
+  /** True when some verify call names RS256. */
+  hasProperVerify: boolean;
+  /** True when sign or decode was used (jwt appears in this file at all). */
+  jwtUsed: boolean;
+  firstSignNode: any;
+  firstDecodeNode: any;
+}
+
+/** Record a jwt.sign call. */
+function inspectJwtSign(node: any, state: JwtScan): void {
+  state.jwtUsed = true;
+  if (!state.firstSignNode) state.firstSignNode = node;
+  if (signsWithHmac(node.arguments[1])) state.found = node;
+}
+
+/**
+ * Record a jwt.verify call. Naming RS256 is proper; anything else is flagged,
+ * and `none` is flagged for the same reason (the caller is told separately
+ * that any non-RS256 verify is a finding).
+ */
+function inspectJwtVerify(node: any, state: JwtScan): void {
+  const algorithms = declaredAlgorithms(node.arguments[2]);
+  if (declaresAlgorithm(algorithms, 'RS256')) state.hasProperVerify = true;
+  else state.found = node;
+}
+
+/** Record a jwt.decode call. */
+function inspectJwtDecode(node: any, state: JwtScan): void {
+  state.jwtUsed = true;
+  if (!state.firstDecodeNode) state.firstDecodeNode = node;
+}
+
+/** Visit one node as a possible `jwt.*` call, updating the scan state. */
+function inspectJwtCall(node: any, state: JwtScan): void {
+  if (state.found || node.type !== 'CallExpression' || !isJwtCall(node)) return;
+  const methodName = calleeMethodName(node);
+  if (methodName === 'sign') inspectJwtSign(node, state);
+  else if (methodName === 'verify') inspectJwtVerify(node, state);
+  else if (methodName === 'decode') inspectJwtDecode(node, state);
+}
+
+/** A fresh scan state: no findings, no jwt usage recorded yet. */
+function newJwtScan(): JwtScan {
+  return { found: null, hasProperVerify: false, jwtUsed: false, firstSignNode: null, firstDecodeNode: null };
+}
+
+/**
+ * When JWT is used but never verified with RS256, flag the earliest usage
+ * node — decode first, then sign, then any jwt call at all.
+ */
+function jwtUnverifiedFallback(state: JwtScan, ast: any): { line: number; column: number } | null {
+  if (!state.jwtUsed || state.hasProperVerify) return null;
+  const node = state.firstDecodeNode ?? state.firstSignNode ?? findJwtCall(ast);
+  return node ? locationOf(node) : null;
 }
 
 // Detect JWT verification issues: sign with HS256, missing verify with RS256, and use of decode
 export async function detectJwtVerification(content: string): Promise<{ line: number; column: number } | null> {
   try {
     const ast = await parseAST(content);
-    let found: any = null; // immediate finding: HS256 sign or non-RS256 verify
-    let hasProperVerify = false; // true if any verify call includes RS256
-    let jwtUsed = false;
-    let firstSignNode: any = null;
-    let firstDecodeNode: any = null;
-
-    walk(ast, (node) => {
-      if (node.type === 'CallExpression') {
-        const callee = node.callee;
-        let methodName: string | null = null;
-        if (callee.type === 'MemberExpression') {
-          if (callee.property.type === 'Identifier') methodName = callee.property.name;
-        } else if (callee.type === 'Identifier') {
-          methodName = callee.name;
-        }
-
-        // Check if this is a jwt.* call
-        const isJwtCall = callee.type === 'MemberExpression' && callee.object?.type === 'Identifier' && (callee.object.name === 'jwt' || callee.object.name === 'JWT');
-
-        if (!isJwtCall) return;
-
-        if (methodName === 'sign') {
-          jwtUsed = true;
-          if (!firstSignNode) firstSignNode = node;
-          const optionsArg = node.arguments[1];
-          if (optionsArg) {
-            if (optionsArg.type === 'ObjectExpression') {
-              for (const prop of optionsArg.properties) {
-                if (prop.type === 'Property' && prop.key?.type === 'Identifier' && prop.key.name === 'algorithm') {
-                  const val = prop.value;
-                  if (val.type === 'Literal' && (val.value === 'HS256' || val.value === 'HS384' || val.value === 'HS512')) {
-                    found = node;
-                    return;
-                  }
-                }
-              }
-            } else if (optionsArg.type === 'Literal') {
-              if (optionsArg.value === 'HS256' || optionsArg.value === 'HS384' || optionsArg.value === 'HS512') {
-                found = node;
-                return;
-              }
-            }
-          }
-        } else if (methodName === 'verify') {
-          const optionsArg = node.arguments[2];
-          let hasRS256 = false;
-          if (optionsArg?.type === 'ObjectExpression') {
-            for (const prop of optionsArg.properties) {
-              if (prop.type === 'Property' && prop.key?.type === 'Identifier' && prop.key.name === 'algorithms') {
-                const val = prop.value;
-                if (val.type === 'ArrayExpression') {
-                  for (const el of val.elements) {
-                    if (el.type === 'Literal' && el.value === 'RS256') {
-                      hasRS256 = true;
-                    }
-                  }
-                }
-              }
-            }
-          }
-          if (hasRS256) {
-            hasProperVerify = true;
-          } else {
-            // Check for 'none' algorithm (critical vulnerability)
-            let hasNone = false;
-            if (optionsArg?.type === 'ObjectExpression') {
-              for (const prop of optionsArg.properties) {
-                if (prop.type === 'Property' && prop.key?.type === 'Identifier' && prop.key.name === 'algorithms') {
-                  const val = prop.value;
-                  if (val.type === 'ArrayExpression') {
-                    for (const el of val.elements) {
-                      if (el.type === 'Literal' && el.value === 'none') {
-                        hasNone = true;
-                      }
-                    }
-                  }
-                }
-              }
-            }
-            if (hasNone) {
-              // 'none' algorithm is a critical vulnerability
-              found = node;
-              return;
-            }
-            // Verify exists but does not specify RS256 -> flag
-            found = node;
-            return;
-          }
-        } else if (methodName === 'decode') {
-          jwtUsed = true;
-          if (!firstDecodeNode) firstDecodeNode = node;
-          // Will be handled later if no proper verify
-        }
-      }
-    });
-
-    // If we already found an immediate issue (HS256 sign or non-RS256 verify), return it.
-    if (found) {
-      return { line: found.loc.start.line, column: found.loc.start.column };
-    }
-
-    // If JWT is used (sign or decode) but no proper verify (RS256) present, flag the earliest usage node.
-    if (jwtUsed && !hasProperVerify) {
-      if (firstDecodeNode) return { line: firstDecodeNode.loc.start.line, column: firstDecodeNode.loc.start.column };
-      if (firstSignNode) return { line: firstSignNode.loc.start.line, column: firstSignNode.loc.start.column };
-      // Fallback: find any jwt-related call
-      const anyJwtNode = findJwtCall(ast);
-      if (anyJwtNode) {
-        return { line: anyJwtNode.loc.start.line, column: anyJwtNode.loc.start.column };
-      }
-    }
-
+    const state = newJwtScan();
+    walk(ast, (node) => inspectJwtCall(node, state));
+    // An immediate issue (HS256 sign, or a verify without RS256) wins.
+    if (state.found) return locationOf(state.found);
+    // Otherwise JWT used but never verified still flags the earliest usage.
+    return jwtUnverifiedFallback(state, ast);
   } catch {
     // ignore parse errors
   }
   return null;
 }
 
+/** The names the jwt library is imported under. */
+const JWT_NAMES = ['jwt', 'JWT'];
+
+/** True when a CallExpression names the jwt library in any position. */
+function isJwtReference(node: any): boolean {
+  const callee = node.callee;
+  if (callee.type !== 'MemberExpression') {
+    return callee.type === 'Identifier' && JWT_NAMES.includes(callee.name);
+  }
+  if (callee.object?.type === 'Identifier' && JWT_NAMES.includes(callee.object.name)) return true;
+  return callee.property?.type === 'Identifier' && JWT_NAMES.includes(callee.property.name);
+}
+
 export function findJwtCall(ast: any): any {
   let found: any = null;
   walk(ast, (node) => {
-    if (found) return;
-    if (node.type === 'CallExpression') {
-      const callee = node.callee;
-      if (callee.type === 'MemberExpression') {
-        const obj = callee.object;
-        if (obj.type === 'Identifier' && (obj.name === 'jwt' || obj.name === 'JWT')) {
-          found = node;
-          return;
-        }
-        if (callee.property?.type === 'Identifier' && (callee.property.name === 'jwt' || callee.property.name === 'JWT')) {
-          found = node;
-          return;
-        }
-      }
-      if (callee.type === 'Identifier' && (callee.name === 'jwt' || callee.name === 'JWT')) {
-        found = node;
-        return;
-      }
-    }
+    if (!found && node.type === 'CallExpression' && isJwtReference(node)) found = node;
   });
   return found;
+}
+
+/** True when a node references req.user, req.userId, or req.user.id. */
+/** True when a member expression reads `req.user` or `req.userId`. */
+function isReqUserMember(object: any, property: any): boolean {
+  if (object?.type !== 'Identifier' || object.name !== 'req') return false;
+  if (property?.type !== 'Identifier') return false;
+  return property.name === 'user' || property.name === 'userId';
+}
+
+/** True when a member expression reads `req.user.<anything>` (nested). */
+function isReqUserProperty(object: any, property: any): boolean {
+  if (object?.type !== 'MemberExpression') return false;
+  if (object.object?.type !== 'Identifier' || object.object.name !== 'req') return false;
+  if (object.property?.type !== 'Identifier' || object.property.name !== 'user') return false;
+  return property?.type === 'Identifier';
+}
+
+function isReqUserRef(node: any): boolean {
+  if (node?.type !== 'MemberExpression') return false;
+  const { object, property } = node;
+  return isReqUserMember(object, property) || isReqUserProperty(object, property);
+}
+
+/** True when the function body mentions the request object (req, ctx, request). */
+function usesRequestObject(funcNode: any): boolean {
+  let uses = false;
+  walk(funcNode, (n: any) => {
+    if (n.type === 'Identifier' && (n.name === 'req' || n.name === 'ctx' || n.name === 'request')) {
+      uses = true;
+    }
+  });
+  return uses;
+}
+
+/** True when `where.userId` inside the options argument is a req.user reference. */
+function optionsWhereTiesToUser(optionsArg: any): boolean {
+  if (optionsArg?.type !== 'ObjectExpression') return false;
+  for (const prop of optionsArg.properties) {
+    if (prop.type !== 'Property' || prop.key?.name !== 'where') continue;
+    if (prop.value?.type !== 'ObjectExpression') continue;
+    for (const inner of prop.value.properties) {
+      if (inner.type === 'Property' && inner.key?.name === 'userId' && isReqUserRef(inner.value)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True when the first argument ties the query to the caller: a `userId` that is
+ * a req.user reference, or SQL that already binds the caller's id.
+ */
+function firstArgTiesToUser(firstArg: any): boolean {
+  if (firstArg?.type === 'ObjectExpression') {
+    for (const prop of firstArg.properties) {
+      if (prop.type === 'Property' && prop.key?.name === 'userId' && isReqUserRef(prop.value)) return true;
+    }
+    return false;
+  }
+  if (firstArg?.type === 'Literal' && typeof firstArg.value === 'string') {
+    return firstArg.value.includes('user_id') && (firstArg.value.includes('$req') || firstArg.value.includes('?'));
+  }
+  return false;
+}
+
+/** True when the query call already scopes its result to the requesting user. */
+function hasUserIdFilter(callNode: any, methodName: string): boolean {
+  if (methodName === 'findById' || methodName === 'findByPrimary') {
+    // The options argument carries the where clause.
+    return callNode.arguments.length >= 2 && optionsWhereTiesToUser(callNode.arguments[1]);
+  }
+  if (callNode.arguments.length === 0) return false;
+  return firstArgTiesToUser(callNode.arguments[0]);
+}
+
+/** Data-access method names whose result must be scoped to the caller. */
+const DATA_ACCESS_METHODS = ['findById', 'findOne', 'find', 'query', 'select', 'findByPrimary'];
+
+/**
+ * Method name of a data-access call.
+ *
+ * NOTE (pre-existing, preserved): a bare call resolves its name from the call
+ * node, which has none, so only member-expression calls are ever matched.
+ * Widening this changes what the IDOR dimension reports and needs its own
+ * review — it is called out here rather than changed silently.
+ */
+function idorMethodName(node: any): string | null {
+  const callee = node.callee;
+  if (callee.type === 'MemberExpression') {
+    return callee.property.type === 'Identifier' ? callee.property.name : null;
+  }
+  return node.name ?? null;
+}
+
+/** Every handler-shaped function in the file. */
+function collectFunctions(ast: any): any[] {
+  const functions: any[] = [];
+  walk(ast, (node: any) => {
+    const isVarFn = node.type === 'VariableDeclarator' && node.init?.type === 'FunctionExpression';
+    if (node.type === 'FunctionDeclaration' || isVarFn || node.type === 'ArrowFunctionExpression') {
+      functions.push(node);
+    }
+  });
+  return functions;
+}
+
+/** The first data-access call inside one handler that is not scoped to the caller. */
+function unguardedAccessIn(funcNode: any): any {
+  let localFound: any = null;
+  walk(funcNode, (n: any) => {
+    if (localFound || n.type !== 'CallExpression') return;
+    const methodName = idorMethodName(n);
+    if (!methodName || !DATA_ACCESS_METHODS.includes(methodName)) return;
+    if (!hasUserIdFilter(n, methodName)) localFound = n;
+  });
+  return localFound;
 }
 
 // Detect IDOR (Broken Access Control): missing ownership checks on data access
 export async function detectIDOR(content: string): Promise<{ line: number; column: number } | null> {
   try {
     const ast = await parseAST(content);
-    let found: any = null;
-
-    // Helper: check if a node references req.user, req.userId, or req.user.id
-    const isReqUserRef = (node: any): boolean => {
-      if (!node) return false;
-      if (node.type === 'MemberExpression') {
-        // req.user or req.userId
-        if (node.object?.type === 'Identifier' && node.object.name === 'req' && node.property?.type === 'Identifier' && (node.property.name === 'user' || node.property.name === 'userId')) {
-          return true;
-        }
-        // req.user.id (nested)
-        if (node.object?.type === 'MemberExpression' && node.object.object?.type === 'Identifier' && node.object.object.name === 'req' && node.object.property?.type === 'Identifier' && node.object.property.name === 'user' && node.property?.type === 'Identifier') {
-          return true;
-        }
-      }
-      return false;
-    };
-
-    // Determine if a function uses request object (req, ctx, request)
-    const usesRequestObject = (funcNode: any): boolean => {
-      let uses = false;
-      walk(funcNode, (n: any) => {
-        if (n.type === 'Identifier' && (n.name === 'req' || n.name === 'ctx' || n.name === 'request')) {
-          uses = true;
-        }
-      });
-      return uses;
-    };
-
-    // For a given query call node, determine if it has a userId filter from req.user
-    const hasUserIdFilter = (callNode: any, methodName: string): boolean => {
-      const args = callNode.arguments;
-      if (methodName === 'findById' || methodName === 'findByPrimary') {
-        // Look at second argument (options) for where clause containing userId from req.user
-        if (args.length >= 2) {
-          const optionsArg = args[1];
-          if (optionsArg.type === 'ObjectExpression') {
-            for (const prop of optionsArg.properties) {
-              if (prop.type === 'Property' && prop.key?.type === 'Identifier' && prop.key.name === 'where') {
-                const whereVal = prop.value;
-                if (whereVal.type === 'ObjectExpression') {
-                  for (const innerProp of whereVal.properties) {
-                    if (innerProp.type === 'Property' && innerProp.key?.type === 'Identifier' && innerProp.key.name === 'userId') {
-                      if (isReqUserRef(innerProp.value)) {
-                        return true;
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-        return false;
-      } else {
-        // For findOne, find, query, select: examine first argument
-        if (args.length > 0) {
-          const firstArg = args[0];
-          if (firstArg.type === 'ObjectExpression') {
-            for (const prop of firstArg.properties) {
-              if (prop.type === 'Property' && prop.key?.type === 'Identifier' && prop.key.name === 'userId') {
-                if (isReqUserRef(prop.value)) {
-                  return true;
-                }
-              }
-            }
-          } else if (firstArg.type === 'Literal' && typeof firstArg.value === 'string') {
-            const sql = firstArg.value;
-            if (sql.includes('user_id') && (sql.includes('$req') || sql.includes('?'))) {
-              return true;
-            }
-          }
-        }
-        return false;
-      }
-    };
-
-    // Collect candidate functions (handlers)
-    const functions: any[] = [];
-    walk(ast, (node: any) => {
-      if (node.type === 'FunctionDeclaration' || node.type === 'VariableDeclarator' && node.init?.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
-        functions.push(node);
-      }
-    });
-
-    for (const func of functions) {
+    // Report the first handler that reads data without tying it to the caller.
+    for (const func of collectFunctions(ast)) {
       if (!usesRequestObject(func)) continue;
-
-      // Walk the function to find query calls
-      let localFound: any = null;
-      walk(func, (n: any) => {
-        if (localFound) return;
-        if (n.type === 'CallExpression') {
-          const callee = n.callee;
-          let methodName: string | null = null;
-          if (callee.type === 'MemberExpression') {
-            if (callee.property.type === 'Identifier') methodName = callee.property.name;
-          } else if (callee.type === 'Identifier') {
-            methodName = n.name;
-          }
-
-          const methods = ['findById', 'findOne', 'find', 'query', 'select', 'findByPrimary'];
-          if (methods.includes(methodName || '')) {
-            if (!hasUserIdFilter(n, methodName!)) {
-              localFound = n;
-            }
-          }
-        }
-      });
-      if (localFound) {
-        found = localFound;
-        break;
-      }
-    }
-
-    if (found) {
-      return { line: found.loc.start.line, column: found.loc.start.column };
+      const unguarded = unguardedAccessIn(func);
+      if (unguarded) return locationOf(unguarded);
     }
   } catch {
     // ignore parse errors

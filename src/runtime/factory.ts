@@ -27,6 +27,7 @@ import { detectProjectProfile, writeProjectProfile } from '../project-profile.js
 // which breaks the `--mode json` contract. The shared logger writes to stderr
 // and is gated at `warn`, so the startup notice is silent by default.
 import { logger } from '../logger.js';
+import { bootMark } from '../utils/boot-mark.js';
 
 /**
  * Detect the project profile and record it (never fatal).
@@ -39,6 +40,7 @@ async function detectAndWriteProfile(cwd: string): Promise<void> {
   try {
     const profile = await detectProjectProfile(cwd);
     await writeProjectProfile(profile);
+    bootMark('after-writeProjectProfile');
     logger.info('Project profile detected', {
       size: profile.size,
       risk: profile.risk,
@@ -113,16 +115,23 @@ export function createRuntimeFactory(): CreateAgentSessionRuntimeFactory {
   return async (options) => {
     const { cwd, agentDir, sessionManager, sessionStartEvent } = options;
 
+    bootMark('factory-start');
+
     // 1. Detect and record the project profile (for the quality thresholds).
     await detectAndWriteProfile(cwd);
+    bootMark('after-detectAndWriteProfile');
 
     // Deferred import to avoid circular dependency with extensions registry.
     const { registerAllAddon } = await import('../index.js');
+    bootMark('after-import-index');
     const { tools, extensions: addonExtensions } = registerAllAddon(cwd);
+    bootMark('after-registerAllAddon');
     const servicesOptions = buildServicesOptions(cwd, agentDir, addonExtensions);
     const services = await createAgentSessionServices(servicesOptions);
+    bootMark('after-createAgentSessionServices');
     const sessionOptions = buildSessionOptions(services, sessionManager, sessionStartEvent, tools);
     const result: CreateAgentSessionResult = await createAgentSessionFromServices(sessionOptions);
+    bootMark('after-createAgentSessionFromServices');
 
     return assembleRuntime(result, services);
   };

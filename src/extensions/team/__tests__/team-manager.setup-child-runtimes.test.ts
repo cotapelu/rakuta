@@ -32,15 +32,16 @@ describe('AgentTeam setupChildRuntimes edge cases', () => {
     ).rejects.toThrow('agentCwd is undefined for role agent-1');
   });
 
-  it('throws when createRuntime factory fails', async () => {
+  it('throws when newSession fails', async () => {
     const agentRuntime = createMockRuntime();
     team.registerRuntime(agentRuntime, 'agent-2');
 
+    // Mock parentRuntime.newSession to throw
+    parentRuntime.newSession = vi.fn().mockRejectedValue(new Error('newSession failed'));
+
     await expect(
-      team.setupChildRuntimes(parentRuntime, '/tmp', {
-        createRuntime: async () => { throw new Error('runtime creation failed'); }
-      })
-    ).rejects.toThrow('runtime creation failed');
+      team.setupChildRuntimes(parentRuntime, '/tmp')
+    ).rejects.toThrow('newSession failed');
   });
 
   it('throws after team disposed', async () => {

@@ -2,8 +2,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 // import type { Static } from "typebox"; // unused
 import * as fs from "fs";
-import { join, dirname } from "path";
-import { fileURLToPath } from "url";
+import * as skillsDir from "./skill-reader/skills-dir.js";
 
 // ============================================================================
 // 1. COMMANDS REGISTRY (Dynamic imports)
@@ -91,13 +90,16 @@ if (process.env.COVERAGE_TEST === 'true') {
 // 2.5. HELPER FUNCTIONS FOR DYNAMIC SKILL DISCOVERY
 // ============================================================================
 
-// Get __dirname equivalent in ESM
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
+/**
+ * Skills directory, resolved by the module that owns the layout.
+ *
+ * `vp pack` flattens this module to the root of `dist/`, so the skills sit
+ * deeper than any `join(__dirname, ...)` guess. `skills-dir.ts` owns that layout
+ * for both readers, so the dynamic skill list and `read_skill` never resolve
+ * two different directories.
+ */
 function getSkillsDir(): string {
-  // Skills are located in a subfolder named 'skill-reader'
-  return join(__dirname, 'skill-reader', 'skills');
+  return skillsDir.getSkillsDir();
 }
 
 function getAvailableSkills(): string[] {

@@ -95,33 +95,32 @@ const EXCLUDE_DIRS = new Set(['node_modules', 'dist', 'coverage', 'llm-context',
 const EXCLUDE_EXTS = ['.test.ts', '.spec.ts', '.d.ts', '.test.js', '.spec.js', '.d.js'];
 const AUDIT_TIMEOUT_MS = 30000;
 const FIX_TIME_MAP: Record<string, number> = { P0: 5, P1: 3, P2: 1, P3: 0.5 };
+const SOURCE_EXTS = ['.ts', '.tsx', '.js', '.jsx'];
+
+/** Recursively collect auditable source paths relative to the project root. */
+async function walkDir(dir: string, relDir: string, out: string[]): Promise<void> {
+  const entries = await fsp.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (EXCLUDE_DIRS.has(entry.name)) continue;
+    const fullPath = join(dir, entry.name);
+    const relPath = join(relDir, entry.name);
+    if (entry.isDirectory()) {
+      await walkDir(fullPath, relPath, out);
+      continue;
+    }
+    const ext = entry.name.slice(entry.name.lastIndexOf('.'));
+    if (!SOURCE_EXTS.includes(ext)) continue;
+    if (EXCLUDE_EXTS.some(suffix => entry.name.endsWith(suffix))) continue;
+    out.push(relPath);
+  }
+}
 
 async function discoverSourceFiles(cwd: string): Promise<string[]> {
   const files: string[] = [];
-
-  async function walkDir(dir: string, relDir: string): Promise<void> {
-    const entries = await fsp.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (EXCLUDE_DIRS.has(entry.name)) continue;
-      const fullPath = join(dir, entry.name);
-      const relPath = join(relDir, entry.name);
-      if (entry.isDirectory()) {
-        await walkDir(fullPath, relPath);
-      } else {
-        const filename = entry.name;
-        const ext = filename.slice(filename.lastIndexOf('.'));
-        if (['.ts', '.tsx', '.js', '.jsx'].includes(ext)) {
-          if (EXCLUDE_EXTS.some(suffix => filename.endsWith(suffix))) continue;
-          files.push(relPath);
-        }
-      }
-    }
-  }
-
   const srcDir = join(cwd, 'src');
   try {
     await fsp.access(srcDir);
-    await walkDir(srcDir, 'src');
+    await walkDir(srcDir, 'src', files);
   } catch {
     // No src directory
   }
@@ -143,55 +142,71 @@ function createDimensionAudits() {
   ];
 }
 
+/** The size the checklist score is normalised against. */
+const DIMENSION_COUNT = createDimensionAudits().length;
+
+/** Run one dimension, recording its issues into the aggregates. */
+async function recordDimension(
+  dim: { name: string; fn: any },
+  cwd: string,
+  files: string[],
+  dimensions: AuditReport['dimensions'],
+  allIssues: AuditIssue[],
+  checklist: Record<string, boolean>,
+): Promise<void> {
+  let issues: AuditIssue[] = [];
+  try {
+    issues = await dim.fn(cwd, files);
+  } catch (e) {
+    process.stderr.write(`Audit error in ${dim.name}: ${String(e)}\n`);
+  }
+  allIssues.push(...issues);
+  dimensions.push({ name: dim.name, issues, passed: issues.length === 0 });
+  checklist[dim.name] = issues.length === 0;
+}
+
 async function runDimensionAudits(cwd: string, files: string[], startTime: number): Promise<{ dimensions: AuditReport['dimensions']; allIssues: AuditIssue[]; checklist: Record<string, boolean> }> {
-  const dimensionAudits = createDimensionAudits();
   const dimensions: AuditReport['dimensions'] = [];
   const allIssues: AuditIssue[] = [];
   const checklist: Record<string, boolean> = {};
 
-  for (const dim of dimensionAudits) {
+  for (const dim of createDimensionAudits()) {
     if (Date.now() - startTime > AUDIT_TIMEOUT_MS) {
       process.stderr.write(`Audit timed out after ${AUDIT_TIMEOUT_MS}ms` + "\n");
       break;
     }
-    let issues: AuditIssue[] = [];
-    try {
-      issues = await dim.fn(cwd, files);
-    } catch (e) {
-      process.stderr.write(`Audit error in ${dim.name}: ${String(e)}\n`);
-    }
-    allIssues.push(...issues);
-    dimensions.push({ name: dim.name, issues, passed: issues.length === 0 });
-    checklist[dim.name] = issues.length === 0;
+    await recordDimension(dim, cwd, files, dimensions, allIssues, checklist);
   }
   return { dimensions, allIssues, checklist };
 }
 
-function computeSummary(allIssues: AuditIssue[], checklist: Record<string, boolean>, dimensionCount: number): AuditReport['summary'] {
-  const severityCounts = {
-    CRITICAL: allIssues.filter(i => i.severity === 'CRITICAL').length,
-    HIGH: allIssues.filter(i => i.severity === 'HIGH').length,
-    MEDIUM: allIssues.filter(i => i.severity === 'MEDIUM').length,
-    LOW: allIssues.filter(i => i.severity === 'LOW').length,
-  };
+/** How many issues an audit found at each severity. */
+function countBySeverity(allIssues: AuditIssue[]): Record<'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW', number> {
+  const count = (severity: string) => allIssues.filter(i => i.severity === severity).length;
+  return { CRITICAL: count('CRITICAL'), HIGH: count('HIGH'), MEDIUM: count('MEDIUM'), LOW: count('LOW') };
+}
 
-  const overallRisk = severityCounts.CRITICAL > 0 ? "CRITICAL" :
-                      severityCounts.HIGH >= 3 ? "HIGH" :
-                      severityCounts.HIGH > 0 ? "MEDIUM" : "LOW";
+/** The single headline risk level a set of counts adds up to. */
+function overallRiskFrom(counts: Record<'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW', number>): AuditReport['summary']['overallRisk'] {
+  if (counts.CRITICAL > 0) return "CRITICAL";
+  if (counts.HIGH >= 3) return "HIGH";
+  return counts.HIGH > 0 ? "MEDIUM" : "LOW";
+}
+
+function computeSummary(allIssues: AuditIssue[], checklist: Record<string, boolean>, dimensionCount: number): AuditReport['summary'] {
+  const severityCounts = countBySeverity(allIssues);
 
   const checklistScore = Object.values(checklist).filter(v => v).length / dimensionCount * 100;
-  const passChecklist = checklistScore >= 90;
-
   const estimatedFixTimeDays = allIssues.reduce((sum, i) => sum + (FIX_TIME_MAP[i.priority] || 1), 0);
 
   return {
-    overallRisk,
+    overallRisk: overallRiskFrom(severityCounts),
     criticalCount: severityCounts.CRITICAL,
     highCount: severityCounts.HIGH,
     mediumCount: severityCounts.MEDIUM,
     lowCount: severityCounts.LOW,
     estimatedFixTimeDays: Math.ceil(estimatedFixTimeDays),
-    passChecklist,
+    passChecklist: checklistScore >= 90,
     checklistScore: Math.round(checklistScore)
   };
 }
@@ -231,95 +246,149 @@ function generateRecommendations(severityCounts: { CRITICAL: number; HIGH: numbe
   return recommendations;
 }
 
-function formatAuditReport(report: AuditReport, compliance: AuditReport['compliance'], observability: AuditReport['observabilityGaps']): string {
-  const lines: string[] = [
+/** The report heading, carrying the executive summary. */
+function reportHeaderLines(report: AuditReport): string[] {
+  const s = report.summary;
+  return [
     "# SYSTEM AUDIT REPORT",
     "=".repeat(50),
     "",
     "## Executive Summary",
-    `- Overall Risk: ${report.summary.overallRisk}`,
-    `- Critical Issues: ${report.summary.criticalCount}`,
-    `- High Issues: ${report.summary.highCount}`,
-    `- Medium Issues: ${report.summary.mediumCount}`,
-    `- Low Issues: ${report.summary.lowCount}`,
-    `- Estimated Fix Time: ${report.summary.estimatedFixTimeDays} days`,
-    `- Checklist Pass: ${report.summary.passChecklist ? '✅' : '❌'} (${report.summary.checklistScore}%)`,
+    `- Overall Risk: ${s.overallRisk}`,
+    `- Critical Issues: ${s.criticalCount}`,
+    `- High Issues: ${s.highCount}`,
+    `- Medium Issues: ${s.mediumCount}`,
+    `- Low Issues: ${s.lowCount}`,
+    `- Estimated Fix Time: ${s.estimatedFixTimeDays} days`,
+    `- Checklist Pass: ${s.passChecklist ? '✅' : '❌'} (${s.checklistScore}%)`,
     "",
     "## Detailed Findings",
-    "-".repeat(50)
+    "-".repeat(50),
   ];
+}
 
-  for (const dim of report.dimensions) {
+/** One finding, in the severity / location / exploit / fix shape. */
+function issueLines(issue: AuditIssue): string[] {
+  const lines = [
+    `\n[${issue.severity}] **${issue.severity}** ${issue.location}`,
+    `   - Exploit: ${issue.exploit}`,
+    `   - Impact: ${issue.impact}`,
+    `   - Root Cause: ${issue.rootCause}`,
+    `   - Fix: ${issue.fix}`,
+  ];
+  if (issue.testCase) lines.push(`   - Test Case: ${issue.testCase}`);
+  lines.push(`   - Priority: ${issue.priority}`);
+  return lines;
+}
+
+/** The detailed findings section: one block per dimension. */
+function dimensionLines(dimensions: AuditReport['dimensions']): string[] {
+  const lines: string[] = [];
+  for (const dim of dimensions) {
     if (dim.issues.length === 0) {
       lines.push(`[OK] **${dim.name}**: No issues found.`);
-    } else {
-      lines.push(`\n### ${dim.name} (${dim.issues.length} issues)`);
-      for (const issue of dim.issues) {
-        lines.push(`\n[${issue.severity}] **${issue.severity}** ${issue.location}`);
-        lines.push(`   - Exploit: ${issue.exploit}`);
-        lines.push(`   - Impact: ${issue.impact}`);
-        lines.push(`   - Root Cause: ${issue.rootCause}`);
-        lines.push(`   - Fix: ${issue.fix}`);
-        if (issue.testCase) {
-          lines.push(`   - Test Case: ${issue.testCase}`);
-        }
-        lines.push(`   - Priority: ${issue.priority}`);
-      }
+      continue;
     }
+    lines.push(`\n### ${dim.name} (${dim.issues.length} issues)`);
+    for (const issue of dim.issues) lines.push(...issueLines(issue));
   }
+  return lines;
+}
 
-  lines.push("\n## Compliance Check");
-  lines.push(`- [${compliance.gdpr === 'compliant' ? 'x' : ' '}] GDPR: ${compliance.gdpr}`);
-  lines.push(`- [${compliance.pciDss === 'compliant' ? 'x' : ' '}] PCI-DSS: ${compliance.pciDss}`);
-  lines.push(`- [${compliance.soc2 === 'compliant' ? 'x' : ' '}] SOC2: ${compliance.soc2}`);
+/** The compliance checklist section. */
+function complianceLines(compliance: AuditReport['compliance']): string[] {
+  return [
+    "\n## Compliance Check",
+    `- [${compliance.gdpr === 'compliant' ? 'x' : ' '}] GDPR: ${compliance.gdpr}`,
+    `- [${compliance.pciDss === 'compliant' ? 'x' : ' '}] PCI-DSS: ${compliance.pciDss}`,
+    `- [${compliance.soc2 === 'compliant' ? 'x' : ' '}] SOC2: ${compliance.soc2}`,
+  ];
+}
 
-  if (observability.missingLogs.length || observability.missingMetrics.length || observability.missingAlerts.length) {
-    lines.push("\n## Observability Gaps");
-    if (observability.missingLogs.length) lines.push(`- Missing logs: ${observability.missingLogs.join(', ')}`);
-    if (observability.missingMetrics.length) lines.push(`- Missing metrics: ${observability.missingMetrics.join(', ')}`);
-    if (observability.missingAlerts.length) lines.push(`- Missing alerts: ${observability.missingAlerts.join(', ')}`);
-  }
+/** The observability gaps section, or nothing when there are no gaps. */
+function observabilityLines(gaps: AuditReport['observabilityGaps']): string[] {
+  const lines: string[] = [];
+  if (!gaps.missingLogs.length && !gaps.missingMetrics.length && !gaps.missingAlerts.length) return lines;
+  lines.push("\n## Observability Gaps");
+  if (gaps.missingLogs.length) lines.push(`- Missing logs: ${gaps.missingLogs.join(', ')}`);
+  if (gaps.missingMetrics.length) lines.push(`- Missing metrics: ${gaps.missingMetrics.join(', ')}`);
+  if (gaps.missingAlerts.length) lines.push(`- Missing alerts: ${gaps.missingAlerts.join(', ')}`);
+  return lines;
+}
 
-  lines.push("\n## Recommendations (Prioritized)");
-  for (const rec of report.recommendations) {
-    lines.push(`- **[${rec.priority}]** ${rec.action}`);
-  }
+/** The prioritized recommendations and the sign-off block. */
+function closingLines(report: AuditReport): string[] {
+  const lines = ["\n## Recommendations (Prioritized)"];
+  for (const rec of report.recommendations) lines.push(`- **[${rec.priority}]** ${rec.action}`);
+  lines.push("\n## Sign-off", "- [ ] Security Team", "- [ ] SRE Team", "- [ ] Tech Lead");
+  return lines;
+}
 
-  lines.push("\n## Sign-off");
-  lines.push("- [ ] Security Team");
-  lines.push("- [ ] SRE Team");
-  lines.push("- [ ] Tech Lead");
+function formatAuditReport(report: AuditReport, compliance: AuditReport['compliance'], observability: AuditReport['observabilityGaps']): string {
+  return [
+    ...reportHeaderLines(report),
+    ...dimensionLines(report.dimensions),
+    ...complianceLines(compliance),
+    ...observabilityLines(observability),
+    ...closingLines(report),
+  ].join("\n");
+}
 
-  return lines.join("\n");
+/** The files to audit, or null when there is nothing to audit. */
+async function auditSources(cwd: string): Promise<string[] | null> {
+  const files = await discoverSourceFiles(cwd);
+  return files.length === 0 ? null : files;
+}
+
+/** The report plus the sections rendered beside it. */
+interface AssembledReport {
+  report: AuditReport;
+  compliance: AuditReport['compliance'];
+  observability: AuditReport['observabilityGaps'];
+}
+
+/** The full AuditReport from findings already counted against each category. */
+function reportOf(
+  compliance: AuditReport['compliance'],
+  observability: AuditReport['observabilityGaps'],
+  dimensions: AuditReport['dimensions'],
+  allIssues: AuditIssue[],
+  checklist: Record<string, boolean>,
+): AuditReport {
+  return {
+    summary: computeSummary(allIssues, checklist, DIMENSION_COUNT),
+    dimensions,
+    compliance,
+    observabilityGaps: observability,
+    recommendations: generateRecommendations(countBySeverity(allIssues)),
+    rawChecklist: checklist,
+  };
+}
+
+/** Assemble the report and the two sections rendered beside it. */
+function buildAuditReport(
+  files: string[],
+  dimensions: AuditReport['dimensions'],
+  allIssues: AuditIssue[],
+  checklist: Record<string, boolean>,
+): AssembledReport {
+  const compliance = computeCompliance(files);
+  const observability = computeObservabilityGaps(dimensions);
+  const report = reportOf(compliance, observability, dimensions, allIssues, checklist);
+  return { compliance, observability, report };
 }
 
 export async function execute(params: { includeTests?: boolean }, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
   const startTime = Date.now();
 
-  const files = await discoverSourceFiles(cwd);
-  if (files.length === 0) {
-    return { content: [{ type: "text", text: "❌ Audit: No source files found." }], isError: true };
-  }
+  const files = await auditSources(cwd);
+  if (!files) return { content: [{ type: "text", text: "❌ Audit: No source files found." }], isError: true };
 
   const { dimensions, allIssues, checklist } = await runDimensionAudits(cwd, files, startTime);
+  const { report, compliance, observability } = buildAuditReport(files, dimensions, allIssues, checklist);
 
-  const summary = computeSummary(allIssues, checklist, createDimensionAudits().length);
-  const compliance = computeCompliance(files);
-  const observability = computeObservabilityGaps(dimensions);
-
-  const severityCounts = {
-    CRITICAL: allIssues.filter(i => i.severity === 'CRITICAL').length,
-    HIGH: allIssues.filter(i => i.severity === 'HIGH').length,
-    MEDIUM: allIssues.filter(i => i.severity === 'MEDIUM').length,
-    LOW: allIssues.filter(i => i.severity === 'LOW').length,
-  };
-  const recommendations = generateRecommendations(severityCounts);
-
-  const report: AuditReport = { summary, dimensions, compliance, observabilityGaps: observability, recommendations, rawChecklist: checklist };
-  const text = formatAuditReport(report, compliance, observability);
-
-  return { content: [{ type: "text" as const, text }], report, isError: false };
+  return { content: [{ type: "text" as const, text: formatAuditReport(report, compliance, observability) }], report, isError: false };
 }
 
 

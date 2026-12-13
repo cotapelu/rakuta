@@ -287,6 +287,26 @@ export class PluginLoader {
     };
   }
 
+  /**
+   * Tag a capability's own details with its id, without disturbing an array
+   * (array details are a list the caller built, not a bag to extend).
+   */
+  private tagCapabilityDetails(result: AgentToolResult<unknown>, capabilityId: string): unknown {
+    return result.details && typeof result.details === 'object' && !Array.isArray(result.details)
+      ? { ...result.details, capabilityId }
+      : { capabilityId };
+  }
+
+  /** The failed-call result: the message the model reads, plus the raw cause. */
+  private capabilityFailure(capabilityId: string, error: unknown): AgentToolResult<unknown> {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      content: [{ type: "text" as const, text: `❌ ${capabilityId} error: ${message}` }],
+      details: { error: message, capabilityId },
+      isError: true
+    };
+  }
+
   private createExecuteHandler(
     capabilityId: string,
     executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>
@@ -294,24 +314,15 @@ export class PluginLoader {
     return async (
       toolCallId: string,
       params: Record<string, unknown>,
-      signal: AbortSignal | null | undefined,
+      _signal: AbortSignal | null | undefined,
       onUpdate: ((data: unknown) => void) | null | undefined,
       ctx: ExtensionContext
     ): Promise<AgentToolResult<unknown>> => {
       try {
         const result = await executeFn(params, ctx);
-        return {
-          ...result,
-          details: result.details && typeof result.details === 'object' && !Array.isArray(result.details)
-            ? { ...result.details, capabilityId }
-            : { capabilityId }
-        };
+        return { ...result, details: this.tagCapabilityDetails(result, capabilityId) };
       } catch (error: unknown) {
-        return {
-          content: [{ type: "text" as const, text: `❌ ${capabilityId} error: ${error instanceof Error ? error.message : String(error)}` }],
-          details: { error: error instanceof Error ? error.message : String(error), capabilityId },
-          isError: true
-        };
+        return this.capabilityFailure(capabilityId, error);
       }
     };
   }
@@ -358,6 +369,30 @@ export class PluginLoader {
     });
   }
 
+  /**
+   * Load a newly-discovered plugin, waiting for its manifest with exponential
+   * backoff: an editor that saves by write-to-temp-then-rename makes the folder
+   * visible before the manifest lands, and a single check would report a plugin
+   * that is in fact on its way.
+   */
+  private loadNewPluginWithRetry(pluginFolder: string, manifestPath: string): void {
+    let retries = 0;
+    const maxRetries = 5;
+    const tryLoad = () => {
+      if (existsSync(manifestPath)) {
+        this.loadPlugin(pluginFolder).catch(err => {
+          log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
+        });
+      } else if (retries < maxRetries) {
+        retries++;
+        setTimeout(tryLoad, 200 * Math.pow(2, retries));
+      } else {
+        log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
+      }
+    };
+    tryLoad();
+  }
+
   private scheduleNewPluginLoad(pluginFolder: string): void {
     // Clear any pending load for this plugin
     const existing = this.newPluginTimers.get(pluginFolder);
@@ -367,25 +402,8 @@ export class PluginLoader {
 
     const timer = setTimeout(() => {
       this.newPluginTimers.delete(pluginFolder);
-      const pluginPath = join(this.options.pluginsDir, pluginFolder);
-      const manifestPath = join(pluginPath, MANIFEST_FILENAME);
-
-      // Retry with exponential backoff if manifest not found yet
-      let retries = 0;
-      const maxRetries = 5;
-      const tryLoad = () => {
-        if (existsSync(manifestPath)) {
-          this.loadPlugin(pluginFolder).catch(err => {
-            log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
-          });
-        } else if (retries < maxRetries) {
-          retries++;
-          setTimeout(tryLoad, 200 * Math.pow(2, retries));
-        } else {
-          log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
-        }
-      };
-      tryLoad();
+      const manifestPath = join(join(this.options.pluginsDir, pluginFolder), MANIFEST_FILENAME);
+      this.loadNewPluginWithRetry(pluginFolder, manifestPath);
     }, 500); // 500ms debounce allows file system operations to complete
 
     this.newPluginTimers.set(pluginFolder, timer);

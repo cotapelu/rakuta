@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { shutdownWorker } from '../../utils/worker-cleanup.js';
+import { firstExistingFile } from '../../utils/asset-path.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ChildConfig, ChildInfo, ChildStatus, ChildType, ParentToChildMessage, ParentConfig } from './types.js';
@@ -75,9 +76,24 @@ export class MultiAgentRuntime {
     };
   }
 
+  /**
+   * Every path the child worker script can live in, across build layouts.
+   *
+   * `vp pack` flattens this module into a chunk at the root of `dist/`, so the
+   * worker bundled at `dist/tools/multi-agent/worker/child-worker.js` is one
+   * segment deeper than `join(__dirname, 'worker', 'child-worker.js')` computes.
+   */
+  private workerCandidates(): string[] {
+    return [
+      path.join(__dirname, 'worker', 'child-worker.js'),
+      path.join(__dirname, 'tools', 'multi-agent', 'worker', 'child-worker.js'),
+    ];
+  }
+
   /** Create the worker thread that runs the child agent. */
   private createWorker(childId: string, config: ChildConfig, params: SpawnChildParams): Worker {
-    const workerPath = path.join(__dirname, 'worker', 'child-worker.js');
+    const workerPath = firstExistingFile(this.workerCandidates())
+      ?? path.join(__dirname, 'worker', 'child-worker.js');
     return new Worker(workerPath, {
       workerData: {
         childId,

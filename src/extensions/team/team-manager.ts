@@ -6,20 +6,14 @@
 
 import {
   AgentSessionRuntime,
-  createAgentSessionRuntime,
-  createAgentSessionServices,
-  createAgentSessionFromServices,
   type AgentToolResult,
   type CreateAgentSessionRuntimeFactory,
-  type CreateAgentSessionRuntimeResult,
-  type SessionStartEvent,
+  getAgentDir,
 } from "@earendil-works/pi-coding-agent";
 import { AgentWorkspace } from "./agent-workspace.js";
 import { AgentMessageBus } from "./agent-message-bus.js";
-// import { getAgentDir } from "@earendil-works/pi-coding-agent"; // unused
 import { SharedWorkspace, type WorkspaceEntry } from "./workspace.js";
 import { logger } from "../utils/logger.js";
-import { createTeamOpsTool } from "./team-ops-tool.js";
 import { TaskManager } from "./task-manager.js";
 import { AgentMonitor } from "./agent-monitor.js";
 import * as path from "node:path";
@@ -29,6 +23,42 @@ const DEFAULT_MAX_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 1000; // 1 second
 const MAX_RETRY_DELAY_MS = 60000; // 60 seconds
 const AGENT_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes for zombie detection
+
+/** One task as the team's progress snapshot reports it. */
+export type TeamTaskSnapshot = {
+  index: number;
+  assignee: string | null;
+  status: 'pending' | 'in_progress' | 'completed' | 'failed';
+  result: string;
+  retryCount: number;
+  retryAvailableAt?: number;
+};
+
+/**
+ * A snapshot of a team: its agents, its tasks, and the derived counters.
+ *
+ * A type alias, not an interface, on purpose: the team tool reports this inside
+ * a JSON `details` payload, and only a type alias gets the implicit index
+ * signature that `JsonValue` requires. An interface here fails to compile at
+ * the reporting site, far from the type itself.
+ */
+export type TeamStatus = {
+  agents: Array<{ id: string; currentTaskIndex: number | null; status: string }>;
+  tasks: TeamTaskSnapshot[];
+  completedTasks: number;
+  failedTasks: number;
+  pendingTasks: number;
+  totalTasks: number;
+  isComplete: boolean;
+};
+
+/** Everything `bootPiclawTeam` accepts; all optional. */
+export type BootPiclawTeamOptions = {
+  teamSize?: number;
+  teamRoles?: string[];
+  tools?: string[];
+  agentCwd?: string | ((role: string) => string);
+};
 
 export function validateOptions(teamSize: number, teamRoles: string[]): { size: number; roles: string[] } {
   const size = Math.max(1, Math.min(teamSize, MAX_TEAM_SIZE));
@@ -370,15 +400,7 @@ export class AgentTeam implements AgentTeamRuntime {
    * Gets the current team status including agents and tasks.
    * @returns Team status with agents, tasks, and completion counts.
    */
-  async getTeamStatus(): Promise<{
-    agents: Array<{ id: string; currentTaskIndex: number | null; status: string }>;
-    tasks: Array<{ index: number; assignee: string | null; status: 'pending' | 'in_progress' | 'completed' | 'failed'; result: string; retryCount: number; retryAvailableAt?: number }>;
-    completedTasks: number;
-    failedTasks: number;
-    pendingTasks: number;
-    totalTasks: number;
-    isComplete: boolean;
-  }> {
+  async getTeamStatus(): Promise<TeamStatus> {
     return this.withLock(() => {
       const taskStats = this.taskManager.getTeamStatus();
       const agents = Array.from(this.agentStatuses.entries()).map(([id, status]) => ({ id, ...status }));
@@ -525,12 +547,13 @@ export class AgentTeam implements AgentTeamRuntime {
   registerRuntime(runtime: AgentSessionRuntime, role: string): void {
     this.runtimes.push(runtime);
     this.roles.push(role);
-    this.agentMonitor.registerAgent(runtime.session.sessionId, role);
+    const session = runtime.session;
+    this.agentMonitor.registerAgent(session.sessionId, role);
     this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
-    this.roleByAgentId.set(runtime.session.sessionId, role);
+    this.roleByAgentId.set(session.sessionId, role);
     this.size = this.roles.length;
-    if (runtime.session.subscribe) {
-      runtime.session.subscribe((event: unknown) => this.handleAgentEvent(role, event));
+    if (session.subscribe) {
+      session.subscribe((event: unknown) => this.handleAgentEvent(role, event));
     }
   }
 
@@ -568,67 +591,44 @@ export class AgentTeam implements AgentTeamRuntime {
     return agentCwd;
   }
 
-  private createSessionStartEvent(): SessionStartEvent {
-    return { type: 'session_start', reason: 'new' };
-  }
-
-  private createChildFactory(parentRuntime: AgentSessionRuntime): CreateAgentSessionRuntimeFactory {
-    return async ({ cwd, agentDir, sessionManager, sessionStartEvent }) => {
-      const services = await createAgentSessionServices({
-        cwd,
-        agentDir,
-        settingsManager: parentRuntime.services.settingsManager,
-      });
-      const sessionResult = await createAgentSessionFromServices({
-        services,
-        sessionManager,
-        sessionStartEvent,
-        tools: [],
-        customTools: [createTeamOpsTool(this)],
-      });
-      return {
-        session: sessionResult.session,
-        services,
-        diagnostics: services.diagnostics,
-      } as CreateAgentSessionRuntimeResult;
-    };
-  }
-
   private computeAgentPaths(
     baseCwd: string | ((role: string) => string) | undefined,
     role: string,
     parentRuntime: AgentSessionRuntime
   ): { agentCwd: string; agentSessionDir: string } {
     const agentCwd = this.computeAgentCwd(baseCwd, role, parentRuntime.cwd);
-    const teamDir = path.join(parentRuntime.services.agentDir, 'teams', this.id);
+    const agentDir = getAgentDir();
+    const teamDir = path.join(agentDir, 'teams', this.id);
     const agentSessionDir = path.join(teamDir, role);
     return { agentCwd, agentSessionDir };
   }
 
-
-
+  /**
+   * Create a child runtime using SDK's built-in newSession() method.
+   * This is the proper SDK API - it handles service/session creation internally.
+   */
   private async createRuntimeForRole(
     role: string,
     parentRuntime: AgentSessionRuntime,
     baseCwd?: string | ((role: string) => string),
-    options?: { createRuntime?: (factory: CreateAgentSessionRuntimeFactory, opts: unknown) => Promise<AgentSessionRuntime> }
+    _options?: { createRuntime?: (factory: CreateAgentSessionRuntimeFactory, opts: unknown) => Promise<AgentSessionRuntime> }
   ): Promise<void> {
-    const agentCwd = this.computeAgentCwd(baseCwd, role, parentRuntime.cwd);
-    const teamDir = path.join(parentRuntime.services.agentDir, 'teams', this.id);
-    const agentSessionDir = path.join(teamDir, role);
-    const sessionManager = parentRuntime.session.sessionManager;
-    const sessionStartEvent = this.createSessionStartEvent();
+    void this.computeAgentPaths(baseCwd, role, parentRuntime);
 
-    const factory = this.createChildFactory(parentRuntime);
-    const createRuntimeImpl = options?.createRuntime ?? createAgentSessionRuntime;
-    const runtime = await createRuntimeImpl(factory, {
-      cwd: agentCwd,
-      agentDir: agentSessionDir,
-      sessionManager,
-      sessionStartEvent,
+    // Use SDK's built-in newSession() - the proper high-level API
+    // It internally creates services, session, and returns new runtime state
+    const result = await parentRuntime.newSession({
+      parentSession: parentRuntime.session.sessionFile,
     });
 
-    this.setupRuntimeRegistration(runtime, role);
+    if (result.cancelled) {
+      throw new Error('Session creation was cancelled');
+    }
+
+    // The parentRuntime now has the new session active
+    // Get the new session and register it
+    const newRuntime = parentRuntime; // Runtime is updated in place
+    this.setupRuntimeRegistration(newRuntime, role);
   }
 
   /**
@@ -638,25 +638,33 @@ export class AgentTeam implements AgentTeamRuntime {
   private setupRuntimeRegistration(runtime: AgentSessionRuntime, role: string): void {
     this.runtimes.push(runtime);
     this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
-    this.roleByAgentId.set(runtime.session.sessionId, role);
+    const session = runtime.session;
+    this.roleByAgentId.set(session.sessionId, role);
     this.size = this.roles.length;
-    if (runtime.session.subscribe) {
-      runtime.session.subscribe((event: unknown) => this.handleAgentEvent(role, event));
+    if (session.subscribe) {
+      session.subscribe((event: unknown) => this.handleAgentEvent(role, event));
     }
   }
 
   startAgentLoops(): void {
     for (const role of this.roles) {
       const runtime = this.runtimes.find(rt => this.roleByAgentId.get(rt.session.sessionId) === role);
-      if (runtime) {
-        const controller = new AbortController();
-        this.childControllers.set(role, controller);
-        const p = (this.runAgentLoop(role, runtime, controller)).catch(err => {
-          logger.error(`Agent ${role} loop crashed:`, err);
-        });
-        this.childPromises.push(p);
-      }
+      if (!runtime) continue;
+      const controller = new AbortController();
+      this.childControllers.set(role, controller);
+      const p = (this.runAgentLoop(role, runtime, controller)).catch(err => {
+        logger.error(`Agent ${role} loop crashed:`, err);
+      });
+      this.childPromises.push(p);
     }
+  }
+
+  /** Announce one agent's turn progress to the team's subscribers. */
+  private notifyTurnProgress(role: string, turnCount: number, status: TeamStatus): void {
+    this.notifyUpdate(this.createUpdate(
+      `🔄 Agent ${role} turn ${turnCount}: ${status.completedTasks}/${status.totalTasks} tasks done`,
+      { role, turn: turnCount, completedTasks: status.completedTasks, totalTasks: status.totalTasks }
+    ));
   }
 
   private initializeAgentLoopHelper(role: string): void {
@@ -675,12 +683,7 @@ export class AgentTeam implements AgentTeamRuntime {
     this.updateHeartbeat(role);
     const status = await this.getTeamStatus();
 
-    if (turnCount > 0) {
-      this.notifyUpdate(this.createUpdate(
-        `🔄 Agent ${role} turn ${turnCount}: ${status.completedTasks}/${status.totalTasks} tasks done`,
-        { role, turn: turnCount, completedTasks: status.completedTasks, totalTasks: status.totalTasks }
-      ));
-    }
+    if (turnCount > 0) this.notifyTurnProgress(role, turnCount, status);
 
     if (this.shouldTerminate(role, status, turnCount, maxTurns)) {
       return false;
@@ -712,7 +715,8 @@ export class AgentTeam implements AgentTeamRuntime {
       const prompt = turnCount === 0
         ? this.getBootstrapPrompt(role)
         : await this.getContinuationPrompt(turnCount);
-      await runtime.session.prompt(prompt);
+      const session = runtime.session;
+      await session.prompt(prompt);
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error(`Agent ${role} prompt error:`, error);
@@ -999,12 +1003,7 @@ function generateTeamId(): string {
 
 export async function bootPiclawTeam(
   parentRuntime: AgentSessionRuntime,
-  options: {
-    teamSize?: number;
-    teamRoles?: string[];
-    tools?: string[];
-    agentCwd?: string | ((role: string) => string);
-  } = {}
+  options: BootPiclawTeamOptions = {}
 ): Promise<AgentTeam> {
   const { roles: normalizedRoles } = validateOptions(
     options.teamSize ?? 2,

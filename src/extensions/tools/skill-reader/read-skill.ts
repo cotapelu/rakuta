@@ -1,11 +1,7 @@
 import { Type } from "typebox";
 import * as fs from "fs/promises";
 import * as path from "path";
-import { fileURLToPath } from "url";
-
-// Get __dirname equivalent in ESM
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { getSkillsDir } from "./skills-dir.js";
 
 /**
  * Schema for read_skill command
@@ -14,13 +10,8 @@ export const schema = Type.Object({
   skill: Type.Optional(Type.String({ description: "Skill name to retrieve (without .md). If omitted, lists all available skills." })),
 });
 
-/**
- * Get skills directory (bundled with extension)
- */
-function getSkillsDir(): string {
-  // Read from bundled skills directory next to this compiled file
-  return path.join(__dirname, 'skills');
-}
+/** Skills directory (bundled with extension) — layout owned by skills-dir.ts. */
+export { getSkillsDir };
 
 /**
  * Execute load_skill command

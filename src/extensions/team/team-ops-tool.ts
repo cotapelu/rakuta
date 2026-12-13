@@ -9,6 +9,7 @@
  */
 
 import type { ToolDefinition, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { toText } from "../../utils/to-text.js";
 import type { AgentTeam } from "./team-manager.js";
 
 interface TeamOpsParams {
@@ -53,177 +54,81 @@ function ensureTeamContext(ctx: ExtensionContext): { sessionId: string } | { err
   return { sessionId: (ctx as TeamContext).session.sessionId };
 }
 
+/** One tool result envelope; `details` is echoed back to the caller as-is. */
+function teamOpsResult(text: string, isError: boolean, details?: unknown): any {
+  return {
+    content: [{ type: "text" as const, text }],
+    details,
+    isError,
+  };
+}
+
 // Handlers
 async function handleClaimTask(team: AgentTeam, sessionId: string): Promise<any> {
   const taskIndex = await team.claimTask(sessionId);
-  if (taskIndex !== null) {
-    return {
-      content: [{ type: "text" as const, text: `Claimed task ${taskIndex}: ${team.tasks[taskIndex]}` }],
-      details: { taskIndex },
-      isError: false,
-    } as const;
-  }
-  return {
-    content: [{ type: "text" as const, text: "No pending tasks available." }],
-    details: undefined,
-    isError: true,
-  } as const;
+  if (taskIndex === null) return teamOpsResult("No pending tasks available.", true);
+  return teamOpsResult(`Claimed task ${taskIndex}: ${team.tasks[taskIndex]}`, false, { taskIndex });
 }
 
 async function handleReleaseTask(team: AgentTeam, sessionId: string): Promise<any> {
   const agentId = sessionId;
   const currentTask = await team.getMyCurrentTask(agentId);
-  if (currentTask === null) {
-    return {
-      content: [{ type: "text" as const, text: "No active task to release." }],
-      details: undefined,
-      isError: true,
-    } as const;
-  }
+  if (currentTask === null) return teamOpsResult("No active task to release.", true);
   const released = await team.releaseTask(agentId, currentTask);
-  if (released) {
-    return {
-      content: [{ type: "text" as const, text: `Released task ${currentTask}` }],
-      details: { taskIndex: currentTask },
-      isError: false,
-    } as const;
-  }
-  return {
-    content: [{ type: "text" as const, text: `Failed to release task ${currentTask}` }],
-    details: undefined,
-    isError: true,
-  } as const;
+  if (released) return teamOpsResult(`Released task ${currentTask}`, false, { taskIndex: currentTask });
+  return teamOpsResult(`Failed to release task ${currentTask}`, true);
 }
 
 async function handleCompleteTask(parsed: TeamOpsParams, team: AgentTeam, sessionId: string): Promise<any> {
   const { taskIndex, result } = parsed;
-  if (taskIndex === undefined) {
-    return {
-      content: [{ type: "text" as const, text: "Missing taskIndex" }],
-      details: undefined,
-      isError: true,
-    } as const;
-  }
-  const agentId = sessionId;
-  const currentTask = await team.getMyCurrentTask(agentId);
-  if (currentTask !== taskIndex) {
-    return {
-      content: [{ type: "text" as const, text: `Task ${taskIndex} is not assigned to you.` }],
-      details: undefined,
-      isError: true,
-    } as const;
-  }
-  await team.completeTask(agentId, taskIndex, result || "");
-  return {
-    content: [{ type: "text" as const, text: `Completed task ${taskIndex}` }],
-    details: { taskIndex, result },
-    isError: false,
-  } as const;
+  if (taskIndex === undefined) return teamOpsResult("Missing taskIndex", true);
+  const currentTask = await team.getMyCurrentTask(sessionId);
+  if (currentTask !== taskIndex) return teamOpsResult(`Task ${taskIndex} is not assigned to you.`, true);
+  await team.completeTask(sessionId, taskIndex, result || "");
+  return teamOpsResult(`Completed task ${taskIndex}`, false, { taskIndex, result });
 }
 
 async function handleGetTeamStatus(team: AgentTeam): Promise<any> {
   const status = await team.getTeamStatus();
-  return {
-    content: [{ type: "text" as const, text: JSON.stringify(status, null, 2) }],
-    details: status,
-    isError: false,
-  } as const;
+  return teamOpsResult(JSON.stringify(status, null, 2), false, status);
 }
 
 async function handleWorkspaceRead(team: AgentTeam, key: string): Promise<any> {
-  if (!key) {
-    return {
-      content: [{ type: "text" as const, text: "Missing key" }],
-      isError: true,
-      details: { error: "Missing key" }
-    } as const;
-  }
+  if (!key) return teamOpsResult("Missing key", true, { error: "Missing key" });
   const value = await team.workspaceRead(key);
-  if (value === undefined) {
-    return {
-      content: [{ type: "text" as const, text: "(not found)" }],
-      details: undefined,
-      isError: false,
-    } as const;
-  }
-  return {
-    content: [{ type: "text" as const, text: value }],
-    details: { key, value },
-    isError: false,
-  } as const;
+  if (value === undefined) return teamOpsResult("(not found)", false);
+  // workspaceRead is typed `unknown`; the text channel needs a string. Coercing
+  // here (rather than casting a cast through) also means a non-string entry can
+  // no longer put a non-string into a `text` field.
+  return teamOpsResult(toText(value), false, { key, value });
 }
 
 async function handleWorkspaceWrite(team: AgentTeam, key: string, value: string, sessionId: string): Promise<any> {
   if (key === undefined || value === undefined) {
-    return {
-      content: [{ type: "text" as const, text: "Missing key or value" }],
-      isError: true,
-      details: { error: "Missing parameters" }
-    } as const;
+    return teamOpsResult("Missing key or value", true, { error: "Missing parameters" });
   }
   await team.workspaceWrite(key, value, sessionId);
-  return {
-    content: [{ type: "text" as const, text: `Wrote ${key}` }],
-    details: { key },
-    isError: false,
-  } as const;
+  return teamOpsResult(`Wrote ${key}`, false, { key });
 }
 
 async function handleSendMessage(team: AgentTeam, channel: string, content: string, sessionId: string): Promise<any> {
-  if (!content) {
-    return {
-      content: [{ type: "text" as const, text: "Missing content" }],
-      isError: true,
-      details: { error: "Missing content" }
-    } as const;
-  }
-  if (!channel) {
-    return {
-      content: [{ type: "text" as const, text: "Missing channel" }],
-      isError: true,
-      details: { error: "Missing channel" }
-    } as const;
-  }
+  if (!content) return teamOpsResult("Missing content", true, { error: "Missing content" });
+  if (!channel) return teamOpsResult("Missing channel", true, { error: "Missing channel" });
   await team.publishMessage(channel, sessionId, content);
-  return {
-    content: [{ type: "text" as const, text: `Sent message to ${channel}` }],
-    details: { channel },
-    isError: false,
-  } as const;
+  return teamOpsResult(`Sent message to ${channel}`, false, { channel });
 }
 
 async function handleGetMessages(team: AgentTeam, channel?: string, limit?: number): Promise<any> {
-  const safeChannel = channel ?? '';
-  const messages = await team.getMessages(safeChannel, limit);
-  if (messages.length === 0) {
-    return {
-      content: [{ type: "text" as const, text: "(no messages)" }],
-      details: { channel, messages: [] },
-      isError: false,
-    } as const;
-  }
-  return {
-    content: [{ type: "text" as const, text: JSON.stringify(messages, null, 2) }],
-    details: { channel, messages, limit },
-    isError: false,
-  } as const;
+  const messages = await team.getMessages(channel ?? '', limit);
+  if (messages.length === 0) return teamOpsResult("(no messages)", false, { channel, messages: [] });
+  return teamOpsResult(JSON.stringify(messages, null, 2), false, { channel, messages, limit });
 }
 
 async function handleUpdateStatus(parsed: TeamOpsParams): Promise<any> {
   const { status } = parsed;
-  if (status === undefined) {
-    return {
-      content: [{ type: "text" as const, text: "Missing status" }],
-      isError: true,
-      details: { error: "Missing status" }
-    } as const;
-  }
+  if (status === undefined) return teamOpsResult("Missing status", true, { error: "Missing status" });
   // No state change required; simply acknowledge.
-  return {
-    content: [{ type: "text" as const, text: `Status updated to: ${status}` }],
-    details: { status },
-    isError: false,
-  } as const;
+  return teamOpsResult(`Status updated to: ${status}`, false, { status });
 }
 
 const teamOpsToolBase: Omit<ToolDefinition, 'execute'> = {
@@ -277,8 +182,9 @@ const teamOpsToolBase: Omit<ToolDefinition, 'execute'> = {
   }
 };
 
-export function createTeamOpsTool(team: AgentTeam): ToolDefinition {
-  const actionHandlers: Record<string, (p: TeamOpsParams, sessionId: string) => Promise<any>> = {
+/** Every team_ops action, keyed by its declared action name. */
+function teamOpsActions(team: AgentTeam): Record<string, (p: TeamOpsParams, sessionId: string) => Promise<any>> {
+  return {
     claim_task: (_p, sessionId) => handleClaimTask(team, sessionId),
     release_task: (_p, sessionId) => handleReleaseTask(team, sessionId),
     complete_task: (p, sessionId) => handleCompleteTask(p, team, sessionId),
@@ -289,30 +195,42 @@ export function createTeamOpsTool(team: AgentTeam): ToolDefinition {
     get_messages: (p, _sessionId) => handleGetMessages(team, p.channel, p.limit),
     update_status: (p, _sessionId) => handleUpdateStatus(p)
   };
+}
+
+/** The envelope for an action that threw: message for the user, stack for the log. */
+function teamOpsFailure(error: unknown): any {
+  const message = error instanceof Error ? error.message : String(error);
+  const stack = error instanceof Error ? error.stack : undefined;
+  return teamOpsResult(`❌ Error: ${message}`, true, { error: message, stack });
+}
+
+/**
+ * The tool's execute: parse the params, resolve the calling session, dispatch
+ * to the action, and trap anything the action threw into a readable result.
+ */
+async function executeTeamOps(
+  team: AgentTeam,
+  params: unknown,
+  ctx: ExtensionContext,
+): Promise<any> {
+  const parseResult = parseTeamOpsParams(params);
+  if (parseResult.error) return parseResult.error;
+  const parsed = parseResult.parsed!;
+  const teamCtx = ensureTeamContext(ctx);
+  if ('error' in teamCtx) return teamCtx.error;
+  const handler = teamOpsActions(team)[parsed.action];
+  if (!handler) return teamOpsResult(`Unknown action: ${parsed.action}`, true, { error: "Invalid action" });
+  try {
+    return await handler(parsed, teamCtx.sessionId);
+  } catch (error: unknown) {
+    return teamOpsFailure(error);
+  }
+}
+
+export function createTeamOpsTool(team: AgentTeam): ToolDefinition {
   return {
     ...teamOpsToolBase,
-    execute: async (toolCallId, params, signal, onUpdate, ctx) => {
-      const parseResult = parseTeamOpsParams(params);
-      if (parseResult.error) return parseResult.error;
-      const parsed = parseResult.parsed!;
-      const teamCtx = ensureTeamContext(ctx);
-      if ('error' in teamCtx) return teamCtx.error;
-      const { sessionId } = teamCtx;
-      const handler = actionHandlers[parsed.action];
-      if (!handler) {
-        return { content: [{ type: "text" as const, text: `Unknown action: ${parsed.action}` }], isError: true, details: { error: "Invalid action" } };
-      }
-      try {
-        return await handler(parsed, sessionId);
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        const stack = error instanceof Error ? error.stack : undefined;
-        return {
-          content: [{ type: "text" as const, text: `❌ Error: ${message}` }],
-          details: { error: message, stack },
-          isError: true
-        };
-      }
-    }
+    execute: async (toolCallId, params, signal, onUpdate, ctx) =>
+      executeTeamOps(team, params, ctx),
   };
 }

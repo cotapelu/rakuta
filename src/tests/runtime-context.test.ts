@@ -150,10 +150,11 @@ describe('runtime-context', () => {
   });
 
   describe('getCurrentAgentDir', () => {
-    it('should return agentDir from services', () => {
+    it('should return agentDir from SDK getAgentDir()', async () => {
+      const { getAgentDir } = await vi.importActual<typeof import('@earendil-works/pi-coding-agent')>('@earendil-works/pi-coding-agent');
       const runtime = createMockRuntime();
       setCurrentRuntime(runtime);
-      expect(getCurrentAgentDir()).toBe(runtime.services.agentDir);
+      expect(getCurrentAgentDir()).toBe(getAgentDir());
     });
   });
 

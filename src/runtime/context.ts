@@ -87,6 +87,7 @@
  */
 import type { AgentSessionRuntime, AgentSession, AgentSessionServices, AgentSessionRuntimeDiagnostic, ToolDefinition, ExtensionRunner, SessionManager, ToolInfo } from '@earendil-works/pi-coding-agent';
 import type { Model } from '@earendil-works/pi-ai';
+import { getAgentDir } from '@earendil-works/pi-coding-agent';
 
 let currentRuntime: AgentSessionRuntime | null = null;
 
@@ -140,10 +141,11 @@ export function getCurrentDiagnostics(): readonly AgentSessionRuntimeDiagnostic[
 }
 
 /**
- * Get the agent directory from services.
+ * Get the agent directory from the SDK (top-level, not from runtime.services).
+ * This avoids going two levels down the hierarchy (runtime → services → agentDir).
  */
 export function getCurrentAgentDir(): string {
-  return getCurrentServices().agentDir;
+  return getAgentDir();
 }
 
 /**

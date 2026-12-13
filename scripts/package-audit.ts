@@ -32,6 +32,26 @@ const FORBIDDEN_PATTERNS = [
   /\.map$/,
 ];
 
+/**
+ * Runtime `.js` assets that MUST ship inside `dist/`.
+ *
+ * `scripts/copy-runtime-assets.ts` copies them verbatim because they are not
+ * bundler entry points: the parser worker is spawned with `new Worker(path)`
+ * as its own script, so no `.mjs` is ever emitted for it. Rejecting every `.js`
+ * under dist/ (the old blanket rule) therefore rejected a file the runtime
+ * loads on every codebase parse — the package shipped, and then every
+ * analyse/ast_query/complexity capability failed with "Parser worker not
+ * found". Keep the rule tight: only the worker script is whitelisted, by name.
+ */
+const REQUIRED_RUNTIME_JS = new Set([
+  'dist/extensions/capability-system/plugins/codebase/capabilities/parserWorker.js',
+]);
+
+/** True when the file is a shipped runtime script that the blanket rules must not reject. */
+function isRequiredRuntimeJs(filePath: string): boolean {
+  return REQUIRED_RUNTIME_JS.has(filePath);
+}
+
 const MAX_FILE_SIZE_MB = 10; // 10MB per file ceiling
 const MAX_TOTAL_SIZE_MB = 50; // 50MB total ceiling
 
@@ -88,8 +108,12 @@ function main(): void {
       
       // Check forbidden patterns
       for (const pattern of FORBIDDEN_PATTERNS) {
-        // Allow dist/**/*.mjs and dist/**/*.d.ts
-        if (filePath.startsWith('dist/') && (filePath.endsWith('.mjs') || filePath.endsWith('.d.ts'))) {
+        // Allow dist/**/*.mjs and dist/**/*.d.ts (the built output), plus the
+        // runtime worker scripts the blanket .js rule must not reject.
+        if (
+          filePath.startsWith('dist/') &&
+          (filePath.endsWith('.mjs') || filePath.endsWith('.d.ts') || isRequiredRuntimeJs(filePath))
+        ) {
           continue;
         }
         if (pattern.test(filePath)) {

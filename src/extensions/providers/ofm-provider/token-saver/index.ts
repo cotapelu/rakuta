@@ -83,28 +83,25 @@ export interface RtkResult {
  * @param shape - the wire shape label recorded on a hit
  * @returns the compacted text, or `text` unchanged
  */
+/** Count an input as passed through, and hand it back unchanged. */
+function passedThrough(text: string, stats: RtkStats): string {
+  stats.bytesAfter += text.length
+  return text
+}
+
 export function compressText(text: string, stats: RtkStats, shape: string): string {
   const bytesIn = text.length
   stats.bytesBefore += bytesIn
 
-  if (bytesIn < MIN_COMPRESS_SIZE || bytesIn >= RAW_CAP) {
-    stats.bytesAfter += bytesIn
-    return text
-  }
+  if (bytesIn < MIN_COMPRESS_SIZE || bytesIn >= RAW_CAP) return passedThrough(text, stats)
 
   const fn = autoDetectFilter(text)
-  if (!fn) {
-    stats.bytesAfter += bytesIn
-    return text
-  }
+  if (!fn) return passedThrough(text, stats)
 
   const out = safeApply(fn, text)
 
   // Safety: never return empty, never grow the input
-  if (!out || out.length === 0 || out.length >= bytesIn) {
-    stats.bytesAfter += bytesIn
-    return text
-  }
+  if (!out || out.length === 0 || out.length >= bytesIn) return passedThrough(text, stats)
 
   stats.bytesAfter += out.length
   stats.hits.push({ shape, filter: fn.filterName || fn.name, saved: bytesIn - out.length })
@@ -130,6 +127,24 @@ export function compressText(text: string, stats: RtkStats, shape: string): stri
  * @param wire - which dialect the body is in
  * @param options - per-request switch
  */
+/** The compactor for one wire dialect. */
+function wireCompressor(wire: 'chat' | 'messages' | 'responses'): (p: Record<string, unknown>, s: RtkStats) => void {
+  if (wire === 'chat') return compressChatPayload
+  if (wire === 'messages') return compressMessagesPayload
+  return compressResponsesPayload
+}
+
+/**
+ * Put the books back in order after a walk threw.
+ *
+ * A blob whose walk threw was counted as "before" but never as "after";
+ * deriving "after" from the hits that did land keeps the stats invariant true
+ * even on the failure path (the blob is treated as passed through untouched).
+ */
+function reconcileAfterFailure(stats: RtkStats): void {
+  stats.bytesAfter = stats.bytesBefore - stats.hits.reduce((sum, hit) => sum + hit.saved, 0)
+}
+
 export function compressRequest(
   payload: unknown,
   wire: 'chat' | 'messages' | 'responses',
@@ -141,19 +156,44 @@ export function compressRequest(
   if (payload === null || typeof payload !== 'object') return { payload, stats }
 
   try {
-    if (wire === 'chat') compressChatPayload(payload as Record<string, unknown>, stats)
-    else if (wire === 'messages') compressMessagesPayload(payload as Record<string, unknown>, stats)
-    else if (wire === 'responses') compressResponsesPayload(payload as Record<string, unknown>, stats)
+    wireCompressor(wire)(payload as Record<string, unknown>, stats)
   } catch (error) {
     logger.warn(`[rtk] compressRequest error: ${error instanceof Error ? error.message : String(error)}`)
-    // A blob whose walk threw was counted as "before" but never as "after";
-    // putting the books back in order keeps the stats invariant true even on
-    // the failure path (the blob is treated as passed through untouched).
-    stats.bytesAfter = stats.bytesBefore - stats.hits.reduce((sum, hit) => sum + hit.saved, 0)
+    reconcileAfterFailure(stats)
   }
 
   stats.saved = stats.bytesBefore - stats.bytesAfter
   return { payload, stats }
+}
+
+/**
+ * Compress one container field that is either a plain string or an array of
+ * text blocks.
+ *
+ * All three wire dialects spell tool output this way, so the string-vs-blocks
+ * split lives here once instead of three times. `blockType` differs per dialect
+ * (`text` for chat/messages, `input_text` for the Responses API), which is why
+ * it is a parameter rather than a literal.
+ */
+function compressTextField(
+  container: Record<string, unknown>,
+  field: string,
+  stats: RtkStats,
+  shape: string,
+  blockType = 'text',
+): void {
+  const value = container[field]
+  if (typeof value === 'string') {
+    container[field] = compressText(value, stats, shape)
+    return
+  }
+  if (!Array.isArray(value)) return
+  for (const part of value as unknown[]) {
+    if (!part || typeof part !== 'object') continue
+    const block = part as Record<string, unknown>
+    if (block.type !== blockType || typeof block.text !== 'string') continue
+    block.text = compressText(block.text, stats, `${shape}-array`)
+  }
 }
 
 /** `chat`: OpenAI Chat Completions — `{role:'tool'}` results, string or text blocks. */
@@ -166,18 +206,7 @@ function compressChatPayload(payload: Record<string, unknown>, stats: RtkStats) 
     // the model's input to the tool, not its output, and rewriting them would
     // change what the tool was asked to do.
     if (entry.role !== 'tool') continue
-    if (typeof entry.content === 'string') {
-      entry.content = compressText(entry.content, stats, 'openai-tool')
-      continue
-    }
-    if (!Array.isArray(entry.content)) continue
-    for (const part of entry.content as unknown[]) {
-      if (part && typeof part === 'object' && (part as Record<string, unknown>).type === 'text'
-        && typeof (part as Record<string, unknown>).text === 'string') {
-        (part as Record<string, unknown>).text = compressText(
-          (part as Record<string, unknown>).text as string, stats, 'openai-tool-array')
-      }
-    }
+    compressTextField(entry, 'content', stats, 'openai-tool')
   }
 }
 
@@ -194,18 +223,7 @@ function compressMessagesPayload(payload: Record<string, unknown>, stats: RtkSta
       if (entry.type !== 'tool_result') continue
       // An errored tool result is the model's only evidence of the failure.
       if (entry.is_error === true) continue
-      if (typeof entry.content === 'string') {
-        entry.content = compressText(entry.content, stats, 'claude-string')
-        continue
-      }
-      if (!Array.isArray(entry.content)) continue
-      for (const part of entry.content as unknown[]) {
-        if (part && typeof part === 'object' && (part as Record<string, unknown>).type === 'text'
-          && typeof (part as Record<string, unknown>).text === 'string') {
-          (part as Record<string, unknown>).text = compressText(
-            (part as Record<string, unknown>).text as string, stats, 'claude-array')
-        }
-      }
+      compressTextField(entry, 'content', stats, 'claude-string')
     }
   }
 }
@@ -217,18 +235,8 @@ function compressResponsesPayload(payload: Record<string, unknown>, stats: RtkSt
     if (!item || typeof item !== 'object') continue
     const entry = item as Record<string, unknown>
     if (entry.type !== 'function_call_output') continue
-    if (typeof entry.output === 'string') {
-      entry.output = compressText(entry.output, stats, 'openai-responses-string')
-      continue
-    }
-    if (!Array.isArray(entry.output)) continue
-    for (const part of entry.output as unknown[]) {
-      if (part && typeof part === 'object' && (part as Record<string, unknown>).type === 'input_text'
-        && typeof (part as Record<string, unknown>).text === 'string') {
-        (part as Record<string, unknown>).text = compressText(
-          (part as Record<string, unknown>).text as string, stats, 'openai-responses-array')
-      }
-    }
+    // The Responses API spells its text block `input_text`, not `text`.
+    compressTextField(entry, 'output', stats, 'openai-responses-string', 'input_text')
   }
 }
 

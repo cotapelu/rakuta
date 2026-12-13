@@ -1,7 +1,9 @@
 import { type CliOptions, type SessionAction, parseCliArgs } from "./args.js";
 import { renderHelp, renderSessionHelp } from "./help.js";
-import { deleteSession, findSession, listSessions } from "./session-store.js";
+import { readProgramName } from "../utils/program-name.js";
+import { deleteSession, findSession, listSessions, type SessionSummary } from "./session-store.js";
 import { type SessionMutationResult } from "./session-mutations.js";
+import { bootMark } from "../utils/boot-mark.js";
 
 export interface SessionOperations {
   create(options: { cwd: string; sessionDir: string; name?: string; tags?: string[] }): Promise<SessionMutationResult>;
@@ -13,6 +15,8 @@ export interface SessionOperations {
 export interface CliDependencies {
   write(text: string): void;
   writeError(text: string): void;
+  /** Command name shown in help and error hints; read from the package manifest. */
+  programName?: string;
   version: string;
   /** Session directory of the current working directory. */
   projectSessionRoot: string;
@@ -24,10 +28,12 @@ export interface CliDependencies {
 }
 
 export async function runCli(argv: string[], deps: CliDependencies): Promise<number> {
+  bootMark('runCli-start');
   const command = await parseCliArgs(argv);
+  bootMark('runCli-after-parseCliArgs');
   switch (command.kind) {
     case "help":
-      deps.write(renderHelp());
+      deps.write(renderHelp(programName(deps)));
       return 0;
     case "version":
       deps.write(deps.version);
@@ -41,16 +47,21 @@ export async function runCli(argv: string[], deps: CliDependencies): Promise<num
   }
 }
 
+/** The command name to show in messages, resolved once per process. */
+function programName(deps: CliDependencies): string {
+  return deps.programName ?? readProgramName();
+}
+
 function reportError(message: string, deps: CliDependencies): number {
   deps.writeError(`❌ ${message}`);
-  deps.writeError("Run 'jf --help' to see the supported commands.");
+  deps.writeError(`Run '${programName(deps)} --help' to see the supported commands.`);
   return 1;
 }
 
 async function runSessionCommand(action: SessionAction, args: string[], deps: CliDependencies): Promise<number> {
   switch (action) {
     case "help":
-      deps.write(renderSessionHelp());
+      deps.write(renderSessionHelp(programName(deps)));
       return 0;
     case "list":
       return listSessionsCommand(args, deps);
@@ -90,7 +101,7 @@ function listSessionsCommand(args: string[], deps: CliDependencies): number {
 function sessionInfoCommand(args: string[], deps: CliDependencies): number {
   const id = args[0];
   if (!id) {
-    return reportError("'jf session info' requires a session id.", deps);
+    return reportError(`'${programName(deps)} session info' requires a session id.`, deps);
   }
   const session = findSession([deps.projectSessionRoot, deps.globalSessionRoot], id);
   if (!session) {
@@ -112,7 +123,7 @@ function sessionInfoCommand(args: string[], deps: CliDependencies): number {
 function sessionDeleteCommand(args: string[], deps: CliDependencies): number {
   const id = args.find((argument) => argument !== "--yes");
   if (!id) {
-    return reportError("'jf session delete' requires a session id.", deps);
+    return reportError(`'${programName(deps)} session delete' requires a session id.`, deps);
   }
   if (!args.includes("--yes")) {
     return reportError("Deleting a session is irreversible; re-run with --yes to confirm.", deps);
@@ -149,21 +160,51 @@ async function sessionCreateCommand(args: string[], deps: CliDependencies): Prom
   }
 }
 
+/** The session a mutating command targets, plus the operations it needs. */
+type ResolvedSession = { session: SessionSummary; operations: SessionOperations };
+/**
+ * Either the resolved pair, or the exit code to return instead.
+ *
+ * A union rather than a throw: the caller's next line is `if (isExitCode(...))
+ * return ...`, which keeps every command's failure path explicit and testable
+ * instead of hiding it in an exception nobody reads.
+ */
+type SessionResolution = ResolvedSession | number;
+
+/** True when the resolution is an exit code rather than the resolved pair. */
+function isExitCode(resolution: SessionResolution): resolution is number {
+  return typeof resolution === "number";
+}
+
+/**
+ * Resolve the session a mutating command targets, and the operations it needs.
+ *
+ * Returns the exit code to report instead when either is missing. The three
+ * commands that share this shape switch, rename and tag; create and delete
+ * deliberately do not go through it, because one has no session to find and the
+ * other needs no operations loader.
+ */
+async function resolveSessionAndOperations(
+  deps: CliDependencies,
+  id: string,
+  action: string,
+): Promise<SessionResolution> {
+  const session = findSession([deps.projectSessionRoot, deps.globalSessionRoot], id);
+  if (!session) return reportError(`No session matching '${id}'.`, deps);
+  const operations = await loadSessionOperations(deps);
+  if (!operations) return reportError(`Session ${action} is unavailable in this build.`, deps);
+  return { session, operations };
+}
+
 async function sessionSwitchCommand(args: string[], deps: CliDependencies): Promise<number> {
   const id = args.find((argument) => !argument.startsWith("--"));
   if (!id) {
-    return reportError("'jf session switch' requires a session id.", deps);
+    return reportError(`'${programName(deps)} session switch' requires a session id.`, deps);
   }
-  const session = findSession([deps.projectSessionRoot, deps.globalSessionRoot], id);
-  if (!session) {
-    return reportError(`No session matching '${id}'.`, deps);
-  }
-  const operations = await loadSessionOperations(deps);
-  if (!operations) {
-    return reportError("Session switching is unavailable in this build.", deps);
-  }
+  const resolved = await resolveSessionAndOperations(deps, id, "switching");
+  if (isExitCode(resolved)) return resolved;
   try {
-    const switched = await operations.switch(session.filePath);
+    const switched = await resolved.operations.switch(resolved.session.filePath);
     deps.write(`Switched to session ${switched.id}`);
     deps.write(`file:      ${switched.filePath}`);
     return 0;
@@ -176,18 +217,12 @@ async function sessionRenameCommand(args: string[], deps: CliDependencies): Prom
   const positional = args.filter((argument) => !argument.startsWith("--"));
   const [id, name] = positional;
   if (!id || !name) {
-    return reportError("'jf session rename' requires a session id and a new name.", deps);
+    return reportError(`'${programName(deps)} session rename' requires a session id and a new name.`, deps);
   }
-  const session = findSession([deps.projectSessionRoot, deps.globalSessionRoot], id);
-  if (!session) {
-    return reportError(`No session matching '${id}'.`, deps);
-  }
-  const operations = await loadSessionOperations(deps);
-  if (!operations) {
-    return reportError("Session renaming is unavailable in this build.", deps);
-  }
+  const resolved = await resolveSessionAndOperations(deps, id, "renaming");
+  if (isExitCode(resolved)) return resolved;
   try {
-    const renamed = await operations.rename(session.filePath, name);
+    const renamed = await resolved.operations.rename(resolved.session.filePath, name);
     deps.write(`Renamed session ${renamed.id} to '${name}'`);
     return 0;
   } catch (error: unknown) {
@@ -199,19 +234,13 @@ async function sessionTagCommand(args: string[], deps: CliDependencies): Promise
   const positional = args.filter((argument) => !argument.startsWith("--"));
   const [id, ...tags] = positional;
   if (!id || tags.length === 0) {
-    return reportError("'jf session tag' requires a session id and at least one tag.", deps);
+    return reportError(`'${programName(deps)} session tag' requires a session id and at least one tag.`, deps);
   }
-  const session = findSession([deps.projectSessionRoot, deps.globalSessionRoot], id);
-  if (!session) {
-    return reportError(`No session matching '${id}'.`, deps);
-  }
-  const operations = await loadSessionOperations(deps);
-  if (!operations) {
-    return reportError("Session tagging is unavailable in this build.", deps);
-  }
+  const resolved = await resolveSessionAndOperations(deps, id, "tagging");
+  if (isExitCode(resolved)) return resolved;
   try {
-    const tagged = await operations.tag({
-      filePath: session.filePath,
+    const tagged = await resolved.operations.tag({
+      filePath: resolved.session.filePath,
       tags,
       remove: args.includes("--remove"),
     });

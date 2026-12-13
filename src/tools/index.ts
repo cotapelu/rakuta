@@ -13,6 +13,7 @@ import { createMultiAgentTool } from './multi-agent/index.js';
 import { skillTool } from './skills/index.js';
 import { registerAllBuiltinTools } from './builtin-tools.js';
 import { logger } from "../logger.js";
+import { bootMark } from "../utils/boot-mark.js";
 
 // Re-export tools for convenience
 export { getTimeTool } from './time/index.js';
@@ -60,7 +61,16 @@ export function warnOnInvalidToolNames(tools: ToolDefinition[]): void {
  * Combined: ALL tools (built-in via all factories + custom)
  */
 export function registerAllBuiltinAndCustomTools(cwd: string): ToolDefinition[] {
-	const tools = [...registerAllBuiltinTools(cwd), ...registerAllCustomTools()];
+	bootMark('registerAllBuiltinAndCustomTools-start');
+	bootMark('before-registerAllBuiltinTools');
+	const builtin = registerAllBuiltinTools(cwd);
+	bootMark('after-registerAllBuiltinTools');
+	bootMark('before-registerAllCustomTools');
+	const custom = registerAllCustomTools();
+	bootMark('after-registerAllCustomTools');
+	const tools = [...builtin, ...custom];
+	bootMark('after-builtin+custom-tools');
 	warnOnInvalidToolNames(tools);
+	bootMark('after-warnOnInvalidToolNames');
 	return tools;
 }

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { parseCliArgs } from "../cli/args.js";
 import { type CliDependencies, runCli } from "../cli/run.js";
 import { deleteSession, findSession, listSessions, projectSessionRoot } from "../cli/session-store.js";
+import { readProgramName } from "../utils/program-name.js";
 
 const SESSION_ID = "a1b2c3d4e5f6";
 
@@ -147,7 +148,7 @@ describe("cli dispatch", () => {
 
   it("prints help and exits successfully", async () => {
     await expect(runCli(["--help"], deps)).resolves.toBe(0);
-    expect(out.join("\n")).toContain("jf --help");
+    expect(out.join("\n")).toContain(`${readProgramName()} --help`);
   });
 
   it("prints the version", async () => {
@@ -172,7 +173,7 @@ describe("cli dispatch", () => {
 
   it("prints the session help", async () => {
     await expect(runCli(["session", "help"], deps)).resolves.toBe(0);
-    expect(out.join("\n")).toContain("jf session <command>");
+    expect(out.join("\n")).toContain(`${readProgramName()} session <command>`);
   });
 
   it("shows session details", async () => {

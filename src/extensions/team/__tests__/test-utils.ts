@@ -28,6 +28,7 @@ export function createMockRuntime(): any {
       },
     },
     dispose: async () => {},
+    newSession: vi.fn().mockResolvedValue({ cancelled: false }),
   };
 }
 

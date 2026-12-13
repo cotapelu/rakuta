@@ -76,6 +76,114 @@ function nameMatches(name: string, pattern?: string): boolean {
   }
 }
 
+/**
+ * Every path an import specifier may resolve to, extension-first.
+ *
+ * Shared by the two places that need it — resolving a callee to its definition
+ * and following an import to the next file — so the two cannot drift. The
+ * order matters: a concrete file wins over a directory index.
+ */
+function importCandidates(base: string): string[] {
+  return [
+    base,
+    base + '.ts',
+    base + '.tsx',
+    base + '.js',
+    base + '.jsx',
+    resolve(base, 'index.ts'),
+    resolve(base, 'index.js')
+  ];
+}
+
+/** The named-function node kinds, whichever spelling arrived. */
+function functionLike(node: any): boolean {
+  return node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression' || node.type === 'MethodDefinition';
+}
+
+/** A function-like node's own name, or undefined when it has none. */
+function functionName(node: any): string | undefined {
+  if (node.type === 'MethodDefinition') return node.key?.name || node.key?.value;
+  return node.id?.name;
+}
+
+/** Every named function in one file, keyed by `fileRel:name`. */
+function collectFuncs(ast: any, fileRel: string): Map<string, CallGraphNode> {
+  const funcs = new Map<string, CallGraphNode>();
+  walk(ast, (node: any) => {
+    if (!functionLike(node)) return;
+    const name = functionName(node);
+    if (!name) return;
+    funcs.set(`${fileRel}:${name}`, {
+      kind: 'function',
+      name,
+      file: fileRel,
+      line: node.loc?.start?.line ?? 0
+    });
+  });
+  return funcs;
+}
+
+/** Every import in one file: local name -> { source, original }. */
+function collectImports(ast: any): Map<string, { source: string; original: string }> {
+  const imports = new Map<string, { source: string; original: string }>();
+  walk(ast, (node: any) => {
+    if (node.type !== 'ImportDeclaration') return;
+    for (const sp of node.specifiers) {
+      imports.set(sp.local.name, {
+        source: node.source.value,
+        original: sp.imported?.name || sp.local.name
+      });
+    }
+  });
+  return imports;
+}
+
+/**
+ * Every call in one file, with the function that made it.
+ *
+ * The stack is push-only: a name is pushed when its node opens and never popped,
+ * so a call is attributed to the innermost function OPENING at or before it.
+ * That is deliberately shallower than a true scope chain — it is what the
+ * flat walk can see, and it has held for this capability's uses.
+ */
+function collectCalls(ast: any, fileRel: string): Array<{ callerKey: string; calleeLocal: string }> {
+  const calls: Array<{ callerKey: string; calleeLocal: string }> = [];
+  const funcStack: string[] = [];
+  walk(ast, (node: any) => {
+    if (functionLike(node)) {
+      const name = functionName(node);
+      if (name) funcStack.push(`${fileRel}:${name}`);
+    }
+    if (node.type === 'CallExpression' && funcStack.length > 0) {
+      const callee = node.callee;
+      if (callee.type === 'Identifier') {
+        calls.push({ callerKey: funcStack[funcStack.length - 1], calleeLocal: callee.name });
+      }
+    }
+  }, undefined);
+  return calls;
+}
+
+/**
+ * Read and parse one file, or null when it cannot be read or parsed.
+ *
+ * Off-thread on purpose: a syntax error or a very large file must not stall
+ * the event loop (and the TUI with it) while the parser runs on it.
+ */
+async function parseSource(fileAbs: string): Promise<any> {
+  let content: string;
+  try {
+    content = await fs.readFile(fileAbs, 'utf-8');
+  } catch {
+    return null;
+  }
+  try {
+    return await parseInWorker(content);
+  } catch {
+    return null;
+  }
+}
+
 async function parseFile(cwd: string, fileRel: string): Promise<ParsedFile | null> {
   const fileAbs = resolve(cwd, fileRel);
   try {
@@ -84,75 +192,16 @@ async function parseFile(cwd: string, fileRel: string): Promise<ParsedFile | nul
     return null;
   }
 
-  let content: string;
-  try {
-    content = await fs.readFile(fileAbs, 'utf-8');
-  } catch {
-    return null;
-  }
+  const ast = await parseSource(fileAbs);
+  if (!ast) return null;
 
-  let ast;
-  try {
-    // Off-thread: a syntax error or a very large file must not stall the event
-    // loop (and the TUI with it) while the parser runs on it.
-    ast = await parseInWorker(content);
-  } catch {
-    return null;
-  }
-
-  const funcs = new Map<string, CallGraphNode>();
-  const imports = new Map<string, { source: string; original: string }>();
-  const calls: Array<{ callerKey: string; calleeLocal: string }> = [];
-
-  walk(ast, (node: any) => {
-    let name: string | undefined;
-    if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
-      name = node.id?.name;
-    } else if (node.type === 'MethodDefinition') {
-      name = node.key?.name || node.key?.value;
-    }
-    if (name) {
-      const nk = `${fileRel}:${name}`;
-      funcs.set(nk, { kind: 'function', name, file: fileRel, line: node.loc?.start?.line ?? 0 });
-    }
-  });
-
-  const funcStack: string[] = [];
-
-  walk(ast, (node: any) => {
-    if (node.type === 'ImportDeclaration') {
-      const source = node.source.value;
-      for (const sp of node.specifiers) {
-        const local = sp.local.name;
-        const original = sp.imported?.name || sp.local.name;
-        imports.set(local, { source, original });
-      }
-    }
-
-    if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression' || node.type === 'MethodDefinition') {
-      let name: string | undefined;
-      if (node.type === 'MethodDefinition') {
-        name = node.key?.name || node.key?.value;
-      } else {
-        name = node.id?.name;
-      }
-      if (name) {
-        const nk = `${fileRel}:${name}`;
-        funcStack.push(nk);
-      }
-    }
-
-    if (node.type === 'CallExpression') {
-      if (funcStack.length > 0) {
-        const callee = node.callee;
-        if (callee.type === 'Identifier') {
-          calls.push({ callerKey: funcStack[funcStack.length - 1], calleeLocal: callee.name });
-        }
-      }
-    }
-  }, undefined);
-
-  return { fileAbs, fileRel, funcs, imports, calls };
+  return {
+    fileAbs,
+    fileRel,
+    funcs: collectFuncs(ast, fileRel),
+    imports: collectImports(ast),
+    calls: collectCalls(ast, fileRel)
+  };
 }
 
 function resolveCallee(
@@ -165,16 +214,7 @@ function resolveCallee(
   if (imp) {
     const callerDir = dirname(callerPF.fileAbs);
     const base = resolve(callerDir, imp.source);
-    const candidates = [
-      base,
-      base + '.ts',
-      base + '.tsx',
-      base + '.js',
-      base + '.jsx',
-      resolve(base, 'index.ts'),
-      resolve(base, 'index.js')
-    ];
-    for (const cand of candidates) {
+    for (const cand of importCandidates(base)) {
       const funcs = absToFuncs.get(cand);
       if (funcs) {
         for (const node of funcs.values()) {
@@ -189,6 +229,46 @@ function resolveCallee(
   }
 }
 
+/** The first candidate path that exists on disk, or undefined. */
+async function firstExisting(candidates: string[]): Promise<string | undefined> {
+  for (const cand of candidates) {
+    try {
+      await fs.access(cand);
+      return cand;
+    } catch {
+      // try the next
+    }
+  }
+  return undefined;
+}
+
+/** A path under `cwd` expressed relative to it; unchanged when outside. */
+function relativeToCwd(cwd: string, absPath: string): string {
+  return absPath.startsWith(cwd) ? absPath.slice(cwd.length + 1) : absPath;
+}
+
+/**
+ * Follow every import of one parsed file, depth-bounded.
+ *
+ * `nextDepth` is the depth the IMPORTED files get, not this one. Only the
+ * first candidate that exists is followed: it is the one module resolution
+ * would pick, so later ones are dead ends.
+ */
+async function followImports(
+  pf: ParsedFile,
+  cwd: string,
+  nextDepth: number,
+  visit: (rel: string, depth: number) => Promise<void>
+): Promise<void> {
+  if (nextDepth < 0) return;
+  const callerDir = dirname(pf.fileAbs);
+  for (const imp of pf.imports.values()) {
+    const found = await firstExisting(importCandidates(resolve(callerDir, imp.source)));
+    if (!found) continue;
+    await visit(relativeToCwd(cwd, found), nextDepth);
+  }
+}
+
 async function collectAllFiles(cwd: string, roots: string[], depth: number, includeCrossFile: boolean): Promise<ParsedFile[]> {
   const visited = new Set<string>();
   const allFiles: ParsedFile[] = [];
@@ -199,38 +279,8 @@ async function collectAllFiles(cwd: string, roots: string[], depth: number, incl
     if (visited.has(pf.fileAbs)) return;
     visited.add(pf.fileAbs);
     allFiles.push(pf);
-
-    if (includeCrossFile && currentDepth > 0) {
-      const nextDepth = currentDepth - 1;
-      for (const imp of pf.imports.values()) {
-        const callerDir = dirname(pf.fileAbs);
-        const base = resolve(callerDir, imp.source);
-        const candidates = [
-          base,
-          base + '.ts',
-          base + '.tsx',
-          base + '.js',
-          base + '.jsx',
-          resolve(base, 'index.ts'),
-          resolve(base, 'index.js')
-        ];
-        for (const cand of candidates) {
-          try {
-            await fs.access(cand);
-            let rel = cand;
-            if (cand.startsWith(cwd)) {
-              rel = cand.slice(cwd.length + 1);
-            }
-            if (!visited.has(cand)) {
-              await visitFile(rel, nextDepth);
-            }
-            break;
-          } catch {
-            // continue
-          }
-        }
-      }
-    }
+    if (!includeCrossFile) return;
+    await followImports(pf, cwd, currentDepth - 1, visitFile);
   }
 
   for (const root of roots) {
@@ -248,6 +298,21 @@ function buildAbsToFuncs(allFiles: ParsedFile[]): Map<string, Map<string, CallGr
   return map;
 }
 
+/** The one edge a resolved call contributes, or null when it is filtered out. */
+function edgeFor(
+  pf: ParsedFile,
+  call: { callerKey: string; calleeLocal: string },
+  absToFuncs: Map<string, Map<string, CallGraphNode>>,
+  nameFilter?: string
+): CallGraphEdge | null {
+  const toNode = resolveCallee(call, pf, pf.imports, absToFuncs);
+  if (!toNode) return null;
+  const fromNode = pf.funcs.get(call.callerKey);
+  if (!fromNode) return null;
+  if (nameFilter && !nameMatches(toNode.name, nameFilter)) return null;
+  return { from: fromNode, to: toNode };
+}
+
 function buildEdges(
   allFiles: ParsedFile[],
   absToFuncs: Map<string, Map<string, CallGraphNode>>,
@@ -257,14 +322,8 @@ function buildEdges(
   const edges: CallGraphEdge[] = [];
   for (const pf of allFiles) {
     for (const call of pf.calls) {
-      const toNode = resolveCallee(call, pf, pf.imports, absToFuncs);
-      if (toNode) {
-        const fromNode = pf.funcs.get(call.callerKey);
-        if (fromNode) {
-          if (nameFilter && !nameMatches(toNode.name, nameFilter)) continue;
-          edges.push({ from: fromNode, to: toNode });
-        }
-      }
+      const edge = edgeFor(pf, call, absToFuncs, nameFilter);
+      if (edge) edges.push(edge);
     }
   }
   if (limit && edges.length > limit) {

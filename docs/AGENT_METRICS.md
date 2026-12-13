@@ -270,3 +270,50 @@
 - **Quality Budget**: Complexity 40→~3 for main functions; total complexity trending down per §28.8
 - **Verification**: `make quality` Gates 1-4 ✅, Gate 5 Static Analysis ✅ (lint/TS pass), Quality Budget ratchet fails on pre-existing debt
 - **Notes**: Major decomposition: validation, normalization, chain editing, parsing, capability intersection, and decision logic all isolated. Round-robin/fallback/smart/usage/pace strategies each have focused handlers. Fixed: duplicate id check, name derivation from stored id, round-robin state overwrite, isAdvanceable export. All 3498 tests pass.
+
+---
+
+## [2026-12-12] Cycle 16 - Build-toolchain repair (SIGBUS, packaging, runtime worker)
+
+- **Type**: Violation Fix (build / packaging / runtime)
+- **Priority**: P0 (the published artifact was broken for consumers)
+- **Duration**: ~2 hours (measured)
+- **Status**: ✅ Completed
+- **Test Delta**: +16 tests (3536 total) — all pass
+- **Root causes fixed (5)**:
+  1. `node_modules` native binding (vite-plus rolldown) corrupt → `vp pack` died with SIGBUS (exit 135) and zero output. Fixed by a clean `npm ci`. Not a project-config defect.
+  2. `parser-worker.ts` comment contained a glob whose `*/` sequence closed the JSDoc block early → `[PARSE_ERROR]` aborted the whole build.
+  3. `tsconfig.json` did not exclude `src/**/test/**` (the standalone harnesses) → `tsc --noEmit` reported 175 errors, so the CI type-check gate could never pass.
+  4. `quality-budget.ts` and `observability-check.ts` documented "tests excluded" but filtered only by directory → 23 `.test.ts` files outside `src/tests/`, plus the `src/**/test/` harnesses, were measured as shipped code.
+  5. `package-audit.ts` rejected every `.js` under `dist/`, including `parserWorker.js` — the file `new Worker()` loads at runtime.
+- **Production bug fixed**: the shipped parser worker requires `@typescript-eslint/parser`, which was only a transitive devDependency → on a consumer install every codebase parse capability (`analyze`, `analyze_ast`, `ast_query`, `call_graph`, `dependency_tree`, `complexity`) crashed. Now a declared dependency.
+- **Runtime bug fixed**: `resolveWorkerPath()` began its upward walk at the module's PARENT, so from a chunk hoisted to `dist/` it only tried paths above `dist/` and never `dist/<capabilities path>` → "Parser worker not found" for every parse capability in a built package. The module's own directory is now in the scan; the layout rules were extracted into a pure `workerCandidates()` with 10 tests.
+- **Branding**: help and error text hardcoded the upstream command name `jf`, so a package whose bin is `rakuta` instructed users to run `jf --help`. The name is now derived from the package's own `bin` map.
+- **Deprecation**: `pack.external` → `deps.neverBundle` (build warning removed).
+- **Verification**: `npm run build` OK (70 files, 1.37 MB, 0 warnings) · `npm run check` OK (277 files) · `npm run test` OK (257 files / 3536 tests) · `tsc --noEmit` OK · coverage 86.81 / 80.14 / 87.18 / 89.94 (all ≥ 80) OK · architecture 0 errors · compliance / config / license / observability / sign-off / package-audit / secret-scan / `npm audit` OK
+- **Artifact E2E verified**: built CLI runs (`--help`, `--version`, `session list`); the shipped parser worker resolves and parses real TypeScript; 31/31 capability modules resolve; 6 manifests, 6 master-tool commands, 6 skills present.
+- **Known remaining failure**: Gate 5 Quality Budget ratchet — 289 functions over 20 lines against a baseline of 156. Measured and attributed (see AGENT_PROFILE); all of it is pre-existing uncommitted work, not this cycle.
+- **Notes**: attribution was proven, not assumed — the committed tree was measured against the working tree, and one function was re-measured at 21 lines both with and without this cycle's edit.
+
+---
+
+## Cycle 28 (2026-12-13) — published package booted with "0 plugins, 0 capabilities"
+
+- **Type**: Violation Fix (build / packaging / runtime) — P0 for consumers
+- **Priority**: P0 (the published artifact was unusable)
+- **Duration**: ~2 hours (measured)
+- **Status**: ✅ Completed
+- **Test Delta**: +17 tests (3596 total) — all pass
+- **Reported symptom**: `npm link` then `rakuta <anything>` appeared dead. `--help` / `--version` / `session …` worked, so the bin was fine and the agent path was not.
+- **Root causes fixed (5, one class)** — `vp pack` flattens modules to the `dist/` root, so `__dirname` no longer carries the source-relative path:
+  1. `getPluginsPath()` → `dist/plugins` (missing) while assets live at `dist/extensions/capability-system/plugins` → **0 plugins, 0 capabilities**, silently.
+  2. `read-skill` skills dir → `dist/skills` (missing).
+  3. `skill-reader` skills dir → `dist/skill-reader/skills` (missing) — a second, different guess for one asset.
+  4. `defaultCommandsDir()` → `dist/commands` (missing).
+  5. child worker never emitted: `new Worker(path.join(__dirname, …))` is invisible to the bundler → added `src/tools/multi-agent/worker/**/*.ts` to `pack.entry`.
+- **Fix**: new `src/utils/asset-path.ts` (`firstDirWith` / `firstExistingFile`, `statSync` probing), new `src/extensions/tools/skill-reader/skills-dir.ts` as the single owner of the skills layout, per-loader candidate lists (source layout first, bundled layout next, historical path as the reported fallback).
+- **Missing gate added (Gate 4)**: `scripts/verify-artifacts.ts` / `npm run artifact-verify`, wired into `npm run ci` and the CI workflow. It imports every capability behind every manifest, reads every skill, stats the worker scripts, and runs the built bin. **60/60 pass.**
+- **Verification**: build ✅ · check ✅ · test **3596** pass (261 files) · `tsc --noEmit` 0 · artifact-verify 60/60 · package-audit 108 files ✅ · observability ✅ · config-check ✅
+- **Runtime verified after fix**: `rakuta skills` lists skills; `rakuta --print "run git.status"` reaches `git.status` through the capability router and reports a real working tree; boot reports `6 plugins, 31 capabilities`.
+- **Gate 5 ratchet**: 258 → **220** functions >20 lines; 70 → **53** functions with complexity >10 (quality_gate / dimensions / audit / transport / ast-detectors / extension refactors). Still red against the frozen baseline of 156 — pre-existing uncommitted debt, not this cycle, and the baseline was deliberately not raised to make it pass.
+- **Notes**: attribution is measured, not assumed — the working tree was compared against HEAD via a git worktree, and every extracted function was re-measured after the split (the recurring pitfall in this repo: an extracted helper that is itself >20 lines makes the metric worse).

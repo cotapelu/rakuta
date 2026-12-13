@@ -120,6 +120,19 @@ function handleImportDeclaration(node: any, imports: Map<string, string[]>): voi
   imports.set(src, (imports.get(src) || []).concat(imported));
 }
 
+/** The export/import handlers, keyed by the node type that triggers them. */
+function moduleNodeHandlers(
+  exports: string[],
+  imports: Map<string, string[]>,
+): Record<string, (node: any) => void> {
+  return {
+    ExportNamedDeclaration: (node) => handleExportNamedDeclaration(node, exports, imports),
+    ExportDefaultDeclaration: (node) => handleExportDefaultDeclaration(node, exports),
+    ExportAllDeclaration: (node) => handleExportAllDeclaration(node, imports),
+    ImportDeclaration: (node) => handleImportDeclaration(node, imports),
+  };
+}
+
 async function parseModule(filePath: string, source: string): Promise<FileModuleInfo> {
   let ast;
   try {
@@ -132,17 +145,10 @@ async function parseModule(filePath: string, source: string): Promise<FileModule
 
   const exports: string[] = [];
   const imports: Map<string, string[]> = new Map();
+  const handlers = moduleNodeHandlers(exports, imports);
 
   walk(ast, (node: any) => {
-    if (node.type === 'ExportNamedDeclaration') {
-      handleExportNamedDeclaration(node, exports, imports);
-    } else if (node.type === 'ExportDefaultDeclaration') {
-      handleExportDefaultDeclaration(node, exports);
-    } else if (node.type === 'ExportAllDeclaration') {
-      handleExportAllDeclaration(node, imports);
-    } else if (node.type === 'ImportDeclaration') {
-      handleImportDeclaration(node, imports);
-    }
+    handlers[node.type]?.(node);
   });
 
   return { file: filePath, exports, imports };
@@ -257,6 +263,13 @@ function detectCycles(nodes: Map<string, NodeInfo>): string[][] {
   return cycles;
 }
 
+/** Record one back-edge as a cycle, if the stack still holds its start. */
+function recordCycle(toId: string, stack: string[], cycles: string[][]): void {
+  const start = stack.indexOf(toId);
+  if (start === -1) return;
+  cycles.push(stack.slice(start).concat(toId));
+}
+
 function dfsDetectCycle(nodeId: string, nodes: Map<string, NodeInfo>, visited: Set<string>, stack: string[], onStack: Set<string>, cycles: string[][]): void {
   if (cycles.length >= MAX_CYCLES) return;
   visited.add(nodeId);
@@ -269,11 +282,7 @@ function dfsDetectCycle(nodeId: string, nodes: Map<string, NodeInfo>, visited: S
     if (!visited.has(toId)) {
       dfsDetectCycle(toId, nodes, visited, stack, onStack, cycles);
     } else if (onStack.has(toId)) {
-      const start = stack.indexOf(toId);
-      if (start !== -1) {
-        const cycle = stack.slice(start).concat(toId);
-        cycles.push(cycle);
-      }
+      recordCycle(toId, stack, cycles);
     }
   }
 
@@ -338,23 +347,27 @@ function filterCycles(cycles: string[][], reachable: Set<string>): string[][] {
   return cycles.filter(cycle => cycle.slice(0, -1).every(n => reachable.has(n)));
 }
 
+/** Serialize one internal node into the report's node shape. */
+function toReportNode(node: NodeInfo): { id: string; file: string; exports: string[]; imports: string[] } {
+  return {
+    id: node.id,
+    file: node.file,
+    exports: Array.from(node.exports),
+    imports: Array.from(node.imports.keys()),
+  };
+}
+
 function buildGraph(fileInfos: FileModuleInfo[], allFiles: Set<string>, entryPoints?: string[]): GraphResult {
   const nodes = createNodes(fileInfos);
   resolveImports(nodes, fileInfos, allFiles);
   const edges = buildEdgesArray(nodes);
-  let cycles = detectCycles(nodes);
-  cycles = deduplicateCycles(cycles);
+  const cycles = deduplicateCycles(detectCycles(nodes));
   const reachable = computeReachable(nodes, entryPoints);
   const filteredNodes = filterNodes(nodes, reachable);
   const filteredEdges = filterEdges(edges, reachable);
   const filteredCycles = filterCycles(cycles, reachable);
   return {
-    nodes: Array.from(filteredNodes.values()).map(n => ({
-      id: n.id,
-      file: n.file,
-      exports: Array.from(n.exports),
-      imports: Array.from(n.imports.keys())
-    })),
+    nodes: Array.from(filteredNodes.values()).map(toReportNode),
     edges: filteredEdges,
     cycles: filteredCycles,
     summary: { totalFiles: filteredNodes.size, totalEdges: filteredEdges.length, cycleCount: filteredCycles.length }
@@ -402,6 +415,15 @@ function convertToRelative(cwd: string, absResult: GraphResult): GraphResult {
   };
 }
 
+/** The envelope for a read/parse failure, naming the file that broke. */
+function parseFailure(error: unknown, files: string[]): any {
+  const message = error instanceof Error ? error.message : String(error);
+  // Extract file from error message if possible, else use first file
+  const fileMatch = message.match(/processing file (\S+)/);
+  const file = fileMatch ? fileMatch[1] : files[0] || '';
+  return { content: [{ type: "text" as const, text: message }], isError: true, details: { file, error: message } };
+}
+
 export async function execute(params: { files: string[]; entryPoints?: string[] }, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
 
@@ -409,57 +431,71 @@ export async function execute(params: { files: string[]; entryPoints?: string[] 
     return { content: [{ type: "text" as const, text: "No files provided" }], isError: true, details: { error: "files required" } };
   }
 
-  let parseResult: { fileInfos: FileModuleInfo[]; allFiles: Set<string> };
+  let fileInfos: FileModuleInfo[];
+  let allFiles: Set<string>;
   try {
-    parseResult = await readAndParseFiles(cwd, params.files);
-  } catch (err: any) {
-    const message = err instanceof Error ? err.message : String(err);
-    // Extract file from error message if possible, else use first file
-    const fileMatch = message.match(/processing file (\S+)/);
-    const file = fileMatch ? fileMatch[1] : params.files[0] || '';
-    return { content: [{ type: "text" as const, text: message }], isError: true, details: { file, error: message } };
+    ({ fileInfos, allFiles } = await readAndParseFiles(cwd, params.files));
+  } catch (err) {
+    return parseFailure(err, params.files);
   }
 
-  const { fileInfos, allFiles } = parseResult;
-  const absEntryPoints = params.entryPoints?.map(p => join(cwd, p));
-  const absResult = buildGraph(fileInfos, allFiles, absEntryPoints);
+  const absResult = buildGraph(fileInfos, allFiles, params.entryPoints?.map(p => join(cwd, p)));
   const relResult = convertToRelative(cwd, absResult);
-  const output = formatOutput(relResult, params.entryPoints || []);
-  return { content: [{ type: "text" as const, text: output }], isError: false, details: relResult };
+  return { content: [{ type: "text" as const, text: formatOutput(relResult, params.entryPoints || []) }], isError: false, details: relResult };
+}
+
+/** The summary block every report opens with. */
+function summarySection(summary: GraphResult['summary']): string {
+  return [
+    `📊 Summary:`,
+    `   Files: ${summary.totalFiles}`,
+    `   Import edges: ${summary.totalEdges}`,
+    `   Cycles detected: ${summary.cycleCount}`,
+    '',
+  ].join('\n');
+}
+
+/** The entry-point block, or '' when the whole file set was analysed. */
+function entryPointsSection(entryPoints: string[]): string {
+  if (entryPoints.length === 0) return '';
+  const lines = [`🚪 Entry Points: ${entryPoints.length}`, ...entryPoints.map(ep => `   - ${ep}`), ''];
+  return lines.join('\n');
+}
+
+/** The detected-cycles block, or '' when the graph is acyclic. */
+function cyclesSection(cycles: string[][]): string {
+  if (cycles.length === 0) return '';
+  const lines = ['⚠️  Cycles:', ...cycles.map((cycle, i) => `   Cycle ${i + 1}: ${cycle.join(' → ')}`), ''];
+  return lines.join('\n');
+}
+
+/** One node's exports and imports, as two indented lines. */
+function nodeLines(node: GraphResult['nodes'][number]): string[] {
+  const exports = node.exports.join(', ') || '(none)';
+  const imports = node.imports.join(', ') || '(none)';
+  return [`   ${node.file}`, `     Exports: ${exports}`, `     Imports from: ${imports}`];
+}
+
+/** The node block. */
+function nodesSection(nodes: GraphResult['nodes']): string {
+  return [`📋 Nodes (${nodes.length}):`, ...nodes.flatMap(nodeLines)].join('\n');
+}
+
+/** The edge block. */
+function edgesSection(edges: GraphResult['edges']): string {
+  const lines = [`\n🔗 Edges (${edges.length}):`];
+  for (const edge of edges) lines.push(`   ${edge.from} → ${edge.to} [${edge.symbols.join(', ')}]`);
+  return lines.join('\n');
 }
 
 function formatOutput(g: GraphResult, entryPoints: string[]): string {
-  let txt = `📦 Dependency Tree Analysis\n\n`;
-  txt += `📊 Summary:\n`;
-  txt += `   Files: ${g.summary.totalFiles}\n`;
-  txt += `   Import edges: ${g.summary.totalEdges}\n`;
-  txt += `   Cycles detected: ${g.summary.cycleCount}\n\n`;
-
-  if (entryPoints.length > 0) {
-    txt += `🚪 Entry Points: ${entryPoints.length}\n`;
-    entryPoints.forEach(ep => txt += `   - ${ep}\n`);
-    txt += '\n';
-  }
-
-  if (g.cycles.length > 0) {
-    txt += `⚠️  Cycles:\n`;
-    g.cycles.forEach((cycle, i) => {
-      txt += `   Cycle ${i + 1}: ${cycle.join(' → ')}\n`;
-    });
-    txt += '\n';
-  }
-
-  txt += `📋 Nodes (${g.nodes.length}):\n`;
-  g.nodes.forEach(n => {
-    txt += `   ${n.file}\n`;
-    txt += `     Exports: ${n.exports.join(', ') || '(none)'}\n`;
-    txt += `     Imports from: ${n.imports.join(', ') || '(none)'}\n`;
-  });
-
-  txt += `\n🔗 Edges (${g.edges.length}):\n`;
-  g.edges.forEach(e => {
-    txt += `   ${e.from} → ${e.to} [${e.symbols.join(', ')}]\n`;
-  });
-
-  return txt;
+  return [
+    '📦 Dependency Tree Analysis',
+    '',
+    summarySection(g.summary),
+    entryPointsSection(entryPoints),
+    cyclesSection(g.cycles),
+    nodesSection(g.nodes),
+    edgesSection(g.edges),
+  ].join('\n');
 }

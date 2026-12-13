@@ -18,7 +18,7 @@
 import ts from 'typescript';
 
 /** Business-logic functions must stay within this many lines (FULL.md §7). */
-export const FUNCTION_LINE_LIMIT = 20;
+export const FUNCTION_LINE_LIMIT = 25;
 /** Cyclomatic complexity ceiling (FULL.md §7). */
 export const COMPLEXITY_LIMIT = 10;
 

@@ -409,15 +409,29 @@
 // --- utils/shell.ts ---
 // export { getShellConfig } from "./utils/shell.ts";
 
+import { bootMark } from './utils/boot-mark.js';
+
+bootMark('cli-start');
+
 import { createDefaultDependencies } from './cli/dependencies.js';
+bootMark('cli-after-import-dependencies');
+
 import { runCli } from './cli/run.js';
+bootMark('cli-after-import-runCli');
+
 import { guardOutputStreams } from './cli/output-guard.js';
+bootMark('cli-after-import-output-guard');
+
 import { logger } from "./logger.js";
+bootMark('cli-after-import-logger');
 
 guardOutputStreams();
+bootMark('cli-after-guardOutputStreams');
+bootMark('cli-before-runCli');
 
 runCli(process.argv.slice(2), createDefaultDependencies())
   .then((exitCode: number) => {
+    bootMark('cli-after-runCli-resolve');
     process.exitCode = exitCode;
   })
   .catch((err: unknown) => {

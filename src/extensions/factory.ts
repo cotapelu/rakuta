@@ -36,6 +36,7 @@ import { registerBranchSummaryRenderer } from "./renderers/branch-summary-render
 import { registerTeamOpsRenderer } from "./renderers/team-ops-renderer.js";
 
 import { registerKeybindingExtension } from "./keybinding/keybinding-extension.js";
+import { bootMark } from "../utils/boot-mark.js";
 
 /**
  * Register one extension in isolation.
@@ -60,72 +61,80 @@ async function safeRegister(
 }
 
 /**
+ * One extension registration step, in the order it must run.
+ *
+ * `mark` is emitted right after the step; `groupMark`, when present, is
+ * emitted once the whole section the step closes is done — the section markers
+ * are the only other timing marks the aggregator produces.
+ */
+interface RegistrationStep {
+  label: string;
+  register: (api: import("@earendil-works/pi-coding-agent").ExtensionAPI) => unknown;
+  mark: string;
+  groupMark?: string;
+}
+
+/**
+ * The complete registration order.
+ *
+ * Kept as data rather than 27 near-identical statement pairs so order and marks
+ * stay reviewable in one place. The multi-agent tool is deliberately absent: it
+ * is registered once, through `registerAllBuiltinAndCustomTools` in
+ * `src/tools/index.ts` (the same single registration jf uses). Registering it
+ * here as well produced two identical `multi-agent` tools.
+ */
+const REGISTRATION_STEPS: readonly RegistrationStep[] = [
+  { label: 'capability-system', register: capabilitySystemExtension, mark: 'after-capability-system' },
+  { label: 'kilo-provider', register: registerKiloProvider, mark: 'after-kilo-provider' },
+  { label: 'ofm-provider', register: registerOfmProvider, mark: 'after-ofm-provider' },
+  { label: 'nvidia-provider', register: registerNvidiaProvider, mark: 'after-nvidia-provider' },
+  { label: 'todos-tool', register: registerTodosTool, mark: 'after-todos-tool' },
+  { label: 'memory-tool', register: registerMemoryTool, mark: 'after-memory-tool' },
+  { label: 'team-tool', register: registerTeamTool, mark: 'after-team-tool' },
+  { label: 'tool-template', register: registerToolTemplate, mark: 'after-tool-template' },
+  { label: 'skill-reader', register: registerSkillReaderExtension, mark: 'after-skill-reader' },
+  { label: 'subtool-loader', register: registerSubToolLoaderExtension, mark: 'after-subtool-loader' },
+  { label: 'bash-action', register: registerBashAction, mark: 'after-bash-action' },
+  { label: 'session-tool', register: sessionToolExtension, mark: 'after-session-tool', groupMark: 'after-custom-tools' },
+  { label: 'todos-renderer', register: registerTodosRenderer, mark: 'after-todos-renderer' },
+  { label: 'memory-renderer', register: registerMemoryRenderer, mark: 'after-memory-renderer' },
+  { label: 'team-widget', register: registerTeamWidget, mark: 'after-team-widget' },
+  { label: 'branch-summary-renderer', register: registerBranchSummaryRenderer, mark: 'after-branch-summary-renderer' },
+  { label: 'team-ops-renderer', register: registerTeamOpsRenderer, mark: 'after-team-ops-renderer', groupMark: 'after-renderers' },
+  { label: 'keybinding', register: registerKeybindingExtension, mark: 'after-keybinding' },
+  { label: 'auto-continue', register: autoContinueExtension, mark: 'after-auto-continue' },
+  { label: 'auto-compact-85', register: autoCompact85Extension, mark: 'after-auto-compact-85' },
+  { label: 'piclaw-header', register: piclawHeader, mark: 'after-piclaw-header' },
+  { label: 'context-logger', register: contextLoggerExtension, mark: 'after-context-logger' },
+  { label: 'prompt-hooks', register: promptHookExtension, mark: 'after-prompt-hooks' },
+  { label: 'prompt-hook-extension', register: promptHookExtensionFull, mark: 'after-prompt-hook-extension' },
+  { label: 'master-tool', register: registerMasterTool, mark: 'after-master-tool' },
+  { label: 'provider-command', register: registerProviderCommand, mark: 'after-provider-command' },
+  { label: 'team-command', register: registerTeamCommand, mark: 'after-team-command', groupMark: 'after-remaining-extensions' },
+];
+
+/**
  * Main extension aggregator function.
  *
  * Registers all custom extensions for Piclaw. Called by the extension factory
  * system.
  */
-export default async function extensionsAggregator(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): Promise<any> {
-  // ============================================================================
-  // 1. CAPABILITY SYSTEM (Plugin Architecture) - must run first
-  // ============================================================================
-  await safeRegister('capability-system', capabilitySystemExtension, api);
+export default async function extensionsAggregator(
+  api: import("@earendil-works/pi-coding-agent").ExtensionAPI,
+): Promise<any> {
+  bootMark('extensionsAggregator-start');
 
-  // ============================================================================
-  // 2. PROVIDERS - run in parallel (independent)
-  // ============================================================================
-  await Promise.all([
-    safeRegister('kilo-provider', registerKiloProvider, api),
-    safeRegister('ofm-provider', registerOfmProvider, api),
-    safeRegister('nvidia-provider', registerNvidiaProvider, api),
-  ]);
-
-  // ============================================================================
-  // 3. CUSTOM TOOLS - run in parallel (independent)
-  // ============================================================================
-  await Promise.all([
-    safeRegister('todos-tool', registerTodosTool, api),
-    safeRegister('memory-tool', registerMemoryTool, api),
-    safeRegister('team-tool', registerTeamTool, api),
-    safeRegister('tool-template', registerToolTemplate, api),
-    safeRegister('skill-reader', registerSkillReaderExtension, api),
-    safeRegister('subtool-loader', registerSubToolLoaderExtension, api),
-    safeRegister('bash-action', registerBashAction, api),
-    // The multi-agent tool is registered once, through
-    // `registerAllBuiltinAndCustomTools` in `src/tools/index.ts` (the same
-    // single registration jf uses). It used to be registered here as well,
-    // which produced two identical `multi-agent` tools.
-    safeRegister('session-tool', sessionToolExtension, api),
-  ]);
-
-  // ============================================================================
-  // 4. CUSTOM RENDERERS - run in parallel (independent)
-  // ============================================================================
-  await Promise.all([
-    safeRegister('todos-renderer', registerTodosRenderer, api),
-    safeRegister('memory-renderer', registerMemoryRenderer, api),
-    safeRegister('team-widget', registerTeamWidget, api),
-    safeRegister('branch-summary-renderer', registerBranchSummaryRenderer, api),
-    safeRegister('team-ops-renderer', registerTeamOpsRenderer, api),
-  ]);
-
-  // ============================================================================
-  // 5. Remaining extensions - parallel (no dependencies between them)
-  // ============================================================================
-  await Promise.all([
-    safeRegister('keybinding', registerKeybindingExtension, api),
-    safeRegister('auto-continue', autoContinueExtension, api),
-    safeRegister('auto-compact-85', autoCompact85Extension, api),
-    safeRegister('piclaw-header', piclawHeader, api),
-    safeRegister('context-logger', contextLoggerExtension, api),
-    safeRegister('prompt-hooks', promptHookExtension, api),
-    safeRegister('prompt-hook-extension', promptHookExtensionFull, api),
-    safeRegister('master-tool', registerMasterTool, api),
-    safeRegister('provider-command', registerProviderCommand, api),
-    safeRegister('team-command', registerTeamCommand, api),
-  ]);
+  // Capability system first (it owns plugin discovery), then providers, tools,
+  // renderers and the remaining extensions — sequentially, so each step's
+  // timing mark means what it says.
+  for (const step of REGISTRATION_STEPS) {
+    await safeRegister(step.label, step.register, api);
+    bootMark(step.mark);
+    if (step.groupMark) bootMark(step.groupMark);
+  }
 
   // Return an empty object to satisfy extension discovery requirements
+  bootMark('extensionsAggregator-end');
   return {};
 }
 

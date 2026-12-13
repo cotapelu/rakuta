@@ -1,3 +1,5 @@
+import { bootMark } from "../utils/boot-mark.js";
+
 export type SessionAction = "list" | "info" | "delete" | "create" | "switch" | "rename" | "tag" | "help";
 
 export interface CliOptions {
@@ -47,11 +49,14 @@ const DEFAULT_OPTIONS: CliOptions = {
 };
 
 export async function parseCliArgs(argv: string[]): Promise<CliCommand> {
+  bootMark('parseCliArgs-start');
   const sessionCommand = parseSessionCommand(argv);
+  bootMark('parseCliArgs-after-parseSessionCommand');
   if (sessionCommand) {
     return sessionCommand;
   }
   const fastCommand = parseFastCommand(argv);
+  bootMark('parseCliArgs-after-parseFastCommand');
   if (fastCommand) {
     return fastCommand;
   }
@@ -93,11 +98,14 @@ function parseSessionCommand(argv: string[]): CliCommand | undefined {
 }
 
 async function parseAgentCommand(argv: string[]): Promise<CliCommand> {
+  bootMark('parseAgentCommand-start');
   let parsed;
   try {
     // The SDK parses the flags of the agent mode; it is loaded on demand
     // because it costs about two seconds to import.
+    bootMark('parseAgentCommand-before-import-sdk');
     const { parseArgs } = await import("@earendil-works/pi-coding-agent");
+    bootMark('parseAgentCommand-after-import-sdk');
     parsed = parseArgs(argv);
   } catch (error: unknown) {
     return { kind: "error", message: error instanceof Error ? error.message : String(error) };

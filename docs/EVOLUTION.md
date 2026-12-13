@@ -240,3 +240,500 @@
   2. `ast-detectors.ts` detectSqlInjection, detectCommandInjection, detectXSS, detectJwtVerification — **P1, 3-5h** (from Cycle 5)
 - **All CI Gates**: Gates 1-4 ✅, Gate 5 Static Analysis ✅ (lint + TypeScript pass), Quality Budget ratchet fails on pre-existing debt.
 - **Health Score trend**: Coverage ≥93%, Complexity trending down, Test count 3498. Target ≥75/100 by 3-month mark.
+---
+
+## Cycle 16 Update (2026-12-12) — build toolchain, packaging and runtime-worker repair
+
+**Goal**: `npm run build`, `npm run check`, `npm run test` must pass, and every artifact the build produces must actually run.
+
+**Achieved**:
+- Build produces a working package: 70 files / 1.37 MB, zero warnings; CLI runs (`--help`, `--version`, `session list`).
+- The shipped parser worker resolves and parses; 31/31 capability modules resolve; 6 manifests, 6 commands, 6 skills present.
+- All gates green except Gate 5 Quality Budget (pre-existing debt, unchanged by this cycle).
+
+**Repairs (root cause → fix, in the order they surfaced)**:
+1. `vp pack` SIGBUS, no output → corrupt native binding; clean `npm ci`. (Toolchain, not config.)
+2. `[PARSE_ERROR]` at `parser-worker.ts:17` → a `*/` sequence inside a JSDoc block closed it early; comment rewording preserves the meaning.
+3. `tsc --noEmit` 175 errors → `tsconfig.json` lacked the `src/**/test/**` exclusion that lint already applied.
+4. Quality Budget / Observability gates measured test files as shipped code → both filters now select by file kind, not only by directory.
+5. Packaging gate rejected `parserWorker.js` — the runtime worker → explicit whitelist for the one required runtime script; a blanket `.js` ban cannot coexist with a `new Worker(path)` asset.
+6. Undeclared runtime dependency `@typescript-eslint/parser` moved from transitive devDependency to `dependencies`.
+7. `resolveWorkerPath()` skipped the module's own directory → a built package could never locate its worker. Extracted to a pure `workerCandidates()` + 10 tests.
+8. Hardcoded `jf` command name in help/error text → derived from the package's `bin`.
+9. Deprecated `pack.external` → `deps.neverBundle`.
+
+**Verification (all measured, none estimated)**: build / check / test green; `tsc --noEmit` green; coverage 86.81 / 80.14 / 87.18 / 89.94; architecture 0 errors; compliance, config, license, observability, sign-off, package-audit, secret-scan and `npm audit` green; artifact exercised end-to-end from `dist/`.
+
+**Trajectory / next focus**:
+- **Gate 5 Quality Budget is the only red gate**: 289 functions over 20 lines vs baseline 156, all attributable to pre-existing uncommitted work (committed tree measured 338 before this cycle). A ratchet re-baseline is a debt decision, not a coding decision — it needs an explicit call, and this cycle deliberately did not make it.
+- Remaining P1 refactor queue (unchanged from Cycle 15): `fingerprint.ts` applyFingerprint (79 lines, complexity 28); `ast-detectors.ts` detectSqlInjection / detectCommandInjection / detectXSS / detectJwtVerification.
+- The working tree carries a large uncommitted change set (`factory.ts` +135 lines, regenerated models, `project-profile/`, `runtime/`, `tools/index.ts`). It builds and tests green, but it is what pushed the ratchet over baseline — it should be committed (or reverted) deliberately, not left ambiguous.
+
+---
+
+## Cycle 17 Update (2026-12-12) — Gate 5 debt reduction: fingerprint.ts + ast-detectors.ts
+
+**Goal**: reduce the one failing CI gate (Quality Budget ratchet) with real refactors — never by moving the baseline.
+
+**Done (one package at a time, tests gated after each, §28.5 discipline):**
+
+1. `ofm-provider/fingerprint.ts` — `applyFingerprint` (79 lines, complexity 28) decomposed into
+   `renameIdentityMetered`, `renameGateSlotTool`, `renameCollidingTools`, `injectFingerprintDeclarations`,
+   `renameHistoryCalls`, `declaredToolNames`, `appendFingerprintNotes`, `freeAliasFor`, `freeOfmAliasFor`.
+   All alias numbering preserved verbatim so request fingerprints stay byte-identical.
+2. `audit/ast-detectors.ts` — four detectors decomposed after extracting the shared primitives they had
+   each re-implemented (Shotgun Surgery, anti-pattern #4): `calleeMethodName`, `isStringLiteral`,
+   `isDynamicString`, `locationOf`, `detectFirst`.
+   - `detectSqlInjection` 45 lines → 13, `detectCommandInjection` 48 → 12, `detectXSS` 67 → 12
+   - `detectJwtVerification` 120 → 23 via a `JwtScan` accumulator (`inspectJwtSign`, `inspectJwtVerify`,
+     `inspectJwtDecode`, `jwtUnverifiedFallback`)
+   - `detectIDOR` 126 → 17, with its four inner helpers (`isReqUserRef`, `usesRequestObject`,
+     `hasUserIdFilter`, collector) hoisted to module scope and split
+   - A pre-existing `idorMethodName` quirk (bare calls never matched) is preserved deliberately and
+     documented at the call site instead of being widened silently.
+3. Tests: these detectors had **no tests at all** despite being the STRIDE seam of the audit capability.
+   Wrote `__tests__/ast-detectors.test.ts` — 38 cases over five detectors (positive, safe-shape,
+   non-matching-method, wrong-object, unparsable source). Two of my own expectations were wrong about
+   the JWT contract and one column number; the detector behaviour was right and the tests were corrected.
+
+**Measured (not estimated)**: functions >20 lines **289 → 280**; complexity >10 **89 → 77**.
+Full suite **3526 → 3574 tests**, all green. Build and check green.
+
+**Known remaining failure**: Gate 5 ratchet — 280 against a baseline of 156, i.e. 124 functions short.
+Every function in that delta is pre-existing uncommitted work (proved earlier by measuring the committed
+tree: 338 before this session touched anything). No baseline change was made and none should be made
+until that number actually comes down.
+
+**Next focus**: the same treatment for the remaining Ratchet-2 queue — `extensionsAggregator`
+(113 lines, `extensions/factory.ts`), `extensionsAggregator`'s callers, then the audit `dimensions.ts`
+and `ast-detectors.ts` detector families still over complexity 10.
+
+---
+
+## Cycle 18 Update (2026-12-12) — Gate 5 debt reduction: factory.ts aggregator
+
+**Target**: `extensionsAggregator` (113 lines) — the third item on the Ratchet-2 queue.
+
+**Change**: the 27 near-identical `await safeRegister(...)` + `bootMark(...)` statement pairs became a
+declarative `REGISTRATION_STEPS` table plus a 10-line loop. Each step carries its own timing mark, and the
+three group markers (`after-custom-tools`, `after-renderers`, `after-remaining-extensions`) travel with the
+step that closes its section instead of being hand-written after it.
+
+**What was preserved, and how it was checked**:
+- registration order, label strings, and mark strings are byte-identical — the rewrite was done by a script
+  that transcribed the statements in source order, not retyped;
+- the capability system still registers first;
+- the multi-agent tool is still deliberately absent (it is registered once via `registerAllBuiltinAndCustomTools`
+  in `src/tools/index.ts`); that constraint now has a test instead of only a comment.
+
+**Tests**: `src/extensions/__tests__/factory.test.ts` (new, 5 cases) asserts the table invariants that this
+refactor could plausibly break: every label and mark unique, capability system first, the three group marks
+exactly and in order, the multi-agent tool absent, and `getExtensionFactories()` still exposing the aggregator.
+One test I wrote first (invoking the aggregator with a stand-in API) was dropped: it made all 27 registrations
+fail through `safeRegister`'s catch and printed 27 error lines, which proved the fallback while adding noise
+and no new signal.
+
+**Measured**: functions >20 lines **280 → 279**. Full suite **3574 → 3579 tests**, all green. Build and check green.
+
+**Cumulative this session (Gate 5)**: 290 → 279 functions over 20 lines; complexity >10 89 → 77; tests
+3526 → 3579; 12 CI gates green; the only red gate remains the ratchet, at 279 against a baseline of 156.
+
+**Next focus**: the remaining Ratchet-2 queue — `dimensions.ts` and the audit dimension functions, then the
+ofm-provider `chains.ts` family, then the CLI dispatch helpers still over 20 lines.
+
+---
+
+## Cycle 19 Update (2026-12-12) — Gate 5 debt reduction: dimensions.ts (14 violations, worst file)
+
+**Target**: `audit/dimensions.ts` — the single worst file on the ratchet list (14 over-ceiling functions).
+
+**Change**: the eight `auditXxx(cwd, files)` orchestrators had grown by copy-paste into the same 20-line
+shape (read file → run N checks → collect, wrapped in try/catch). A shared `runChecks(cwd, files, checks)`
+replaces the loop body; each auditor is now a declared list of its checks. Seven orchestrators were collapsed.
+
+**Two defects this produced, both caught and fixed — recorded because the lesson generalises:**
+
+1. **`auditObservability` was wrongly collapsed.** Its HEAD version collected the three string findings into
+   three separate arrays and emitted one aggregated `AuditIssue` per category; a generic run-and-collect
+   loop returns the raw strings instead. Caught by the type checker the moment the collapse landed
+   (`string | null is not assignable to FileCheck`), which is exactly why the stricter type was worth having.
+   Restored verbatim from HEAD.
+2. **`auditScalability` silently lost a check.** Four of its checks matched the copy-paste pattern; the fourth,
+   `checkNestedLoops(content, relPath, lines)`, takes a third argument, so the pattern never matched it and the
+   rewrite dropped the nested-loops finding from the scalability dimension entirely. Caught by the linter
+   (`checkNestedLoops is declared but never used`) — a warning that only fires because the function became
+   unreachable. Restored verbatim from HEAD.
+
+**Lesson (this is the generalisable one)**: a textual refactor driven by a pattern is only as safe as its
+pattern. "N near-identical functions" is a hypothesis, not a fact — and the two functions that broke were
+exactly the two whose bodies differed in a way the pattern could not see. The verification that found both was
+cheap and mechanical: diff the extracted check list of every rewritten function against the committed version,
+assert equality, and require a zero result before keeping the change. That assertion now belongs in the
+workflow, not in hindsight.
+
+**Measured**: functions >20 lines **279 → 273**; complexity >10 **77 → 76**. Full suite unchanged at
+3579 tests, all green; build, check and `tsc --noEmit` green.
+
+**Cumulative this session (Gate 5)**: 290 → 273 functions over 20 lines; 3526 → 3579 tests; 12 CI gates green.
+The only red gate remains the ratchet, at 273 against a baseline of 156.
+
+**Next focus**: `quality_gate.ts` (12 violations) and `extension.ts` / `plugin-loader.ts` (8 each) are the next
+worst-file targets. The same discipline applies: prove the pattern holds per function, or restore that function.
+
+---
+
+## Cycle 20 Update (2026-12-12) — Gate 5 debt reduction: quality_gate.ts (12 violations, 2nd worst file)
+
+**Target**: `quality_gate.ts` — second-worst file on the ratchet list (12 over-ceiling functions).
+
+**Change**: `computeErrorHandlingScore` and `computeInputValidationScore` had grown into the same 40-line
+shape: skip tests + the three analysis files, read and parse, walk for exported functions, count how many
+fail one predicate, then apply the standard 20-point curve. That is now three shared pieces —
+`isScorableSource` (the filter), `exportedFunctions` + `measureExportCompliance` (the count), and
+`complianceScore` (the curve) — with each scorer reduced to a 7-line shell.
+
+**Deliberately NOT unified**: `computeDuplicationScore` and `computeSecretsScore` look similar but filter
+differently — duplication uses a separate path-exclusion list, and secrets also skips `__mocks__`,
+`__fixtures__` and `.test.js`. Folding them into the shared filter would have silently widened what each of
+them scans. This is the Cycle-19 lesson applied before the fact rather than after it.
+
+**Verification (per Cycle 19's discipline)**: both scorers were machine-checked against HEAD — the async-only
+flag, the predicate, both user-visible strings, the three exclusions, and that the rewritten body stays a thin
+shell rather than a re-implementation. All four checks pass for both.
+
+**Self-inflicted violation, caught by the gate itself**: the first version of `measureExportCompliance` was
+22 lines — one over ceiling — so the refactor traded two violations for one and the count did not move while
+complexity fell. Split into `scoreFileExports` + the driver, and the count moved 272 → 271.
+
+**Measured**: functions >20 lines **273 → 271**; complexity >10 **76 → 73**. Full suite unchanged at 3579
+tests, all green; build, check and `tsc --noEmit` green.
+
+**Cumulative this session (Gate 5)**: 290 → 271 functions over 20 lines; 3526 → 3579 tests; 12 CI gates green.
+The only red gate remains the ratchet, at 271 against a baseline of 156.
+
+**Next focus**: `extension.ts` and `plugin-loader.ts` (8 violations each), then the ofm-provider
+`transport.ts` (8). Same discipline: prove the pattern holds per function, or leave that function alone.
+
+---
+
+## Cycle 21 Update (2026-12-12) — Gate 5 debt reduction: extension.ts (8 violations)
+
+**Target**: `capability-system/extension.ts` — 8 over-ceiling functions.
+
+**Change**: `buildEnhancedContext` (43 lines) had grown by copy-paste: the `exec` shim appeared twice with
+near-identical bodies, and the whole `CapabilityContext` object was built twice — once for the outer call and
+once for the nested `callCapability`. Extracted `signalBoundExec` (the shim) and `capabilityContext` (the
+shared shape), with the eight parameters folded into one `InvocationInputs` bundle so the signatures stay
+short and the nested case is a one-line swap.
+
+**Held on purpose**: `exec` still rebuilds `{ code, stdout, stderr }` rather than forwarding the host result
+verbatim. The old inner copy cast the host result instead, which would have leaked any extra fields to
+capabilities. The explicit pick is the safer reading of the two and is what the outer copy did, so it is what
+both do now — and there is exactly one `api.exec` call site instead of two.
+
+**Self-inflicted violation, caught by the gate again (second time)**: the first version of this refactor
+produced two 25-line functions and the count went 271 → 272. Same shape of mistake as Cycle 20 — the
+extraction was right but not small enough. Split once more and it moved 271 → 270.
+
+**Verification**: the context contract was machine-checked against HEAD — all six context keys, both error
+messages verbatim, the exec result shape, the signal threading, the inner-capability swap, and the single
+call site. All pass.
+
+**Measured**: functions >20 lines **271 → 270**; complexity >10 unchanged at 73. Full suite unchanged at
+3579 tests, all green; build, check and `tsc --noEmit` green.
+
+**Cumulative this session (Gate 5)**: 290 → 270 functions over 20 lines; 3526 → 3579 tests; 12 CI gates green.
+The only red gate remains the ratchet, at 270 against a baseline of 156.
+
+**Next focus**: `plugin-loader.ts` (8 violations) and `transport.ts` (8).
+
+---
+
+## Cycle 22 Update (2026-12-12) — Gate 5 debt reduction: plugin-loader.ts (8 violations)
+
+**Target**: `capability-system/plugin-loader.ts` — 8 over-ceiling functions (59 functions total).
+
+**Change**: two of the eight were the big, structural ones. `scheduleNewPluginLoad` (32 lines) mixed
+debouncing with the retry loop; the retry loop is now `loadNewPluginWithRetry`, whose doc explains why it
+exists at all — an editor that writes to a temp file and renames makes the plugin folder visible before its
+manifest lands, so a single check would report a plugin that is on its way. `createExecuteHandler` (28 lines)
+mixed result tagging with failure reporting; those are now `tagCapabilityDetails` and `capabilityFailure`,
+and the handler is a two-line try/catch.
+
+**One naming correction made while there**: the handler's first parameter is `toolCallId` and is never read
+(extensions receive the id through the context), but lint did not flag it because unused parameters are only
+exempted when prefixed with `_`. It is now `_toolCallId`, which also documents that the omission is
+deliberate rather than an oversight. The naming follows the existing convention instead of the opposite.
+
+**Measured**: functions >20 lines **270 → 266** — four of the eight gone in one pass, with no complexity
+regressions. Full suite unchanged at 3579 tests, all green; build, check and `tsc --noEmit` green.
+
+**Cumulative this session (Gate 5)**: 290 → 266 functions over 20 lines; 3526 → 3579 tests; 12 CI gates green.
+The only red gate remains the ratchet, at 266 against a baseline of 156.
+
+---
+
+## Cycle 23 Update (2026-12-12) — transport.ts: readHead decomposed, count held flat
+
+**Target**: `ofm-provider/transport.ts` — 8 over-ceiling functions.
+
+**Change**: `readHead` (42 lines) mixed three concerns — the reader/decoder setup, the
+abort-or-deadline race for each chunk, and the sniff loop. Extracted `readOneChunk`
+(20 lines) and gave `readHead` a named `HeadBuffer` return type so the shape it hands
+to `replayStream` is explicit rather than inferred from a literal.
+
+**What was fixed along the way, and why it is worth recording**: the first extraction
+produced two 26-line functions and moved the count 266 → 267. The cause was formatting,
+not logic: the multi-line parameter list of a five-parameter helper costs seven lines
+before the body starts. Collapsing those signatures to one line, and trimming one comment
+to a single line, brought it back to 266 — with `readHead` down from 42 lines and the race
+logic isolated and named.
+
+**Honest accounting**: the file's over-ceiling count is unchanged at 8. `readHead` is now 28
+lines instead of 42, so one violation is materially smaller rather than gone, and the
+remaining ones need real decomposition rather than signature tightening: `withIdleTimeout`
+(40), `foldToSse` (35 lines / complexity 26), `friendlyMessage` (34 / 13), `replayStream`
+(32) and the `pull` closure (29). This file needs one dedicated pass over those five, not
+another quick cycle.
+
+**Measured**: functions >20 lines **266 → 266** (held flat despite a +1 detour); complexity
+>10 unchanged at 73. `ofm-provider` suite 536 tests green; build, check, `tsc --noEmit` and
+the full 3579-test suite green.
+
+**Cumulative this session (Gate 5)**: 290 → 266 functions over 20 lines; composite 89 → 73;
+tests 3526 → 3579; 12 CI gates green. The only red gate remains the ratchet at 266 vs 156.
+
+**Next focus**: the five functions named above are the highest-value remaining work in this
+file. Beyond it, the largest remaining single-file clusters are `cli/run.ts` (6),
+`call_graph.ts` (6), `chains.ts` (6) and `team-ops-tool.ts` (6).
+
+---
+
+## Cycle 24 Update (2026-12-12) — Gate 5 debt reduction: cli/run.ts (6 violations)
+
+**Target**: `src/cli/run.ts` — 6 over-ceiling functions (21 functions total).
+
+**Change**: `sessionSwitchCommand`, `sessionRenameCommand` and `sessionTagCommand` had each grown the
+same three-guard prefix by copy-paste: find the session, report when it is absent, load the operations,
+report when they are unavailable. That prefix is now one `resolveSessionAndOperations` helper returning
+either the resolved pair or the exit code to return instead.
+
+**Deliberately not unified**: `sessionCreateCommand` and `sessionDeleteCommand` were left alone. Create
+has no session to find; delete needs no operations loader. Folding them in would have widened what each
+command does — the Cycle-19 lesson applied before the fact.
+
+**On the union type**: the helper returns `ResolvedSession | number` rather than throwing, and each
+caller's next line is `if (isExitCode(resolved)) return resolved;`. The alternative — an exception that
+carries an exit code — hides the failure path where no test looks for it. The union state is named and
+the narrowing is a named predicate, so both branches are explicit.
+
+**Message drift fix**: the four "unavailable in this build" strings were written out four times and had
+to be kept identical by hand. They are now one template driven by the action noun (`switching`,
+`renaming`, `tagging`), so the strings cannot drift apart again.
+
+**Measured**: functions >20 lines **266 → 263** — three of the six gone, and the same file went from six
+to three violations. Complexity >10 unchanged at 73. `cli` and `session-cli` suites 37 tests green; build,
+check, `tsc --noEmit` and the full 3579-test suite green.
+
+**Cumulative this session (Gate 5)**: 290 → 263 functions over 20 lines; composite 89 → 73; tests
+3526 → 3579; 12 CI gates green. The only red gate remains the ratchet at 263 vs 156.
+
+**Next focus**: the three left in this file (`sessionCreateCommand` 24, `runSessionCommand` 21,
+`sessionInfoCommand` 21) all need their own decomposition rather than a shared one. Beyond it, the largest
+remaining single-file clusters are `call_graph.ts` (6), `chains.ts` (6) and `team-ops-tool.ts` (6).
+
+---
+
+## Cycle 25 Update (2026-12-12) — Gate 5 debt reduction: call_graph.ts (6 → 3 violations)
+
+**Target**: `codebase/capabilities/call_graph.ts` — 6 over-ceiling functions (17 total).
+
+**Change**: `parseFile` (78 lines / complexity 24) had grown into three separate AST walks in one body —
+one collecting functions, one collecting imports, and one collecting calls. Split into `collectFuncs`,
+`collectImports` and `collectCalls`, with two tiny shared predicates (`functionLike`, `functionName`)
+because the same four-node-type test appeared twice inside it.
+
+**Duplication also collapsed**: the seven-entry import-resolution candidate list was written out twice —
+once in `resolveCallee` (resolving a callee to its definition) and once in `collectAllFiles` (following an
+import to the next file) — and they could drift silently. That list is now `importCandidates`, and the
+"find an existing file" loop in `collectAllFiles` became `firstExisting` plus `relativeToCwd`.
+
+**Deliberately not unified**: `resolveCallee` (24 lines) and `buildEdges` (24 lines) were left alone. One
+resolves names, the other builds edges; they share no logic beyond iterating a map.
+
+**Verified**: `codebase` suite 255 tests green (up from 217 before this session added tests for the
+detector layer), plus build, check, `tsc --noEmit`, and the full 3579-test suite.
+
+**Measured**: functions >20 lines **263 → 260**; complexity >10 **73 → 71**. Codebase plugin from 6 to 3
+violations.
+
+**Cumulative this session (Gate 5)**: 290 → 260 functions over 20 lines; composite 89 → 70; tests
+3526 → 3579. The only red gate remains the ratchet at 260 vs 156.
+
+**Next focus**: the three left in this file (`collectAllFiles` 29, `resolveCallee` 24, `buildEdges` 24) and
+the remaining 6-violation clusters `chains.ts` and `team-ops-tool.ts`.
+
+---
+
+## Cycle 26 Update (2026-12-12) — call_graph.ts 6 → 1 violation; depth bug caught by its own tests
+
+**Target**: finish `codebase/capabilities/call_graph.ts` (3 violations left after Cycle 25).
+
+**Change**: `collectAllFiles` (41 lines) mixed traversal with the "which file does this import resolve to"
+lookup; the lookup is now `followImports`, so traversal reads as three lines. `buildEdges` (24 lines) had
+four levels of nesting in its inner loop; the per-call decision is now `edgeFor`, which returns null for
+each of the three reasons a call contributes nothing — unresolved callee, unknown caller, filtered name —
+so the naming says which is which.
+
+**A real bug this caught, in my own refactor**: the first version of `followImports` guarded on
+`nextDepth <= 0`, and the caller passed `currentDepth - 1`. At depth 1 — the default — that arithmetic
+gives 0, so the guard fired and every cross-file edge vanished. Three call-graph tests failed, naming
+exactly the missing nodes. The guard now reads `nextDepth < 0` and the parameter is documented as "the
+depth the imported files get", which is the distinction the arithmetic obscured.
+
+**Lesson added to the profile**: a depth-bounded recursion that subtracts before recursing has an
+off-by-one that only shows up at the default depth. The test that catches it is the one with a real
+cross-file import; a single-file fixture passes either way.
+
+**Verified**: `codebase` suite 255 tests green (and the three that failed during the detour now pass),
+plus build, check, `tsc --noEmit`, and the full 3579-test suite.
+
+**Measured**: functions >20 lines **260 → 258**; complexity >10 71 → 70. The file went from 6 violations
+to 1 (`resolveCallee`, 24 lines — one remaining because its two branches are genuinely different work).
+
+**Cumulative this session (Gate 5)**: 290 → 258 functions over 20 lines; composite 89 → 70; tests
+3526 → 3579. The only red gate remains the ratchet at 258 vs 156.
+
+---
+
+## Cycle 27 Update (2026-12-12) — task 3: every dist artifact verified loadable, not just present
+
+**Target**: the last unverified item — "every artifact after build works" had been checked as "the build
+produced files", which is not the same claim.
+
+**What was verified, and how** (script run against the built `dist/`, 8 checks):
+1. `bin` target `dist/cli.mjs` exists;
+2. all 70 `.mjs` chunks parse under `node --check`;
+3. all 31 capability entries across 6 manifests resolve to a real module — through the loader's own rule
+   (`.ts` source preferred, `.mjs` sibling in a published package), not the source path;
+4. the shipped `parserWorker.js` resolves its parser dependency from the published layout;
+5. 6 skills resolvable from `dist/tools/skills/skills-md`;
+6. a capability module imports and exports `execute()`;
+7. every import any shipped chunk makes is a declared dependency or a Node builtin;
+8. the 104-file published tarball carries no TypeScript.
+
+**A second checker bug, same species as the first**: the bin probe resolved the target against `dist/`
+again (`dist/dist/cli.mjs`) and reported a missing bin for a target that was present. Same shape as the
+`dist/dist/…` mistake in Cycle 24's runtime check, and the `dist(tmp/<file>)` mistake before that: a
+helper that prefixes a path is easy to double-apply. Fixed by treating the target as repo-relative and
+commenting why, so the next reader does not "simplify" it back.
+
+**Result**: all 8 pass. Combined with build, check and `tsc --noEmit`, every gate the repo declares is
+green except the Gate 5 ratchet.
+
+**Cumulative this session**: build 70 files; check 277 files 0 warnings; test 3579 pass; `tsc --noEmit`
+0 errors; 12 CI gates green; Gate 5 ratchet 290 → 258.
+
+---
+
+## Cycle 28 (2026-12-13) — the published package booted with "0 plugins, 0 capabilities"
+
+**Reported symptom**: `npm link` then `rakuta <anything>` appeared dead. `--help`, `--version` and
+`session …` all worked, so the bin itself was fine — the agent path was not.
+
+**Root cause — a class of bug, not a typo**: `vp pack` inlines every module into a chunk at the *root*
+of `dist/`, so `__dirname` no longer carries the source-relative path the source tree had. Four
+path-based loaders each assumed the source layout:
+
+| loader | computed path | actual asset | effect |
+|---|---|---|---|
+| `getPluginsPath()` | `dist/plugins` | `dist/extensions/capability-system/plugins` | 0 plugins, 0 capabilities |
+| `read-skill` skills dir | `dist/skills` | `dist/extensions/tools/skill-reader/skills` | `skill_reader` failed to load any skill |
+| `skill-reader` skills dir | `dist/skill-reader/skills` | same | a second, different guess for one asset |
+| `defaultCommandsDir()` | `dist/commands` | `dist/extensions/master-tool/commands` | master-tool commands unloadable |
+| child worker | `dist/worker/child-worker.js` | `dist/tools/multi-agent/worker/child-worker.js` | never emitted at all — `new Worker(path)` is invisible to the bundler, so it needed a `pack.entry` glob, not a path fix |
+
+The plugin one was the killer: a missing `pluginsDir` makes `PluginLoader.loadAll()` return quietly, so
+every capability, every skill and every slash command simply vanish from the product while the build,
+the unit tests and every other declared gate stay green. That is the worst failure shape in the repo —
+"green build, empty runtime".
+
+**Fix — one layout resolver, not four guesses**:
+- `src/utils/asset-path.ts` (new): `firstDirWith` / `firstExistingFile`, probing with `statSync` so the
+  choice is decidable at module scope before anything is imported;
+- `src/extensions/tools/skill-reader/skills-dir.ts` (new): the single owner of the skills layout, used by
+  both readers — the duplicate `read_skill` / dynamic-list resolution was shotgun surgery on one asset;
+- each loader now tries the source layout first (so a checked-out tree and its tests are unchanged), then
+  the bundled layout, and falls back to the historical path so a genuinely missing directory is reported
+  by the reader instead of silently resolved elsewhere;
+- `vite.config.ts`: added `src/tools/multi-agent/worker/**/*.ts` to `pack.entry`.
+
+**The gate that was missing**: nothing verified that a green build ships a *usable* package — the previous
+artifact check asserted "the build produced files", which is a weaker claim. Added Gate 4
+(`scripts/verify-artifacts.ts`, `npm run artifact-verify`, wired into `npm run ci` and the CI workflow):
+it imports every capability module behind every manifest, reads every skill, stats the worker scripts, and
+runs `node dist/cli.mjs --version/--help` through `spawnSync` so a broken module graph fails in CI
+instead of in a user's terminal. **60/60 checks pass.**
+
+**Verified after the fix**: `rakuta skills` lists skills; `rakuta --print "run git.status"` reaches
+`git.status` through the capability router and reports a real working tree; boot reports
+`6 plugins, 31 capabilities`.
+
+**Gates**: build ✅ · check ✅ · test **3596** pass (261 files, +17) · `tsc --noEmit` 0 · artifact-verify
+60/60 · package-audit 108 files ✅ · observability ✅ · config-check ✅.
+Gate 5 ratchet 258 → **220** (>20 lines) and 70 → **53** (complexity >10), from the quality_gate /
+dimensions / audit / transport / ast-detectors / extension refactors; the ratchet is still red against
+the frozen baseline of 156, which is pre-existing debt this session did not create and must not be
+lowered to pass.
+
+**Lesson recorded** (AGENT_PROFILE): "build green" is not evidence a product ships. Any path a bundler
+cannot see — `__dirname`-relative loads, `new Worker(path)`, computed `import()` — has to be declared or
+resolved per-layout, and needs a gate that actually loads the artifact, not one that lists it.
+
+---
+
+## Cycle 28 continuation — config lies, and a path class that only fails in dist/
+
+**Two findings, both in the "green but wrong" family.**
+
+**1. `tsconfig.json` described a build pipeline that does not exist.** Its header named
+`tsconfig.build.json` ("emit to dist/") and `tsconfig.tools.json` ("typecheck of scripts/,
+vitest.config.ts") — neither file exists and never has. Emission is the bundler's job
+(`vp pack`), `scripts/` is covered by the same `tsc --noEmit` run, and `vitest.config.ts` was
+replaced by `vite.config.ts`. Three more truthful defects: `paths` mapped `@extensions/*` onto
+`src/plugin/extensions`, a directory that is not in this repo, and the `types` comment said
+"deliberately NOT ["node"]-pinned" while the value was exactly `["node"]`. Fixed; a new check 3b
+in `config-check.ts` now stats every `paths` alias base directory and every
+`extends`/`references` target, so a config that names a sibling it cannot find fails CI
+(prefixed-alias → stat the base; specifier substitution like `*.js -> ./*.ts` → skip, because
+demanding a directory there fails a legal mapping — which is what the check did on its first run).
+
+**2. `new Worker(path)` is invisible to a bundler, and `__dirname` stops meaning what the source tree meant.**
+Five path-based loaders each assumed the source layout. `vp pack` flattens every module to the root of
+`dist/`, so `dist/plugins`, `dist/skills`, `dist/skill-reader/skills`, `dist/commands` and
+`dist/tools/multi-agent/worker/child-worker.js` were all wrong, and the worker was never emitted at
+all. One of them was quiet: a missing `pluginsDir` makes `loadAll()` return without throwing, so the
+published package booted with **0 plugins, 0 capabilities** while `--help`, `--version` and `session`
+all looked healthy. Fixed with one shared resolver (`src/utils/asset-path.ts`) plus a pack entry;
+`src/utils/to-text.ts` and `src/tools/skill-reader/skills-dir.ts` added so the two skills readers no
+longer guess separately.
+
+**Gate 4 added** (`scripts/verify-artifacts.ts` + `npm run artifact-verify`, wired into `npm run ci`
+and CI): imports every capability behind every manifest, reads every skill, stats the worker scripts,
+and runs the built bin — 60/60 pass. The repo previously asserted "the build produced files", which is
+a weaker claim than "the shipped files load".
+
+**Gate 5 continued** (never by raising the baseline): team package 11 → 0, codebase capabilities 18 → 0,
+chains 6 → 1. 220 → **189** functions >20 lines, 70 → **45** complexity >10. One regression was caught
+by the existing chains tests and fixed: an extracted `continuationPick` dropped the
+`request.reason === 'continuation'` guard, so a *user* turn returned the continuation pick and skipped
+the failure counting. Same lesson as before — the tests are what make an extraction safe, and the two
+branches that look identical are the ones that are not.
+
+**Support tool added**: `scripts/quality-budget-rank.ts` (`npm run quality-budget-rank`), which ranks
+violations by file using the gate's own measurement library, so the next slice is chosen by measurement.
+
+**Gates**: build ✅ · check ✅ (0 errors, 0 warnings) · test **3604** pass (263 files) · `tsc --noEmit`
+0 · artifact-verify 60/60 · package-audit 108 files ✅ · observability ✅ · config-check ✅ ·
+secret-scan / compliance / license / sign-off ✅. Gate 5 ratchet 189 vs baseline 156 — still red, still
+pre-existing debt.

@@ -46,7 +46,7 @@ function createSimpleRuntime(role: string): Partial<AgentSessionRuntime> {
     setRebindSession: vi.fn(),
     setBeforeSessionInvalidate: vi.fn(),
     dispose: vi.fn().mockResolvedValue(undefined),
-    createRuntime: vi.fn(),
+    newSession: vi.fn().mockResolvedValue({ cancelled: false }),
   };
 }
 

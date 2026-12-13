@@ -2,6 +2,7 @@ import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-age
 import { MultiSessionManager } from './manager.js';
 import { createSessionToolRouter } from './router.js';
 import { getCurrentRuntime } from '../../runtime/context.js';
+import { getAgentDir } from '@earendil-works/pi-coding-agent';
 import { logger } from '../../logger.js';
 
 let manager: MultiSessionManager | null = null;
@@ -9,10 +10,11 @@ let manager: MultiSessionManager | null = null;
 export function initializeSessionTool(): void {
   if (manager) return;
   const runtime = getCurrentRuntime();
+  const agentDir = getAgentDir();
   manager = new MultiSessionManager(runtime, {
     allowMultipleChildren: true,
     maxSessions: 0,
-    persistPath: (runtime.services?.agentDir ? runtime.services.agentDir + '/sessions.json' : ''),
+    persistPath: agentDir ? agentDir + '/sessions.json' : '',
   });
   logger.info('Session tool initialized');
 }

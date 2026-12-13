@@ -137,81 +137,50 @@ function checkSLOs(p50: number, p99: number, scenario: string): {
   return { sLOResults, passSLO };
 }
 
-function formatOutput(result: BenchmarkResult & { totalTimeMs: number }, iterations: number): string {
-  const { scenario, totalTimeMs, avgMs, p50Ms, p90Ms, p99Ms, minMs, maxMs, throughputOpsPerSec, memoryPeakMB, passSLO, sLOResults } = result;
-
-  const lines: string[] = [
-    `📈 Benchmark: ${scenario}`,
-    `Iterations: ${iterations}`,
-    `Total Time: ${totalTimeMs.toFixed(2)} ms`,
-    `Throughput: ${throughputOpsPerSec.toFixed(2)} ops/sec`,
-    "",
+/** The latency, throughput and memory block. */
+function timingLines(r: BenchmarkResult): string[] {
+  const num = (v: number) => v.toFixed(3);
+  return [
     "Latency (ms):",
-    `  Avg:  ${avgMs.toFixed(3)}`,
-    `  p50:  ${p50Ms.toFixed(3)}`,
-    `  p90:  ${p90Ms.toFixed(3)}`,
-    `  p99:  ${p99Ms.toFixed(3)}`,
-    `  Min:  ${minMs.toFixed(3)}`,
-    `  Max:  ${maxMs.toFixed(3)}`,
-    `Memory: ${memoryPeakMB.toFixed(2)} MB`,
+    `  Avg:  ${num(r.avgMs)}`,
+    `  p50:  ${num(r.p50Ms)}`,
+    `  p90:  ${num(r.p90Ms)}`,
+    `  p99:  ${num(r.p99Ms)}`,
+    `  Min:  ${num(r.minMs)}`,
+    `  Max:  ${num(r.maxMs)}`,
+    `Memory: ${r.memoryPeakMB.toFixed(2)} MB`,
+  ];
+}
+
+/** One SLO row, with its pass marker. */
+function sloLine(r: { metric: string; actual: number; target: number; pass: boolean }): string {
+  const status = r.pass ? '✅' : '❌';
+  return `  ${status} ${r.metric}: ${r.actual.toFixed(3)} (target ≤${r.target})`;
+}
+
+function formatOutput(result: BenchmarkResult & { totalTimeMs: number }, iterations: number): string {
+  const lines: string[] = [
+    `📈 Benchmark: ${result.scenario}`,
+    `Iterations: ${iterations}`,
+    `Total Time: ${result.totalTimeMs.toFixed(2)} ms`,
+    `Throughput: ${result.throughputOpsPerSec.toFixed(2)} ops/sec`,
+    "",
+    ...timingLines(result),
     "",
     "SLO Compliance:",
+    ...result.sLOResults.map(sloLine),
+    "",
   ];
 
-  for (const r of sLOResults) {
-    const status = r.pass ? '✅' : '❌';
-    lines.push(`  ${status} ${r.metric}: ${r.actual.toFixed(3)} (target ≤${r.target})`);
-  }
-
-  lines.push("");
-  if (passSLO) {
-    lines.push("🎉 All SLOs met!");
-  } else {
-    lines.push("⚠️ Some SLOs failed. Review performance.");
-  }
-
+  lines.push(result.passSLO ? "🎉 All SLOs met!" : "⚠️ Some SLOs failed. Review performance.");
   return lines.join("\n");
 }
 
-export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string; customFile?: string }, ctx: any): Promise<any> {
-  const cwd = ctx.cwd || process.cwd();
-  const iterations = params.iterations || 100;
-  const warmup = params.warmup || 10;
-  const scenario = params.scenario;
-
-  // Deprecation guard: refuse the removed eval path with an actionable message
-  // rather than silently ignoring it.
-  if (params.customCode) {
-    throw new Error(
-      "Parameter 'customCode' is no longer supported: it executed arbitrary code. " +
-      "Use 'customFile' (a project-relative path to parse) with scenario='custom'."
-    );
-  }
-
-  // Guard once, before the warm-up loop: a bad path must not surface only after
-  // 10 discarded iterations.
-  const customFile = resolveCustomFile(cwd, params.customFile);
-
-  // Warmup
-  await runWarmup(warmup, scenario, cwd, customFile, ctx);
-
-  // Force GC if possible (node --expose-gc)
-  if (global.gc) {
-    global.gc();
-  }
-
-  // Measured iterations
-  const start = performance.now();
-  const { times, peakMem } = await runMeasuredIterations(iterations, scenario, cwd, customFile, ctx);
-  const total = performance.now() - start;
-
-  // Compute statistics
+/** The measured run's result, from the timings it collected. */
+function benchmarkResultOf(scenario: string, iterations: number, times: number[], total: number, peakMem: number): BenchmarkResult {
   const { avg, p50, p90, p99, min, max, throughput } = computeStatistics(times, total, iterations);
-
-  // Check SLO compliance
   const { sLOResults, passSLO } = checkSLOs(p50, p99, scenario);
-
-  const result: BenchmarkResult = {
+  return {
     scenario,
     totalIterations: iterations,
     totalTimeMs: total,
@@ -226,96 +195,165 @@ export async function execute(params: { scenario: string; iterations?: number; w
     passSLO,
     sLOResults
   };
+}
 
-  const content = [{ type: "text" as const, text: formatOutput(result, iterations) }];
+/** Refuse the removed eval path with an actionable message. */
+function assertNoCustomCode(customCode: unknown): void {
+  if (customCode) {
+    throw new Error(
+      "Parameter 'customCode' is no longer supported: it executed arbitrary code. " +
+      "Use 'customFile' (a project-relative path to parse) with scenario='custom'."
+    );
+  }
+}
+
+/** Warm up, force GC if possible, then run the measured iterations. */
+async function measureScenario(
+  scenario: string,
+  iterations: number,
+  warmup: number,
+  cwd: string,
+  customFile: string | undefined,
+  ctx: any,
+): Promise<{ times: number[]; total: number; peakMem: number }> {
+  await runWarmup(warmup, scenario, cwd, customFile, ctx);
+  if (global.gc) global.gc();
+  const start = performance.now();
+  const { times, peakMem } = await runMeasuredIterations(iterations, scenario, cwd, customFile, ctx);
+  return { times, total: performance.now() - start, peakMem };
+}
+
+export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string; customFile?: string }, ctx: any): Promise<any> {
+  const cwd = ctx.cwd || process.cwd();
+  const iterations = params.iterations || 100;
+  const scenario = params.scenario;
+
+  assertNoCustomCode(params.customCode);
+
+  // Guard once, before the warm-up loop: a bad path must not surface only after
+  // 10 discarded iterations.
+  const customFile = resolveCustomFile(cwd, params.customFile);
+
+  const { times, total, peakMem } = await measureScenario(scenario, iterations, params.warmup || 10, cwd, customFile, ctx);
+  const result = benchmarkResultOf(scenario, iterations, times, total, peakMem);
 
   return {
-    content,
+    content: [{ type: "text" as const, text: formatOutput(result, iterations) }],
     result,
     isError: false
   };
 }
 
-async function runIteration(scenario: string, cwd: string, customFile?: string, ctx?: any): Promise<void> {
-  switch (scenario) {
-    case 'analyze_file': {
-      // The benchmark lives next to the code it measures, so the capabilities
-      // directory is resolved relative to this module rather than to a fixed
-      // `src/addon/...` layout that only exists in the upstream repo.
-      const selfDir = dirname(fileURLToPath(import.meta.url));
-      const targetFile = (await fsp.readdir(selfDir)).find(f => f.endsWith('.ts') && !f.includes('test'));
-      if (targetFile) {
-        const content = await fsp.readFile(join(selfDir, targetFile), 'utf-8');
-        await parseInWorker(content);
-      }
-      break;
+/**
+ * Every directory this module's capabilities can live in, across layouts.
+ *
+ * `vp pack` flattens this module into a chunk at the root of `dist/`, so
+ * `import.meta.url` resolves to `dist/` and the sibling `.ts` sources the
+ * benchmark parses sit one segment deeper. The source layout is tried first so a
+ * checked-out tree (and its tests) behave exactly as before.
+ */
+function capabilitiesDirCandidates(): string[] {
+  const selfDir = dirname(fileURLToPath(import.meta.url));
+  return [
+    selfDir,
+    join(selfDir, 'extensions', 'capability-system', 'plugins', 'codebase', 'capabilities'),
+  ];
+}
+
+/** The first capabilities directory that actually holds `.ts` sources. */
+async function capabilitiesDir(): Promise<string> {
+  for (const dir of capabilitiesDirCandidates()) {
+    try {
+      const entries = await fsp.readdir(dir);
+      if (entries.some(f => f.endsWith('.ts'))) return dir;
+    } catch {
+ // absent — try the next layout
     }
-    case 'safe_edit': {
-      const tmpDir = await fsp.mkdtemp(join(cwd, 'benchmark-safe-edit-'));
-      const tmpFileAbs = join(tmpDir, 'test.ts');
-      const initialCode = `function add(a: number, b: number): number {\n  return a + b;\n}\n`;
-      await fsp.writeFile(tmpFileAbs, initialCode, 'utf-8');
-      const fileRel = relative(cwd, tmpFileAbs);
-      const operations: EditOperation[] = [{
-        file: fileRel,
-        editType: 'replace',
-        range: { start: 0, end: 3 },
-        newCode: `function add(a: number, b: number): number {\n  // optimized\n  return a + b;\n}`
-      }];
-      const safeEdit = await import('./safe_edit.js');
-      await safeEdit.execute({ operations }, { cwd, exec: ctx?.exec });
-      await fsp.rm(tmpDir, { recursive: true, force: true });
-      break;
-    }
-    case 'call_graph_small': {
-      const fileRel = 'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts';
-      const callGraph = await import('./call_graph.js');
-      await callGraph.execute({
-        file: fileRel,
-        entryPoints: undefined,
-        query: { kind: 'call', depth: 0, includeCrossFile: false, limit: 20 }
-      }, { cwd, exec: ctx?.exec });
-      break;
-    }
-    case 'call_graph_large': {
-      const fileRel = 'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts';
-      const callGraph = await import('./call_graph.js');
-      await callGraph.execute({
-        file: fileRel,
-        entryPoints: undefined,
-        query: { kind: 'call', depth: 0, includeCrossFile: false, limit: 50 }
-      }, { cwd, exec: ctx?.exec });
-      break;
-    }
-    case 'dependency_tree_deep': {
-      const allFiles: string[] = [
-        'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts',
-        'extensions/capability-system/plugins/codebase/capabilities/call_graph.ts',
-        'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts'
-      ];
-      const depTree = await import('./dependency_tree.js');
-      await depTree.execute({
-        files: allFiles,
-        entryPoints: undefined
-      }, { cwd, exec: ctx?.exec });
-      break;
-    }
-    case 'custom': {
-      // A custom benchmark parses a caller-named project file. The previous
-      // implementation ran `new Function(customCode)`, i.e. arbitrary code
-      // supplied through the tool schema — that is remote code execution, not
-      // a benchmark, so it is gone. Parsing keeps the scenario useful (time the
-      // parser on any file in the repo) without an execution sink.
-      if (!customFile) {
-        throw new Error(
-          "Scenario 'custom' requires 'customFile' (a project-relative path to parse)."
-        );
-      }
-      const content = await fsp.readFile(customFile, 'utf-8');
-      await parseInWorker(content);
-      break;
-    }
-    default:
-      throw new Error(`Unknown scenario: ${scenario}`);
   }
+  return capabilitiesDirCandidates()[0];
+}
+
+/** Benchmark the parser on one of this module's own capability sources. */
+async function benchAnalyzeFile(): Promise<void> {
+  // The benchmark lives next to the code it measures, so the capabilities
+  // directory is resolved relative to this module rather than to a fixed
+  // `src/addon/...` layout that only exists in the upstream repo.
+  const dir = await capabilitiesDir();
+  const targetFile = (await fsp.readdir(dir)).find(f => f.endsWith('.ts') && !f.includes('test'));
+  if (!targetFile) return;
+  await parseInWorker(await fsp.readFile(join(dir, targetFile), 'utf-8'));
+}
+
+/** Benchmark one structural edit through the safe-edit capability. */
+async function benchSafeEdit(cwd: string, ctx?: any): Promise<void> {
+  const tmpDir = await fsp.mkdtemp(join(cwd, 'benchmark-safe-edit-'));
+  try {
+    const tmpFileAbs = join(tmpDir, 'test.ts');
+    await fsp.writeFile(tmpFileAbs, `function add(a: number, b: number): number {\n  return a + b;\n}\n`, 'utf-8');
+    const operations: EditOperation[] = [{
+      file: relative(cwd, tmpFileAbs),
+      editType: 'replace',
+      range: { start: 0, end: 3 },
+      newCode: `function add(a: number, b: number): number {\n  // optimized\n  return a + b;\n}`
+    }];
+    const safeEdit = await import('./safe_edit.js');
+    await safeEdit.execute({ operations }, { cwd, exec: ctx?.exec });
+  } finally {
+    await fsp.rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
+/** Benchmark the call-graph capability on one file, at a given result limit. */
+async function benchCallGraph(cwd: string, ctx: any, fileRel: string, limit: number): Promise<void> {
+  const callGraph = await import('./call_graph.js');
+  await callGraph.execute({
+    file: fileRel,
+    entryPoints: undefined,
+    query: { kind: 'call', depth: 0, includeCrossFile: false, limit }
+  }, { cwd, exec: ctx?.exec });
+}
+
+/** Benchmark the dependency-tree capability across the capability files. */
+async function benchDependencyTree(cwd: string, ctx?: any): Promise<void> {
+  const files = [
+    'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts',
+    'extensions/capability-system/plugins/codebase/capabilities/call_graph.ts',
+    'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts',
+  ];
+  const depTree = await import('./dependency_tree.js');
+  await depTree.execute({ files, entryPoints: undefined }, { cwd, exec: ctx?.exec });
+}
+
+/** Benchmark the parser on a caller-named project file. */
+async function benchCustom(customFile: string): Promise<void> {
+  // The previous implementation ran `new Function(customCode)`, i.e. arbitrary
+  // code supplied through the tool schema — that is remote code execution, not
+  // a benchmark, so it is gone. Parsing keeps the scenario useful (time the
+  // parser on any file in the repo) without an execution sink.
+  if (!customFile) {
+    throw new Error("Scenario 'custom' requires 'customFile' (a project-relative path to parse).");
+  }
+  await parseInWorker(await fsp.readFile(customFile, 'utf-8'));
+}
+
+/** Every benchmark scenario, keyed by its declared name. */
+function benchmarkScenarios(
+  cwd: string,
+  customFile: string | undefined,
+  ctx: any,
+): Record<string, () => Promise<void>> {
+  return {
+    analyze_file: () => benchAnalyzeFile(),
+    safe_edit: () => benchSafeEdit(cwd, ctx),
+    call_graph_small: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts', 20),
+    call_graph_large: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts', 50),
+    dependency_tree_deep: () => benchDependencyTree(cwd, ctx),
+    custom: () => benchCustom(customFile!),
+  };
+}
+
+async function runIteration(scenario: string, cwd: string, customFile?: string, ctx?: any): Promise<void> {
+  const run = benchmarkScenarios(cwd, customFile, ctx)[scenario];
+  if (!run) throw new Error(`Unknown scenario: ${scenario}`);
+  await run();
 }

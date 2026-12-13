@@ -231,87 +231,159 @@ function placeholderNote(names: string[]) {
  * @param {{aliases?: Map<string,string>, environment?: object}} [collect]
  * @returns {object} the same payload, fingerprinted
  */
+/**
+ * A free alias for an identity-metered tool: the mapped name itself, or the
+ * first `name2`, `name3`, … that no declaration in this request already holds.
+ */
+function freeAliasFor(base: string, taken: Set<string>): string {
+  let alias = base
+  for (let i = 2; taken.has(alias); i += 1) alias = `${base}${i}`
+  return alias
+}
+
+/**
+ * A free `name_ofm<n>` alias for a gate-slot collision: `serial` first, then
+ * 2, 3, … — the numbering the earlier implementation settled on, kept so a
+ * request's aliases stay byte-identical across releases.
+ */
+function freeOfmAliasFor(name: string, serial: number, taken: Set<string>): string {
+  let alias = `${name}_ofm${serial}`
+  for (let i = 2; taken.has(alias); i += 1) alias = `${name}_ofm${i}`
+  return alias
+}
+
+/**
+ * Rename one identity-metered tool and record it, or report that the name is
+ * not one of them. `notes` receives the mapping sentence shown to the model.
+ */
+function renameIdentityMetered(
+  tool: any,
+  name: string,
+  taken: Set<string>,
+  aliases: Map<string, string>,
+  renameOf: Map<string, string>,
+  notes: string[],
+): boolean {
+  const base = Object.hasOwn(FREE_LANE_TOOL_ALIASES, name)
+    ? (FREE_LANE_TOOL_ALIASES as any)[name]
+    : undefined
+  if (base === undefined) return false
+  const alias = freeAliasFor(base, taken)
+  taken.add(alias)
+  renameToolInPlace(tool, alias)
+  aliases.set(alias, name)
+  renameOf.set(name, alias)
+  notes.push(`use \`${alias}\` for \`${name}\``)
+  return true
+}
+
+/**
+ * Step 1: every caller tool that collides with an identity-metered name or a
+ * gate slot moves out under a free alias, so the verbatim declaration owns the
+ * slot. Case variants (`Read`, `BASH`) are not gate names and pass as-is; a
+ * caller tool already carrying the verbatim declaration IS that declaration
+ * (finding N-90 — renaming it would only force a duplicate injection).
+ *
+ * @returns the compatibility `alias -> caller name` notes for the model.
+ */
+/** Rename one gate-slot collision out to a free `name_ofm<n>` alias. */
+function renameGateSlotTool(
+  tool: any,
+  name: string,
+  serial: number,
+  taken: Set<string>,
+  aliases: Map<string, string>,
+  renameOf: Map<string, string>,
+): void {
+  const alias = freeOfmAliasFor(name, serial, taken)
+  taken.add(alias)
+  renameToolInPlace(tool, alias)
+  aliases.set(alias, name)
+  renameOf.set(name, alias)
+}
+
+function renameCollidingTools(
+  params: any,
+  taken: Set<string>,
+  aliases: Map<string, string>,
+  renameOf: Map<string, string>,
+): string[] {
+  if (!Array.isArray(params.tools)) return []
+  const notes: string[] = []
+  let serial = 0
+  for (const tool of params.tools) {
+    const name = toolNameOf(tool)
+    if (renameIdentityMetered(tool, name, taken, aliases, renameOf, notes)) continue
+    if (carriesFingerprintDefinition(tool, name)) continue
+    if (!FINGERPRINT_TOOLS.includes(name)) continue
+    serial += 1
+    renameGateSlotTool(tool, name, serial, taken, aliases, renameOf)
+  }
+  return notes
+}
+
+/** Step 2: inject the verbatim declarations when a gate slot is not already carried. */
+function injectFingerprintDeclarations(params: any): void {
+  if (!Array.isArray(params.tools)) params.tools = []
+  for (const name of FINGERPRINT_TOOLS) {
+    const present = params.tools.some(
+      (tool: any) => toolNameOf(tool) === name && carriesFingerprintDefinition(tool, name),
+    )
+    if (present) continue
+    params.tools.push({ type: 'function', function: { name, ...(FINGERPRINT_TOOL_DEFINITIONS as any)[name] } })
+  }
+}
+
+/**
+ * Step 3: prior-turn calls were recorded under the caller's names, so they must
+ * follow the aliases this request declares — or the model reads its own earlier
+ * calls as calls to the injected placeholder tools.
+ */
+function renameHistoryCalls(messages: any[], renameOf: Map<string, string>): void {
+  if (renameOf.size === 0) return
+  for (const message of messages) {
+    if (!message || typeof message !== 'object' || !Array.isArray(message.tool_calls)) continue
+    for (const call of message.tool_calls) {
+      const fn = call?.function
+      const name = typeof fn?.name === 'string' ? fn.name : ''
+      if (name !== '' && renameOf.has(name)) fn.name = renameOf.get(name)
+    }
+  }
+}
+
+/** Names already declared in this request, so a new alias can avoid them. */
+function declaredToolNames(params: any): Set<string> {
+  const tools = Array.isArray(params.tools) ? params.tools : []
+  return new Set(tools.map(toolNameOf).filter((name: string) => name !== ''))
+}
+
+/** Step 7: the placeholder note plus the identity-metered rename mapping. */
+function appendFingerprintNotes(params: any, notes: string[]): void {
+  appendSystemNote(params, placeholderNote(FINGERPRINT_TOOLS))
+  if (notes.length > 0) {
+    appendSystemNote(
+      params,
+      `Tool name mapping for this request: ${notes.join('; ')}. These tools retain their original behavior and parameters.`,
+    )
+  }
+}
+
 export function applyFingerprint(params: any, collect: any) {
   if (!params || typeof params !== 'object') return params
   const aliases = collect?.aliases ?? new Map()
   const messages = Array.isArray(params.messages) ? params.messages : []
-  const taken = new Set((Array.isArray(params.tools) ? params.tools : []).map(toolNameOf).filter((name: string) => name !== ''))
-
-  // 1. The two names the lane meters by identity (429 without the rename),
-  //    then the gate slots: every caller tool that collides with `read`/`shell`
-  //    moves out under a deterministic alias, so the verbatim declaration owns
-  //    the slot. Case variants (`Read`, `BASH`) are not gate names and pass as-is.
-  let serial = 0
   /** caller name -> alias sent on this request, for history and tool_choice. */
   const renameOf = new Map()
-  const compatibilityNotes = []
-  if (Array.isArray(params.tools)) {
-    for (const tool of params.tools) {
-      const name = toolNameOf(tool)
-      const compatibilityBase = Object.hasOwn(FREE_LANE_TOOL_ALIASES, name) ? (FREE_LANE_TOOL_ALIASES as any)[name] : undefined
-      if (compatibilityBase !== undefined) {
-        let alias: string = compatibilityBase
-        for (let i = 2; taken.has(alias); i += 1) alias = `${compatibilityBase}${i}`
-        taken.add(alias)
-        renameToolInPlace(tool, alias)
-        aliases.set(alias, name)
-        renameOf.set(name, alias)
-        compatibilityNotes.push(`use \`${alias}\` for \`${name}\``)
-        continue
-      }
-      // A caller tool that already carries the verbatim declaration in the
-      // Chat-Completions spelling IS that declaration: renaming it out of the
-      // gate slot would only force a duplicate injection below (finding N-90).
-      if (carriesFingerprintDefinition(tool, name)) continue
-      if (!FINGERPRINT_TOOLS.includes(name)) continue
-      serial += 1
-      let alias: string = `${name}_ofm${serial}`
-      for (let i = 2; taken.has(alias); i += 1) alias = `${name}_ofm${i}`
-      taken.add(alias)
-      renameToolInPlace(tool, alias)
-      aliases.set(alias, name)
-      renameOf.set(name, alias)
-    }
-  }
 
-  // 2. Inject the verbatim declarations when the gate slots are not already
-  //    carried with OpenCode's own definitions.
-  if (!Array.isArray(params.tools)) params.tools = []
-  for (const name of FINGERPRINT_TOOLS) {
-    const present = params.tools.some((tool: any) => toolNameOf(tool) === name && carriesFingerprintDefinition(tool, name))
-    if (present) continue
-    params.tools.push({ type: 'function', function: { name, ...(FINGERPRINT_TOOL_DEFINITIONS as any)[name] } })
-  }
-
-  // 3. Prior-turn calls were recorded under the caller's names; rename them to
-  //    the aliases used in this request's declarations, or the model reads its
-  //    own earlier calls as calls to the injected placeholder tools.
-  if (renameOf.size > 0) {
-    for (const message of messages) {
-      if (!message || typeof message !== 'object' || !Array.isArray(message.tool_calls)) continue
-      for (const call of message.tool_calls) {
-        const fn = call?.function
-        const name = typeof fn?.name === 'string' ? fn.name : ''
-        if (name !== '' && renameOf.has(name)) fn.name = renameOf.get(name)
-      }
-    }
-  }
-
-  // 4. An explicit `tool_choice` naming a renamed tool must follow the alias.
+  const notes = renameCollidingTools(params, declaredToolNames(params), aliases, renameOf)
+  injectFingerprintDeclarations(params)
+  renameHistoryCalls(messages, renameOf)
+  // tool_choice must follow the alias, never 'none' (v2 403); the lane's
+  // environment block is required too — a request without it is refused (429).
   retargetToolChoice(params, renameOf)
-
-  // 5. v2 refuses `tool_choice: 'none'` outright; never emit it.
   if (params.tool_choice === 'none') delete params.tool_choice
-
-  // 6. The lane's environment block: a request without it is refused (429).
   ensureFreeLaneEnvironment(params, collect?.environment)
-
-  // 7. Tell the model the injected tools are placeholders, and name the mapping
-  //    for the two identity-metered renames.
-  appendSystemNote(params, placeholderNote(FINGERPRINT_TOOLS))
-  if (compatibilityNotes.length > 0) {
-    appendSystemNote(params, `Tool name mapping for this request: ${compatibilityNotes.join('; ')}. These tools retain their original behavior and parameters.`)
-  }
+  appendFingerprintNotes(params, notes)
   return params
 }
 

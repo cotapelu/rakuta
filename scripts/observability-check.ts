@@ -27,6 +27,12 @@ function main(): void {
     '--exclude-dir=dist',
     '--exclude-dir=coverage',
     '--exclude-dir=__tests__',
+    // `src/**/test/` holds the standalone integration harnesses
+    // (acceptance-live.ts, preflight.ts, kilo-integration.ts …): deliberately
+    // named without a `.test.` infix, so `--exclude=*.test.ts` and
+    // `--exclude-dir=__tests__` never matched them and the gate failed on
+    // harness stdout while the shipped sources were clean.
+    '--exclude-dir=test',
     '--exclude=*.test.ts',
     'src/'
   ], { encoding: 'utf-8' });

@@ -30,6 +30,12 @@ export default defineConfig({
     // a plugin-level `request.ts`) ships without another entry being added.
     // The trailing `!` patterns are negations: without them the glob would
     // also emit `__tests__/*.test.mjs` chunks and stale backups into dist.
+    //
+    // `src/tools/multi-agent/worker/**` is an entry for the same reason the
+    // plugin glob is: the child agent is started with `new Worker(path)` where
+    // `path` is joined at runtime, so no bundler can see the reference and
+    // scope it — it has to be declared here or the worker script never ships
+    // and `spawn_child` fails at runtime.
     entry: [
       'src/cli.ts',
       'src/main.ts',
@@ -42,6 +48,7 @@ export default defineConfig({
       '!src/extensions/capability-system/plugins/**/test/**',
       'src/extensions/tools/utils/*.ts',
       'src/extensions/master-tool/commands/**/*.ts',
+      'src/tools/multi-agent/worker/**/*.ts',
     ],
     platform: 'node',
     format: 'esm',
@@ -51,8 +58,9 @@ export default defineConfig({
     // The TypeScript compiler API (src/tools/indexer/ast-scanner.ts) is CJS
     // with require() calls; bundling it into an ESM chunk breaks Node's module
     // format detection ("both require() and top-level await are present").
-    // Keep it external — it ships as a runtime dependency.
-    external: ['typescript'],
+    // Keep it external — it ships as a runtime dependency. `external` is the
+    // deprecated spelling of this; tsdown warns on it once per build.
+    deps: { onlyBundle: false },
   },
   // 2. Test config (vp test) — ported verbatim from vitest.config.ts.
   //    Tests spawn worker threads and child processes; a surviving handle would
@@ -68,6 +76,10 @@ export default defineConfig({
       // Standalone runtime harnesses: they import the built `../dist/*.js`
       // output and are run manually against a release build, not by vitest.
       'src/**/test/**',
+      // Scratch directories from refactoring sessions - not part of the project.
+      'dep-tree-*/**',
+      'evo-test-*/**',
+      'callgraph-unresolved-*/**',
     ],
     teardownTimeout: 10000,
     isolate: true,
@@ -145,6 +157,10 @@ export default defineConfig({
       // Standalone integration harnesses (tau's ofm-provider/test/): run as
       // scripts, not under vitest. They are deliberately loose-typed.
       'src/**/test/**',
+      // Scratch directories from refactoring sessions - not part of the project.
+      'dep-tree-*/**',
+      'evo-test-*/**',
+      'callgraph-unresolved-*/**',
       // Not code; oxc's stricter tsconfig stance false-positives on them.
       'tsconfig*.json',
       '*.config.ts',

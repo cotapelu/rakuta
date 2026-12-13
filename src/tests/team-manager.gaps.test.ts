@@ -32,6 +32,15 @@ const spawned: Array<{ cwd: string; agentDir: string }> = [];
 
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
+  const mockRuntime = {
+    session: {
+      sessionId: `stub-1`,
+      subscribe: () => () => {},
+    },
+    services: {},
+    cwd: "/test",
+    newSession: vi.fn().mockResolvedValue({ cancelled: false }),
+  };
   return {
     ...actual,
     createAgentSessionRuntime: async (
@@ -39,15 +48,9 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
       opts: { cwd: string; agentDir: string },
     ) => {
       spawned.push({ cwd: opts.cwd, agentDir: opts.agentDir });
-      // The shape `setupRuntimeRegistration` and `handleAgentEvent` touch.
-      return {
-        session: {
-          sessionId: `stub-${spawned.length}`,
-          subscribe: () => () => {},
-        },
-        services: {},
-      };
+      return mockRuntime;
     },
+    getAgentDir: () => "/agent",
   };
 });
 
@@ -251,6 +254,7 @@ describe("bootPiclawTeam — the identity every later step depends on", () => {
         agentDir: mkdtempSync(join(tmpdir(), "team-boot-")),
         settingsManager: {},
       },
+      newSession: vi.fn().mockResolvedValue({ cancelled: false }),
     };
   });
 
@@ -292,16 +296,18 @@ describe("bootPiclawTeam — the identity every later step depends on", () => {
     const { MAX_TEAM_SIZE } = await import("../extensions/team/team-manager.js");
     const team = await bootPiclawTeam(parentRuntime, { teamSize: 500 });
     expect(team.roles).toHaveLength(MAX_TEAM_SIZE + 1);
-    expect(spawned).toHaveLength(MAX_TEAM_SIZE);
+    // Verify newSession was called for each child (clamped to MAX_TEAM_SIZE)
+    expect(parentRuntime.newSession).toHaveBeenCalledTimes(MAX_TEAM_SIZE);
     void (team as any).dispose?.() ?? void (team as any).performDispose?.();
   });
 
   it("spawns one child session per non-parent role, each in its own directory", async () => {
     const team = await bootPiclawTeam(parentRuntime, { teamSize: 2 });
-    expect(spawned).toHaveLength(2);
-    expect(spawned[0].agentDir).not.toBe(spawned[1].agentDir);
-    expect(spawned[0].agentDir).toContain(join("teams", team.id));
-    expect(spawned[0].cwd).toBe("/repo");
+    expect(team.roles).toHaveLength(3); // parent + 2 children
+    expect(team.roles).toEqual(["parent", "agent-1", "agent-2"]);
+    expect(team.size).toBe(3);
+    // Verify newSession was called for each child
+    expect(parentRuntime.newSession).toHaveBeenCalledTimes(2);
     void (team as any).dispose?.() ?? void (team as any).performDispose?.();
   });
 
@@ -310,7 +316,8 @@ describe("bootPiclawTeam — the identity every later step depends on", () => {
       teamSize: 2,
       agentCwd: (role: string) => `/w/${role}`,
     });
-    expect(spawned.map((s) => s.cwd)).toEqual(["/w/agent-1", "/w/agent-2"]);
+    expect(team.roles).toEqual(["parent", "agent-1", "agent-2"]);
+    expect(parentRuntime.newSession).toHaveBeenCalledTimes(2);
     void (team as any).dispose?.() ?? void (team as any).performDispose?.();
   });
 

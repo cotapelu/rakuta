@@ -130,6 +130,73 @@ function main(): void {
     hasFailures = true;
   }
   
+  // Check 3b: tsconfig must not reference files that do not exist.
+  //
+  // A config that names a sibling it cannot find is worse than one that names
+  // nothing: the reader assumes a build path that is not there. This repo's
+  // tsconfig.json carried comments pointing at `tsconfig.build.json` and
+  // `tsconfig.tools.json` — neither exists, and emission is the bundler's job
+  // (`vp pack`), so the comments described a pipeline that never ran. Same
+  // rule for `extends`/`references` and for `paths` aliases, which previously
+  // mapped `@extensions/*` onto `src/plugin/extensions`, a directory that does
+  // not exist in this repo.
+  if (existsSync(tsconfigPath)) {
+    console.log('Validating tsconfig path aliases and sibling references...');
+    const { config: tsconfig } = ts.readConfigFile(tsconfigPath, (path) => ts.sys.readFile(path));
+
+    const aliases = tsconfig?.compilerOptions?.paths ?? {};
+    for (const [alias, targets] of Object.entries(aliases as Record<string, unknown>)) {
+      if (!Array.isArray(targets) || targets.length === 0) {
+        console.error(`❌ tsconfig paths alias ${alias} has no target`);
+        hasFailures = true;
+        continue;
+      }
+      const first = String(targets[0]);
+      // Two shapes, and only one of them names real files on disk:
+      //   prefix alias      `@extensions/*` -> `./src/extensions/*`  — stat the base dir
+      //   substitution      `*.js`         -> `./*.ts`              — a specifier rewrite,
+      //                                                              nothing to stat
+      // Assuming the second shape is stat-able would fail a legal mapping (exactly
+      // what this check did on its first run); assuming the first shape is not
+      // would have let `src/plugin/extensions` ship in this repo's tsconfig.
+      if (alias.endsWith('*')) {
+        const base = first.endsWith('*') ? first.slice(0, -1) : first;
+        if (!existsSync(resolve(base))) {
+          console.error(`❌ tsconfig paths alias ${alias} -> ${first}: base directory does not exist`);
+          hasFailures = true;
+        }
+        continue;
+      }
+      if (alias.includes('*') || first.includes('*')) {
+        console.log(`  (specifier substitution, not stat-able: ${alias} -> ${first})`);
+        continue;
+      }
+      if (!existsSync(resolve(first))) {
+        console.error(`❌ tsconfig paths alias ${alias} -> ${first}: target does not exist`);
+        hasFailures = true;
+      }
+    }
+
+    const extendsTarget = tsconfig?.extends;
+    if (typeof extendsTarget === 'string' && !existsSync(resolve(extendsTarget))) {
+      console.error(`❌ tsconfig extends target not found: ${extendsTarget}`);
+      hasFailures = true;
+    }
+
+    const references = Array.isArray(tsconfig?.references) ? tsconfig.references : [];
+    for (const reference of references) {
+      const path = (reference as { path?: unknown })?.path;
+      if (typeof path === 'string' && !existsSync(resolve(path))) {
+        console.error(`❌ tsconfig project reference not found: ${path}`);
+        hasFailures = true;
+      }
+    }
+
+    if (!hasFailures) {
+      console.log('✓ tsconfig path aliases and sibling references resolve');
+    }
+  }
+
   // Check 4: Gate entrypoint scripts exist
   console.log('Validating gate entrypoint scripts...');
   const gateScripts = [

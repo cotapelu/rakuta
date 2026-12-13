@@ -116,31 +116,27 @@ function handleLiteral(node: any, counts: HalsteadCounts) {
   addOperand(counts, val);
 }
 
+/** Node shapes that carry Halstead operators/operands, and their handlers. */
+function halsteadHandlers(): Map<string, (node: any, counts: HalsteadCounts) => void> {
+  return new Map<string, (node: any, counts: HalsteadCounts) => void>([
+    ['CallExpression', (node, c) => handleCallExpression(node, c)],
+    ['VariableDeclarator', (node, c) => handleVariableDeclarator(node, c)],
+    ['MemberExpression', (node, c) => handleMemberExpression(node, c)],
+  ]);
+}
+
 function visitHalstead(node: any, counts: HalsteadCounts) {
   // Operators
   if (node.operator) addOperator(counts, node.operator);
   if (node.left && node.left.type === 'Identifier') addOperand(counts, node.left.name);
   if (node.right && node.right.type === 'Identifier') addOperand(counts, node.right.name);
 
-  // Function calls
-  if (node.type === 'CallExpression') {
-    handleCallExpression(node, counts);
-  }
-
-  // Variable declarations
-  if (node.type === 'VariableDeclarator') {
-    handleVariableDeclarator(node, counts);
-  }
-
-  // Member expressions
-  if (node.type === 'MemberExpression') {
-    handleMemberExpression(node, counts);
-  }
-
-  // Literals
+  // Node-specific constructs. `handleLiteral` covers both literal forms.
   if (node.type === 'Literal' || node.type === 'TemplateLiteral') {
     handleLiteral(node, counts);
+    return;
   }
+  halsteadHandlers().get(node.type)?.(node, counts);
 }
 
 function collectHalstead(node: any, counts: HalsteadCounts) {
@@ -218,6 +214,11 @@ function countFunctionsAndCyclomatic(ast: any): { functions: number; cyclomatic:
   return { functions, cyclomatic };
 }
 
+/** The Halstead fields the report carries, from the computed metrics. */
+function reportHalstead(h: { volume: number; difficulty: number; effort: number; bugs: number }) {
+  return { volume: h.volume, difficulty: h.difficulty, effort: h.effort, bugs: h.bugs };
+}
+
 function analyzeComplexity(file: string, language: "ts" | "tsx" | "js" | "jsx" | "unknown", lines: number, ast: any): ComplexityResult {
   const { functions, cyclomatic } = countFunctionsAndCyclomatic(ast);
   const halsteadCounts: HalsteadCounts = { operators: new Map(), operands: new Map() };
@@ -231,41 +232,49 @@ function analyzeComplexity(file: string, language: "ts" | "tsx" | "js" | "jsx" |
     lines,
     functions,
     cyclomatic,
-    halstead: {
-      volume: halstead.volume,
-      difficulty: halstead.difficulty,
-      effort: halstead.effort,
-      bugs: halstead.bugs
-    },
+    halstead: reportHalstead(halstead),
     maintainability: Math.round(maintainability * 10) / 10
   };
 }
 
-export async function execute(params: { file: string }, ctx: any): Promise<any> {
-  const cwd = ctx.cwd || process.cwd();
-  const filePath = join(cwd, params.file);
-
+/** The file's text, line count and language, or the not-found envelope. */
+async function loadAnalysisInput(
+  cwd: string,
+  requested: string,
+): Promise<{ content: string; lines: number; language: AnalysisLanguage } | { error: any }> {
+  const filePath = join(cwd, requested);
   try { await fs.access(filePath); } catch {
-    return { content: [{ type: "text" as const, text: `File not found: ${params.file}` }], isError: true, details: { file: params.file, exists: false } };
+    return {
+      error: {
+        content: [{ type: "text" as const, text: `File not found: ${requested}` }],
+        isError: true,
+        details: { file: requested, exists: false },
+      },
+    };
   }
-
   const content = await fs.readFile(filePath, "utf-8");
-  const lines = content.split('\n').length;
-  const language = detectLanguage(params.file);
+  return { content, lines: content.split('\n').length, language: detectLanguage(requested) };
+}
+
+export async function execute(params: { file: string }, ctx: any): Promise<any> {
+  const input = await loadAnalysisInput(ctx.cwd || process.cwd(), params.file);
+  if ('error' in input) return input.error;
 
   let ast;
   try {
-    ast = await parseAST(content);
+    ast = await parseAST(input.content);
   } catch (err: any) {
     return { content: [{ type: "text" as const, text: `Parse error: ${err.message}` }], isError: true, details: { file: params.file, error: err.message } };
   }
 
-  const result = analyzeComplexity(params.file, language, lines, ast);
-  const output = formatOutput(result);
-  return { content: [{ type: "text" as const, text: output }], isError: false, details: result };
+  const result = analyzeComplexity(params.file, input.language, input.lines, ast);
+  return { content: [{ type: "text" as const, text: formatOutput(result) }], isError: false, details: result };
 }
 
-function detectLanguage(filename: string): "ts" | "tsx" | "js" | "jsx" | "unknown" {
+/** The language a file is analysed as. */
+type AnalysisLanguage = "ts" | "tsx" | "js" | "jsx" | "unknown";
+
+function detectLanguage(filename: string): AnalysisLanguage {
   if (filename.endsWith('.tsx')) return 'tsx';
   if (filename.endsWith('.ts')) return 'ts';
   if (filename.endsWith('.jsx')) return 'jsx';

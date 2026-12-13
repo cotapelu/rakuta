@@ -1,23 +1,23 @@
 {
-  // Base compiler config shared by every consumer in the repo.
+  // The ONE TypeScript config in this repo: the type authority for
+  // `tsc --noEmit` (the CI type-check gate) and for editor/IDE tooling.
   //
-  // - `tsc --noEmit`        -> typecheck of src/ (npm run typecheck)
-  // - tsconfig.build.json   -> emit to dist/ (npm run build)
-  // - tsconfig.tools.json   -> typecheck of scripts/, vitest.config.ts
-  //
-  // Emission flags (declaration/declarationMap/sourceMap) deliberately live in
-  // tsconfig.build.json so tool typechecks never try to emit artifacts.
+  // This config does NOT emit. Emission is the bundler's job: `vp pack`
+  // (vite.config.ts `pack.entry`) produces every .mjs in dist/ — there is no
+  // `tsconfig.build.json`, and there never has to be one. `scripts/` is
+  // type-checked by the same run (`npx tsc --noEmit` covers it via the
+  // `include` glob); vitest.config.ts no longer exists because vite.config.ts
+  // replaced it, and scripts run through tsx which strips types directly.
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2022"],
 
-    // ---- entry / output (overridden by tsconfig.build.json) ----
+    // ---- output (informational only: this config is noEmit, so nothing is
+    //      ever written here. Kept so relative-path reasoning stays readable.)
     "outDir": "./dist",
     "rootDir": "./src",
-
-    // ---- maps & declaration: only on the emit path (tsconfig.build.json) ----
 
     // ---- module resolution ----
     // baseUrl removed: oxc's tsgolint rejects it outright ("Option 'baseUrl'
@@ -27,15 +27,18 @@
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "paths": {
-      "@extensions/*": ["./src/plugin/extensions/*"],
+      // No source imports this alias (grep-verified), but it is kept truthful:
+      // it previously pointed at `src/plugin/extensions`, a directory that does
+      // not exist in this repo. `src/extensions` is where the extensions live.
+      "@extensions/*": ["./src/extensions/*"],
       // Lets sources import the emitted sibling ("./x.js") while the workspace
       // only ever checks out "./x.ts".
       "*.js": ["./*.ts"]
     },
 
     // ---- types ----
-    // Deliberately NOT ["node"]-pinned here: each project file pins its own
-    // `types` so test-only globals cannot leak into the production build.
+    // Node only: test-only globals (vitest's `globals: true`) must not leak in
+    // through an ambient package. Test files import their globals explicitly.
     "types": ["node"],
 
     // ---- strictness ----
@@ -71,6 +74,12 @@
     "tests",
     "**/*.test.ts",
     "**/__tests__/**",
+    // Standalone integration harnesses (tau's ofm-provider/test/): run as
+    // scripts, never under vitest, and deliberately loose-typed. Leaving them
+    // in the type-check scope made `tsc --noEmit` report 175 errors from files
+    // no build or test path ever loads, so CI's type-check gate could not
+    // pass. Excluded here exactly as vite.config.ts already excludes them.
+    "**/test/**",
     "vendor"
   ]
 }

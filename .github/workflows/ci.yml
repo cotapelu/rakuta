@@ -65,6 +65,18 @@ jobs:
     - name: Build
       run: npm run build
 
+    # (6b) artifact verification — the gate that catches a build that is green
+    # but ships nothing usable: `vp pack` flattens every module to the root of
+    # dist/, so every path-based loader (`__dirname`-relative) has to be checked
+    # against the real layout. A missing plugin glob once booted with
+    # "0 plugins, 0 capabilities" while every other gate stayed green.
+    - name: Artifact verification
+      run: npm run artifact-verify
+    - name: Packaging verification
+      run: npm run package-audit
+    - name: Observability validation
+      run: npm run observability-check
+
     # (7) upload artifacts — coverage report + logs for the run
     - name: Upload coverage artifacts
       if: always()
