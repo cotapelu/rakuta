@@ -17,151 +17,17 @@ import { createBashToolDefinition } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
 import crypto from 'crypto';
+import type { BashAction, BashResult } from './bash-action-types.js';
+import { SimpleLRUCache, TokenBucket, type Metrics } from './bash-data-structures.js';
+import { checkValueType } from './bash-validation.js';
+
+// The types stay importable from here: external code and tests import them
+// from the entry module, and bash-action-types.ts is the single definition.
+export type { BashAction, BashResult };
 
 // ============================================================================
-// 1. TYPES
+// BASH ACTION EXECUTOR (Class)
 // ============================================================================
-
-export interface BashAction {
-  name: string;
-  description: string;
-  schema: any;
-  buildCommand: (args: any) => string;
-  render?: (result: BashResult, theme: Theme, options?: any) => any;
-  options?: {
-    cache?: { ttl: number };
-    rateLimit?: { max: number; windowMs: number };
-    timeout?: number;
-  };
-}
-
-export interface BashResult {
-  stdout: string;
-  stderr: string;
-  code: number;
-  duration: number;
-  cached?: boolean;
-}
-
-interface Metrics {
-  count: number;
-  totalDuration: number;
-  avgDuration: number;
-  errors: number;
-  lastError?: string;
-  lastRun?: number;
-}
-
-interface CacheEntry {
-  result: BashResult;
-  expires: number;
-}
-
-// ============================================================================
-// 2. DATA STRUCTURES
-// ============================================================================
-
-class SimpleLRUCache {
-  private cache = new Map<string, CacheEntry>();
-  private maxSize: number;
-  private defaultTTL: number;
-  constructor(maxSize: number = 1000, defaultTTL: number = 60000) {
-    this.maxSize = maxSize;
-    this.defaultTTL = defaultTTL;
-  }
-  get(key: string): BashResult | null {
-    const entry = this.cache.get(key);
-    if (!entry) return null;
-    if (Date.now() > entry.expires) {
-      this.cache.delete(key);
-      return null;
-    }
-    this.cache.delete(key);
-    this.cache.set(key, entry);
-    return entry.result;
-  }
-  set(key: string, result: BashResult, ttl?: number): void {
-    if (ttl === 0) return;
-    const expires = Date.now() + (ttl ?? this.defaultTTL);
-    const entry: CacheEntry = { result, expires };
-    if (this.cache.has(key)) this.cache.delete(key);
-    if (this.cache.size >= this.maxSize) {
-      const firstKey = this.cache.keys().next().value;
-      if (firstKey) this.cache.delete(firstKey);
-    }
-    this.cache.set(key, entry);
-  }
-  size(): number {
-    return this.cache.size;
-  }
-  clear(): void {
-    this.cache.clear();
-  }
-}
-
-class TokenBucket {
-  private tokens: number;
-  private lastRefill: number;
-  private readonly capacity: number;
-  private readonly refillRate: number;
-  private readonly intervalMs: number;
-  constructor(capacity: number, tokensPerInterval: number, intervalMs: number) {
-    this.capacity = capacity;
-    this.tokens = capacity;
-    this.lastRefill = Date.now();
-    this.refillRate = tokensPerInterval / intervalMs;
-    this.intervalMs = intervalMs;
-  }
-  private refill(): void {
-    const now = Date.now();
-    const timePassed = now - this.lastRefill;
-    if (timePassed > 0) {
-      const tokensToAdd = timePassed * this.refillRate;
-      this.tokens = Math.min(this.capacity, this.tokens + tokensToAdd);
-      this.lastRefill = now;
-    }
-  }
-  tryRemoveTokens(amount: number = 1): boolean {
-    this.refill();
-    if (this.tokens >= amount) {
-      this.tokens -= amount;
-      return true;
-    }
-    return false;
-  }
-}
-
-// ============================================================================
-// 3. BASH ACTION EXECUTOR (Class)
-// ============================================================================
-
-/** The error message of a value whose primitive type does not match. */
-function checkPrimitiveType(value: any, type: string | undefined): string | null {
-  if (type === 'string') return typeof value !== 'string' ? 'Must be string' : null;
-  if (type === 'number') return typeof value !== 'number' ? 'Must be number' : null;
-  if (type === 'boolean') return typeof value !== 'boolean' ? 'Must be boolean' : null;
-  if (type === 'integer') return !Number.isInteger(value) ? 'Must be integer' : null;
-  return null;
-}
-
-/** The error message of a value that violates a schema constraint. */
-function checkConstraints(value: any, typeDef: any): string | null {
-  if (typeDef.enum && !typeDef.enum.includes(value)) {
-    return `Must be one of: ${typeDef.enum.join(', ')}`;
-  }
-  if (typeDef.minimum !== undefined && value < typeDef.minimum) {
-    return `>= ${typeDef.minimum}`;
-  }
-  if (typeDef.maximum !== undefined && value > typeDef.maximum) {
-    return `<= ${typeDef.maximum}`;
-  }
-  return null;
-}
-
-/** The error message of a value that does not match its schema type. */
-function checkValueType(value: any, typeDef: any): string | null {
-  return checkPrimitiveType(value, typeDef.type) ?? checkConstraints(value, typeDef);
-}
 
 export class BashActionExecutor {
   private actions = new Map<string, BashAction>();
