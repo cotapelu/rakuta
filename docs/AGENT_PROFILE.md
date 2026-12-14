@@ -49,11 +49,16 @@
 
 | Type | Count | Trend | Notes |
 |------|-------|-------|-------|
-| God Objects (>300 lines) | 13 | 📈 Increasing | New features added to existing large files |
+| Files >300 lines | **34** (was 13 — recount Cycle 31: the early cycle counted only stateful classes) | ➡️ Stable | See prioritized queue below |
+| True God Objects (stateful/mixed responsibility) | ~12 | ➡️ Stable | team-manager (1104), bash-actions (836), extension (692), plugin-loader (603), master-tool (457), command-executor (467), command-registry (434), session registry (456)/manager (364), task-manager (371), todos-tool (772), memory-tool (321), tool-template (436) |
+| Cohesive collections (long file, small independent functions) | ~14 | ➡️ Stable | dimensions.ts (1103, 41 fns), ast-detectors.ts (444, 37 fns), quality_gate (836), call_graph (406), ast_query (360), benchmark (358), analyze (352), complexity (316), dependency_tree (501) — length ≠ debt; extract-group, don't split |
+| Fat-function modules | 8 | 📉 Improving | chains.ts, fingerprint.ts, transport.ts, catalog.ts, commands.ts, cli.ts, token-saver/index.ts, ofm lanes — refactor by function, not file |
+| Content/data files (not code debt) | 3 | ➡️ Stable | custom-models.generated.ts (generated), 2× default-assistant.prompt.ts (prompt text) |
 | Blocking I/O (sync fs) | 15+ files | 📈 Increasing | New providers use sync fs |
+| Functions >25 lines | 68 (baseline 100) | 📉 Improving | Gate 5 PASS; ratchet will force reduction |
 | Missing JSDoc | ~30% public APIs | ➡️ Stable | No enforcement in CI |
 | Outdated deps | 8 packages | ➡️ Stable | Monthly check needed |
-| Test coverage gaps | Branches 87.67% | 📉 Decreasing | Branch coverage below 90% target |
+| Test coverage gaps | Branches 80.14% | 📉 Improving | Above 80% gate, below 90% aspiration |
 
 ---
 
@@ -61,11 +66,27 @@
 
 | Pattern | Locations | Severity |
 |---------|-----------|----------|
-| **God Object** | 13 files >300 lines | CRITICAL |
+| **God Object (stateful)** | ~12 files, worst: team-manager.ts (1104, 22 methods), bash-actions.ts (836) | CRITICAL |
 | **Blocking I/O** | 15+ files with sync fs | HIGH |
 | **Feature Envy** | team-manager accesses taskManager, agentMonitor, workspace, messageBus extensively | MEDIUM |
 | **Shotgun Surgery** | Team operations spread across team-manager, team-tool, team-ops-tool, task-manager | MEDIUM |
 | **Magic Constants** | Timeouts, retry counts scattered | LOW |
+
+---
+
+## God-Object Queue (Cycle 31 recount — effort from EVOLUTION.md, risk = blast radius)
+
+| Priority | File | Lines | Why | Effort | Risk |
+|---|---|---|---|---|---|
+| P0 | `team/team-manager.ts` | 1104 | 22 methods, concurrency (locks, zombie detection), test flakiness history | 16-24h | HIGH |
+| P0 | `tools/bash-actions.ts` | 836 | Core tool infra, rate limiting, caching, injection surface | 12-16h | HIGH |
+| P1 | `tools/todos-tool.ts` | 772 | Tool registry + render coupling | 4-6h | MEDIUM |
+| P1 | `ofm-provider/chains.ts` | 638 | 3 fat functions (P1 in-flight) | included in P1 task | MEDIUM |
+| P1 | `capability-system/extension.ts` | 692 | Capability core lifecycle | 4-6h | MEDIUM |
+| P2 | `ofm-provider/fingerprint.ts` | 472 | applyFingerprint 79 lines/28 | included in P1 task | MEDIUM |
+| P2 | `capability-system/plugin-loader.ts` | 603 | Dynamic imports, lifecycle | 4-6h | MEDIUM |
+| P2 | `master-tool/command-executor.ts` | 467 | Command pipeline hooks | 4-6h | MEDIUM |
+| P3 | remainder (session registry/manager, cli.ts, commands, task-manager, memory-tool, tool-template) | 300-460 | Single-responsibility extractions | 1-3h each | LOW-MEDIUM |
 ---
 
 ## Weaknesses (updated Cycle 2 — 2026-12-10)
