@@ -17,6 +17,15 @@ import { logger } from "../utils/logger.js";
 import { TaskManager } from "./task-manager.js";
 import { AgentMonitor } from "./agent-monitor.js";
 import * as path from "node:path";
+import {
+  getEventText,
+  renderAgentEnd,
+  renderAgentStart,
+  renderMessageStart,
+  renderToolExecution,
+  extractText,
+} from "./agent-team-render.js";
+import type { TeamEvent } from "./agent-team-events.js";
 
 export const MAX_TEAM_SIZE = 4;
 const DEFAULT_MAX_RETRIES = 3;
@@ -767,62 +776,31 @@ export class AgentTeam implements AgentTeamRuntime {
   }
 
   private renderAgentStart(role: string): string {
-    return `[${role}] Agent started`;
+    return renderAgentStart(role);
   }
 
   private renderAgentEnd(role: string, stopReason?: unknown): string {
-    return `[${role}] Agent finished: ${String(stopReason)}`;
+    return renderAgentEnd(role, stopReason);
   }
 
   private renderMessageStart(role: string, message?: unknown): string | null {
-    if (!message || typeof message !== 'object') return null;
-    const msg = message as { role?: string; content?: unknown };
-    if (msg.role !== 'user' && msg.role !== 'assistant') return null;
-    const content = this.extractText(msg);
-    if (!content) return null;
-    const prefix = msg.role === 'user' ? 'User' : 'Assistant';
-    return `[${role}] ${prefix}: ${content.substring(0, 200)}`;
+    return renderMessageStart(role, message);
   }
 
   private renderToolExecution(role: string, toolName: unknown, isStart: boolean): string | null {
-    if (typeof toolName !== 'string') return null;
-    return isStart
-      ? `[${role}] Tool: ${toolName}`
-      : `[${role}] Tool ${toolName} done`;
+    return renderToolExecution(role, toolName, isStart);
   }
 
   /**
    * Extract plain text from a message object (handles array content).
    */
   private extractText(message: unknown): string {
-    // No object guard here on purpose: the sole caller (renderMessageStart)
-    // returns null for non-objects before this runs, so the guard was
-    // unreachable (Cycle 176).
-    const msg = message as { content?: unknown };
-    if (typeof msg.content === 'string') return msg.content;
-    const parts = (msg.content || []) as Array<{ type: string; text?: string }>;
-    const texts = parts.filter(c => c.type === 'text').map(c => c.text).filter(Boolean);
-    return texts.join('');
+    return extractText(message);
   }
 
   // New helper for Batch 3: extract event text to reduce handleAgentEvent size
-  private getEventText(role: string, e: { type: string; stopReason?: unknown; message?: unknown; toolName?: unknown }): string | null {
-    switch (e.type) {
-      case 'agent_start':
-        return this.renderAgentStart(role);
-      case 'agent_end':
-        return this.renderAgentEnd(role, e.stopReason);
-      case 'message_start':
-        return this.renderMessageStart(role, e.message);
-      case 'tool_execution_start':
-        return this.renderToolExecution(role, e.toolName, true);
-      case 'tool_execution_end':
-        return this.renderToolExecution(role, e.toolName, false);
-      case 'message_update':
-        return null;
-      default:
-        return null;
-    }
+  private getEventText(role: string, e: TeamEvent): string | null {
+    return getEventText(role, e);
   }
 
   // resetTaskState removed – TaskManager.initialize() replaces it
