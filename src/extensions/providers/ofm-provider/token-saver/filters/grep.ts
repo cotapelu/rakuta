@@ -15,34 +15,39 @@ import { GREP_PER_FILE_MAX } from '../constants.js'
 import { parseGrepOutput } from '../hitLine.js'
 import type { RtkFilter } from '../applyFilter.js'
 
-export function grep(input: string): string {
-  // Direct callers need the same whole-output safety as autodetection.
-  const hits = parseGrepOutput(input)
-  if (hits === null) return input
+/** Matches grouped by file, in stable sorted order (same prompt bytes twice). */
+function groupByFile(hits: Array<{ file: string; line: string; content: string }>): Map<string, Array<[string, string]>> {
   const byFile = new Map<string, Array<[string, string]>>()
-  const total = hits.length
   for (const { file, line: lineNumStr, content } of hits) {
     if (!byFile.has(file)) byFile.set(file, [])
     byFile.get(file)!.push([lineNumStr, content])
   }
+  // Rust: files.sort_by_key(|(f, _)| *f)
+  return new Map([...byFile.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+}
 
-  // Rust: files.sort_by_key(|(f, _)| *f) — stable ordering matters so the same
-  // search produces the same prompt bytes twice.
-  const files = Array.from(byFile.keys()).sort()
-  let out = `${total} matches in ${files.length}F:\n\n`
+/** One file's block: header, the first N matches, the overflow count. */
+function renderFileBlock(file: string, matches: Array<[string, string]>): string {
+  let out = `[file] ${file} (${matches.length}):\n`
+  for (const [lineNum, content] of matches.slice(0, GREP_PER_FILE_MAX)) {
+    // Rust: format!("  {:>4}: {}", line_num, content.trim())
+    out += `  ${lineNum.padStart(4)}: ${content.trim()}\n`
+  }
+  if (matches.length > GREP_PER_FILE_MAX) {
+    out += `  +${matches.length - GREP_PER_FILE_MAX}\n`
+  }
+  return `${out}\n`
+}
 
-  for (const file of files) {
-    const matches = byFile.get(file)!
-    out += `[file] ${file} (${matches.length}):\n`
-    const show = matches.slice(0, GREP_PER_FILE_MAX)
-    for (const [lineNum, content] of show) {
-      // Rust: format!("  {:>4}: {}", line_num, content.trim())
-      out += `  ${lineNum.padStart(4)}: ${content.trim()}\n`
-    }
-    if (matches.length > GREP_PER_FILE_MAX) {
-      out += `  +${matches.length - GREP_PER_FILE_MAX}\n`
-    }
-    out += '\n'
+export function grep(input: string): string {
+  // Direct callers need the same whole-output safety as autodetection.
+  const hits = parseGrepOutput(input)
+  if (hits === null) return input
+
+  const byFile = groupByFile(hits)
+  let out = `${hits.length} matches in ${byFile.size}F:\n\n`
+  for (const [file, matches] of byFile) {
+    out += renderFileBlock(file, matches)
   }
 
   return out

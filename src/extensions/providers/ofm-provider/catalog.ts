@@ -468,6 +468,11 @@ export function upstreamIdMap(rows: any[], mapper: (row: any) => any) {
  * listing answers, and a refresh that learned nothing keeps both the last live
  * roster and everything already learned.
  */
+/** A live listing's rows top up the learned `safeId -> wire id` map. */
+function learnWireIds(rows: any[], wireIds: Map<string, string>): void {
+  for (const [id, wire] of upstreamIdMap(rows, kiloModel)) wireIds.set(id, wire)
+}
+
 export function createKiloRoster() {
   /** The last roster a live listing actually served, if it ever did. */
   let live: any = null
@@ -490,7 +495,7 @@ export function createKiloRoster() {
         return staticKiloModels()
       }
       live = models
-      for (const [id, wire] of upstreamIdMap(rows, kiloModel)) wireIds.set(id, wire)
+      learnWireIds(rows, wireIds)
       return models
     },
     /**

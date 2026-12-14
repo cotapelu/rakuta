@@ -138,16 +138,16 @@ function handleNonCommitLine(
   return true
 }
 
-export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
-  if (!text) return ''
-
-  const input = String(text)
-  const lines = input.split('\n')
+/** Fold every input line into the output: headers, commit bodies, prose. */
+function accumulateGitLog(
+  lines: string[],
+  maxLines: number,
+): { out: string[]; skipped: number } {
   const out: string[] = []
   let skipped = 0
   const state = newGitLogState()
 
-  function pushLine(l: string): void {
+  const pushLine = (l: string): void => {
     if (out.length < maxLines) {
       out.push(l)
     } else {
@@ -172,6 +172,15 @@ export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
 
     handleNonCommitLine(stripped, pushLine)
   }
+
+  return { out, skipped }
+}
+
+export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {
+  if (!text) return ''
+
+  const input = String(text)
+  const { out, skipped } = accumulateGitLog(input.split('\n'), maxLines)
 
   return formatOutput(out, skipped, input)
 }

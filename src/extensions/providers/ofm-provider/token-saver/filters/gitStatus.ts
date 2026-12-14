@@ -41,13 +41,29 @@ function initState(): GitStatusState {
   }
 }
 
+/** Column 1 (the index): a staged marker, or a conflict. */
+function handleIndexColumn(x: string, file: string, state: GitStatusState): void {
+  if ('MADRC'.includes(x)) {
+    state.staged++
+    state.stagedFiles.push(file)
+  } else if (x === 'U') {
+    state.conflicts++
+  }
+}
+
+/** Column 2 (the worktree): modified or deleted but not staged. */
+function handleWorktreeColumn(y: string, file: string, state: GitStatusState): void {
+  if (y === 'M' || y === 'D') {
+    state.modified++
+    state.modifiedFiles.push(file)
+  }
+}
+
 function parsePorcelainLine(raw: string, state: GitStatusState): boolean {
   if (raw.length < 3 || !/^[ MADRCU?!][ MADRCU?!] /.test(raw)) {
     return false
   }
 
-  const x = raw[0]
-  const y = raw[1]
   const file = raw.slice(3)
 
   if (raw.slice(0, 2) === '??') {
@@ -56,19 +72,8 @@ function parsePorcelainLine(raw: string, state: GitStatusState): boolean {
     return true
   }
 
-  // Column 1 is the index: any letter that can be staged counts as staged.
-  if ('MADRC'.includes(x)) {
-    state.staged++
-    state.stagedFiles.push(file)
-  } else if (x === 'U') {
-    state.conflicts++
-  }
-
-  // Column 2 is the worktree: modified or deleted but not staged.
-  if (y === 'M' || y === 'D') {
-    state.modified++
-    state.modifiedFiles.push(file)
-  }
+  handleIndexColumn(raw[0], file, state)
+  handleWorktreeColumn(raw[1], file, state)
   return true
 }
 

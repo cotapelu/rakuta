@@ -66,6 +66,21 @@ function flushScrubberTail(scrubber: any, state: { lastText: any; cleanSoFar: st
   }
 }
 
+/** One event: alias-restore, optional DSML scrub, then forward. */
+function forwardEvent(
+  event: any,
+  aliases: any,
+  scrubber: any,
+  state: { lastText: any; cleanSoFar: string },
+  onEvent: ((event: any) => void) | undefined,
+  outer: any,
+): void {
+  if (isAliasedToolcallEvent(event, aliases)) handleToolcallEvent(event, aliases)
+  if (scrubber !== null && isTextDeltaEvent(event)) scrubTextDelta(event, scrubber, state)
+  outer.push(translateError(event))
+  onEvent?.(event)
+}
+
 /**
  * Forward `inner`, renaming tool calls back from the fingerprint aliases.
  *
@@ -88,10 +103,7 @@ export function restoreAliases(inner: any, aliases: any, { onEvent, scrubDsml = 
   void (async () => {
     try {
       for await (const event of inner) {
-        if (isAliasedToolcallEvent(event, aliases)) handleToolcallEvent(event, aliases)
-        if (scrubber !== null && isTextDeltaEvent(event)) scrubTextDelta(event, scrubber, state)
-        outer.push(translateError(event))
-        onEvent?.(event)
+        forwardEvent(event, aliases, scrubber, state, onEvent, outer)
       }
       // A held tail that never resolved into a markup opening is spare text; it
       // rides the last text block, the only one that can carry it.

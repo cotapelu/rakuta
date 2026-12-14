@@ -126,11 +126,8 @@ function consumeCargoBlock(
   return 'ended'
 }
 
-export function buildOutput(input: string): string {
-  const lines = input.split('\n')
-  if (lines.length === 0) return input
-
-  const acc = newAccumulator()
+/** Fold every line into the accumulator: cargo blocks, then classification. */
+function accumulateLines(lines: string[], acc: BuildAccumulator): void {
   let inCargoError = false
 
   for (const line of lines) {
@@ -148,6 +145,14 @@ export function buildOutput(input: string): string {
       inCargoError = true
     }
   }
+}
+
+export function buildOutput(input: string): string {
+  const lines = input.split('\n')
+  if (lines.length === 0) return input
+
+  const acc = newAccumulator()
+  accumulateLines(lines, acc)
 
   return formatOutput(
     acc.errors,
