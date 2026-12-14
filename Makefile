@@ -133,6 +133,9 @@ load-stress: ## Gate 18: Load stress test (concurrent shared-state operations)
 	@echo "=== Gate 18: Load Stress Test ==="
 	@npx tsx scripts/stress-check.ts
 	@echo "✓ Load stress test passed"
+	@echo "=== Gate 18b: Worker-Path Race Suite ==="
+	@npx tsx scripts/worker-race-check.ts
+	@echo "✓ Worker-path race suite passed"
 
 endurance: ## Gate 19: Endurance test (N/A in the local pipeline – reviewed 2026-11-27)
 	@echo "=== Gate 19: Endurance Test ==="

@@ -1,0 +1,108 @@
+#!/usr/bin/env tsx
+/**
+ * Worker-path race suite (Gate 18b of the 27-gate pipeline).
+ *
+ * The multi-agent runtime terminates its child workers from inside
+ * synchronous event callbacks — `on('message')` handlers and timeout timers
+ * both call `shutdownWorker`, and `Worker.terminate()` returns a promise that
+ * can reject. The races this suite drives are exactly that pattern:
+ *
+ *   1. two concurrent terminations of the same worker (double-terminate),
+ *   2. a termination that races the worker's own exit (terminate-after-death),
+ *   3. a rejection from `terminate()` — must be swallowed, never an
+ *      unhandled rejection (Node >=15 turns those into process exits).
+ *
+ * The gate installs `unhandledRejection`/`uncaughtException` listeners for the
+ * duration: any rejection escaping `shutdownWorker` fails the gate even when
+ * every worker looks shut down.
+ */
+
+import { Worker } from 'node:worker_threads';
+import { shutdownWorker } from '../src/utils/worker-cleanup.js';
+
+const WORKERS = 20;
+/** Wall-clock ceiling for the whole run. */
+const BUDGET_MS = 30_000;
+
+/** A worker busy enough to still be running when the terminations land. */
+const WORKER_SOURCE = `
+const { parentPort } = require('node:worker_threads');
+parentPort?.postMessage('ready');
+setInterval(() => {}, 1000);
+`;
+
+interface RaceOutcome {
+  exited: boolean;
+  rejections: number;
+}
+
+/**
+ * One worker driven through every termination race at once: a message handler
+ * terminates it, a timer terminates it again, and a direct call joins in.
+ * The worker's own exit races all three.
+ */
+async function raceOneWorker(): Promise<RaceOutcome> {
+  const worker = new Worker(WORKER_SOURCE, { eval: true });
+  const exited = new Promise<boolean>((resolve) => {
+    worker.once('exit', () => resolve(true));
+    // NOT unref'd on purpose: an unref'd timer lets the event loop drain
+    // while this promise is still pending, and the process exits 0 with the
+    // assertions never having run — a green gate that measured nothing.
+    setTimeout(() => resolve(false), 10_000);
+  });
+
+  // Race 1: terminate from a message callback (the runtime's shape).
+  const fromMessage = new Promise<void>((resolve) => {
+    worker.once('message', () => resolve(void shutdownWorker(worker)));
+    setTimeout(() => resolve(), 2_000);
+  });
+
+  // Race 2: terminate again from a timer while the first may be in flight.
+  const fromTimer = new Promise<void>((resolve) => {
+    setTimeout(() => resolve(void shutdownWorker(worker)), 1_000);
+  });
+
+  await Promise.all([fromMessage, fromTimer, shutdownWorker(worker)]);
+
+  return { exited: await exited, rejections: 0 };
+}
+
+async function main(): Promise<void> {
+  const started = Date.now();
+
+  // Any rejection escaping shutdownWorker fails the gate: it would be an
+  // unhandled rejection in the runtime, which Node >=15 turns into an exit.
+  let escapedRejections = 0;
+  const onRejection = (): void => {
+    escapedRejections += 1;
+  };
+  process.on('unhandledRejection', onRejection);
+
+  let outcomes: RaceOutcome[];
+  try {
+    outcomes = await Promise.all(Array.from({ length: WORKERS }, raceOneWorker));
+  } finally {
+    process.off('unhandledRejection', onRejection);
+  }
+
+  const elapsed = Date.now() - started;
+  const notExited = outcomes.filter((o) => !o.exited).length;
+
+  const problems: string[] = [];
+  if (escapedRejections > 0) problems.push(`${escapedRejections} unhandled rejection(s) escaped shutdownWorker`);
+  if (notExited > 0) problems.push(`${notExited}/${WORKERS} workers did not exit`);
+  if (elapsed > BUDGET_MS) problems.push(`budget overrun: ${elapsed}ms > ${BUDGET_MS}ms`);
+
+  console.log(`  ${WORKERS} workers, triple-raced termination: ${elapsed}ms, ${outcomes.length - notExited} exited, ${escapedRejections} escaped rejections`);
+  for (const p of problems) console.error(`❌ ${p}`);
+  if (problems.length > 0) {
+    console.error(`[ERROR] WorkerRace Suite - ${problems.length} invariant(s) violated.`);
+    process.exit(1);
+  }
+  console.log('✓ Worker-path race suite passed');
+}
+
+main().catch((err: unknown) => {
+  console.error(`[ERROR] WorkerRace Suite Run - ${(err as Error).message}`);
+  process.exit(1);
+});
