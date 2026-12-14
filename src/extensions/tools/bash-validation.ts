@@ -33,3 +33,56 @@ export function checkConstraints(value: any, typeDef: any): string | null {
 export function checkValueType(value: any, typeDef: any): string | null {
   return checkPrimitiveType(value, typeDef.type) ?? checkConstraints(value, typeDef);
 }
+
+/** One validation error: the field that failed and why. */
+export interface ValidationError {
+  path?: string;
+  message: string;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  errors?: ValidationError[];
+}
+
+/** Errors for the required fields the args are missing. */
+export function checkRequiredFields(args: any, required: string[]): Array<{ path: string; message: string }> {
+  const errors: Array<{ path: string; message: string }> = [];
+  for (const field of required) {
+    if (args[field] === undefined) errors.push({ path: field, message: 'Required' });
+  }
+  return errors;
+}
+
+/** Errors for the present fields whose type or constraints do not match. */
+export function checkFieldTypes(
+  args: any,
+  props: Record<string, any>
+): ValidationError[] {
+  const errors: ValidationError[] = [];
+  for (const [key, typeDef] of Object.entries(props)) {
+    if (args[key] === undefined) continue;
+    const message = checkValueType(args[key], typeDef);
+    if (message) errors.push({ path: key, message });
+  }
+  return errors;
+}
+
+/** Every validation error of one args/schema pair (no throw). */
+export function collectValidationErrors(args: any, schema: any): ValidationError[] {
+  return [
+    ...checkRequiredFields(args, schema.required || []),
+    ...checkFieldTypes(args, schema.properties || {}),
+  ];
+}
+
+/** The verdict of one args/schema pair; a broken schema fails, not crashes. */
+export function validateArgs(args: any, schema: any): ValidationResult {
+  if (!schema) return { valid: true };
+  try {
+    const errors = collectValidationErrors(args, schema);
+    return { valid: errors.length === 0, errors };
+  } catch (e) {
+    return { valid: false, errors: [{ message: String(e) }] };
+  }
+}

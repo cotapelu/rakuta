@@ -13,7 +13,11 @@ import { createBashToolDefinition } from '@earendil-works/pi-coding-agent';
 import crypto from 'crypto';
 import type { BashAction, BashResult } from './bash-action-types.js';
 import { SimpleLRUCache, TokenBucket, type Metrics } from './bash-data-structures.js';
-import { checkValueType } from './bash-validation.js';
+import { validateArgs } from './bash-validation.js';
+import {
+  buildGeneralHelp,
+  buildSingleActionHelp,
+} from './bash-help.js';
 
 // The types stay importable from here: external code and tests import them
 // from the entry module, and bash-action-types.ts is the single definition.
@@ -143,7 +147,7 @@ export class BashActionExecutor {
   }
 
   private validateArgsOrThrow(args: any, schema: any): void {
-    const validationResult = this.validateArgs(args, schema);
+    const validationResult = validateArgs(args, schema);
     if (!validationResult.valid) {
       const errors = (validationResult.errors || [])
         .map((e: any) => `${e.path || ''}: ${e.message}`)
@@ -226,53 +230,6 @@ export class BashActionExecutor {
     return bashResult;
   }
 
-  private validateArgs(
-    args: any,
-    schema: any
-  ): { valid: boolean; errors?: Array<{ path?: string; message: string }> } {
-    if (!schema) return { valid: true };
-    try {
-      const errors = this.collectValidationErrors(args, schema);
-      return { valid: errors.length === 0, errors };
-    } catch (e) {
-      return { valid: false, errors: [{ message: String(e) }] };
-    }
-  }
-
-  private collectValidationErrors(
-    args: any,
-    schema: any
-  ): Array<{ path?: string; message: string }> {
-    const errors: Array<{ path?: string; message: string }> = [];
-    errors.push(...this.checkRequiredFields(args, schema.required || []));
-    errors.push(...this.checkFieldTypes(args, schema.properties || {}));
-    return errors;
-  }
-
-  private checkRequiredFields(
-    args: any,
-    required: string[]
-  ): Array<{ path: string; message: string }> {
-    const errors: Array<{ path: string; message: string }> = [];
-    for (const field of required) {
-      if (args[field] === undefined) errors.push({ path: field, message: 'Required' });
-    }
-    return errors;
-  }
-
-  private checkFieldTypes(
-    args: any,
-    props: Record<string, any>
-  ): Array<{ path?: string; message: string }> {
-    const errors: Array<{ path?: string; message: string }> = [];
-    for (const [key, typeDef] of Object.entries(props)) {
-      if (args[key] === undefined) continue;
-      const message = checkValueType(args[key], typeDef);
-      if (message) errors.push({ path: key, message });
-    }
-    return errors;
-  }
-
   private updateMetrics(
     actionName: string,
     duration: number,
@@ -332,69 +289,18 @@ export class BashActionExecutor {
     return this.actions.delete(name) ? this.actions.get(name) : undefined;
   }
 
-  /** The argument lines of the help of one action. */
-  private buildActionArguments(action: BashAction): string[] {
-    if (!action.schema?.properties) return [];
-    const props = action.schema.properties as Record<string, any>;
-    const required = action.schema.required || [];
-    const lines = ['\nArguments:'];
-    for (const [key, prop] of Object.entries(props)) {
-      const req = required.includes(key) ? '*' : '';
-      lines.push(`  ${key}${req} (${prop.type || 'any'}): ${prop.description || ''}`);
-    }
-    return lines;
-  }
-
-  /** The metrics line of the help of one action. */
-  private buildActionMetrics(actionName: string): string[] {
-    const m = this.metrics.get(actionName);
-    if (!m) return [];
-    return [
-      `\nMetrics: runs=${m.count}, avg=${Math.round(m.avgDuration)}ms, errors=${m.errors}`
-    ];
-  }
-
-  /** The option lines of the help of one action. */
-  private buildActionOptions(action: BashAction): string[] {
-    if (!action.options) return [];
-    const lines = ['\nOptions:'];
-    if (action.options.cache) lines.push(`  Cache: TTL=${action.options.cache.ttl}ms`);
-    if (action.options.rateLimit) {
-      lines.push(
-        `  Rate limit: ${action.options.rateLimit.max}/${action.options.rateLimit.windowMs}ms`
-      );
-    }
-    if (action.options.timeout) lines.push(`  Timeout: ${action.options.timeout}ms`);
-    return lines;
-  }
-
-  private buildSingleActionHelp(actionName: string, action: BashAction): string {
-    const lines: string[] = [`=== ${actionName} ===`, `\nDescription: ${action.description}`];
-    lines.push(...this.buildActionArguments(action));
-    lines.push(...this.buildActionMetrics(actionName));
-    lines.push(...this.buildActionOptions(action));
-    return lines.join('\n');
-  }
-
-  private buildGeneralHelp(): string {
-    let output = `Bash Action (${this.actions.size} actions):\n\n`;
-    for (const action of this.actions.values()) {
-      const m = this.metrics.get(action.name);
-      output += `• ${action.name.padEnd(15)} ${action.description}`;
-      if (m) output += ` [${m.count} runs]`;
-      output += '\n';
-    }
-    output += '\nUse bash_action({ action: "<name>", args: {...} })';
-    return output;
+  /** The validation verdict; kept as a method because tests exercise it directly. */
+  private validateArgs(args: any, schema: any): { valid: boolean; errors?: Array<{ path?: string; message: string }> } {
+    return validateArgs(args, schema);
   }
 
   getHelp(actionName?: string): string {
     if (actionName) {
       const action = this.actions.get(actionName);
       if (!action) return `Action "${actionName}" not found`;
-      return this.buildSingleActionHelp(actionName, action);
+      return buildSingleActionHelp(actionName, action, this.metrics.get(actionName));
     }
-    return this.buildGeneralHelp();
+    return buildGeneralHelp(this.listActions(), this.metrics);
   }
 }
 
