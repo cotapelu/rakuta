@@ -78,20 +78,22 @@ function isRetryable(error: Error, options: RetryOptions): boolean {
 }
 
 /**
- * What a failed attempt decided: wait this long and try again, or stop.
- * One place decides the gate and the delay, so both loops stay identical.
+ * A failed attempt's outcome: the delay to wait before the next try, or null
+ * when the loop must stop (callbacks already fired). One decision point, so
+ * both loops stay identical.
  */
-function retryDecision(
+function attemptOutcome(
   attempt: number,
   maxAttempts: number,
   error: Error,
   options: RetryOptions,
-): { retry: true; delayMs: number } | { retry: false } {
+): { delayMs: number } | null {
   if (!shouldRetryOn(attempt, maxAttempts, error, options)) {
-    return { retry: false };
+    options.onExhausted?.(error);
+    return null;
   }
+  options.onRetry?.(attempt + 1, error);
   return {
-    retry: true,
     delayMs: calculateBackoffDelay(attempt, options.baseDelayMs ?? 100, options.maxDelayMs ?? 5000),
   };
 }
@@ -108,7 +110,7 @@ async function retryWithBackoff<T>(
   fn: () => Promise<T>,
   options: RetryOptions = {}
 ): Promise<T> {
-  const { maxAttempts = 5, onRetry, onExhausted } = options;
+  const { maxAttempts = 5 } = options;
 
   let lastError: Error | null = null;
 
@@ -118,14 +120,10 @@ async function retryWithBackoff<T>(
     } catch (error: unknown) {
       lastError = error instanceof Error ? error : new Error(String(error));
 
-      const decision = retryDecision(attempt, maxAttempts, lastError, options);
-      if (!decision.retry) {
-        if (onExhausted) onExhausted(lastError);
-        throw lastError;
-      }
+      const next = attemptOutcome(attempt, maxAttempts, lastError, options);
+      if (next === null) throw lastError;
 
-      if (onRetry) onRetry(attempt + 1, lastError);
-      await waitAsyncMs(decision.delayMs);
+      await waitAsyncMs(next.delayMs);
     }
   }
 
@@ -160,7 +158,7 @@ function retrySyncWithBackoff<T>(
   fn: () => T,
   options: RetryOptions = {}
 ): T {
-  const { maxAttempts = 5, onRetry, onExhausted } = options;
+  const { maxAttempts = 5 } = options;
 
   let lastError: Error | null = null;
 
@@ -170,14 +168,10 @@ function retrySyncWithBackoff<T>(
     } catch (error: unknown) {
       lastError = error instanceof Error ? error : new Error(String(error));
 
-      const decision = retryDecision(attempt, maxAttempts, lastError, options);
-      if (!decision.retry) {
-        if (onExhausted) onExhausted(lastError);
-        throw lastError;
-      }
+      const next = attemptOutcome(attempt, maxAttempts, lastError, options);
+      if (next === null) throw lastError;
 
-      if (onRetry) onRetry(attempt + 1, lastError);
-      waitSyncMs(decision.delayMs);
+      waitSyncMs(next.delayMs);
     }
   }
 

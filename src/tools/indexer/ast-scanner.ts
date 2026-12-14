@@ -39,6 +39,20 @@ function getSymbolName(node: ts.Node): string | null {
   return null;
 }
 
+/** Does this node match the kind and query filters? Its kind and name, or null. */
+function matchSymbol(
+  node: ts.Node,
+  options: { query?: string; kind?: string },
+): { name: string; kind: string } | null {
+  const kind = getSymbolKind(node);
+  if (!kind || (options.kind !== 'all' && kind !== options.kind)) return null;
+  const name = getSymbolName(node);
+  if (!name) return null;
+  const lowerQuery = options.query?.toLowerCase();
+  if (lowerQuery && !name.toLowerCase().includes(lowerQuery)) return null;
+  return { name, kind };
+}
+
 /** Walk AST recursively and collect matches */
 function walk(
   node: ts.Node,
@@ -49,23 +63,16 @@ function walk(
 ) {
   if (results.length >= options.limit) return;
 
-  const kind = getSymbolKind(node);
-  if (kind && (options.kind === 'all' || kind === options.kind)) {
-    const name = getSymbolName(node);
-    if (name) {
-      const lowerQuery = options.query?.toLowerCase();
-      if (!lowerQuery || name.toLowerCase().includes(lowerQuery)) {
-        const pos = node.getFullStart();
-        const { line, character } = sourceFile.getLineAndCharacterOfPosition(pos);
-        results.push({
-          file: relative(cwd, sourceFile.fileName),
-          name,
-          kind,
-          line: line + 1,
-          column: character + 1,
-        });
-      }
-    }
+  const match = matchSymbol(node, options);
+  if (match) {
+    const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getFullStart());
+    results.push({
+      file: relative(cwd, sourceFile.fileName),
+      name: match.name,
+      kind: match.kind,
+      line: line + 1,
+      column: character + 1,
+    });
   }
   ts.forEachChild(node, child => walk(child, sourceFile, cwd, results, options));
 }

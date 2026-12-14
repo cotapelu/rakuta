@@ -133,6 +133,17 @@ export async function executeFind(
   }
 }
 
+/** The grep argument list for a search (recursive, with the optional filters). */
+function buildGrepArgs(options: { pattern: string; include?: string; exclude?: string; ignoreCase?: boolean }): string[] {
+  const grepArgs: string[] = [];
+  if (options.ignoreCase) grepArgs.push("-i");
+  if (options.include) grepArgs.push("--include", options.include);
+  if (options.exclude) grepArgs.push("--exclude", options.exclude);
+  grepArgs.push("-r"); // recursive
+  grepArgs.push(options.pattern);
+  return grepArgs;
+}
+
 /**
  * Search file contents (grep)
  */
@@ -150,14 +161,7 @@ export async function executeGrep(
     ignoreCase?: boolean;
   };
   try {
-    const grepArgs: string[] = [];
-    if (ignoreCase) grepArgs.push("-i");
-    if (include) grepArgs.push("--include", include);
-    if (exclude) grepArgs.push("--exclude", exclude);
-    grepArgs.push("-r"); // recursive
-    grepArgs.push(pattern);
-
-    const result = await ctx!.exec("grep", grepArgs, { cwd: path || cwd, signal });
+    const result = await ctx!.exec("grep", buildGrepArgs({ pattern, include, exclude, ignoreCase }), { cwd: path || cwd, signal });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, pattern, path: path || cwd },
