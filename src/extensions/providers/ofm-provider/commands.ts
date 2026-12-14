@@ -161,6 +161,29 @@ async function collectEdits(ctx: any, target: any): Promise<EditDraft> {
   return { name, links: parsedLinks.links, strategy, stickyLimit } as const
 }
 
+/** Run the wizard and build the next chain, or report why it stopped. */
+async function collectWizardEdits(
+  state: OfmCommandState,
+  target: any,
+  notify: (message: string) => void,
+): Promise<{ stop: true } | { built: any }> {
+  const collected = await collectEdits(state.ctx, target)
+  if ('error' in collected) {
+    notify(collected.error)
+    return { stop: true }
+  }
+  if ('cancelled' in collected) {
+    notify('edit cancelled — nothing changed')
+    return { stop: true }
+  }
+  const built = buildChainEdit({ current: target, name: collected.name, links: collected.links, strategy: collected.strategy, stickyLimit: collected.stickyLimit })
+  if (built.error !== undefined) {
+    notify(built.error)
+    return { stop: true }
+  }
+  return { built }
+}
+
 /**
  * Everything that can stop the wizard before it writes, as one guard.
  * @returns the validated edit, or { stop: true } after the explainer was sent.
@@ -181,26 +204,14 @@ async function collectChainEdit(
     notify(hint)
     return { stop: true }
   }
-  const collected = await collectEdits(state.ctx, target)
-  if ('error' in collected) {
-    notify(collected.error)
-    return { stop: true }
-  }
-  if ('cancelled' in collected) {
-    notify('edit cancelled — nothing changed')
-    return { stop: true }
-  }
-  const built = buildChainEdit({ current: target, name: collected.name, links: collected.links, strategy: collected.strategy, stickyLimit: collected.stickyLimit })
-  if (built.error !== undefined) {
-    notify(built.error)
-    return { stop: true }
-  }
-  const check = evaluateAdd({ models: built.chain.models }, resolvesNow(state))
+  const wizard = await collectWizardEdits(state, target, notify)
+  if ('stop' in wizard) return { stop: true }
+  const check = evaluateAdd({ models: wizard.built.chain.models }, resolvesNow(state))
   if (!check.ok) {
     notify(check.error ?? '')
     return { stop: true }
   }
-  return { target, built, check }
+  return { target, built: wizard.built, check }
 }
 
 /** `/ofm chain edit <id|name>` — the guided wizard over one chain. */

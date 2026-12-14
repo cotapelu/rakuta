@@ -50,32 +50,36 @@ interface CommandModule<TInput = any> {
 
 type CommandLoader = () => Promise<CommandModule>;
 
+/** The Arguments section, or nothing when the schema declares no properties. */
+function schemaArgsSection(schema: any): string[] {
+  if (!schema?.properties) return [];
+  const lines: string[] = ["\nArguments:"];
+  const props = schema.properties as Record<string, any>;
+  for (const [key, prop] of Object.entries(props)) {
+    const required = schema.required?.includes(key);
+    /* istanbul ignore next */
+    const type = prop?.type || "any";
+    const desc = prop.description || "";
+    lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
+  }
+  return lines;
+}
+
 // Trả về help text từ schema
 function generateCommandHelp(commandName: string, meta: CommandMeta): string {
   const lines: string[] = [`=== ${commandName} ===`];
-  
+
   if (meta.description) {
     lines.push(`\nDescription: ${meta.description}`);
   }
-  
-  const schema = meta.schema;
-  if (schema?.properties) {
-    lines.push("\nArguments:");
-    const props = schema.properties as Record<string, any>;
-    for (const [key, prop] of Object.entries(props)) {
-      const required = schema.required?.includes(key);
-      /* istanbul ignore next */
-      const type = prop?.type || "any";
-      const desc = prop.description || "";
-      lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
-    }
-  }
-  
+
+  lines.push(...schemaArgsSection(meta.schema));
+
   if (meta.examples && meta.examples.length > 0) {
     lines.push("\nExamples:");
     meta.examples.forEach((ex: string) => lines.push(`  ${ex}`));
   }
-  
+
   return lines.join("\n");
 }
 

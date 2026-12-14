@@ -119,6 +119,24 @@ function handleContextLine(
   }
 }
 
+/** One line inside a hunk: added, removed, or context. */
+function handleHunkLine(
+  line: string,
+  state: DiffState,
+  result: string[],
+  maxHunkLines: number,
+): void {
+  if (line.startsWith('+') && !line.startsWith('+++')) {
+    handleAddedLine(line, state, result, maxHunkLines)
+    return
+  }
+  if (line.startsWith('-') && !line.startsWith('---')) {
+    handleRemovedLine(line, state, result, maxHunkLines)
+    return
+  }
+  handleContextLine(line, state, result, maxHunkLines)
+}
+
 function processDiffLine(
   line: string,
   state: DiffState,
@@ -134,16 +152,7 @@ function processDiffLine(
     return null
   }
   if (state.inHunk) {
-    if (line.startsWith('+') && !line.startsWith('+++')) {
-      handleAddedLine(line, state, result, maxHunkLines)
-      return null
-    }
-    if (line.startsWith('-') && !line.startsWith('---')) {
-      handleRemovedLine(line, state, result, maxHunkLines)
-      return null
-    }
-    handleContextLine(line, state, result, maxHunkLines)
-    return null
+    handleHunkLine(line, state, result, maxHunkLines)
   }
   return null
 }
