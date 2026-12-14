@@ -403,3 +403,33 @@
 - **Risk / Rollback**: Low risk — behavior-preserving wiring, dead-code/duplicate removal, constants extraction, test mock completion. Rollback = single revert of this commit (no data, schema, or config change)
 - **Notes**: Root causes found via git archaeology: 76d9753 left 2 lint errors behind by skipping pre-commit ("pre-existing, not related"); a24160b introduced the TS error + 4 test regressions while claiming green. Lesson logged in AGENT_PROFILE.md
 - **Correction (same cycle, logged per §23.29)**: the first provider-ids wiring used a bare `export { KILO_PROVIDER_ID as PROVIDER_ID } from ...`, which creates no local binding — kilo.ts/opencode.ts reference `PROVIDER_ID` at their `recordSavings` call sites, so type-check AND the runtime value broke. Caught by the repo's own pre-commit (`vp check`), fixed with import + const alias, locked by the new `provider-ids.test.ts` contract test (4 tests). Lesson appended to AGENT_PROFILE: after ANY edit, re-run `npm run check` before declaring green — scoped tests alone (vitest strips types) missed this for ~10 minutes.
+
+---
+
+## Cycle 32 (2026-12-14) — FULL-ORDER debt burn-down: complexity + 2 God Objects
+
+- **Type**: Quality/Architecture debt burn-down — P0/P1
+- **Duration**: ~5 hours (measured, 15 commits)
+- **Trigger**: user directive "làm full toàn bộ đi" after Cycle 31 gate repair
+- **Quality Gate trajectory (measured by quality-budget-lib, not estimated)**:
+  - Functions >25 lines: **68 → 42** (each step re-measured with tmp/all-offenders.ts)
+  - Complexity >10: 0 (unchanged — already at the ceiling)
+  - Complexity ≥8 functions: **12 → 0** (all c10/c9/c8 extracted to helpers)
+- **Test gaps filled (previously ZERO coverage)**:
+  - `metrics.test.ts` (10 tests) — found + fixed **3 real Histogram bugs** (below)
+  - `registry.test.ts` (6 tests) — SessionRegistry save/load round trip
+  - `tag-list.operation.test.ts` (13 tests) — operationTag/operationList branches
+  - `compact-tool.test.ts` (6 tests) — compactContextTool validation/output/error
+- **REAL BUGS fixed** (all found by the new tests, per §16 "mỗi issue phải có test"):
+  1. **Histogram bucket aliasing** (`metrics.ts`): `labelKey` ignored `le`, so every bucket key aliased the series key → every bucket line printed the series total and the increment double-counted the series
+  2. **Histogram exposition duplication**: `format()` iterated `counts.keys()` (which includes bucket keys) → every series block printed twice; now iterates `sums.keys()` (series-only)
+  3. **Non-cumulative buckets**: buckets were per-width; now Prometheus-correct (an observation lands in every bucket it fits under; +Inf = series count)
+  4. **loadSkillCore missing await in try** (regression from my own extraction — caught by tests, same class as Cycle 29)
+  5. **Bare re-export creates no local binding** — `export { X as Y } from` left `PROVIDER_ID` unresolvable in kilo/opencode lanes (caught by pre-commit `vp check`, NOT by vitest which strips types)
+- **P0 God Objects**:
+  - `bash-actions.ts` **836 → 326 lines** in 4 verified steps: types (`bash-action-types.ts`), data structures (`bash-data-structures.ts`), validation (`bash-validation.ts`), help (`bash-help.ts`), tool layer (`bash-tool.ts`); public API preserved via re-exports; `validateArgs` kept as a method because tests exercise it directly
+  - `team-manager.ts` **1104 → 975 lines** in 2 steps: event rendering (`agent-team-render.ts` + `agent-team-events.ts`), registry (`team-registry.ts`, type-only import to keep the boundary one-directional)
+- **Process corrections** (logged per §23.14 — stale records fixed):
+  - TODO.md's P1 note (chains.ts/fingerprint.ts) was stale: both were already refactored in Cycle 29-30; the real P1 was the complexity burn-down
+  - AGENT_PROFILE.md "13 God Objects" → 34 files >300 lines, split by nature (12 true / 14 cohesive collections / 8 fat-function modules / 3 content) with an effort-risk queue
+- **Gates**: every commit verified with its scoped suite + `npm run check` exit 0; full suite ran green mid-cycle (274 files); pre-commit (check + full tests) ran clean on every commit

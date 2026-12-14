@@ -829,3 +829,13 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
   - P0 carried: team-manager.ts (1105 lines), bash-actions.ts (836 lines) God Objects
   - P2: brand consistency (`rakuta` vs `jf` strings), mutation testing for gate scripts
 - **Process change adopted**: "pre-existing" findings must be fixed or explicitly re-justified within one cycle; every gate verdict recorded with its exit code, not its printed summary
+
+---
+
+## Cycle 32 (2026-12-14) — complexity burn-down (68→42) + two P0 God Objects split
+
+- **Health Score inputs (measured)**: coverage 86.87% statements / 80.14% branches / 87.81% functions (target ≥80% ✓); complexity >10 = **0**, complexity ≥8 = **0** (was 12); tests 3721 + 35 new (registry, tag/list, compaction, metrics)
+- **Trajectory change**: the shipped code's complexity ceiling moved from c10 to c7; two P0 God Objects split along real boundaries with public APIs preserved
+- **Debt retired**: 26 functions extracted to helpers; 5 test gaps filled (2 modules had zero coverage); 3 real Histogram bugs fixed
+- **Remaining queue (unchanged priority)**: team-manager.ts class body (~860 lines, cohesive small methods — further split is parameter-drilling, deferred per §14 risk rule), todos-tool.ts (772), extension.ts (692), plugin-loader.ts (603), quality_gate.ts (836), dimensions.ts (1103, cohesive-by-dimension — batch-group, don't split)
+- **Process change adopted**: every cycle starts by re-measuring the queue; every extraction is followed by the file's full suite AND `npm run check` (vitest alone misses type-level breakage)

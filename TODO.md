@@ -256,3 +256,11 @@ Nguồn: `FULL-ORDER.md` (mệnh lệnh phát triển). Conventions: mọi verdi
 - Gate: ❌ RED (3 build errors + 4 test failures + 2 cycles) → ✅ GREEN (10/10 gates exit 0)
 - Risk: Low — behavior-preserving wiring, dead/duplicate removal, constants extraction, mock completion. Rollback = 1 revert.
 - Evolution docs updated: AGENT_METRICS (Cycle 31), AGENT_PROFILE (5 weaknesses mới), EVOLUTION (Cycle 31).
+
+---
+
+## [2026-12-14] Cycle 32 — FULL-ORDER debt burn-down (bắt đầu)
+
+### P1 todo note đã STALE — đính chính (§23.14: không báo cáo sai)
+- [x] ~~**[P1] Refactor top quality-budget offenders — chains.ts / fingerprint.ts**~~ — **ĐÃ XONG từ cycle 29-30, TODO note chưa cập nhật**. Đo lại hôm nay: `chains.ts` không còn hàm nào >25 dòng (helpers đã tách), `fingerprint.ts` cũng không. Cả 2 không xuất hiện trong 68 offenders hiện tại. Không làm lại.
+- **P1 thay thế (đo được)**: 68 hàm >25 dòng (baseline gate 100 → PASS), trong đó **12 hàm complexity=10** (mức trần) là rủi ro thật. Danh sách đầy đủ qua `tmp/all-offenders.ts` (dùng lại quality-budget-lib). Batch 1 = 12 hàm c10.
