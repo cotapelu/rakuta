@@ -64,8 +64,10 @@ export class CommandValidator {
   private getOrInitRateLimitEntry(commandName: string, now: number): { count: number; resetTime: number } {
     const entry = this.rateLimits.get(commandName);
     if (!entry || now > entry.resetTime) {
+      // count starts at 0: checkRateLimit gates on count >= limit and then
+      // increments, so the first call must not be counted twice here.
       const newEntry = {
-        count: 1,
+        count: 0,
         resetTime: now + 60 * 1000
       };
       this.rateLimits.set(commandName, newEntry);

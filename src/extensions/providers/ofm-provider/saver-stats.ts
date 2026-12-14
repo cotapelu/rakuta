@@ -16,8 +16,7 @@
  */
 
 import type { RtkStats } from './token-saver/index.js'
-import { PROVIDER_ID as OPENECODE_ID } from './opencode.js'
-import { PROVIDER_ID as KILO_ID } from './kilo.js'
+import { KILO_PROVIDER_ID as KILO_ID, OPENCODE_PROVIDER_ID as OPENECODE_ID } from './provider-ids.js'
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'

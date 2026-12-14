@@ -14,6 +14,13 @@ const { sdkFactory } = vi.hoisted(() => ({
     getAgentDir: () => "/tmp/agent",
     InteractiveMode: class {},
     runPrintMode: vi.fn(),
+    // src/cli/args.ts lazily imports parseArgs for agent-mode argument parsing
+    // (the ~2s SDK import is paid only for commands that need the runtime).
+    parseArgs: (argv: string[]) => ({
+      messages: [...argv],
+      unknownFlags: new Map<string, string | boolean>(),
+      diagnostics: [],
+    }),
   })),
 }));
 

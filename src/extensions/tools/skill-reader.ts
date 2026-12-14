@@ -186,13 +186,6 @@ function commandOk(result: any) {
   return { content: [{ type: 'text', text: result.stdout }], details: result, isError: false };
 }
 
-async function runCommand(loader: () => Promise<any>, args: any, cwd: string, signal?: AbortSignal, ctx?: any): Promise<any> {
-  const mod = await loader();
-  const execFn = mod.execute || mod.executeLoadSkill;
-  if (!execFn) throw new Error("Command module missing execute function");
-  return await execFn(args, cwd, signal, ctx);
-}
-
 async function skillLoaderExecute(_toolCallId: string, params: any, signal?: AbortSignal, _onUpdate?: any, ctx?: any): Promise<any> {
   const { command, args } = params;
   const loader = commands[command];
@@ -203,7 +196,7 @@ async function skillLoaderExecute(_toolCallId: string, params: any, signal?: Abo
       if (meta) return buildDiscoveryOutput(command, meta);
     }
     const cwd = ctx?.session?.cwd ?? process.cwd();
-    const result = await runCommand(loader, args, cwd, signal, ctx);
+    const result = await executeCommand(loader, args, cwd, signal, ctx);
     if (result.code !== 0) {
       return commandFailed(command, result);
     }

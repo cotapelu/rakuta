@@ -4,32 +4,10 @@
 
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { createLogger } from '../utils/logger.js';
-import { join } from 'node:path';
-import { readFile } from 'node:fs/promises';
 import { getBuiltinPrompt, getAllBuiltinPrompts } from './prompts/index.js';
+import { createGoalCommand } from './goal-command.js';
 
 const logger = createLogger('PromptHook');
-
-/** Đọc nội dung file GOAL.md. Trả về null nếu không tìm thấy hoặc lỗi. */
-async function readGoalFile(goalPath: string): Promise<string | null> {
-  try {
-    const content = await readFile(goalPath, 'utf-8');
-    return content;
-  } catch (err) {
-    if (err instanceof Error) {
-      const nodeErr = err as NodeJS.ErrnoException;
-      if (nodeErr.code === 'ENOENT') {
-        return null;
-      }
-    }
-    return null;
-  }
-}
-
-/** Thông báo lỗi khi không đọc được GOAL.md. */
-function notifyGoalError(ctx: ExtensionContext): void {
-  ctx.ui.notify('GOAL.md not found in project root.', 'error');
-}
 
 // ============================================================================
 // 2. PUBLIC API
@@ -41,19 +19,10 @@ function notifyGoalError(ctx: ExtensionContext): void {
 export default function(pi: ExtensionAPI) {
   logger.log('Extension loaded');
 
-  // Command: /goal - reads GOAL.md from project root
-  pi.registerCommand('goal', {
-    description: 'Send GOAL.md content to the conversation',
-    handler: async (_argsString: string, ctx: ExtensionContext) => {
-      const goalPath = join(ctx.cwd, 'GOAL.md');
-      const content = await readGoalFile(goalPath);
-      if (content === null) {
-        notifyGoalError(ctx);
-        return;
-      }
-      pi.sendUserMessage(content);
-    },
-  });
+  // Command: /goal - reads GOAL.md from project root.
+  // Single source of truth: goal-command.ts owns the read + error contract
+  // (ENOENT vs other read error vs non-Error), shared with prompt-hook-extension.ts.
+  pi.registerCommand('goal', createGoalCommand(pi));
 
   // Command: /prompt - execute built-in prompts with argument substitution
   const prompts = getAllBuiltinPrompts();

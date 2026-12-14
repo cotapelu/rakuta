@@ -81,8 +81,14 @@ function buildRequestHeaders(headers: Record<string, string>, contentType: strin
   return requestHeaders;
 }
 
+/**
+ * Fetch redirect modes (Node global fetch / undici). Declared locally because
+ * tsconfig has no DOM lib, so the DOM `RequestRedirect` alias is unavailable.
+ */
+type FetchRedirectMode = "follow" | "manual" | "error";
+
 function buildFetchOptions(method: string, requestHeaders: Record<string, string>, bodyStr: string | undefined, controller: AbortController, followRedirects: boolean) {
-  const redirect: RequestRedirect = followRedirects ? "follow" : "manual";
+  const redirect: FetchRedirectMode = followRedirects ? "follow" : "manual";
   return {
     method,
     headers: requestHeaders,

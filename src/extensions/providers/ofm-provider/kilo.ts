@@ -21,9 +21,11 @@ import { composeFetches, fetchWithoutHeader, restoreAliases, sseGuard } from './
 import { compressRequest } from './token-saver/index.js'
 import { readSaver } from './saver-store.js'
 import { recordSavings } from './saver-stats.js'
+import { KILO_PROVIDER_ID } from './provider-ids.js'
 
-/** Provider id, also the pi model prefix: `ofm-kilo/<model>`. */
-export const PROVIDER_ID = 'ofm-kilo'
+/** Provider id, also the pi model prefix: `ofm-kilo/<model>`.
+ * Single source of truth: provider-ids.ts (keeps kilo ↔ saver-stats acyclic). */
+export const PROVIDER_ID = KILO_PROVIDER_ID
 export { staticKiloModels }
 
 /**

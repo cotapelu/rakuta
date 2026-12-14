@@ -93,7 +93,6 @@ async function retryWithBackoff<T>(
     maxAttempts = 5,
     baseDelayMs = 100,
     maxDelayMs = 5000,
-    retryableErrors = DEFAULT_RETRYABLE_ERRORS,
     onRetry,
     onExhausted,
   } = options;
@@ -106,7 +105,7 @@ async function retryWithBackoff<T>(
     } catch (error: unknown) {
       lastError = error instanceof Error ? error : new Error(String(error));
 
-      if (!shouldRetryOn(attempt, maxAttempts, lastError, retryableErrors)) {
+      if (!shouldRetryOn(attempt, maxAttempts, lastError, options)) {
         if (onExhausted) onExhausted(lastError);
         throw lastError;
       }
@@ -135,10 +134,10 @@ function shouldRetryOn(
   attempt: number,
   maxAttempts: number,
   error: Error,
-  retryableErrors: string[]
+  options: RetryOptions
 ): boolean {
   const isLast = attempt === maxAttempts - 1;
-  return !isLast && isRetryableError(error, retryableErrors);
+  return !isLast && isRetryable(error, options);
 }
 
 /**
@@ -152,7 +151,6 @@ function retrySyncWithBackoff<T>(
     maxAttempts = 5,
     baseDelayMs = 100,
     maxDelayMs = 5000,
-    retryableErrors = DEFAULT_RETRYABLE_ERRORS,
     onRetry,
     onExhausted,
   } = options;
@@ -165,7 +163,7 @@ function retrySyncWithBackoff<T>(
     } catch (error: unknown) {
       lastError = error instanceof Error ? error : new Error(String(error));
 
-      if (!shouldRetryOn(attempt, maxAttempts, lastError, retryableErrors)) {
+      if (!shouldRetryOn(attempt, maxAttempts, lastError, options)) {
         if (onExhausted) onExhausted(lastError);
         throw lastError;
       }

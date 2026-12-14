@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-13T12:05:19.492Z
+// Generated: 2026-12-14T12:48:52.509Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1036,8 +1036,8 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.89,
-        output: 1.5069,
+        input: 0.81303,
+        output: 1.5534,
         cacheRead: 0.2,
         cacheWrite: 0,
       },
@@ -2192,13 +2192,13 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.25,
-        output: 1.1,
-        cacheRead: 0.03,
+        input: 0.13,
+        output: 0.9,
+        cacheRead: 0.02,
         cacheWrite: 0,
       },
       contextWindow: 131072,
-      maxTokens: 16384,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "meta/muse-spark-1.1": {
       id: "meta/muse-spark-1.1",
@@ -2396,9 +2396,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.1,
-        output: 0.28,
-        cacheRead: 0.04,
+        input: 0.09,
+        output: 0.45,
+        cacheRead: 0.0075,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -2992,8 +2992,8 @@ export const CUSTOM_MODELS = {
       input: ["text"],
       cost: {
         input: 0.02,
-        output: 0.096,
-        cacheRead: 0.01,
+        output: 0.09,
+        cacheRead: 0.005,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -4951,8 +4951,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.176,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 81920,
+      contextWindow: 256000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.5-9b": {
       id: "qwen/qwen3.5-9b",
@@ -4963,9 +4963,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.042,
-        output: 0.061,
-        cacheRead: 0.037,
+        input: 0.0425,
+        output: 0.0625,
+        cacheRead: 0.03825,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -5071,7 +5071,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 65536,
+      maxTokens: 81920,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.6-27b:tee": {
       id: "qwen/qwen3.6-27b:tee",
@@ -5223,7 +5223,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.0175,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
+      contextWindow: 1000000,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-27b:tee": {
@@ -5677,9 +5677,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
+        input: 0.1,
+        output: 0.5,
+        cacheRead: 0.01,
         cacheWrite: 0,
       },
       contextWindow: 4194304,
@@ -5850,6 +5850,23 @@ export const CUSTOM_MODELS = {
         input: 0.1,
         output: 0.4,
         cacheRead: 0.01,
+        cacheWrite: 0,
+      },
+      contextWindow: 524288,
+      maxTokens: 131072,
+    } satisfies Model<"openai-completions">,
+    "upstage/solar-mini-4-5-free": {
+      id: "upstage/solar-mini-4-5-free",
+      name: "Upstage: Solar Mini 4.5 (free)",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text"],
+      cost: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
         cacheWrite: 0,
       },
       contextWindow: 524288,
@@ -6306,9 +6323,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.9394,
-        output: 2.9524,
-        cacheRead: 0.17446,
+        input: 1.4,
+        output: 4.4,
+        cacheRead: 0.26,
         cacheWrite: 0,
       },
       contextWindow: 202752,
@@ -6482,6 +6499,23 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1000000,
+      maxTokens: 131072,
+    } satisfies Model<"openai-completions">,
+    "z-ai/glm-5.3:free": {
+      id: "z-ai/glm-5.3:free",
+      name: "Z.ai: GLM 5.3 (free)",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text"],
+      cost: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      contextWindow: 1048576,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5.4": {
@@ -6770,8 +6804,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.2,
         cacheWrite: 5,
       },
-      contextWindow: 1048576,
-      maxTokens: 943718,
+      contextWindow: 770000,
+      maxTokens: 693000,
     } satisfies Model<"openai-completions">,
     "~openai/gpt-astra-latest": {
       id: "~openai/gpt-astra-latest",
@@ -6917,6 +6951,23 @@ export const CUSTOM_MODELS = {
       baseUrl: "https://api.kilo.ai/api/gateway",
       reasoning: true,
       input: ["text", "image"],
+      cost: {
+        input: 1.4,
+        output: 4.4,
+        cacheRead: 0.26,
+        cacheWrite: 0,
+      },
+      contextWindow: 1048576,
+      maxTokens: 943718,
+    } satisfies Model<"openai-completions">,
+    "~z-ai/glm-latest:free": {
+      id: "~z-ai/glm-latest:free",
+      name: "Z.ai: GLM Latest (free)",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text"],
       cost: {
         input: 1.4,
         output: 4.4,

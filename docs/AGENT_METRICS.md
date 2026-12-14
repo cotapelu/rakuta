@@ -371,3 +371,34 @@
 - **Also fixed**: `path-security.ts` resolveSecurePath bug (realCwd resolved from wrong path); `safe_edit.ts` missing `await` on rollbackAll; `manager.ts` helper functions moved out of class body
 - **Check (lint/ts)**: 2 pre-existing errors (retry.ts, skill-reader.ts), no new errors
 - **Notes**: All refactors preserved behavior verbatim; tests confirm no regression on refactored files
+
+---
+
+## Cycle 31 (2026-12-14) — FULL-ORDER.md applied: repair red CI gate (detect → improve → test → audit → verify)
+
+- **Type**: Gate Repair (build errors + test failures + architecture violations) — P0/P1
+- **Priority**: P0 (CI gate red: every merge blocked)
+- **Duration**: ~2 hours (measured, incl. full-suite runs)
+- **Status**: ✅ Completed — all gates exit 0
+- **Trigger**: User directive "áp dụng FULL-ORDER.md cho dự án này" — ran the FULL-ORDER §2 core loop
+- **Detect (measured, not estimated)**:
+  - `npm run check` (oxlint + tsrs): **exit 1 — 3 errors** (gate red)
+  - Full suite `npm run test:cov`: **4 failed / 3717 passed** (274 files)
+  - `architecture-check`: **19 warnings, 2 real circular dependencies**
+  - `quality-budget`: 68 functions >25 lines (baseline 100 ✅), complexity >10 = 0 ✅ — PASS
+- **Fixed — build gate (3 errors, all pre-existing per commit 76d9753 note)**:
+  1. `retry.ts` — dead `isRetryable` wrapper: wired into `shouldRetryOn` (no code deleted; behavior identical — default list still applied inside `isRetryable`); removed now-unused destructured `retryableErrors`
+  2. `skill-reader.ts` — duplicate `runCommand` (byte-identical orphan added by 76d9753; original `executeCommand` from f117617 preserved): rewired call site to `executeCommand`, deleted the duplicate
+  3. `plugins/http/request.ts` — `RequestRedirect` type unavailable (tsconfig has no DOM lib, `types: ["node"]`): local `FetchRedirectMode` union, same runtime value
+- **Fixed — 4 test failures (regressions from commit a24160b)**:
+  4. `cli-startup.test.ts` — SDK mock lacked `parseArgs` export (SDK exports it: `export { parseArgs } from "./cli/args.ts"`; `src/cli/args.ts` lazily imports it). Added parse-shaped mock
+  5. `prompt-hooks.test.ts` ×2 — `/goal` handler was a **second full copy** of goal-command.ts logic that swallowed every read error into "GOAL.md not found in project root." (Shotgun Surgery). prompt-hooks.ts now delegates to `createGoalCommand` — one source of truth, 3 error branches (ENOENT / read error / non-Error) — test contract now matches the one prompt-hook-extension.test.ts already enforced
+  6. `command-validator.ts` — **rate limiter off-by-one (real functional bug)**: `getOrInitRateLimitEntry` initialized `count: 1` while `checkRateLimit` gates on `count >= limit` then `count++` → first call counted twice. With `rateLimitPerMinute: 2` only 1 call was allowed; legitimate traffic got 429. Init `count: 0`. Verified: limit=2 now allows exactly 2 calls, denies the 3rd (4 tests green)
+- **Fixed — architecture (2 circular dependencies, anti-pattern §4.5)**:
+  7. New `provider-ids.ts` (imports nothing) = single source of truth for `ofm-kilo` / `ofm-opencode` IDs; `kilo.ts`/`opencode.ts` re-export `PROVIDER_ID` from it (public API unchanged), `saver-stats.ts` imports from it. Breaks `saver-stats ↔ opencode` and `saver-stats ↔ kilo` cycles. Cycle count 19→17 (remaining 17 = `no-orphans` for dynamically plugin-loaded files, expected)
+- **Test Delta**: 0 tests added (repair only) — **3721 pass / 0 fail** (was 3717/4)
+- **Coverage Delta (measured)**: Statements 86.87% (+0.16), Branches 80.14% (+0.00), Functions 87.81% (+0.63), Lines 88.36% (+0.42) — all ≥80% gate
+- **Verify (every gate, exit-code checked — FULL-ORDER §23.25)**:
+  - `check` exit 0 (296 files, 0 errors) · full suite exit 0 (274 files, 3721 tests) · `quality-budget` exit 0 · `architecture-check` exit 0 (0 errors) · `build` exit 0 · `artifact-verify` exit 0 · `observability-check` / `pii-scan` / `config-check` / `compliance-check` all exit 0
+- **Risk / Rollback**: Low risk — behavior-preserving wiring, dead-code/duplicate removal, constants extraction, test mock completion. Rollback = single revert of this commit (no data, schema, or config change)
+- **Notes**: Root causes found via git archaeology: 76d9753 left 2 lint errors behind by skipping pre-commit ("pre-existing, not related"); a24160b introduced the TS error + 4 test regressions while claiming green. Lesson logged in AGENT_PROFILE.md

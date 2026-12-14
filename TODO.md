@@ -234,3 +234,25 @@ Conventions: Risk · Priority P0>P1>P2>P3 · Status [ ]/[~]/[x]/[!]
 ### Carried (unchanged, tracked in docs/EVOLUTION.md)
 - [ ] `team-manager.ts` God Object (1105 dòng) — P0 refactor, 16-24h
 - [ ] `bash-actions.ts` God Object (836 dòng) — P0 refactor, 12-16h
+
+---
+
+## [2026-12-14] Cycle 31 — FULL-ORDER.md applied (detect → improve → test → audit → verify)
+
+Nguồn: `FULL-ORDER.md` (mệnh lệnh phát triển). Conventions: mọi verdict kèm exit code; không ước lượng.
+
+### P0 — CI gate red (DONE)
+- [x] **Build gate: 3 errors** — `check` exit 1. (1) `retry.ts` dead `isRetryable` → wired into `shouldRetryOn`, behavior preserved; (2) `skill-reader.ts` duplicate `runCommand` (orphan từ 76d9753) → xóa, rewire về `executeCommand` gốc; (3) `plugins/http/request.ts` `RequestRedirect` type thiếu (tsconfig không có DOM lib) → local `FetchRedirectMode`. `check` giờ exit 0, 296 files.
+- [x] **Test gate: 4 failures** — (4) `cli-startup.test.ts` thiếu `parseArgs` trong mock SDK (lazy import trong `src/cli/args.ts`); (5+6) `prompt-hooks.test.ts` ×2 — `/goal` là bản sao thứ 2 của `goal-command.ts`, nuốt mọi lỗi thành "not found" → delegate sang `createGoalCommand` (single source); (7) `command-validator.ts` rate-limit off-by-one: `getOrInitRateLimitEntry` init `count: 1` + gate-then-increment → limit=2 chỉ cho 1 call (functional bug, legitimate traffic bị chặn) → init `count: 0`.
+- [x] **Full suite**: 3721 pass / 0 fail (274 files); coverage đo được: 86.87% / 80.14% / 87.81% / 88.36% (≥80% gate).
+
+### P2 — Architecture (DONE)
+- [x] **2 circular dependencies** (`saver-stats.ts ↔ opencode.ts`, `saver-stats.ts ↔ kilo.ts`) — edge là hằng `PROVIDER_ID`. Tạo `provider-ids.ts` (không import gì) làm single source; kilo/opencode re-export (public API không đổi); saver-stats import từ provider-ids. Architecture-check: 19 → 17 warnings (17 còn lại = no-orphans plugin nạp động, expected), 0 error.
+
+### Verify (all exit 0)
+- [x] `check` · `test:cov` (3721/3721) · `quality-budget` (68/100 baseline, complexity 0) · `architecture-check` (0 errors) · `build` · `artifact-verify` · `observability-check` · `pii-scan` · `config-check` · `compliance-check`
+
+### Trạng thái
+- Gate: ❌ RED (3 build errors + 4 test failures + 2 cycles) → ✅ GREEN (10/10 gates exit 0)
+- Risk: Low — behavior-preserving wiring, dead/duplicate removal, constants extraction, mock completion. Rollback = 1 revert.
+- Evolution docs updated: AGENT_METRICS (Cycle 31), AGENT_PROFILE (5 weaknesses mới), EVOLUTION (Cycle 31).

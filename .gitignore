@@ -1,3 +1,4 @@
+tmp/
 evo-test-metrics-*/
 node_modules/
 npm-debug.log

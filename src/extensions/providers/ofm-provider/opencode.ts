@@ -24,9 +24,11 @@ import { composeFetches, restoreAliases, rotateOnQuota, sessionSeedOf, sseGuard 
 import { compressRequest } from './token-saver/index.js'
 import { readSaver } from './saver-store.js'
 import { recordSavings } from './saver-stats.js'
+import { OPENCODE_PROVIDER_ID } from './provider-ids.js'
 
-/** Provider id, also the pi model prefix: `ofm-opencode/<model>`. */
-export const PROVIDER_ID = 'ofm-opencode'
+/** Provider id, also the pi model prefix: `ofm-opencode/<model>`.
+ * Single source of truth: provider-ids.ts (keeps opencode ↔ saver-stats acyclic). */
+export const PROVIDER_ID = OPENCODE_PROVIDER_ID
 export { staticOpencodeModels }
 
 /** DeepSeek v4 sometimes leaks DSML control markup into visible text. */

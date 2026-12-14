@@ -815,3 +815,17 @@ incremented is otherwise impossible.
 
 **Gates**: test **3667** pass (270 files) · check 0 errors · build ✅ · artifact-verify 60/60 ·
 package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage thresholds ✅ (all 80%).
+
+---
+
+## Cycle 31 (2026-12-14) — FULL-ORDER.md applied: gate red → green
+
+- **Apply directive**: user asked to apply FULL-ORDER.md to this project → executed the §2 loop `detect → improve → test → audit → verify` against measured gates, no estimates
+- **Health Score inputs (measured)**: coverage 86.87% statements / 80.14% branches / 87.81% functions; complexity >10 = 0; tests 3721/3721 (was 3717/3721 with 4 red); duplication instances removed: 2 (skill-reader duplicate, prompt-hooks /goal copy)
+- **Trajectory change**: CI gate flipped ❌ RED → ✅ GREEN after being carried-red across 3 commits; rate-limiter contract corrected (one call-per-limit restored); module cycles 2 → 0
+- **Structural debt retired this cycle**: 1 duplicate command loader (skill-reader), 1 duplicated /goal implementation (prompt-hooks → goal-command single source), 2 circular dep edges (provider-ids.ts)
+- **Next candidates (unchanged priority, from Cycle 29 audit)**:
+  - P1: chains.ts / fingerprint.ts quality-budget offenders (still on the >25-line list at 68 total)
+  - P0 carried: team-manager.ts (1105 lines), bash-actions.ts (836 lines) God Objects
+  - P2: brand consistency (`rakuta` vs `jf` strings), mutation testing for gate scripts
+- **Process change adopted**: "pre-existing" findings must be fixed or explicitly re-justified within one cycle; every gate verdict recorded with its exit code, not its printed summary
