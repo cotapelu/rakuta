@@ -56,7 +56,9 @@ Each control marked `[x]` (implemented, evidence below) or `[ ]` (missing, gap l
 
 | Gap | Standard | Remediation Plan | Target Date |
 |-----|----------|------------------|-------------|
-| Correlation ID not unified across capability executions (multi-agent correlation IDs exist; per-capability run ID not emitted as a log field) | Observability (internal) | Emit a per-command run ID in the logger base fields, reuse the multi-agent correlationId convention | Next cycle |
+| *(none open)* | — | — | — |
+
+Closed (Cycle 32, 2026-12-14): "Correlation ID not unified across capability executions" — the remediation **landed** (Cycle 4): `getRunId()` in `src/logger.ts` emits a per-command run ID in every structured log entry, with `PI_RUN_ID` for host-embedded trace stitching, proven by `src/__tests__/logger.test.ts`; multi-agent correlation IDs remain in `src/tools/multi-agent/message-bus.ts`. The row had been open since the 2026-12-10 review while the evidence row above already said "✅ Implemented" — a doc-vs-doc contradiction closed here rather than left to read as an open gap.
 
 ## Next Audit Date
 

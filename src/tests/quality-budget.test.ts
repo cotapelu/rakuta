@@ -34,8 +34,9 @@ describe("quality budget measurement", () => {
   it("does not flag a function at exactly the line limit", () => {
     const body = Array.from({ length: FUNCTION_LINE_LIMIT - 2 }, (_, i) => `  const x${i} = ${i};`).join("\n");
     const src = `function atLimit() {\n${body}\n}\n`;
-    const found = violations(analyzeSource("b.ts", src));
-    expect(found).toEqual([]);
+    // Assert on violations() DIRECTLY: re-filtering with the same predicate
+    // hides a boundary mutation in the gate itself (mutation-testing finding).
+    expect(violations(analyzeSource("b.ts", src))).toEqual([]);
   });
 
   it("POSITIVE CONTROL: flags a function over the line limit", () => {
@@ -58,8 +59,75 @@ describe("quality budget measurement", () => {
   it("does not flag complexity at exactly the limit", () => {
     const branches = Array.from({ length: COMPLEXITY_LIMIT - 1 }, (_, i) => `  if (x === ${i}) return ${i};`).join("\n");
     const src = `function atLimit(x: number) {\n${branches}\n  return -1;\n}\n`;
-    const found = violations(analyzeSource("c.ts", src)).filter((m) => m.complexity > COMPLEXITY_LIMIT);
-    expect(found).toEqual([]);
+    // Direct assertion again: a >= mutation in violations() must fail here.
+    expect(violations(analyzeSource("c.ts", src))).toEqual([]);
+  });
+
+  it("the ceilings themselves are the FULL-ORDER §3 values", () => {
+    // Mutation-testing blind spot: mutating the constants alone changed no
+    // relative assertion, because the tests were sized from the constants.
+    expect(FUNCTION_LINE_LIMIT).toBe(25);
+    expect(COMPLEXITY_LIMIT).toBe(10);
+  });
+
+  it("reports the 1-based start line of each function", () => {
+    const src = "\n\nfunction f() { return 1; }\n";
+    const [fn] = analyzeSource("g.ts", src);
+    expect(fn.line).toBe(3);
+  });
+
+  it("names every function shape the gate must report", () => {
+    const src = [
+      "const arrow = () => 1;",                     // variable declaration
+      "const obj = { prop: () => 2 };",             // property assignment
+      "const picked = obj.prop || function legacy() { return 3; };", // binary expression parent
+      "class C { field = () => 4; }",               // property declaration
+      "const withName = function named() { return 5; };", // function expression name
+    ].join("\n");
+    const names = analyzeSource("h.ts", src).map((m) => m.name);
+    expect(names).toContain("arrow");
+    expect(names).toContain("prop");
+    expect(names).toContain("legacy");
+    expect(names).toContain("field");
+    expect(names).toContain("named");
+  });
+
+  it("falls back to <anonymous@line> for an unnamed function expression", () => {
+    const src = "(function () { return 1; });";
+    const metrics = analyzeSource("i.ts", src);
+    const anonymous = metrics.find((m) => m.name.startsWith('<anonymous@'))!;
+    expect(anonymous.name).toBe('<anonymous@1>');
+    expect(anonymous.line).toBe(1);
+  });
+
+  it("counts every decision-point kind, not just if/&&/||/??/ternary", () => {
+    const src = [
+      "function loops(xs: number[]) {",
+      "  for (let i = 0; i < xs.length; i++) {}",
+      "  for (const x of xs) {}",
+      "  for (const k in xs) {}",
+      "  let n = 0;",
+      "  while (n < 3) { n++; }",
+      "  do { n--; } while (n > 0);",
+      "  try { throw new Error('x'); } catch { /* one */ }",
+      "  switch (n) { case 1: break; case 2: break; }",
+      "  return n;",
+      "}",
+    ].join("\n");
+    const [fn] = analyzeSource("j.ts", src);
+    // fn + for + for-of + for-in + while + do + catch + 2 case clauses
+    expect(fn.complexity).toBe(9);
+  });
+
+  it("counts a getter/setter pair as two functions", () => {
+    const src = [
+      "class C {",
+      "  get value() { return 1; }",
+      "  set value(v: number) { void v; }",
+      "}",
+    ].join("\n");
+    const names = analyzeSource("k.ts", src).map((m) => m.name);
+    expect(names).toEqual(["value", "value"]);
   });
 
   it("counts && / || / ?? and ternary as decision points", () => {

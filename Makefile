@@ -214,5 +214,14 @@ all-gates: quality-gates integration-tests contract-tests migration-validation \
 
 quick: source-hygiene dependency-check clean-build static-analysis typecheck unit-tests coverage-gate ## Quick gates for local development
 
+# ========================================
+# GATE 5b: MUTATION TESTING (FULL-ORDER §16: >=70% killed)
+# ========================================
+
+mutation-check: ## Gate 5b: mutation testing of the gate scripts (>=70% killed)
+	@echo "=== Gate 5b: Mutation Testing ==="
+	@npx tsx scripts/mutation-check.ts
+	@echo "✓ Mutation testing passed"
+
 # Local quality entrypoint: code gates plus security and compliance gates
 quality: quality-gates security-scan secrets-scan compliance-check
