@@ -1,6 +1,29 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { compactSession } from './algorithm.js';
 
+/** The rejected-call result for a missing/empty messages array. */
+function missingMessagesResult(toolCallId: string): {
+  content: { type: 'text'; text: string }[];
+  details: { toolCallId: string; status: string; error: string };
+  isError: boolean;
+} {
+  return {
+    content: [{ type: 'text' as const, text: 'Error: messages array is required (list of {role, content} objects)' }],
+    details: { toolCallId, status: 'error', error: 'Missing messages' },
+    isError: true,
+  };
+}
+
+/** The success line: either what was compacted, or why nothing was. */
+function buildCompactOutput(result: any, budget: number): string {
+  if (result.summary) {
+    return `Compacted ${result.removedMessages} older messages into summary.\nOriginal tokens: ~${result.originalTokens}, after: ~${result.compactedTokens}.\n\nSummary:\n${result.summary}`;
+  }
+  // The budget is what the history was compared against; when nothing
+  // was removed `compactedTokens` merely echoes `originalTokens`.
+  return `No compaction needed (${result.originalTokens} tokens <= ${budget}).`;
+}
+
 /**
  * Context Compaction Tool
  *
@@ -31,25 +54,15 @@ export const compactContextTool: ToolDefinition = {
     try {
       const messages = params.messages;
       if (!messages || !Array.isArray(messages) || messages.length === 0) {
-        return {
-          content: [{ type: 'text', text: 'Error: messages array is required (list of {role, content} objects)' }],
-          details: { toolCallId, status: 'error', error: 'Missing messages' },
-          isError: true,
-        };
+        return missingMessagesResult(toolCallId);
       }
       const result = await compactSession(messages, {
         maxTokens: params.maxTokens ?? 4000,
         preserveRecent: params.preserveRecent ?? true,
         strategy: params.strategy ?? 'hierarchical',
       });
-      const budget = params.maxTokens ?? 4000;
-      const output = result.summary
-        ? `Compacted ${result.removedMessages} older messages into summary.\nOriginal tokens: ~${result.originalTokens}, after: ~${result.compactedTokens}.\n\nSummary:\n${result.summary}`
-        // The budget is what the history was compared against; when nothing
-        // was removed `compactedTokens` merely echoes `originalTokens`.
-        : `No compaction needed (${result.originalTokens} tokens <= ${budget}).`;
       return {
-        content: [{ type: 'text', text: output }],
+        content: [{ type: 'text', text: buildCompactOutput(result, params.maxTokens ?? 4000) }],
         details: { toolCallId, status: 'success', ...result },
       };
     } catch (error: any) {

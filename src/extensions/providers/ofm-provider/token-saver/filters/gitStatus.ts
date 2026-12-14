@@ -116,10 +116,9 @@ function formatFileList(files: string[], maxFiles: number, prefix: string, label
   return out
 }
 
-function formatOutput(state: GitStatusState): string {
+/** The non-empty sections, in display order. */
+function formatSections(state: GitStatusState): string {
   let out = ''
-  if (state.branch) out += `* ${state.branch}\n`
-
   if (state.staged > 0) {
     out += formatFileList(state.stagedFiles, STATUS_MAX_FILES, '   ', '+ Staged', state.staged)
   }
@@ -136,9 +135,21 @@ function formatOutput(state: GitStatusState): string {
     out += `conflicts: ${state.conflicts} files\n`
   }
 
+  return out
+}
+
+/** True when nothing at all was found. */
+function isCleanState(state: GitStatusState): boolean {
+  return state.staged === 0 && state.modified === 0 && state.untracked === 0 && state.conflicts === 0
+}
+
+function formatOutput(state: GitStatusState): string {
+  let out = state.branch ? `* ${state.branch}\n` : ''
+  out += formatSections(state)
+
   // An empty status is a fact the model must be told explicitly: silence reads
   // as "the command failed", and the model then runs status again.
-  if (state.staged === 0 && state.modified === 0 && state.untracked === 0 && state.conflicts === 0) {
+  if (isCleanState(state)) {
     out += 'clean — nothing to commit\n'
   }
 

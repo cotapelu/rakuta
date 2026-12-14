@@ -1,6 +1,24 @@
 import type { SessionMetadata } from '../registry.js';
 import type { MultiSessionManager } from '../manager.js';
 
+/** Keep only the sessions whose liveness matches the filter. */
+function filterByState(sessions: SessionMetadata[], filterState?: 'active' | 'inactive' | 'all'): SessionMetadata[] {
+  if (filterState !== 'active' && filterState !== 'inactive') return sessions;
+  return sessions.filter((s) => s.isActive === (filterState === 'active'));
+}
+
+/** Newest first by default; the explicit keys sort by name or id. */
+function sortSessions(sessions: SessionMetadata[], sortBy?: 'created' | 'name' | 'id'): SessionMetadata[] {
+  if (sortBy === 'name') {
+    sessions.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
+  } else if (sortBy === 'id') {
+    sessions.sort((a, b) => a.id.localeCompare(b.id));
+  } else {
+    sessions.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+  return sessions;
+}
+
 export function operationList(
   mgr: MultiSessionManager,
   params: {
@@ -10,22 +28,9 @@ export function operationList(
   }
 ) {
   const includeDisposed = params.filterState === 'all';
-  let sessions = mgr.list({ includeDisposed });
+  let sessions = filterByState(mgr.list({ includeDisposed }), params.filterState);
 
-  // Filter by state
-  if (params.filterState === 'active' || params.filterState === 'inactive') {
-    const state = params.filterState === 'active' ? 'active' : 'inactive';
-    sessions = sessions.filter((s) => s.isActive === (state === 'active'));
-  }
-
-  // Sort
-  if (params.sortBy === 'name') {
-    sessions.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
-  } else if (params.sortBy === 'id') {
-    sessions.sort((a, b) => a.id.localeCompare(b.id));
-  } else {
-    sessions.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  }
+  sessions = sortSessions(sessions, params.sortBy);
 
   // Limit
   if (params.limit && params.limit > 0) {

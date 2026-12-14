@@ -64,30 +64,56 @@ async function handleTeamQuery(teamId: string): Promise<AgentToolResult> {
   return { content: [{ type: "text" as const, text: `📊 Team ${teamId} status: ${status.completedTasks}/${status.totalTasks} tasks completed, ${status.agents.length} agents` }], details: { teamId, status, running: status.completedTasks < status.totalTasks }, isError: false };
 }
 
-async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext, onUpdate: ((update: AgentToolResult<unknown>) => void) | undefined): Promise<AgentToolResult> {
-  const { tasks, teamSize, teamRoles } = parsed;
+/** What a valid team creation needs: the tasks and the runtime to boot from. */
+type TeamCreationInput = { tasks: string[]; parentRuntime: any };
+
+/** The validation that must pass before a team can be booted. */
+function validateTeamCreation(
+  parsed: TeamToolParams,
+  ctx: ExtensionContext,
+): { error: AgentToolResult } | { input: TeamCreationInput } {
+  const { tasks } = parsed;
   if (!tasks || !Array.isArray(tasks) || tasks.length === 0) {
-    return { content: [{ type: "text" as const, text: "Error: tasks must be a non-empty array of strings when creating a new team" }], isError: true, details: { error: "Invalid tasks parameter" } };
+    return { error: { content: [{ type: "text" as const, text: "Error: tasks must be a non-empty array of strings when creating a new team" }], isError: true, details: { error: "Invalid tasks parameter" } } };
   }
   const parentRuntime = ctx?.runtime;
   if (!parentRuntime) {
-    return { content: [{ type: "text" as const, text: "No runtime context available. team_run must be called from an active agent session." }], isError: true, details: { error: "No runtime context" } };
+    return { error: { content: [{ type: "text" as const, text: "No runtime context available. team_run must be called from an active agent session." }], isError: true, details: { error: "No runtime context" } } };
   }
+  return { input: { tasks, parentRuntime } };
+}
+
+/** The fire-and-forget result handed back once the team is started. */
+function teamStartedResult(team: any, tasks: string[]): AgentToolResult {
+  return {
+    content: [{ type: "text" as const, text: `✅ Team started: ${team.id}\nAgents: ${team.roles.join(", ")}\nTasks: ${tasks.length}\n\nProgress updates will be shown automatically.\nTo check status, call team_run({teamId: "${team.id}")` }],
+    details: { teamId: team.id, agentCount: team.roles.length, totalTasks: tasks.length, status: 'running' },
+    isError: false
+  };
+}
+
+/** Report a boot/execution failure to the caller and the UI. */
+function teamFailureResult(error: unknown, onUpdate: ((update: AgentToolResult<unknown>) => void) | undefined): AgentToolResult {
+  const message = error instanceof Error ? error.message : String(error);
+  const stack = error instanceof Error ? error.stack : undefined;
+  onUpdate?.({ content: [{ type: "text" as const, text: `❌ Team execution failed: ${message}` }], details: { error: message, stack }, isError: true });
+  return { content: [{ type: "text" as const, text: `❌ Team execution failed: ${message}` }], details: { error: message, stack: stack ?? null }, isError: true };
+}
+
+async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext, onUpdate: ((update: AgentToolResult<unknown>) => void) | undefined): Promise<AgentToolResult> {
+  const validation = validateTeamCreation(parsed, ctx);
+  if ('error' in validation) return validation.error;
+  const { tasks, parentRuntime } = validation.input;
+  const { teamSize, teamRoles } = parsed;
+
   try {
     onUpdate?.({ content: [{ type: "text" as const, text: `🚀 Starting team with ${teamSize || 2} agents for ${tasks.length} tasks` }], details: { teamSize, teamRoles, taskCount: tasks.length }, isError: false });
     const team = await bootPiclawTeam(parentRuntime, { teamSize, teamRoles });
     onUpdate?.({ content: [{ type: "text" as const, text: `✅ Team booted: ${team.roles.join(", ")}` }], details: { roles: team.roles, teamId: team.id }, isError: false });
     await executeTeamTasks(team, tasks, onUpdate, {});
-    return {
-      content: [{ type: "text" as const, text: `✅ Team started: ${team.id}\nAgents: ${team.roles.join(", ")}\nTasks: ${tasks.length}\n\nProgress updates will be shown automatically.\nTo check status, call team_run({teamId: "${team.id}")` }],
-      details: { teamId: team.id, agentCount: team.roles.length, totalTasks: tasks.length, status: 'running' },
-      isError: false
-    };
+    return teamStartedResult(team, tasks);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    const stack = error instanceof Error ? error.stack : undefined;
-    onUpdate?.({ content: [{ type: "text" as const, text: `❌ Team execution failed: ${message}` }], details: { error: message, stack }, isError: true });
-    return { content: [{ type: "text" as const, text: `❌ Team execution failed: ${message}` }], details: { error: message, stack: stack ?? null }, isError: true };
+    return teamFailureResult(error, onUpdate);
   }
 }
 
@@ -112,65 +138,71 @@ async function executeTeamTool(toolCallId: string, params: any, signal: AbortSig
   return await executeTeamCreation(parsed, ctx, wrappedOnUpdate);
 }
 
+/** The tool's prompt guidelines (static text: kept out of the factory). */
+const TEAM_TOOL_GUIDELINES = [
+  "HIGH-LEVEL: Fire-and-forget team execution. Auto-managed.",
+  "",
+  "CREATE NEW TEAM:",
+  "  team_run({ tasks: ['task 1', 'task 2', 'task 3'], teamSize?: 2, teamRoles?: ['planner','coder','reviewer'] })",
+  "  → Returns teamId immediately. Team runs in background.",
+  "  → Progress updates sent automatically via onUpdate.",
+  "",
+  "CHECK STATUS:",
+  "  team_run({ teamId: '<returned-id>' })",
+  "  → Returns: completed/total tasks, agent count, running status.",
+  "",
+  "PARAMETERS:",
+  "  • tasks (required): string[] - task descriptions for agents",
+  "  • teamSize (optional): number - agents count (default: 2, max: 4)",
+  "  • teamRoles (optional): string[] - roles per agent (e.g., ['planner','coder','reviewer'])",
+  "",
+  "BEST FOR: Parallel independent tasks where you don't need fine-grained control",
+  "   Example: ['write tests for auth', 'update docs', 'refactor utils']",
+  "",
+  "NOT FOR: Sequential dependent tasks, or when you need to guide each agent",
+  "",
+  "VS multi-agent TOOL:",
+  "  • team_run: High-level, fire-and-forget, auto-managed, returns teamId",
+  "  • multi-agent: Low-level, YOU control spawn/send/await/terminate each child",
+  "  • Use multi-agent when you need to pass context, send messages, await results",
+  "",
+  "WORKFLOW: Create → do other work → check status via teamId"
+];
+
+/** The tool's JSON schema (static shape: kept out of the factory). */
+const TEAM_TOOL_PARAMETERS = {
+  type: "object",
+  properties: {
+    teamId: {
+      type: "string",
+      description: "ID of an existing team to query (optional)"
+    },
+    tasks: {
+      type: "array",
+      items: { type: "string" },
+      description: "List of tasks to be completed by the team (required for new team)"
+    },
+    teamSize: {
+      type: "number",
+      description: "Number of agents in the team (default: 2, max: 4)"
+    },
+    teamRoles: {
+      type: "array",
+      items: { type: "string" },
+      description: "Optional roles for each agent (e.g., ['planner', 'coder', 'reviewer'])"
+    }
+  },
+  required: []
+};
+
 export function createTeamTool(): ToolDefinition {
   return {
     name: "team_run",
     label: "Team Run",
     description: "High-level fire-and-forget team orchestration. Create team with tasks array -> returns teamId immediately -> team runs in background -> progress via onUpdate -> check status with teamId. Self-managed, non-blocking. Uses bootPiclawTeam + executeTeamTasks internally.",
     promptSnippet: "team_run({ tasks: ['task 1', 'task 2'], teamSize?: 2, teamRoles?: ['planner','coder'] })\nteam_run({ teamId: 'team-abc' })  // check status",
-    promptGuidelines: [
-      "HIGH-LEVEL: Fire-and-forget team execution. Auto-managed.",
-      "",
-      "CREATE NEW TEAM:",
-      "  team_run({ tasks: ['task 1', 'task 2', 'task 3'], teamSize?: 2, teamRoles?: ['planner','coder','reviewer'] })",
-      "  → Returns teamId immediately. Team runs in background.",
-      "  → Progress updates sent automatically via onUpdate.",
-      "",
-      "CHECK STATUS:",
-      "  team_run({ teamId: '<returned-id>' })",
-      "  → Returns: completed/total tasks, agent count, running status.",
-      "",
-      "PARAMETERS:",
-      "  • tasks (required): string[] - task descriptions for agents",
-      "  • teamSize (optional): number - agents count (default: 2, max: 4)",
-      "  • teamRoles (optional): string[] - roles per agent (e.g., ['planner','coder','reviewer'])",
-      "",
-      "BEST FOR: Parallel independent tasks where you don't need fine-grained control",
-      "   Example: ['write tests for auth', 'update docs', 'refactor utils']",
-      "",
-      "NOT FOR: Sequential dependent tasks, or when you need to guide each agent",
-      "",
-      "VS multi-agent TOOL:",
-      "  • team_run: High-level, fire-and-forget, auto-managed, returns teamId",
-      "  • multi-agent: Low-level, YOU control spawn/send/await/terminate each child",
-      "  • Use multi-agent when you need to pass context, send messages, await results",
-      "",
-      "WORKFLOW: Create → do other work → check status via teamId"
-    ],
-    parameters: {
-      type: "object",
-      properties: {
-        teamId: {
-          type: "string",
-          description: "ID of an existing team to query (optional)"
-        },
-        tasks: {
-          type: "array",
-          items: { type: "string" },
-          description: "List of tasks to be completed by the team (required for new team)"
-        },
-        teamSize: {
-          type: "number",
-          description: "Number of agents in the team (default: 2, max: 4)"
-        },
-        teamRoles: {
-          type: "array",
-          items: { type: "string" },
-          description: "Optional roles for each agent (e.g., ['planner', 'coder', 'reviewer'])"
-        }
-      },
-      required: []
-    },
+    promptGuidelines: TEAM_TOOL_GUIDELINES,
+    parameters: TEAM_TOOL_PARAMETERS,
     execute: executeTeamTool
   };
 }

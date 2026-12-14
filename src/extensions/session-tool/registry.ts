@@ -132,6 +132,20 @@ export class SessionRegistry {
     await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8');
   }
 
+  /** One persisted row, restored with its defaults. */
+  private static toMetadata(s: any): SessionMetadata {
+    return {
+      id: s.id,
+      filePath: s.filePath,
+      parentId: s.parentId ?? null,
+      createdAt: new Date(s.createdAt),
+      name: s.name,
+      tags: s.tags ?? [],
+      state: s.state ?? SessionState.INACTIVE,
+      isActive: s.isActive ?? false,
+    };
+  }
+
   /**
    * Load registry metadata from a JSON file. Session refs are set to null.
    */
@@ -145,16 +159,7 @@ export class SessionRegistry {
       this.parentMap.clear();
       this.activeSessionId = data.activeSessionId ?? null;
       for (const s of data.sessions) {
-        const meta: SessionMetadata = {
-          id: s.id,
-          filePath: s.filePath,
-          parentId: s.parentId ?? null,
-          createdAt: new Date(s.createdAt),
-          name: s.name,
-          tags: s.tags ?? [],
-          state: s.state ?? SessionState.INACTIVE,
-          isActive: s.isActive ?? false,
-        };
+        const meta = SessionRegistry.toMetadata(s);
         this.sessions.set(meta.id, meta);
         this.parentMap.set(meta.id, meta.parentId);
       }

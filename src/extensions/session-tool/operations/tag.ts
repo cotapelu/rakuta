@@ -1,9 +1,12 @@
 import type { MultiSessionManager } from '../manager.js';
 
-export function operationTag(
+type TagParams = { sessionId?: string; tags?: string[]; tagAction?: 'add' | 'remove' };
+
+/** The session to tag and the validated action to apply. */
+function resolveTagTarget(
   mgr: MultiSessionManager,
-  params: { sessionId?: string; tags?: string[]; tagAction?: 'add' | 'remove' }
-) {
+  params: TagParams,
+): { sessionId: string; tags: string[]; tagAction: 'add' | 'remove' } {
   const sessionId = params.sessionId ?? mgr.getActive()?.id;
   if (!sessionId) {
     throw new Error('No active session and no sessionId provided');
@@ -14,11 +17,13 @@ export function operationTag(
   if (!params.tagAction) {
     throw new Error('tagAction (add or remove) is required');
   }
+  return { sessionId, tags: params.tags, tagAction: params.tagAction };
+}
 
-  const meta =
-    params.tagAction === 'add'
-      ? mgr.addTags(sessionId, ...params.tags)
-      : mgr.removeTags(sessionId, ...params.tags);
+export function operationTag(mgr: MultiSessionManager, params: TagParams) {
+  const { sessionId, tags, tagAction } = resolveTagTarget(mgr, params);
+
+  const meta = tagAction === 'add' ? mgr.addTags(sessionId, ...tags) : mgr.removeTags(sessionId, ...tags);
 
   if (!meta) {
     throw new Error(`Session not found: ${sessionId}`);
@@ -28,9 +33,9 @@ export function operationTag(
     content: [
       {
         type: 'text',
-        text: `🏷️ ${params.tagAction === 'add' ? 'Added' : 'Removed'} tags ${params.tags.join(', ')} to session ${sessionId}. Current tags: ${meta.tags.join(', ') || '(none)'}`,
+        text: `🏷️ ${tagAction === 'add' ? 'Added' : 'Removed'} tags ${tags.join(', ')} to session ${sessionId}. Current tags: ${meta.tags.join(', ') || '(none)'}`,
       },
     ],
-    details: { operation: 'tag', action: params.tagAction, sessionId: meta.id, tags: meta.tags },
+    details: { operation: 'tag', action: tagAction, sessionId: meta.id, tags: meta.tags },
   };
 }

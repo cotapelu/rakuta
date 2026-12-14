@@ -14,23 +14,28 @@
 import { TREE_MAX_LINES } from '../constants.js'
 import type { RtkFilter } from '../applyFilter.js'
 
-export function tree(input: string): string {
-  const lines = input.split('\n')
-  if (lines.length === 0) return input
-
-  const filtered: string[] = []
+/** The listing without the summary line and the blank padding. */
+function stripPadding(lines: string[]): string[] {
+  const out: string[] = []
   for (const line of lines) {
     // Drop "X directories, Y files" summary
     if (line.includes('director') && line.includes('file')) continue
     // Drop leading blanks
-    if (line.trim() === '' && filtered.length === 0) continue
-    filtered.push(line)
+    if (line.trim() === '' && out.length === 0) continue
+    out.push(line)
   }
-
   // Drop trailing blanks
-  while (filtered.length > 0 && filtered[filtered.length - 1].trim() === '') {
-    filtered.pop()
+  while (out.length > 0 && out[out.length - 1].trim() === '') {
+    out.pop()
   }
+  return out
+}
+
+export function tree(input: string): string {
+  const lines = input.split('\n')
+  if (lines.length === 0) return input
+
+  const filtered = stripPadding(lines)
 
   // Cap overly long trees (JS-only safeguard; Rust has no cap)
   if (filtered.length > TREE_MAX_LINES) {

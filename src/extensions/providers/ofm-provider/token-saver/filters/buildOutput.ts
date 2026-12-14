@@ -108,6 +108,24 @@ function handleLineType(
   if (handler) handler(line, acc)
 }
 
+/**
+ * A rustc error block's continuation lines, consumed while the block is open.
+ * @returns 'consumed' when the line belongs to the open block, 'ended' when
+ * the block closed before this line (which still needs classifying).
+ */
+function consumeCargoBlock(
+  line: string,
+  trimmed: string,
+  acc: BuildAccumulator,
+): 'consumed' | 'ended' {
+  if (!trimmed) return 'ended'
+  if (isCargoContinuation(line)) {
+    acc.errors.push(line)
+    return 'consumed'
+  }
+  return 'ended'
+}
+
 export function buildOutput(input: string): string {
   const lines = input.split('\n')
   if (lines.length === 0) return input
@@ -118,11 +136,8 @@ export function buildOutput(input: string): string {
   for (const line of lines) {
     const trimmed = line.trim()
 
-    if (inCargoError) {
-      if (!trimmed) { inCargoError = false; continue }
-      if (isCargoContinuation(line)) { acc.errors.push(line); continue }
-      inCargoError = false
-    }
+    if (inCargoError && consumeCargoBlock(line, trimmed, acc) === 'consumed') continue
+    inCargoError = false
 
     if (!trimmed) continue
 
@@ -235,6 +250,34 @@ function isSummaryLine(trimmed: string): boolean {
   )
 }
 
+/** Deprecations: keep the first N verbatim (package name + reason), count the rest. */
+function appendDeprecations(out: string, deprecations: string[]): string {
+  let o = out
+  for (const d of deprecations.slice(0, DEPRECATION_KEEP)) o += `${d}\n`
+  if (deprecations.length > DEPRECATION_KEEP) {
+    o += `... +${deprecations.length - DEPRECATION_KEEP} more deprecated packages\n`
+  }
+  return o
+}
+
+/** The collapsed progress counts, when there was any progress. */
+function appendCounts(out: string, compilingCount: number, downloadingCount: number): string {
+  let o = out
+  if (compilingCount > 0) o += `Compiled ${compilingCount} packages\n`
+  if (downloadingCount > 0) o += `Downloaded ${downloadingCount} packages\n`
+  return o
+}
+
+/** Warnings: first N verbatim, rest counted. */
+function appendWarnings(out: string, warnings: string[]): string {
+  let o = out
+  for (const w of warnings.slice(0, WARNING_KEEP)) o += `${w}\n`
+  if (warnings.length > WARNING_KEEP) {
+    o += `... +${warnings.length - WARNING_KEEP} more warnings\n`
+  }
+  return o
+}
+
 function formatOutput(
   errors: string[],
   warnings: string[],
@@ -244,30 +287,10 @@ function formatOutput(
   downloadingCount: number,
   input: string
 ): string {
-  let out = ''
-
-  // Keep first N deprecations verbatim (package name + reason), count the rest
-  const keepDep = deprecations.slice(0, DEPRECATION_KEEP)
-  for (const d of keepDep) out += `${d}\n`
-  if (deprecations.length > DEPRECATION_KEEP) {
-    out += `... +${deprecations.length - DEPRECATION_KEEP} more deprecated packages\n`
-  }
-
-  if (compilingCount > 0) {
-    out += `Compiled ${compilingCount} packages\n`
-  }
-  if (downloadingCount > 0) {
-    out += `Downloaded ${downloadingCount} packages\n`
-  }
-
+  let out = appendDeprecations('', deprecations)
+  out = appendCounts(out, compilingCount, downloadingCount)
   for (const e of errors) out += `${e}\n`
-
-  const keepWarnings = warnings.slice(0, WARNING_KEEP)
-  for (const w of keepWarnings) out += `${w}\n`
-  if (warnings.length > WARNING_KEEP) {
-    out += `... +${warnings.length - WARNING_KEEP} more warnings\n`
-  }
-
+  out = appendWarnings(out, warnings)
   if (summary) out += `${summary}\n`
 
   // If every line was progress noise there is nothing to say; the original is
