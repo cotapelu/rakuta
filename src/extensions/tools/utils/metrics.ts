@@ -109,20 +109,20 @@ class Histogram {
     this.counts.set(key, currentCount + 1);
     this.sums.set(key, currentSum + value);
 
-    let le = '+Inf';
+    // Cumulative buckets (Prometheus semantics): an observation lands in
+    // every bucket whose upper bound it fits under, and in +Inf.
     for (const bucket of this.buckets) {
-      if (value <= bucket) {
-        le = String(bucket);
-        break;
-      }
+      if (value > bucket) continue;
+      const leKey = this.labelKey(labels, String(bucket));
+      const bucketCount = this.counts.get(leKey) ?? 0;
+      this.counts.set(leKey, bucketCount + 1);
     }
-    const leKey = this.labelKey({ ...labels, le });
-    const bucketCount = this.counts.get(leKey) ?? 0;
-    this.counts.set(leKey, bucketCount + 1);
   }
 
-  private labelKey(labels: Record<string, string>): string {
-    return this.labelNames.map((ln) => labels[ln] ?? 'unknown').join('|');
+  /** Series key without `le`; bucket key with it. */
+  private labelKey(labels: Record<string, string>, le?: string): string {
+    const base = this.labelNames.map((ln) => labels[ln] ?? 'unknown').join('|');
+    return le === undefined ? base : `${base}|${le}`;
   }
 
   format(): string[] {
@@ -130,34 +130,37 @@ class Histogram {
     lines.push(`# HELP ${this.name} ${this.name}`);
     lines.push(`# TYPE ${this.name} histogram`);
 
-    // Collect all unique label keys
-    const keys = new Set<string>();
-    for (const key of this.counts.keys()) keys.add(key);
-
-    for (const key of keys) {
-      const count = this.counts.get(key) ?? 0;
-      const sum = this.sums.get(key) ?? 0;
-
-      // Parse labels from key
-      const labelValues = key.split('|');
-      const labelStr = this.labelNames.map((ln, i) => `${this.labelNames[i]}="${labelValues[i]}"`).join(',');
-
-      // Output bucket counts
-      for (const bucket of this.buckets) {
-        const leKey = this.labelKey({ ...this.labelsFromKey(key), le: String(bucket) });
-        const bucketCount = this.counts.get(leKey) ?? 0;
-        lines.push(`${this.name}_bucket{${labelStr},le="${bucket}"} ${bucketCount}`);
-      }
-
-      // +Inf bucket
-      lines.push(`${this.name}_bucket{${labelStr},le="+Inf"} ${count}`);
-
-      // Sum and count
-      lines.push(`${this.name}_sum{${labelStr}} ${sum}`);
-      lines.push(`${this.name}_count{${labelStr}} ${count}`);
+    // Series keys live in `sums`: `counts` also holds bucket keys, and
+    // printing those as series would duplicate every block.
+    for (const key of this.sums.keys()) {
+      this.pushSeries(lines, key);
     }
     lines.push('');
     return lines;
+  }
+
+  /** One label series: its buckets, its +Inf, its sum and count. */
+  private pushSeries(lines: string[], key: string): void {
+    const count = this.counts.get(key) ?? 0;
+    const sum = this.sums.get(key) ?? 0;
+    const labelStr = this.labelKeyToStr(key);
+    const labels = this.labelsFromKey(key);
+
+    for (const bucket of this.buckets) {
+      const bucketCount = this.counts.get(this.labelKey(labels, String(bucket))) ?? 0;
+      lines.push(`${this.name}_bucket{${labelStr},le="${bucket}"} ${bucketCount}`);
+    }
+
+    // +Inf holds every observation in the series by definition.
+    lines.push(`${this.name}_bucket{${labelStr},le="+Inf"} ${count}`);
+    lines.push(`${this.name}_sum{${labelStr}} ${sum}`);
+    lines.push(`${this.name}_count{${labelStr}} ${count}`);
+  }
+
+  /** `name="value"` pairs for one label key. */
+  private labelKeyToStr(key: string): string {
+    const values = key.split('|');
+    return this.labelNames.map((ln, i) => `${ln}="${values[i]}"`).join(',');
   }
 
   private labelsFromKey(key: string): Record<string, string> {

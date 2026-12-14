@@ -95,6 +95,25 @@ async function readSkillFile(filePath: string): Promise<SkillResult> {
   }
 }
 
+/** The name → path map for every .md in the skills directory. */
+async function loadSkillMap(skillsDir: string): Promise<Map<string, string>> {
+  const files = await fs.readdir(skillsDir);
+  return buildSkillMap(skillsDir, files.filter((f) => f.endsWith('.md')));
+}
+
+/** The named skill's content: from disk, else the SDK loader, else not-found. */
+async function resolveSkillContent(
+  skill: string,
+  skillMap: Map<string, string>,
+  ctx: any,
+): Promise<SkillResult> {
+  const filePath = skillMap.get(skill);
+  if (filePath !== undefined) return readSkillFile(filePath);
+  const resourceResult = await tryResourceLoader(skill, ctx);
+  if (resourceResult) return resourceResult;
+  return skillNotFoundError(skill, skillMap);
+}
+
 export async function executeLoadSkill(
   args: any,
   _cwd: string,
@@ -111,27 +130,17 @@ export async function executeLoadSkill(
     const dirError = await checkSkillsDir(skillsDir);
     if (dirError) return dirError;
 
-    const files = await fs.readdir(skillsDir);
-    const mdFiles = files.filter((f) => f.endsWith('.md'));
+    const skillMap = await loadSkillMap(skillsDir);
 
-    if (mdFiles.length === 0) {
+    if (skillMap.size === 0) {
       return { stdout: `No skill templates found in ${skillsDir}`, stderr: "", code: 0 };
     }
-
-    const skillMap = buildSkillMap(skillsDir, mdFiles);
 
     if (!skill) {
       return listSkills(skillMap, skillsDir);
     }
 
-    if (!skillMap.has(skill)) {
-      const resourceResult = await tryResourceLoader(skill, _ctx);
-      if (resourceResult) return resourceResult;
-      return skillNotFoundError(skill, skillMap);
-    }
-
-    const filePath = skillMap.get(skill)!;
-    return readSkillFile(filePath);
+    return resolveSkillContent(skill, skillMap, _ctx);
   } catch (error: any) {
     return { stdout: "", stderr: `load_skill error: ${error.message}`, code: 1 };
   }

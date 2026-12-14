@@ -204,19 +204,22 @@ export class SessionRegistry {
     this.sessions.set(sessionId, metadata);
     this.parentMap.set(sessionId, options.parentId ?? null);
 
-    if (this.activeSessionId !== null) {
-      // Deactivate previous active session
-      const previous = this.sessions.get(this.activeSessionId);
-      if (previous) {
-        previous.isActive = false;
-        previous.state = SessionState.INACTIVE;
-      }
-    }
+    this.deactivatePreviousActive();
     this.activeSessionId = sessionId;
 
     this.recordHistory('create', sessionId, { name: options.name, tags: options.tags });
 
     return metadata;
+  }
+
+  /** Only one session is active at a time: the previous one steps down. */
+  private deactivatePreviousActive(): void {
+    if (this.activeSessionId === null) return;
+    const previous = this.sessions.get(this.activeSessionId);
+    if (previous) {
+      previous.isActive = false;
+      previous.state = SessionState.INACTIVE;
+    }
   }
 
   /**

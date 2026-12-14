@@ -16,6 +16,44 @@ interface BranchSummaryDetails {
   details?: any;
 }
 
+/** The summary block, when the entry carries one. */
+function pushSummary(lines: string[], details: BranchSummaryDetails, theme: any): void {
+  if (!details.summary) return;
+  lines.push("");
+  lines.push(theme.fg("text", details.summary));
+}
+
+/** The "From entry" line, when the entry names its parent. */
+function pushFromId(lines: string[], details: BranchSummaryDetails, theme: any): void {
+  if (!details.fromId) return;
+  lines.push(`\nFrom entry: ${theme.fg("accent", details.fromId)}`);
+}
+
+/** The extra context block, stringified when it is not already a string. */
+function pushDetails(lines: string[], details: BranchSummaryDetails, theme: any): void {
+  if (!details.details) return;
+  lines.push("\nAdditional context:");
+  const detailStr = typeof details.details === 'string'
+    ? details.details
+    : JSON.stringify(details.details, null, 2);
+  lines.push(theme.fg("dim", detailStr));
+}
+
+/** The rendered text for one branch_summary message. */
+function renderBranchSummary(details: BranchSummaryDetails, theme: any): Text {
+  const lines: string[] = [];
+
+  lines.push(theme.fg("accent", "🌿 Branch Summary").bold());
+  pushSummary(lines, details, theme);
+  pushFromId(lines, details, theme);
+  pushDetails(lines, details, theme);
+
+  // Visual separator
+  lines.push("\n" + theme.fg("border", "─".repeat(40)));
+
+  return new Text(lines.join("\n"));
+}
+
 /**
  * Register the branch summary renderer.
  */
@@ -24,40 +62,11 @@ export function registerBranchSummaryRenderer(api: ExtensionAPI): void {
     return;
   }
 
-  api.registerMessageRenderer("branch_summary", (_msg: any, options, theme) => {
-    const details = _msg.details as BranchSummaryDetails | undefined;
+  api.registerMessageRenderer("branch_summary", (msg: any, _options, theme) => {
+    const details = msg.details as BranchSummaryDetails | undefined;
     if (!details) {
       return new Text("🌿 Branch point");
     }
-
-    const lines: string[] = [];
-
-    // Header
-    lines.push(theme.fg("accent", "🌿 Branch Summary").bold());
-
-    // Summary
-    if (details.summary) {
-      lines.push("");
-      lines.push(theme.fg("text", details.summary));
-    }
-
-    // Branch point info
-    if (details.fromId) {
-      lines.push(`\nFrom entry: ${theme.fg("accent", details.fromId)}`);
-    }
-
-    // Details (if any)
-    if (details.details) {
-      lines.push("\nAdditional context:");
-      const detailStr = typeof details.details === 'string' 
-        ? details.details 
-        : JSON.stringify(details.details, null, 2);
-      lines.push(theme.fg("dim", detailStr));
-    }
-
-    // Visual separator
-    lines.push("\n" + theme.fg("border", "─".repeat(40)));
-
-    return new Text(lines.join("\n"));
+    return renderBranchSummary(details, theme);
   });
 }

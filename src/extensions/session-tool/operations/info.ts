@@ -1,5 +1,39 @@
 import type { MultiSessionManager } from '../manager.js';
 
+/** The human-readable info block. */
+function formatSessionInfo(meta: any, childCount: number): string {
+  return (
+    `📄 Session Info:\n` +
+    `ID: ${meta.id}\n` +
+    `Name: ${meta.name ?? '(unnamed)'}\n` +
+    `State: ${meta.state}\n` +
+    `Active: ${meta.isActive}\n` +
+    `Tags: ${meta.tags.length > 0 ? meta.tags.join(', ') : '(none)'}\n` +
+    `File: ${meta.filePath}\n` +
+    `Parent: ${meta.parentId ?? '(none)'}\n` +
+    `Created: ${meta.createdAt.toLocaleString()}\n` +
+    `Children: ${childCount}`
+  );
+}
+
+/** The structured payload for programmatic callers. */
+function sessionInfoDetails(meta: any, childCount: number) {
+  return {
+    operation: 'info',
+    session: {
+      id: meta.id,
+      name: meta.name,
+      state: meta.state,
+      isActive: meta.isActive,
+      tags: meta.tags,
+      filePath: meta.filePath,
+      parentId: meta.parentId,
+      createdAt: meta.createdAt.toISOString(),
+      childCount,
+    },
+  };
+}
+
 export function operationInfo(mgr: MultiSessionManager, params: { sessionId?: string }) {
   const sessionId = params.sessionId ?? mgr.getActive()?.id;
   if (!sessionId) {
@@ -14,35 +48,7 @@ export function operationInfo(mgr: MultiSessionManager, params: { sessionId?: st
   const childCount = mgr.getRegistry().getChildren(meta.id).length;
 
   return {
-    content: [
-      {
-        type: 'text',
-        text:
-          `📄 Session Info:\n` +
-          `ID: ${meta.id}\n` +
-          `Name: ${meta.name ?? '(unnamed)'}\n` +
-          `State: ${meta.state}\n` +
-          `Active: ${meta.isActive}\n` +
-          `Tags: ${meta.tags.length > 0 ? meta.tags.join(', ') : '(none)'}\n` +
-          `File: ${meta.filePath}\n` +
-          `Parent: ${meta.parentId ?? '(none)'}\n` +
-          `Created: ${meta.createdAt.toLocaleString()}\n` +
-          `Children: ${childCount}`,
-      },
-    ],
-    details: {
-      operation: 'info',
-      session: {
-        id: meta.id,
-        name: meta.name,
-        state: meta.state,
-        isActive: meta.isActive,
-        tags: meta.tags,
-        filePath: meta.filePath,
-        parentId: meta.parentId,
-        createdAt: meta.createdAt.toISOString(),
-        childCount,
-      },
-    },
+    content: [{ type: 'text', text: formatSessionInfo(meta, childCount) }],
+    details: sessionInfoDetails(meta, childCount),
   };
 }

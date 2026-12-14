@@ -161,38 +161,53 @@ async function collectEdits(ctx: any, target: any): Promise<EditDraft> {
   return { name, links: parsedLinks.links, strategy, stickyLimit } as const
 }
 
-/** `/ofm chain edit <id|name>` — the guided wizard over one chain. */
-async function editChain(state: OfmCommandState, words: string[], notify: (message: string) => void) {
+/**
+ * Everything that can stop the wizard before it writes, as one guard.
+ * @returns the validated edit, or { stop: true } after the explainer was sent.
+ */
+async function collectChainEdit(
+  state: OfmCommandState,
+  words: string[],
+  notify: (message: string) => void,
+): Promise<{ stop: true } | { target: any; built: any; check: any }> {
   const query = words.slice(2).join(' ')
   const target = findChain(state, query, notify)
-  if (target === undefined) return
+  if (target === undefined) return { stop: true }
   if (!state.ctx.hasUI) {
     const hint = 'the chain editor needs an interactive session; use /ofm chain set <id> links|strategy|sticky, or edit ~/.our-free-model/chains.json'
     // The hint goes to the log as well as the notify helper (which is gated on
     // hasUI): a headless session is exactly the one that would swallow it.
     log.info(hint)
     notify(hint)
-    return
+    return { stop: true }
   }
   const collected = await collectEdits(state.ctx, target)
   if ('error' in collected) {
     notify(collected.error)
-    return
+    return { stop: true }
   }
   if ('cancelled' in collected) {
     notify('edit cancelled — nothing changed')
-    return
+    return { stop: true }
   }
   const built = buildChainEdit({ current: target, name: collected.name, links: collected.links, strategy: collected.strategy, stickyLimit: collected.stickyLimit })
   if (built.error !== undefined) {
     notify(built.error)
-    return
+    return { stop: true }
   }
   const check = evaluateAdd({ models: built.chain.models }, resolvesNow(state))
   if (!check.ok) {
     notify(check.error ?? '')
-    return
+    return { stop: true }
   }
+  return { target, built, check }
+}
+
+/** `/ofm chain edit <id|name>` — the guided wizard over one chain. */
+async function editChain(state: OfmCommandState, words: string[], notify: (message: string) => void) {
+  const outcome = await collectChainEdit(state, words, notify)
+  if ('stop' in outcome) return
+  const { target, built, check } = outcome
   applyChainEdit(state, target, built.chain)
   notify(`chain ${target.id} updated: ${liveSuffix(check.live.length, built.chain.models.length, built.chain.strategy, built.chain.stickyLimit)}${deadSuffix(check)}`)
 }

@@ -70,6 +70,52 @@ export function parseCommandArgs(input: string): string[] {
 }
 
 /**
+ * Sanitize args: strip control characters (keep newlines/tabs) and cap length
+ * to prevent injection through prompt templates.
+ */
+function sanitizePromptArgs(args: string[]): string[] {
+  return args.map(arg => {
+    if (typeof arg !== 'string') return '';
+    // Remove control characters (except newlines/tabs) and limit to 10000 chars
+    // eslint-disable-next-line no-control-regex
+    return arg.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').slice(0, 10000);
+  });
+}
+
+/** $1..$N positional args (1-indexed), missing -> empty string. */
+function substitutePositional(content: string, args: string[]): string {
+  return content.replace(/\$(\d+)/g, (_, n) => {
+    const index = parseInt(n, 10) - 1;
+    return index >= 0 && index < args.length ? args[index] : '';
+  });
+}
+
+/** $@ / $ARGUMENTS: every argument joined by spaces. */
+function substituteAllArgs(content: string, args: string[]): string {
+  return content.replace(/\$(?:@|ARGUMENTS)/g, () => args.join(' '));
+}
+
+/** ${N:-default}: arg N if present and non-empty, else the default. */
+function substituteDefaults(content: string, args: string[]): string {
+  return content.replace(/\$\{(\d+):-(.*?)\}/g, (_, n, def) => {
+    const index = parseInt(n, 10) - 1;
+    const arg = args[index];
+    return (arg !== undefined && arg !== '') ? arg : def;
+  });
+}
+
+/** ${@:N} / ${@:N:L}: slice of the argument list (1-indexed, optional length). */
+function substituteSlices(content: string, args: string[]): string {
+  return content.replace(/\$\{@:(\d+)(?::(\d+))?\}/g, (_, startStr, lenStr) => {
+    const start = parseInt(startStr, 10) - 1;
+    if (start < 0) return '';
+    const length = lenStr ? parseInt(lenStr, 10) : undefined;
+    const slice = length !== undefined ? args.slice(start, start + length) : args.slice(start);
+    return slice.join(' ');
+  });
+}
+
+/**
  * Substitutes placeholders in content with provided arguments.
  *
  * Placeholders:
@@ -84,38 +130,14 @@ export function parseCommandArgs(input: string): string[] {
  * @returns Substituted string
  */
 export function substitutePromptArgs(content: string, args: string[]): string {
-  // Sanitize args: strip control characters and limit length to prevent injection
-  const sanitizedArgs = args.map(arg => {
-    if (typeof arg !== 'string') return '';
-    // Remove control characters (except newlines/tabs) and limit to 10000 chars
-    // eslint-disable-next-line no-control-regex
-    return arg.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').slice(0, 10000);
-  });
-
-  let result = content;
-
-  result = result.replace(/\$(\d+)/g, (_, n) => {
-    const index = parseInt(n, 10) - 1;
-    return index >= 0 && index < sanitizedArgs.length ? sanitizedArgs[index] : '';
-  });
-
-  result = result.replace(/\$(?:@|ARGUMENTS)/g, () => sanitizedArgs.join(' '));
-
-  result = result.replace(/\$\{(\d+):-(.*?)\}/g, (_, n, def) => {
-    const index = parseInt(n, 10) - 1;
-    const arg = sanitizedArgs[index];
-    return (arg !== undefined && arg !== '') ? arg : def;
-  });
-
-  result = result.replace(/\$\{@:(\d+)(?::(\d+))?\}/g, (_, startStr, lenStr) => {
-    const start = parseInt(startStr, 10) - 1;
-    if (start < 0) return '';
-    const length = lenStr ? parseInt(lenStr, 10) : undefined;
-    const slice = length !== undefined ? sanitizedArgs.slice(start, start + length) : sanitizedArgs.slice(start);
-    return slice.join(' ');
-  });
-
-  return result;
+  const sanitizedArgs = sanitizePromptArgs(args);
+  return substituteSlices(
+    substituteDefaults(
+      substituteAllArgs(substitutePositional(content, sanitizedArgs), sanitizedArgs),
+      sanitizedArgs,
+    ),
+    sanitizedArgs,
+  );
 }
 
 /** Xử lý lệnh /prompt: parse args, tìm prompt, substitute và gửi. */
