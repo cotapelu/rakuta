@@ -209,7 +209,6 @@ export class PluginLoader {
     const { executePath, rendererPath } = resolveCapabilityPaths(pluginPath, capMan);
     const { executeFn } = await this.loadExecuteModule(executePath);
     const renderResultFn = rendererPath ? await this.loadRendererModule(rendererPath) : undefined;
-
     const capabilityId = `${pluginMan.id}.${capMan.id}`;
     const { finalGuidelines, promptSnippet } = buildCapabilityMetadata(
       capabilityId,

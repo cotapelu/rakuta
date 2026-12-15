@@ -1,21 +1,22 @@
 # Project Profile
 
-**Generated**: 2026-12-14T17:56:57.289Z
+**Generated**: 2026-12-15T12:04:24.794Z
 **Source**: Auto-detected at startup
 
 ## Size
-- Category: **MEDIUM**
+- Category: **LARGE**
 - Evidence:
-  - LOC: N/A
-  - Files: N/A
-  - Tests: N/A
-  - Dependencies: N/A
+  - LOC: 94224
+  - Files: 561
+  - Tests: 289
+  - Dependencies: 16
 ## Risk
-- Category: **MEDIUM**
+- Category: **HIGH**
 - Evidence:
-  - High-risk keywords: 0
-  - Medium-risk keywords: 0
-  - Low-risk keywords: 0
+  - High-risk keywords: 1817
+  - Medium-risk keywords: 2845
+  - Low-risk keywords: 230
+- ⚠️ High-risk keywords detected – full compliance scanning enabled
 
 ## Deployment
 - Category: **CLOUD**
@@ -25,9 +26,9 @@
 ## Team
 - Category: **SMALL**
 - Evidence:
-  - Authors (30d): N/A
-  - Commits (30d): N/A
-  - PR estimate: N/A
+  - Authors (30d): 1
+  - Commits (30d): 172
+  - PR estimate: 0
   - CODEOWNERS: No
 - Process: 1 review required
 
@@ -35,14 +36,14 @@
 
 | Metric | Standard | Adjusted | Reason |
 |--------|----------|----------|--------|
-| Max Function Lines | 20 | 20 | medium size |
-| Min Coverage | 80% | 80% | medium size |
+| Max Function Lines | 20 | 15 | large size |
+| Min Coverage | 80% | 85% | large size |
 | Complexity Limit | 10 | 10 | Default |
-| Security Scan | HIGH | HIGH | medium risk |
-| Performance Gates | Required | Yes | medium risk |
-| Compliance Matrix | Full | Yes | medium risk |
+| Security Scan | HIGH | CRITICAL | high risk |
+| Performance Gates | Required | Yes | high risk |
+| Compliance Matrix | Full | Yes | high risk |
 | PR Reviews Required | 1 | 1 | small team |
-| SLA Initial Review | <24h | <24h | small team |
+| SLA Initial Review | <24h | <4h | small team |
 ## Manual Override
 
 To override auto-detected profile, create `docs/PROJECT_PROFILE_OVERRIDE.md`:

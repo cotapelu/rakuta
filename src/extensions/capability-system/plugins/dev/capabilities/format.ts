@@ -4,13 +4,14 @@
  */
 
 import { Type } from "typebox";
+import { validateContext } from "../../../../utils/validate-context.js";
 
 export const schema = Type.Object({
   files: Type.Array(Type.String(), { description: "File paths to format (required)" })
 }, { additionalProperties: false });
 
 export async function execute(params: { files: string[] }, ctx: any): Promise<any> {
-  if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext');
+  validateContext(ctx);
   const cwd = ctx.cwd || process.cwd();
 
   if (!params.files?.length) {

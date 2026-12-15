@@ -1,9 +1,11 @@
-# JF - Pi Coding Agent
+# Rakuta - Pi Coding Agent
 
-[![npm version](https://img.shields.io/npm/v/jf-pi-sdk?style=flat-square)](https://www.npmjs.com/package/jf-pi-sdk)
+[![npm version](https://img.shields.io/npm/v/rakuta-pi-sdk?style=flat-square)](https://www.npmjs.com/package/rakuta-pi-sdk)
 [![license](https://img.shields.io/github/license/cotapelu/jf?style=flat-square)](LICENSE)
 
-JF là một coding agent mạnh mẽ, tích hợp các công cụ phát triển phần mềm AI‑ready. Xây dựng trên nền tảng Pi SDK.
+Rakuta là một coding agent mạnh mẽ, tích hợp các công cụ phát triển phần mềm AI‑ready. Xây dựng trên nền tảng Pi SDK.
+
+> **Ghi chú thương hiệu (2026-12-14):** tên lệnh và văn bản hướng dẫn đã chuẩn hoá về `rakuta` (quyết định Cycle 32). Ba bề mặt *cố ý giữ* tên cũ `jf`: (1) đường dẫn cài đặt `github:cotapelu/jf` — vị trí repository thật; (2) format dữ liệu session `jf_tags` — đổi tên sẽ hỏng việc đọc session cũ đã lưu trên đĩa; (3) tên metric Prometheus `jf_command_*` — hợp đồng observability. Xem CHANGELOG.
 
 ## Tính năng chính
 
@@ -26,7 +28,7 @@ npm i -g github:cotapelu/jf
 Sau đó chạy:
 
 ```bash
-jf --help
+rakuta --help
 ```
 
 Hoặc cài với tag cụ thể (ví dụ v0.0.7):
@@ -41,55 +43,55 @@ npm i -g github:cotapelu/jf#v0.0.7
 
 ```bash
 # Khởi động agent (interactive TUI)
-jf
+rakuta
 
 # Chạy prompt không tương tác (in kết quả rồi thoát)
-jf --print "Tóm tắt repo này"
+rakuta --print "Tóm tắt repo này"
 
 # Chạy prompt: interactive khi có TTY, print mode khi không
-jf "Viết test cho src/cli"
+rakuta "Viết test cho src/cli"
 
 # Tiếp tục session gần nhất của thư mục hiện tại
-jf --continue
+rakuta --continue
 
 # Mở một session cụ thể
-jf --session <id|path>
+rakuta --session <id|path>
 ```
 
 ### Quản lý session từ CLI
 
 ```bash
 # Liệt kê session của project hiện tại (thêm --all để xem mọi project)
-jf session list
-jf session list --all
+rakuta session list
+rakuta session list --all
 
 # Xem chi tiết một session
-jf session info <id>
+rakuta session info <id>
 
 # Tạo session mới (tuỳ chọn tên và tag)
-jf session create
-jf session create --name "feature-x" --tag work
+rakuta session create
+rakuta session create --name "feature-x" --tag work
 
-# Đặt session làm session gần nhất (dùng cho `jf --continue`)
-jf session switch <id>
+# Đặt session làm session gần nhất (dùng cho `rakuta --continue`)
+rakuta session switch <id>
 
 # Đổi tên hiển thị của session
-jf session rename <id> "tên mới"
+rakuta session rename <id> "tên mới"
 
 # Gắn / gỡ tag của session
-jf session tag <id> urgent
-jf session tag <id> urgent --remove
+rakuta session tag <id> urgent
+rakuta session tag <id> urgent --remove
 
 # Xoá session (bắt buộc xác nhận --yes)
-jf session delete <id> --yes
+rakuta session delete <id> --yes
 ```
 
 ### Tuỳ chọn khác
 
 ```bash
-jf --help      # hướng dẫn sử dụng
-jf --version   # phiên bản đang cài
-jf --mode json "prompt"   # xuất JSON event thay vì text
+rakuta --help      # hướng dẫn sử dụng
+rakuta --version   # phiên bản đang cài
+rakuta --mode json "prompt"   # xuất JSON event thay vì text
 ```
 
 > Session có thể quản lý trực tiếp trong phiên tương tác bằng lệnh `/session` của Pi SDK.
@@ -98,7 +100,7 @@ jf --mode json "prompt"   # xuất JSON event thay vì text
 
 ```bash
 git clone https://github.com/cotapelu/jf.git
-cd jf
+cd rakuta
 npm install
 npm run build
 npm test
@@ -159,7 +161,7 @@ Metrics include registered commands, total executions, success rate, per‑comma
 
 ## Production Standards
 
-JF follows the **GOAL.md** production-readiness framework. See `GOAL.md` for the full specification.
+Rakuta follows the **GOAL.md** production-readiness framework. See `GOAL.md` for the full specification.
 
 - Quality gates: Functions ≤20 lines, Complexity ≤10, Coverage ≥80%
 - Security: Input validation, parameterized queries, TLS 1.2+, JWT RS256, rate limiting

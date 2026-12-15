@@ -46,6 +46,26 @@ export class Mutex {
     });
   }
 
+/**
+   * Non-blocking attempt: takes the lock when free, reports `false` otherwise.
+   *
+   * Cycle 42: added when the two Mutex implementations were consolidated — this
+   * was the only API the discarded copy had that this one did not, and two test
+   * files exercise it. It keeps the original observable contract (a boolean, no
+   * release handle) because that is what those callers assert.
+   *
+   * Unlike `lock()` it arms the safety timer too, so a caller that takes the
+   * lock this way and never releases it is still recovered by the force-unlock
+   * instead of starving the queue forever — the discarded implementation had no
+   * such recovery at all.
+   */
+  tryLock(): boolean {
+    if (this.locked) return false;
+    this.locked = true;
+    this.armTimeout(LOCK_TIMEOUT_MS);
+    return true;
+  }
+
   private armTimeout(ms: number): void {
     if (this.lockTimeout) clearTimeout(this.lockTimeout);
     this.lockTimeout = setTimeout(() => {
@@ -68,7 +88,10 @@ export class Mutex {
     if (this.queue.length > 0) {
       const next = this.queue.shift()!;
       next();
-      this.armTimeout(30000);
+      // The named constant, not a second copy of the number (Cycle 41: the
+      // duplicated literal is what the mutation gate flagged as an undefended
+      // decision — one source of truth means one decision to defend).
+      this.armTimeout(LOCK_TIMEOUT_MS);
     } else {
       this.locked = false;
     }

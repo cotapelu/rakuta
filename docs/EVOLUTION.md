@@ -839,3 +839,121 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
 - **Debt retired**: 26 functions extracted to helpers; 5 test gaps filled (2 modules had zero coverage); 3 real Histogram bugs fixed
 - **Remaining queue (unchanged priority)**: team-manager.ts class body (~860 lines, cohesive small methods — further split is parameter-drilling, deferred per §14 risk rule), todos-tool.ts (772), extension.ts (692), plugin-loader.ts (603), quality_gate.ts (836), dimensions.ts (1103, cohesive-by-dimension — batch-group, don't split)
 - **Process change adopted**: every cycle starts by re-measuring the queue; every extraction is followed by the file's full suite AND `npm run check` (vitest alone misses type-level breakage)
+
+---
+
+## Cycle 33 (2026-12-14) — Shared top-tier renderer; capability TUI artifact fixed
+
+- **Directive**: user issued "# ORDRE — MỆNH LỆNH PHÁT TRIỂN APP" (FULL-ORDER v2); this cycle executed its §2 loop on the reported rendering defect
+- **Health Score inputs (measured)**: tests 3773/3773 green (280 files; was 3773 after 12 transient reds during the change — both failure classes root-caused and fixed in product code, 0 test edits); `tsc --noEmit` 0 errors; coverage not re-measured (render layer only; ratchet unchanged)
+- **Trajectory change**: TUI rendering for extension tools moves from per-tool ad-hoc `Container`/`Text` to ONE shared `Box`-based component — the artifact class (background residue) is now structurally impossible for adopters, not merely avoided
+- **Structural debt retired**: 1 shared UI module created (`src/extensions/utils/top-tier-renderer.ts`); capability renderers re-wired; 1 duplicate renderer copy (`capability-renderer.ts`) identified for removal (P2, pending importer confirmation)
+- **Reusable pattern established** (for `memory`, `todos`, `bash_action`, …): `renderCall`/`renderResult` = thin domain wrapper (registry lookup, custom-renderer delegation, timers) + shared visual layer (clear-line, full-width pad, status background, sanitized output, width-cached preview)
+- **Next candidates (priority order)**:
+  - P2: delete/replace the duplicated `capability-renderer.ts` copy after confirming importers (anti-pattern §4.4)
+  - P2: adopt the shared renderer in `memory`, `todos`, `bash_action`, `git status` renderers (uniform tool-row visuals)
+  - P1 carried: God-Object queue (team-manager, todos-tool 772, extension.ts 692, plugin-loader 603)
+  - P3: brand consistency (`rakuta` vs `jf` strings)
+- **Process change adopted**: a shared visual component is a contract, not a convenience — factories may own visuals only; anything a test pins (delegation order, lookup keys, timer lifecycle) stays in the domain wrapper
+
+---
+
+## Cycle 34 (2026-12-14) — Orphan duplicate removed; renderer consolidated behind one implementation
+
+- **Health Score inputs (measured)**: tests 3772/3772 (280 files; net −1 = 22 old assertions re-pinned + 21 kept, none weakened); complexity >10 = 0 (3 self-introduced violations fixed same cycle); tsc 0 errors; budget/architecture/build/artifact all exit 0, artifact 60/60
+- **Trajectory change**: the capability render stack now has ONE implementation (`extensions/utils/top-tier-renderer.ts`) and ONE test file (`src/tests/top-tier-renderer.test.ts`); the duplicate had already drifted out of production use, so removing it deleted dead code, not behavior
+- **Debt retired**: 1 orphan module (139 lines) + 1 superseded test file; 3 self-introduced complexity violations; 1 queue item closed as a deliberate non-action (uniformity refactor of unbroken foreground-only renderers)
+- **Next candidates (priority order, re-measured at cycle start)**:
+  - P1 carried: God-Object queue — team-manager.ts (975), todos-tool.ts (772), extension.ts (690), plugin-loader.ts (603)
+  - P2: `master_tool`/`tool-template` renderers still bespoke; evaluate per-tool only when a concrete artifact is reported (not for uniformity)
+  - P3: brand consistency (`rakuta` vs `jf` strings)
+- **Process change adopted**: claims in metric entries are counted, not recalled; gate verdicts are captured by redirect, never through a pipe
+
+---
+
+## Cycle 35 (2026-12-14) — Two cycles killed; a split-brain singleton (real bug) fixed
+
+- **Directive**: FULL-ORDER v2 continued; the P1 "God Object" queue was re-measured at cycle start and found **not actionable by the repo's own gate** (0 functions >25 lines in the largest file; 0 complexity >10 repo-wide) — closed with that justification rather than executed
+- **Health Score inputs (measured)**: tests 3775/3775 (281 files, +3 red-proven regression tests); complexity >10 = 0; architecture violations 18 → **16 (0 circular, was 2)**; tsc 0; budget/build/artifact all exit 0, artifact 60/60
+- **Trajectory change**: the team module has ONE registry singleton (was two, leaking teams until double-dispose) and no import cycles; the bash tool layer is a 33-line facade over two focused modules (was a 326-line facade holding a duplicate executor)
+- **Real bug fixed (not a refactor)**: register-on-one-instance / unregister-on-the-other → silent no-op unregister + second dispose; plus an uncaught rejection escaping a timer callback. Red-proven with a probe against the pre-fix module
+- **Debt retired**: 2 circular dependencies (§4.5), 1 duplicated singleton class, 1 duplicate executor class; 3 new type modules/facades created (`team-types.ts`, `bash-executor.ts`)
+- **Next candidates (re-measured at cycle start)**:
+  - P1 queue is **empty of actionable items** by the repo's own gate — future cycles must bring function+measurement or not bring a queue entry
+  - P2: 16 remaining architecture warnings are `no-orphans` on plugin-loaded files (expected, load-by-path) — verify the exemption is explicit in `.dependency-cruiser.json` rather than tolerated
+  - P3: brand consistency (`rakuta` vs `jf` strings)
+- **Process change adopted**: a queue entry without file+function+measured-value is not actionable; the repo's AST measurement outranks any ad-hoc script, and when they disagree the script is discarded
+
+---
+
+## Cycle 36 (2026-12-14) — Architecture gate cleaned: 18 warnings → 0 violations
+
+- **Directive**: FULL-ORDER v2 continued; Cycle 35's P2 ("16 no-orphans warnings — verify the exemption is explicit rather than tolerated") executed
+- **Health Score inputs (measured)**: tests 3775/3775 (281 files, unchanged); architecture violations **18 → 0** (282 modules); quality-budget 42 functions >25 lines at baseline (one self-inflicted +1 caught and fixed in-cycle); tsc 0; build/artifact 60/60 exit 0
+- **Trajectory change**: the architecture gate is now *load-bearing* — 13 expected orphans carry explicit exemptions naming their load mechanism, so the next genuinely orphaned file is a signal instead of noise
+- **Debt retired**: 15 duplicated code sites (7 inline context checks + 8 parallel state-machine symbols), 3 orphan modules (2 by wiring, 1 removed as migration debris), 1 latent double-follow-up timer leak (found while adopting the controller, documented)
+- **Remaining queue (re-measured)**:
+  - P2: `.dependency-cruiser.cjs` exemptions should be revisited if a load mechanism changes (manifest schema, command scanner) — the comment names the mechanism so the breakage is findable
+  - P3: brand consistency (`rakuta` vs `jf` strings)
+  - Watch: any future cycle that adds a `plugins/**` file must confirm it is named by a manifest, or it becomes a real orphan the gate now catches
+- **Process change adopted**: "expected finding" is a config entry with a mechanism citation, never a human tolerance; and an orphan is a hypothesis until static + dynamic + dist + outside-prefix consumers are all checked
+
+---
+
+## Cycle 37 (2026-12-14) — P3 brand: remaining `jf` = documented contracts only; 338-line duplicate collapsed
+
+- **Directive**: FULL-ORDER v2 continued; Cycle 35's P3 ("brand consistency rakuta vs jf") executed
+- **Health Score inputs (measured)**: tests 3775/3775 (281 files, unchanged); architecture 0 errors/0 warnings; budget 42 at baseline; tsc/build/artifact all exit 0, artifact 60/60
+- **Trajectory change**: the tree's brand state is now *decidable* — `src/utils/program-name.ts` enumerates the three compat surfaces with the reason each is un-renamable, so a new `jf` is either on that list (fine) or a bug (visible). Before this cycle the same fact lived in one sentence covering two of the three
+- **Debt retired**: 315 duplicated lines (338 → 23 via re-export), 1 stale provenance path (`src/buildin/...`, directory gone), 6 misleading command examples, 1 misbranded internal artifact prefix
+- **Queue state**: P0/P1/P2 empty (Cycles 33-36). **P3 closed for everything except one product decision, asked rather than guessed**: the built-in prompt's `name` is `jf`, and `/prompt <name>` resolves by that name — so it is a user-typed token. Renaming it to `rakuta` is breaking (§8 forbids changing meaning); the non-breaking evolution is an *additional* alias. That is a UX/product call, not a measurement
+- **Next candidates**: none actionable without a product decision; the queue is empty per §2's stop condition
+
+---
+
+## Cycle 38 (2026-12-15) — Full 27-gate sweep: repo-wide stdout leak fixed; queue empty
+
+- **Directive**: FULL-ORDER v2 continued; with the P0/P1/P2/P3 queues empty, the cycle ran the complete 27-gate pipeline against 5 cycles of accumulated state instead of inventing new work
+- **Health Score inputs (measured)**: **`make all-gates` EXIT=0 — 27/27 green**; coverage 87.77 / 81.42 / 88.46 / 89.37 (all ≥80); tests 3778/3778 (281 files); budget 42 at baseline; architecture 0/0; artifact 60/60; stdout hygiene proven on the real artifact (153 lines, 0 non-JSON)
+- **Trajectory change**: the extension logger now matches its own documented contract (one stdout channel, `log`, reserved for user-facing output; everything else stderr + PI_LOG_LEVEL). Before this cycle every `info`/`debug` from any extension reached machine-readable stdout in the real CLI while every unit test asserted the opposite — the highest-severity class of bug in this project's history
+- **Real bugs fixed**: the stdout leak (console echo), 3 diagnostics on the stdout channel, 93 lines of my own dead code, 5 tests re-pinned from mechanism to contract
+- **Queue state**: **empty** (P0/P1/P2/P3 closed across Cycles 33-38). §2's stop condition ("không còn actionable TODO items") is met for the first time in this arc
+- **Next candidates (none actionable without new information)**:
+  - P2 tracked: duplicated test file pair (`src/extensions/__tests__/` vs `src/tests/extensions/` for context-logger) — one suite, two locations
+  - P2 tracked: the product decision on the `jf` prompt token (asked in Cycle 37, unanswered — the non-breaking option is an additive alias per §8)
+  - Watch: any new `plugins/**` file must be named by a manifest or it is now a visible orphan (the gate is clean)
+- **Process change adopted**: a "queue is empty" cycle runs the FULL gate pipeline, not a subset — the gates never run are the ones that find things; and any assertion about which *stream* a message lands on is verified at the process boundary, because a framework that replaces the global console cannot see it
+
+---
+
+## Cycle 39 (2026-12-15) — Same-suite test triplication collapsed to one; two of my own duplicate-claims corrected
+
+- **Directive**: FULL-ORDER v2 continued; the last actionable P2 from Cycle 38 (duplicated test pair) — which turned out to be a triplication once the whole tree was enumerated
+- **Health Score inputs (measured)**: `make all-gates` EXIT=0 (27/27); tests 3767/3767 (279 files, −11 stale duplicates); coverage 87.77/81.42/88.46/89.37 unchanged; architecture 0/0; budget 42 at baseline; artifact 60/60
+- **Trajectory change**: one suite, one location. Before: three copies of the same tests (English ×2, Vietnamese ×1), two of them stale, each drift invisible to the others
+- **Debt retired**: 2 stale test copies (267 + 189 duplicated lines), 11 redundant tests
+- **Process correction (about my own reporting)**: I claimed "byte-identical copies" in Cycle 38 without measuring (they differed in 137 lines), and my first duplicate search compared only two directories, missing the third copy entirely. Rules now recorded in AGENT_PROFILE: md5 before calling two files duplicates; enumerate by basename across the whole tree before claiming you found them all; list both test-title sets (they may be in different languages) and prove the survivor covers each test before deleting either
+- **Queue state**: empty of engineering work. The single remaining item is the product decision on the `jf` prompt token (asked twice, Cycles 37-39; the non-breaking option is an additive alias per §8)
+- **Next cycle (when the queue is empty again)**: run the full 27-gate pipeline — that is what found the stdout leak when cycles 33-37 ran a convenient subset
+
+---
+
+## Cycle 40 (2026-12-15) — Gate 5b wired into every pipeline; mutation target enforced for the first time
+
+- **Directive**: FULL-ORDER v2 continued; with the engineering queue empty, the cycle audited whether the directive's own gates are actually wired — §16's mutation target (≥70% killed) was not
+- **Health Score inputs (measured)**: `make all-gates` EXIT=0 (now 28 gates, mutation included); mutation 39/39 killed = 100% (target 70%), first-ever measurement; tests 3767/3767 (279 files); coverage 87.77/81.42/88.46/89.37; architecture 0/0; budget 42 at baseline; artifact 60/60
+- **Trajectory change**: the mutation gate now runs in the local pipeline, in `npm run ci`, and in the GitHub Actions workflow — it cannot silently go unrun again. Cost is measured (100s) and the revisit rule is written into both the workflow and the Makefile
+- **Real defect fixed (mine, this cycle)**: the workflow step referenced `npm run mutation-check` before the script existed — the "fix" would have shipped a red CI. Caught by grepping package.json rather than trusting the edit; the exact CI command was then run to prove it green
+- **Scope fact recorded, not overclaimed**: the mutation suite mutates only the gate scripts (`quality-budget-lib.ts`), so 100% killed proves the *gate-script tests* are real — not the product tests'. Extending mutation coverage to product code is a candidate, not a claim
+- **Next candidates**: extend the mutation suite beyond the gate scripts (product hot paths); the product decision on the `jf` prompt token (asked three times)
+
+---
+
+## Cycle 41 (2026-12-15) — Mutation gate's first product run finds an untested primitive
+
+- **Directive**: FULL-ORDER v2 continued; the candidate Cycle 40 logged (extend mutation coverage beyond the gate scripts) executed
+- **Health Score inputs (measured)**: `make all-gates` EXIT=0 (28 gates); mutation 52/52 killed (100%, 3 targets, was 40/40 on 2); tests 3779/3779 (280 files, +12); coverage ≥80 everywhere; architecture 0/0; budget 42 at baseline; artifact 60/60; mutation gate wall 244s (measured; 525s before the per-mutant timeout cap)
+- **Trajectory change**: the shared Mutex — the primitive `todos-tool` serialises on — went from ZERO real coverage to a suite that kills every enumerated mutant. Its previous "coverage" was a file testing a different class
+- **Real defects fixed**: (1) the untested primitive, found by 13/13 surviving mutants; (2) a duplicated magic constant (`armTimeout(30000)` vs `LOCK_TIMEOUT_MS`, §4.3) exposed as the last survivor; (3) my own mis-paired mutation target and two stale cost claims in config, all corrected with measurements
+- **Debt retired**: 13 undefended decisions in production code; 1 duplicated constant; 1 wrong test pairing
+- **Next candidates**: a THIRD Mutex implementation exists (`master-tool/utils/mutex.ts`, with `tryLock`) and both are in production — §4.4 consolidation is a real finding, deliberately deferred per §14 (surgical) and tracked; the `jf` prompt-token product decision (asked four times) remains the only non-engineering item

@@ -75,7 +75,6 @@ function collectSystemInfo(): SystemInfo {
   const totalmem = os.totalmem();
   const freemem = os.freemem();
   const usedmem = totalmem - freemem;
-
   return {
     platform: os.platform(),
     arch: os.arch(),

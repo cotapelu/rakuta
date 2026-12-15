@@ -200,7 +200,10 @@ async function collectChainEdit(
     const hint = 'the chain editor needs an interactive session; use /ofm chain set <id> links|strategy|sticky, or edit ~/.our-free-model/chains.json'
     // The hint goes to the log as well as the notify helper (which is gated on
     // hasUI): a headless session is exactly the one that would swallow it.
-    log.info(hint)
+    // `warn`, not `info`: it is guidance the user must see, and `warn` is the
+    // level the default PI_LOG_LEVEL surfaces. `info` is gated quiet by default
+    // (Cycle 38 removed the ungated console echo that used to leak it to stdout).
+    log.warn(hint)
     notify(hint)
     return { stop: true }
   }

@@ -68,6 +68,18 @@ describe("logger hygiene", () => {
     expect(loggerSource).not.toMatch(/console\.\w+\(/);
   });
 
+  // The extension logger's `log` is the ONLY channel that writes to stdout, and it is
+  // reserved for intentional user-facing output (its own contract says so). A
+  // diagnostic that uses it silently pollutes `--mode json` — Cycle 38 caught three
+  // (auto-continue's reminder notices, prompt-hooks' "Extension loaded") through
+  // the CLI contract gate, not through any unit test. This pins the invariant at
+  // the source level so the next one is caught here instead.
+  it("keeps diagnostics off the extension logger's stdout channel", () => {
+    const offenders = sources.filter((file) => /\blogger\.log\(/.test(readFileSync(file, "utf8")));
+
+    expect(offenders.map((file) => file.replace(root, ""))).toEqual([]);
+  });
+
   it("has no file that would break the source-hygiene gate", () => {
     const broken = sources.filter((file) => statSync(file).size === 0);
     expect(broken).toEqual([]);

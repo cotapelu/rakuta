@@ -58,6 +58,15 @@ jobs:
     # (6) remaining pipeline gates that are cheap in CI
     - name: Quality budget ratchet
       run: npm run quality-budget
+
+    # Cycle 40: Gate 5b (mutation testing of the gate scripts, §16 target >=70%
+    # killed) existed but ran in neither this workflow nor `make all-gates`.
+    # Cycle 41: extended to 3 targets (52 mutants, 100% killed). MEASURED cost:
+    # 244s wall. The Cycle-40 comment claimed ~100s/39 mutants — true then, stale
+    # now; 244s is the number this job pays. If it ever becomes the feedback
+    # bottleneck, move this step to a schedule — with the measurement in hand.
+    - name: Mutation testing (gate scripts, >=70% killed)
+      run: npm run mutation-check
     - name: Compliance check
       run: npm run compliance-check
     - name: Config validation

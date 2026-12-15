@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-14T13:47:46.234Z
+// Generated: 2026-12-15T11:39:08.880Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1036,9 +1036,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text"],
       cost: {
-        input: 0.81303,
-        output: 1.5534,
-        cacheRead: 0.2,
+        input: 0.613616,
+        output: 1.5075,
+        cacheRead: 0.22,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -1093,7 +1093,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4.1-flash-1017-fast": {
       id: "deepseek/deepseek-v4.1-flash-1017-fast",
@@ -1140,6 +1140,23 @@ export const CUSTOM_MODELS = {
       cost: {
         input: 0.3,
         output: 1.2,
+        cacheRead: 0.006,
+        cacheWrite: 0,
+      },
+      contextWindow: 1048576,
+      maxTokens: 384000,
+    } satisfies Model<"openai-completions">,
+    "deepseek/deepseek-v4.1-flash-1214": {
+      id: "deepseek/deepseek-v4.1-flash-1214",
+      name: "DeepSeek: DeepSeek V4.1 Flash 1214 (new)",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: {
+        input: 0.08,
+        output: 0.1,
         cacheRead: 0.006,
         cacheWrite: 0,
       },
@@ -2992,8 +3009,8 @@ export const CUSTOM_MODELS = {
       input: ["text"],
       cost: {
         input: 0.02,
-        output: 0.09,
-        cacheRead: 0.005,
+        output: 0.096,
+        cacheRead: 0.01,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -5223,7 +5240,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.0175,
         cacheWrite: 0,
       },
-      contextWindow: 1000000,
+      contextWindow: 262144,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-27b:tee": {
@@ -5677,9 +5694,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.1,
-        output: 0.5,
-        cacheRead: 0.01,
+        input: 0,
+        output: 0,
+        cacheRead: 0,
         cacheWrite: 0,
       },
       contextWindow: 4194304,
@@ -6635,7 +6652,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 384000,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~deepseek/deepseek-flash-latest:tee": {
       id: "~deepseek/deepseek-flash-latest:tee",
@@ -6686,7 +6703,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 943718,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "~google/gemini-carbon-latest": {
       id: "~google/gemini-carbon-latest",
@@ -6754,7 +6771,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0.041667,
       },
       contextWindow: 1048576,
-      maxTokens: 65536,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~google/gemini-pro-latest": {
       id: "~google/gemini-pro-latest",
@@ -6924,7 +6941,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 131072,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~z-ai/glm-flash-latest:tee": {
       id: "~z-ai/glm-flash-latest:tee",

@@ -77,7 +77,7 @@ Quy tắc: KHÔNG BỎ DÒNG CODE NÀO. Kiểm tra nguồn (vendor/tau/) và đ�
 - [x] addon/tools/utils/render-utils.ts → src/extensions/utils/render-utils.ts (thêm sanitizeForTerminal, sanitizeErrorMessage)
 - [x] addon/tools/utils/icons.ts → src/extensions/utils/icons.ts
 - [x] addon/tools/utils/tracing.ts → src/extensions/utils/tracing.ts
-- [x] addon/tools/utils/widget-helpers.ts → src/extensions/utils/widget-helpers.ts
+- [x] addon/tools/utils/widget-helpers.ts → src/extensions/utils/widget-helpers.ts — **removed (Cycle 36)**: zero importers repo-wide (static, dynamic and dist), migration debris never wired; the architecture gate demanded use-or-remove
 - [x] addon/tools/utils/command-args.ts → src/extensions/utils/command-args.ts
 - [x] addon/tools/bash-actions.ts → src/extensions/tools/bash-actions.ts
 - [x] addon/tools/bash-actions/glob-action.ts → src/extensions/tools/bash-actions/glob-action.ts

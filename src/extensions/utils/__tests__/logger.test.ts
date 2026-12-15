@@ -157,6 +157,37 @@ describe('createLogger - branch coverage', () => {
     expect(parsed.meta?.[0]).toBeDefined();
   });
 
+  // Cycle 38 regression. The bug: the pretty path echoed through console.info /
+  // console.debug, which write to STDOUT in Node. The unit tests could not see
+  // it because vitest replaces the global console (so the process.stdout spy
+  // never fired) — only the CLI contract gate caught it. These pin the channel
+  // split for EVERY level, at the most permissive gate, where an echo would be
+  // loudest.
+  it('keeps every diagnostic level off stdout even when PI_LOG_LEVEL enables them', () => {
+    vi.stubEnv('PI_LOG_LEVEL', 'trace');
+    const { stdout, stderr } = captureWrites();
+    const l = createLogger('Channel');
+
+    l.trace('t');
+    l.debug('d');
+    l.info('i');
+    l.warn('w');
+    l.error('e');
+    l.fatal('f');
+
+    expect(stdout).not.toHaveBeenCalled();
+    expect(writtenText(stderr)).toContain('[Channel] [INFO] i');
+  });
+
+  it('keeps the log() channel as the only stdout writer', () => {
+    const { stdout } = captureWrites();
+    const l = createLogger('User');
+
+    l.log('user-facing output');
+
+    expect(writtenText(stdout)).toBe('[User] user-facing output\n');
+  });
+
   it('silences all output when PI_LOG_LEVEL=off', () => {
     vi.stubEnv('PI_LOG_LEVEL', 'off');
     const { stdout, stderr } = captureWrites();

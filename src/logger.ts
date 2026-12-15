@@ -6,7 +6,7 @@ import { format } from "node:util";
  *
  * Contract:
  * - Every diagnostic channel writes to **stderr**, so machine-readable stdout
- *   (for example `jf --mode json`) is never polluted.
+ *   (for example `rakuta --mode json`) is never polluted.
  * - `PI_LOG_LEVEL` selects the minimum severity that is emitted. A level also
  *   enables every more severe level (`PI_LOG_LEVEL=info` shows info, warn,
  *   error and fatal). The default is `warn`, so failures are always visible.

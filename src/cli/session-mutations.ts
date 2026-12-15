@@ -59,7 +59,7 @@ export function readSessionTags(filePath: string, maxLines = 200): string[] {
 
 /**
  * Make a session the most recent one for its project so that
- * `jf --continue` resumes it. The SDK selects the session with the newest mtime.
+ * `rakuta --continue` resumes it. The SDK selects the session with the newest mtime.
  */
 export function markSessionAsRecent(filePath: string): void {
   const now = new Date();

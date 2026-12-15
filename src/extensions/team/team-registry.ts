@@ -3,17 +3,18 @@
  * inactivity auto-dispose timers. Extracted from team-manager.ts (Cycle 32,
  * P0 God Object burn-down).
  *
- * A type-only import of AgentTeam keeps the boundary one-directional: the
- * registry never calls into a team except through its public surface, and
- * team-manager.ts re-exports the class so the existing import paths hold.
+ * The boundary is one-directional through a read-only facade
+ * (`RegisteredTeam` in team-types.ts, which imports nothing): the registry
+ * never calls into a team except through that surface, and team-manager.ts
+ * re-exports the class so the existing import paths hold.
  */
 
-import type { AgentTeam } from "./team-manager.js";
+import type { RegisteredTeam, TeamRegistryStatus } from "./team-types.js";
 import { logger } from "../utils/logger.js";
 
 export class TeamRegistry {
   private static instance: TeamRegistry | null = null;
-  private teams: Map<string, AgentTeam> = new Map();
+  private teams: Map<string, RegisteredTeam> = new Map();
   private locked = false;
   private autoDisposeTimers: Map<string, NodeJS.Timeout> = new Map();
   private readonly AUTO_DISPOSE_DELAY = 5 * 60 * 1000; // 5 minutes
@@ -27,7 +28,7 @@ export class TeamRegistry {
     return TeamRegistry.instance;
   }
 
-  register(teamId: string, team: AgentTeam): void {
+  register(teamId: string, team: RegisteredTeam): void {
     this.teams.set(teamId, team);
     logger.info(`Registered team ${teamId}`);
   }
@@ -38,7 +39,7 @@ export class TeamRegistry {
     logger.info(`Unregistered team ${teamId}`);
   }
 
-  get(teamId: string): AgentTeam | undefined {
+  get(teamId: string): RegisteredTeam | undefined {
     return this.teams.get(teamId);
   }
 
@@ -46,7 +47,7 @@ export class TeamRegistry {
     return this.teams.has(teamId);
   }
 
-  getAll(): Map<string, AgentTeam> {
+  getAll(): Map<string, RegisteredTeam> {
     return new Map(this.teams);
   }
 
@@ -109,12 +110,7 @@ export class TeamRegistry {
     }
   }
 
-  async getTeamStatus(teamId: string): Promise<{
-    agents: Array<{ id: string; currentTaskIndex: number | null; status: string }>;
-    tasks: Array<{ index: number; assignee: string | null; status: string; result: string }>;
-    completedTasks: number;
-    totalTasks: number;
-  } | null> {
+  async getTeamStatus(teamId: string): Promise<TeamRegistryStatus | null> {
     const team = this.teams.get(teamId);
     if (!team) return null;
     // Reset auto-dispose timer on any query

@@ -4,6 +4,7 @@ import {
   getCapabilityRegistry,
   resetCapabilityRegistry,
 } from "../extensions/capability-system/registry.js";
+
 import {
   extractMinimalParams,
   generateCapabilityGuidelines,
@@ -15,10 +16,6 @@ import {
   getCapabilitiesSection,
   parseSlashCommand,
 } from "../extensions/capability-system/prompt-integration.js";
-import {
-  CapabilityResultRenderComponent,
-  rebuildCapabilityRenderComponent,
-} from "../extensions/capability-system/capability-renderer.js";
 import { buildCommand, render } from "../extensions/tools/bash-actions/glob-action.js";
 import type { Capability } from "../extensions/capability-system/types.js";
 
@@ -223,45 +220,10 @@ describe("prompt integration", () => {
   });
 });
 
-describe("capability result renderer", () => {
-  it("renders the text content of a result", () => {
-    const component = new CapabilityResultRenderComponent();
-
-    rebuildCapabilityRenderComponent(
-      component,
-      { content: [{ type: "text", text: "hello" }] },
-      { expanded: true },
-      fakeTheme(),
-      undefined,
-      undefined,
-    );
-
-    expect(component.children.length).toBeGreaterThan(0);
-  });
-
-  it("renders the elapsed time when the start time is known", () => {
-    const component = new CapabilityResultRenderComponent();
-
-    rebuildCapabilityRenderComponent(
-      component,
-      { content: [{ type: "text", text: "hello" }] },
-      { expanded: false, isPartial: true },
-      fakeTheme(),
-      Date.now() - 1500,
-      undefined,
-    );
-
-    expect(component.children.length).toBeGreaterThan(0);
-  });
-
-  it("ignores a result without content", () => {
-    const component = new CapabilityResultRenderComponent();
-
-    rebuildCapabilityRenderComponent(component, {}, { expanded: true }, fakeTheme(), undefined, undefined);
-
-    expect(component.children.length).toBe(0);
-  });
-});
+// The capability result renderer's own behaviour (preview cap, per-width cache,
+// honest timing line, status header) is pinned in
+// `src/tests/top-tier-renderer.test.ts`, against the single shared
+// implementation it moved to in Cycle 34.
 
 describe("glob action", () => {
   it("builds a globstar command", () => {

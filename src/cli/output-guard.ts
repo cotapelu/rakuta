@@ -15,7 +15,7 @@ export function isBrokenPipeError(error: unknown): boolean {
 
 /**
  * Protect the process from an unhandled `error` event when the consumer closes
- * the pipe early (`jf session list | head`). A broken pipe is a normal end of
+ * the pipe early (`rakuta session list | head`). A broken pipe is a normal end of
  * output, not a crash; any other stream error is reported as a failure.
  */
 export function guardOutputStreams(

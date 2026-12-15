@@ -4,7 +4,7 @@
  * Logger for extensions (merged tau + rakuta).
  *
  * tau's `src/addon/extensions/utils/logger.ts` exported `createLogger(tag)`
- * with `log/error/warn/info/debug` and a `logger` default; jf (and rakuta's
+ * with `log/error/warn/info/debug` and a `logger` default; the upstream fork (and rakuta's
  * `src/logger.ts`) export the same `createLogger(tag)` plus a default
  * `logger`, with the level-gated, stderr-only diagnostic contract. This module
  * keeps tau's API surface and adopts the shared diagnostic contract, so code
@@ -14,6 +14,11 @@
  * - `log` writes to stdout and is reserved for intentional user-facing output.
  * - `info`, `debug`, `warn`, `error`, `fatal` and `stderr` write to stderr, so
  *   machine-readable stdout (for example `--mode json`) is never polluted.
+ *   Cycle 38: this was violated by an ungated `console.*` echo inside the
+ *   pretty path (`console.info`/`console.debug` write to STDOUT in Node); the
+ *   echo is gone and the CLI contract gate plus `logger.test.ts` pin the
+ *   channel split. Vitest cannot catch that class of bug alone: it replaces the
+ *   global console, so the stdout spy never fires where plain Node would.
  * - `PI_LOG_LEVEL` selects the minimum severity that is emitted (default
  *   `warn`, so failures are always visible). `PI_LOG_LEVEL=off` silences it.
  * - `PI_LOG_FORMAT=json` switches the output to one JSON object per line.
@@ -123,22 +128,6 @@ function writeJsonLogLine(level: LogLevel, tag: string | undefined, args: unknow
   process.stderr.write(`${buildJsonEntry(level, tag, args)}\n`);
 }
 
-function emitToConsole(
-  level: LogLevel,
-  tag: string | undefined,
-  args: unknown[],
-  rendered: string,
-): void {
-  const sink = console as Pick<Console, "debug" | "info" | "warn" | "error">;
-  const emit = tag
-    ? (fn: (h: string, ...a: unknown[]) => void) => fn(`[${tag}]`, ...args)
-    : (fn: (h: string, ...a: unknown[]) => void) => fn(rendered);
-  if (level === "trace" || level === "debug") emit(sink.debug);
-  else if (level === "info") emit(sink.info);
-  else if (level === "warn") emit(sink.warn);
-  else emit(sink.error);
-}
-
 function writePrettyLogLine(
   level: LogLevel,
   tag: string | undefined,
@@ -150,17 +139,22 @@ function writePrettyLogLine(
   if (gated) {
     process.stderr.write(formatPrettyLogLine(marker, rendered));
   }
-  emitToConsole(level, tag, args, rendered);
 }
 
 function write(level: LogLevel, tag: string | undefined, args: unknown[]): void {
-  // `trace` and `debug` are gated by PI_LOG_LEVEL (default `warn`): they are the
-  // volume channels an operator turns on deliberately. `info` and above always
-  // emit, so a headless operator still sees what the CLI decided to do.
-  // `console` channels are ungated: a component that decided to say something
-  // says it, and the volume gate (PI_LOG_LEVEL) applies to the stderr stream
-  // an operator can turn off. This is what lets a headless `/ofm chain edit`
-  // hint reach the log while `logger.info(...)` stays quiet by default.
+  // One channel, one gate: every level is written to STDERR and gated by
+  // PI_LOG_LEVEL (default `warn`, so failures are always visible).
+  //
+  // Cycle 38: this function used to ALSO echo through `console.debug/info/
+  // warn/error`, ungated. In Node those two first channels write to STDOUT, so
+  // every info/debug diagnostic from any extension polluted machine-readable
+  // stdout — the unit tests could not see it because vitest replaces the global
+  // console, so the spy on process.stdout never fired. The CLI contract gate
+  // (`--mode json` emits parseable JSON only) caught it instead.
+  //
+  // A message that must ALWAYS reach the user is `warn` (or `error`), which is
+  // exactly what the default level surfaces; see the headless `/ofm chain
+  // edit` hint, which moved from info to warn for that reason.
   const gated = isEnabled(level);
   if (isJsonFormat()) {
     writeJsonLogLine(level, tag, args);

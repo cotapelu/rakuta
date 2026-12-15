@@ -9,8 +9,11 @@
 
 import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { logger } from "../utils/logger.js";
+// TeamRegistry's value import stays on team-manager.js: that path is what the
+// widget's tests mock, and the value edge does not participate in the cycle (the
+// cycle ran through the registry's type import, now moved to team-types.ts).
 import { TeamRegistry } from "./team-manager.js";
-import type { AgentTeam } from "./team-manager.js"; // Added for type
+import type { RegisteredTeam } from "./team-types.js";
 
 // Unique symbol for per-session state attachment
 const TEAM_WIDGET_STATE = Symbol('teamWidgetState');
@@ -78,7 +81,7 @@ export function buildTeamLines(ui: ExtensionUIContext, teamId: string, status: T
   return lines;
 }
 
-function processTeams(ui: ExtensionUIContext, teams: Map<string, AgentTeam>, lines: string[]): Promise<void> {
+function processTeams(ui: ExtensionUIContext, teams: Map<string, RegisteredTeam>, lines: string[]): Promise<void> {
   return new Promise((resolve) => {
     let pending = teams.size;
     if (pending === 0) { resolve(); return; }

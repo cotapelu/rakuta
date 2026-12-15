@@ -206,11 +206,19 @@ sign-off: ## Gate 27: Sign-off checklist validation (manual approvals are report
 # CONVENIENCE TARGETS
 # ========================================
 
-all-gates: quality-gates integration-tests contract-tests migration-validation \
+# Cycle 40: mutation-check (Gate 5b) existed but was in NEITHER all-gates NOR CI —
+# a gate outside the pipeline is invisible in exactly the way the stdout leak was
+# (Cycle 38).
+# Cycle 41: extended to 3 product/gate targets (52 mutants, 100% killed). Cost is
+# MEASURED, not estimated: 244s wall (was 525s before the per-mutant testTimeout
+# was capped at 5s — a hanging mutant otherwise burns vitest's 30s default).
+# The Cycle-40 note claiming "~100s for 39 mutants" was accurate then and is kept
+# here as history; these are the numbers to plan against now.
+all-gates: quality-gates mutation-check integration-tests contract-tests migration-validation \
 	seed-data security-scan secrets-scan compliance-check license-scan \
 	performance-sanity load-stress endurance spike-test \
 	chaos-test circuit-breaker retry-backoff \
-	observability pii-scan config-validation packaging sign-off ## Run all 27 gates (includes stubs)
+	observability pii-scan config-validation packaging sign-off ## Run all 28 gates (includes stubs)
 
 quick: source-hygiene dependency-check clean-build static-analysis typecheck unit-tests coverage-gate ## Quick gates for local development
 

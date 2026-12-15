@@ -173,10 +173,18 @@ describe('contextLogger', () => {
   });
 
   it('swallows a write failure without breaking the request', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Cycle 38: the extension logger's contract is STDERR, not console. This
+    // test used to spy on console.error, which passed only because the logger
+    // echoed every level through console.* (the echo that leaked info/debug to
+    // stdout and broke `--mode json`). It now pins the contract: the failure is
+    // reported on stderr, and the request still resolves.
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     appendFile.mockRejectedValueOnce(new Error('EACCES'));
     const failing = handler({ contextLogFile: path.join('tmpdir', 'x.log') });
     await expect(failing({ payload: { model: 'm', context: {}, options: {} } })).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith('[context-logger]', 'Failed to write log:', expect.anything());
+    const written = stderr.mock.calls.map((c) => String(c[0])).join('');
+    expect(written).toContain('[context-logger]');
+    expect(written).toContain('Failed to write log:');
+    stderr.mockRestore();
   });
 });

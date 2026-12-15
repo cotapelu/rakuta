@@ -80,7 +80,8 @@ interface RegistrationStep {
  * Kept as data rather than 27 near-identical statement pairs so order and marks
  * stay reviewable in one place. The multi-agent tool is deliberately absent: it
  * is registered once, through `registerAllBuiltinAndCustomTools` in
- * `src/tools/index.ts` (the same single registration jf uses). Registering it
+ * `src/tools/index.ts` (the same single registration the upstream fork uses).
+ * Registering it
  * here as well produced two identical `multi-agent` tools.
  */
 const REGISTRATION_STEPS: readonly RegistrationStep[] = [

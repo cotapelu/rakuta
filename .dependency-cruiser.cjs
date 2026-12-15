@@ -27,7 +27,25 @@ module.exports = {
           '(^|/)[.][^/]+[.](?:js|cjs|mjs|ts|cts|mts|json)$',
           '[.]d[.]ts$',
           '(^|/)tsconfig[.]json$',
-          '(^|/)(?:babel|webpack)[.]config[.](?:js|cjs|mjs|ts|cts|mts|json)$'
+          '(^|/)(?:babel|webpack)[.]config[.](?:js|cjs|mjs|ts|cts|mts|json)$',
+          // --- Load-by-path subsystems (exceptions, not tolerances) ---
+          // Each of these is imported through a path its loader computes at
+          // runtime, so no static import edge exists for this rule to follow.
+          // Keeping them as *unreported* warnings instead means a genuinely
+          // orphaned new file hides among 13 expected ones — the Cycle 16
+          // failure mode in reverse: noise that makes the signal invisible.
+          //
+          // Capability plugins: manifest.json names each capability's `execute`
+          // and optional `renderer` by relative path; the plugin loader imports
+          // exactly those (see plugin-loader.ts).
+          '^src/extensions/capability-system/plugins/',
+          // master-tool slash commands: command-registry.ts readdir-scans this
+          // directory and loadCommandMetadata()s each file by its full path.
+          '^src/extensions/master-tool/commands/',
+          // Custom provider id list, consumed by scripts/generate-custom-models.ts
+          // through a dynamic `await import()`. The scripts live outside the
+          // analyzed prefix (^src), so the edge is invisible from here.
+          '^src/extensions/providers/registry[.]ts$'
         ]
       },
       to: {},

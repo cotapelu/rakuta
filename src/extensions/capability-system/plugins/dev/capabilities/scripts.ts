@@ -4,6 +4,7 @@
  */
 
 import { Type } from "typebox";
+import { validateContext } from "../../../../utils/validate-context.js";
 
 export const schema = Type.Object({
   action: Type.Union([
@@ -53,7 +54,7 @@ function unexpectedError(error: unknown): ScriptResult {
 }
 
 export async function execute(params: { action: string; script?: string }, ctx: any): Promise<any> {
-  if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext')
+  validateContext(ctx);
   const cwd = ctx.cwd || process.cwd()
 
   try {

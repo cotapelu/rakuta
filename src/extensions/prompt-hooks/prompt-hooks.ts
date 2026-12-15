@@ -17,7 +17,9 @@ const logger = createLogger('PromptHook');
  * Main extension factory
  */
 export default function(pi: ExtensionAPI) {
-  logger.log('Extension loaded');
+  // stderr, level-gated: `logger.log` is the stdout channel reserved for user-facing
+  // output, and a load notice there pollutes `--mode json`.
+  logger.info('Extension loaded');
 
   // Command: /goal - reads GOAL.md from project root.
   // Single source of truth: goal-command.ts owns the read + error contract

@@ -69,7 +69,9 @@ describe('compressText', () => {
 
 describe('safeApply', () => {
   it('returns the text when the filter throws', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Cycle 38: the extension logger writes to stderr; spying on console.warn
+    // pinned the removed echo. Assert through the stderr stream instead.
+    const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const boom = Object.assign(() => { throw new Error('filter panicked'); }, { filterName: 'boom' });
     expect(safeApply(boom, 'raw')).toBe('raw');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("filter 'boom' panicked"));
@@ -77,7 +79,9 @@ describe('safeApply', () => {
   });
 
   it('returns the text when the filter answers a non-string', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Cycle 38: the extension logger writes to stderr; spying on console.warn
+    // pinned the removed echo. Assert through the stderr stream instead.
+    const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const weird = (() => undefined) as unknown as (input: string) => string;
     expect(safeApply(weird, 'raw')).toBe('raw');
     warn.mockRestore();

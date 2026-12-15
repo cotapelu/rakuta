@@ -4,13 +4,14 @@
  */
 
 import { Type } from "typebox";
+import { validateContext } from "../../../../utils/validate-context.js";
 
 export const schema = Type.Object({
   path: Type.Optional(Type.String({ description: "Path to scan (default: cwd)" }))
 }, { additionalProperties: false });
 
 export async function execute(params: { path?: string }, ctx: any): Promise<any> {
-  if (!ctx || !ctx.exec) throw new Error('Invalid ExtensionContext');
+  validateContext(ctx);
   const cwd = ctx.cwd || process.cwd();
 
   try {

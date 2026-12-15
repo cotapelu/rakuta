@@ -52,7 +52,7 @@ async function writeBodyFile(request: HttpRequest): Promise<string | null> {
     return null;
   }
   const body = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
-  const directory = await fs.mkdtemp(path.join(tmpdir(), "jf-curl-"));
+  const directory = await fs.mkdtemp(path.join(tmpdir(), "rakuta-curl-"));
   const filePath = path.join(directory, "body.json");
   await fs.writeFile(filePath, body, { encoding: "utf8", mode: 0o600 });
   return filePath;

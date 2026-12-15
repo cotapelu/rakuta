@@ -7,7 +7,12 @@ import { logger as log } from "../utils/logger.js";
 import { existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "path";
 import type { Component } from "@earendil-works/pi-tui";
-import { Container, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import { Text } from "@earendil-works/pi-tui";
+import {
+  TopTierRenderComponent,
+  rebuildTopTierComponent,
+  statusHeaderLine,
+} from "../utils/top-tier-renderer.ts";
 import { fileURLToPath } from "url";
 import { PluginLoader, getGlobalLoader, setGlobalLoader, createPluginLoader } from "./plugin-loader.js";
 import { getCapabilityRegistry } from "./registry.js";
@@ -16,33 +21,6 @@ import type { CapabilityContext } from "./types.js";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { createCapabilityDiscoveryCapability } from "./prompt-integration.js";
 import { withSpan } from "../utils/tracing.js";
-
-// Simple truncateToVisualLines implementation (matches pi-tui internal)
-function truncateToVisualLines(text: string, maxLines: number, width: number): { visualLines: string[]; skippedCount: number } {
-  const lines: string[] = [];
-  let skipped = 0;
-  for (const line of text.split('\n')) {
-    if (lines.length >= maxLines) {
-      skipped++;
-      continue;
-    }
-    let pos = 0;
-    while (pos < line.length) {
-      if (lines.length >= maxLines) {
-        skipped++;
-        break;
-      }
-      lines.push(line.slice(pos, pos + width));
-      pos += width;
-    }
-  }
-  return { visualLines: lines, skippedCount: skipped };
-}
-
-// Simple keyHint implementation
-function keyHint(action: string, fallback: string): string {
-  return fallback;
-}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -166,148 +144,6 @@ interface RouterRendererState {
   startedAt?: number;
   endedAt?: number;
   interval?: NodeJS.Timeout;
-}
-
-const CAPABILITY_PREVIEW_LINES = 5;
-
-/** Formats milliseconds as human-readable duration string. */
-export function formatDuration(ms: number): string {
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
-/** Renders capability execution results with preview/expanded modes. */
-export class CapabilityResultRenderComponent extends Container {
-  state: {
-    cachedWidth?: number;
-    cachedLines?: string[];
-    cachedSkipped?: number;
-  } = {};
-}
-
-/** Extracts text output from result content. */
-function extractOutput(result: any): string {
-  if (!result.content) return "";
-  return result.content
-    .filter((c: any) => c.type === "text")
-    .map((c: any) => c.text || "")
-    .join("\n")
-    .trim();
-}
-
-/** The truncation result cache for one width. */
-interface PreviewCache {
-  cachedLines?: string[];
-  cachedSkipped?: number;
-  cachedWidth?: number;
-}
-
-/** Truncate for this width, reusing the previous result when it still fits. */
-function cachedTruncation(
-  state: PreviewCache,
-  styledOutput: string,
-  width: number,
-): { visualLines: string[]; skippedCount: number } {
-  if (state.cachedLines === undefined || state.cachedWidth !== width) {
-    const preview = truncateToVisualLines(styledOutput, CAPABILITY_PREVIEW_LINES, width);
-    state.cachedLines = preview.visualLines;
-    state.cachedSkipped = preview.skippedCount;
-    state.cachedWidth = width;
-  }
-  return { visualLines: state.cachedLines ?? [], skippedCount: state.cachedSkipped ?? 0 };
-}
-
-/** The preview body, with the "earlier lines" hint when some were dropped. */
-function previewLines(state: PreviewCache, styledOutput: string, width: number, theme: any): string[] {
-  const { visualLines, skippedCount } = cachedTruncation(state, styledOutput, width);
-  if (skippedCount > 0) {
-    const hint =
-      theme.fg("muted", `... (${skippedCount} earlier lines,`) +
-      ` ${keyHint("app.tools.expand", "to expand")}${theme.fg("muted", ")")}`;
-    return ["", truncateToWidth(hint, width, "..."), ...visualLines];
-  }
-  return ["", ...visualLines];
-}
-
-/** The lazy preview child: truncates once per width, caching the result. */
-function previewChild(state: any, styledOutput: string, theme: any): any {
-  return {
-    render: (width: number) => previewLines(state, styledOutput, width, theme),
-    invalidate: () => {
-      state.cachedWidth = undefined;
-      state.cachedLines = undefined;
-      state.cachedSkipped = undefined;
-    },
-  };
-}
-
-/** Paint every line of `output` in the tool-output colour. */
-function styleOutput(output: string, theme: any): string {
-  return output.split("\n").map((line: string) => theme.fg("toolOutput", line)).join("\n");
-}
-
-/** Renders the output content (expanded or preview mode). */
-function renderOutput(
-  component: CapabilityResultRenderComponent,
-  output: string,
-  options: any,
-  theme: any,
-): void {
-  if (!output) return;
-  const styledOutput = styleOutput(output, theme);
-
-  if (options.expanded) {
-    component.addChild(new Text(`\n${styledOutput}`, 0, 0));
-    return;
-  }
-
-  component.addChild(previewChild(component.state, styledOutput, theme));
-}
-
-/** Renders the loading spinner for in-progress operations. */
-function renderSpinner(component: CapabilityResultRenderComponent, theme: any): void {
-  const spinnerFrames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-  const frame = spinnerFrames[Math.floor(Date.now() / 100) % spinnerFrames.length];
-  component.addChild(new Text(`\n${theme.fg("accent", `${frame} Running...`)}`, 0, 0));
-}
-
-/** Renders retry hint for failed operations. */
-function renderErrorHint(component: CapabilityResultRenderComponent, result: any, theme: any): void {
-  if (result?.isError) {
-    component.addChild(new Text(`\n${theme.fg("warning", "Retry: re-run the capability or check parameters")}`, 0, 0));
-  }
-}
-
-/** Renders timing information. */
-function renderTiming(
-  component: CapabilityResultRenderComponent,
-  options: any,
-  theme: any,
-  startedAt: number | undefined,
-  endedAt: number | undefined,
-): void {
-  if (startedAt === undefined) return;
-  const label = options.isPartial ? "Elapsed" : "Took";
-  const endTime = endedAt ?? Date.now();
-  component.addChild(new Text(`\n${theme.fg("muted", `${label} ${formatDuration(endTime - startedAt)}`)}`, 0, 0));
-}
-
-/** Rebuilds the render component based on result and options. */
-export function rebuildCapabilityRenderComponent(
-  component: CapabilityResultRenderComponent,
-  result: any,
-  options: any,
-  theme: any,
-  startedAt: number | undefined,
-  endedAt: number | undefined,
-): void {
-  component.clear();
-
-  const output = extractOutput(result);
-  renderOutput(component, output, options, theme);
-
-  if (options.isPartial) renderSpinner(component, theme);
-  if (result?.isError) renderErrorHint(component, result, theme);
-  if (startedAt !== undefined) renderTiming(component, options, theme, startedAt, endedAt);
 }
 
 /** Resolves capability name from ID via registry. */
@@ -484,7 +320,17 @@ function formatCapabilityParams(params: Record<string, any>): string {
   });
   return ' (' + paramParts.join(', ') + ')';  }
 
-/** Renders the command line display for a capability call. */
+/**
+ * Renders the command line display for a capability call.
+ *
+ * Contracts pinned by tests (capability-extension-branches.test.ts):
+ *  - records `state.startedAt` once, only when `context.executionStarted`;
+ *  - READS `context.lastComponent` but never writes it back;
+ *  - reuses the previous Text component (identity) when one is supplied;
+ *  - falls back to the id `unknown` when args carry no capability.
+ *
+ * Display: clear-line + full-width background header (see statusHeaderLine).
+ */
 function renderRouterCall(args: any, theme: any, context: any): Text {
   const state = (context.state ?? {}) as RouterRendererState;
   if (context.executionStarted && state.startedAt === undefined) {
@@ -497,7 +343,7 @@ function renderRouterCall(args: any, theme: any, context: any): Text {
   const params = args?.params ?? {};
 
   const command = `$ ${capName}${formatCapabilityParams(params)}`;
-  const text = theme.fg('toolTitle', theme.bold(command));
+  const text = theme.fg('toolTitle', theme.bold(statusHeaderLine(command, theme, true, false)));
   const comp = (context.lastComponent as Text | undefined) ?? new Text('', 0, 0);
   comp.setText(text);
   return comp;
@@ -522,7 +368,7 @@ function finalizeTiming(state: RouterRendererState, options: any, context: any):
 }
 
 /** Tries to use the capability's custom renderer. */
-function tryCustomRenderer(cap: any, result: any, options: any, theme: any): CapabilityResultRenderComponent | null {
+function tryCustomRenderer(cap: any, result: any, options: any, theme: any): TopTierRenderComponent | null {
   if (cap?.renderResult) {
     try { return cap.renderResult(result, options, theme); } catch (e) {
       log.error('Capability renderer error:', e);
@@ -531,8 +377,19 @@ function tryCustomRenderer(cap: any, result: any, options: any, theme: any): Cap
   return null;
 }
 
-/** Renders the result component for a capability execution. */
-function renderRouterResult(result: any, options: any, theme: any, context: any): CapabilityResultRenderComponent {
+/**
+ * Renders the result component for a capability execution.
+ *
+ * Contracts pinned by tests:
+ *  - looks the capability up through `details.capabilityId` ONLY;
+ *  - delegates to the capability's own `renderResult`, returning its value verbatim
+ *    (whatever it is), and logs + falls back to the default component when it throws;
+ *  - owns the partial-progress interval for the timing line.
+ *
+ * Default component: clear-line + status background + full-width pad, so a
+ * pending -> success/error transition cannot leave the old background behind.
+ */
+function renderRouterResult(result: any, options: any, theme: any, context: any): TopTierRenderComponent {
   const details = result.details || {};
   const capabilityId = details.capabilityId;
 
@@ -547,8 +404,8 @@ function renderRouterResult(result: any, options: any, theme: any, context: any)
   updatePartialInterval(state, options, context);
   finalizeTiming(state, options, context);
 
-  const component = (context.lastComponent as CapabilityResultRenderComponent | undefined) ?? new CapabilityResultRenderComponent();
-  rebuildCapabilityRenderComponent(component, result, options, theme, state.startedAt, state.endedAt);
+  const component = (context.lastComponent as TopTierRenderComponent | undefined) ?? new TopTierRenderComponent();
+  rebuildTopTierComponent(component, result, options, theme, state.startedAt, state.endedAt);
   component.invalidate();
   return component;
 }
@@ -690,4 +547,4 @@ function isDevMode(): boolean {
 }
 
 // Export for unit testing
-export { truncateToVisualLines, keyHint, getPluginsPath, isDevMode };
+export { getPluginsPath, isDevMode };

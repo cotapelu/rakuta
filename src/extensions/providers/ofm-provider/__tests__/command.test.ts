@@ -425,7 +425,10 @@ describe('/ofm chain edit', () => {
   it('logs the interactive-required hint in headless mode (N-94 fixed)', async () => {
     // The notify helper is gated on ctx.hasUI, so the hint ALSO goes to the
     // logger — the headless session is the one that would swallow it.
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    // Cycle 38: the hint moved from info to warn (a message the user must see
+    // is warn-level; info is gated quiet by default), and it reaches STDERR,
+    // not the console echo. Both halves are pinned here.
+    const info = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const { command, ctx, notify } = await boot();
     await command('chain add Seeded | ofm-kilo/reflection-beam-free', ctx);
     ctx.hasUI = false;
@@ -433,7 +436,10 @@ describe('/ofm chain edit', () => {
     info.mockClear();
     await command('chain edit Seeded', ctx);
     expect(notify).not.toHaveBeenCalled();
-    expect(info).toHaveBeenCalledWith('[ofm-provider]', expect.stringContaining('needs an interactive session'));
+    const written = info.mock.calls.map((c) => String(c[0])).join('');
+    expect(written).toContain('[ofm-provider]');
+    expect(written).toContain('[WARN]');
+    expect(written).toContain('needs an interactive session');
     info.mockRestore();
   });
 

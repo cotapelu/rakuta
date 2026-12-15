@@ -11,7 +11,7 @@ import { basename, dirname, extname, join } from "node:path";
  *   type stripping);
  * - `vp pack`: the file is emitted as `<name>.mjs` next to where the source
  *   was, so the sibling `.mjs` has to win when the `.ts` is gone;
- * - a plain `tsc` emit (`<name>.js`) is still honoured for parity with the jf
+ * - a plain `tsc` emit (`<name>.js`) is still honoured for parity with the upstream
  *   build pipeline.
  *
  * The compiled sibling is only chosen when the source is absent, so a checked

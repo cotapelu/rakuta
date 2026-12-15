@@ -16,8 +16,30 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findPackageRoot } from "./package-root.js";
 
-/** Legacy fallback kept so a manifest that cannot be read still renders help. */
-const FALLBACK_PROGRAM_NAME = "jf";
+/**
+ * Fallback kept so a manifest that cannot be read still renders help.
+ * This package's brand is `rakuta` (Cycle 32 branding decision). The upstream
+ * `jf` spelling survives ONLY in the three compat surfaces below — each one is
+ * a contract an existing user (or an existing session file, or an existing
+ * dashboard) already depends on, so none of them may be renamed silently:
+ *
+ *   1. `jf_tags` — the persisted session entry type (`TAG_ENTRY_TYPE` in
+ *      cli/session-mutations.ts, matched by cli/session-store.ts). Renaming it
+ *      would orphan every tag in every existing session file.
+ *   2. `jf_command_*` — the Prometheus metric names emitted by
+ *      master-tool/commands/master_tool/stats.ts (6 series). Renaming them
+ *      breaks every scraper, alert rule and dashboard that queries them.
+ *   3. `jf` — the built-in prompt's `name` (`src/prompts/default-assistant
+ *      .prompt.ts`). `/prompt <name>` resolves templates by that name, so it is
+ *      the literal token a user types. Renaming is a breaking change; adding an
+ *      alias would be the non-breaking evolution (§8 add-optional-field).
+ *
+ * Everything else that used to spell the fork's name (help text, error hints,
+ * code comments, the curl temp-dir prefix) now derives from the package's own
+ * `bin` map or says `rakuta` outright. This list is the single source of truth:
+ * when a new `jf` appears in the tree, it either belongs here or it is a bug.
+ */
+const FALLBACK_PROGRAM_NAME = "rakuta";
 
 let cachedProgramName: string | undefined;
 

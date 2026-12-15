@@ -18,7 +18,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
-import { BashActionExecutor } from './bash-actions.js';
+import { BashActionExecutor } from './bash-executor.js';
 import type { BashAction } from './bash-action-types.js';
 
 // Prompts and parameters as constants
