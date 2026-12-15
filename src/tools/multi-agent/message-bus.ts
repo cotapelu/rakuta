@@ -73,12 +73,33 @@ export class MessageBus extends EventEmitter {
     };
   }
 
-  sendToParent(message: ChildToParentMessage, _childId: string): void {
+  /**
+   * Subscribe to child→parent messages. Returns an unsubscribe function, like
+   * `onChildMessage`/`onIncomingMessage`.
+   *
+   * Cycle 50: this was missing while `sendToParent` iterated the handler array
+   * it populates — so the array was ALWAYS empty and every child→parent message
+   * reached only the `parent` EventEmitter channel. The bus now has both paths,
+   * and they are covered by tests.
+   */
+  onParentMessage(handler: ChildToParentHandler): () => void {
+    this.childToParentHandlers.push(handler);
+    return () => {
+      const idx = this.childToParentHandlers.indexOf(handler);
+      if (idx >= 0) this.childToParentHandlers.splice(idx, 1);
+    };
+  }
+
+  sendToParent(message: ChildToParentMessage, childId: string): void {
     const envelope = this.createEnvelope('child', 'parent', message);
 
     for (const handler of this.childToParentHandlers) {
       handler(message, envelope);
     }
+    // Cycle 50: this emitted only `parent`, while `waitForParentMessage` listens
+    // on `child:<id>`. The two channels never met, so EVERY awaitResult timed out
+    // even when the child had already answered. The child id is the link.
+    this.emit(`child:${childId}`, envelope);
     this.emit(`parent`, envelope);
     this.emit('message', envelope);
   }

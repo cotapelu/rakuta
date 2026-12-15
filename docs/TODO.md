@@ -51,7 +51,14 @@ Every file below reached ≥95% branch once a suite existed.
 
 | # | File | Uncov br | Branch % | Note |
 |---|---|---|---|---|
-| 1 | `src/extensions/tools/todos-tool.ts` | 66 | 79.62% | the largest single file left |
+| 1 | `src/extensions/tools/todos-tool.ts` | 66 | 79.62% | the largest single file left; its schema is `{}` so guidelines ARE the contract |
+| 2 | `.../capabilities/audit/ast-detectors.ts` | 63 | 75.39% | AST detectors |
+| 3 | `.../capabilities/dependency_tree.ts` | 32 | 76.97% | dependency tree |
+| 4 | `src/extensions/capability-system/registry.ts` | 16 | 72.88% | duplicate detection |
+| 5 | `src/cli/session-store.ts` | 12 | 79.31% | session store |
+
+- [x] ~~`multi-agent/message-bus.ts` (29, **6.45% stmts**)~~ — closed Cycle 50, with a real defect found
+- [x] ~~`multi-agent/parent-tools.ts` (16, **6.45% stmts**)~~ — closed Cycle 50, 100%
 | 2 | `.../capabilities/audit/ast-detectors.ts` | 63 | 75.39% | AST detectors |
 | 3 | `.../capabilities/ast_query.ts` | 44 | 73.00% | AST query |
 | 4 | `.../capabilities/dependency_tree.ts` | 32 | 76.97% | dependency tree |
