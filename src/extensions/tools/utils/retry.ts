@@ -132,7 +132,11 @@ async function retryWithBackoff<T>(
 
 /**
  * Blocking wait for sync retry (delay between attempts).
- * Sync retry cannot use async timers; this is a bounded spin-wait.
+ *
+ * SYNC-ONLY: This is a bounded spin-wait. It must NEVER be called from an
+ * async context (inside an async function or atop a Promise chain) because it
+ * blocks the Node.js event loop for the entire delay duration. Use
+ * `waitAsyncMs` (async, timer-based) whenever the caller is async.
  */
 function waitSyncMs(delay: number): void {
   const start = Date.now();

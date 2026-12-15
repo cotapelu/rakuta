@@ -50,7 +50,6 @@ interface ParsedFile {
 
 function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
   if (!node || typeof node !== 'object') return;
-  // @ts-ignore
   node._parent = parent;
   visitor(node, parent);
   for (const key in node) {

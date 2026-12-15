@@ -118,13 +118,16 @@ export async function fetchKiloModels(signal?: AbortSignal): Promise<any[]> {
     signal: signal ?? AbortSignal.timeout(20000),
   });
   const text = await response.text();
+  // Status BEFORE parse: an error page is usually not JSON, and reporting
+  // "listing was not JSON" for a 503 throws away the only useful field. The
+  // JSON error below is still reachable — for a 200 whose body is not JSON.
+  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, 200)}`);
   let payload: any;
   try {
     payload = JSON.parse(text);
   } catch {
     throw new Error(`listing was not JSON: ${text.slice(0, 200)}`);
   }
-  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, 200)}`);
   const rows = Array.isArray(payload?.data) ? payload.data : [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return rows.map(kiloRowToModel).filter(Boolean) as any[];

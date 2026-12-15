@@ -48,12 +48,30 @@ function outer() {
     `;
     await fs.writeFile('test.ts', code);
     const ctx = { cwd: tmpDir };
-    // Parent "outer" will not match inner because inner's direct parent is BlockStatement, not the outer function.
     const result = await execute({ file: 'test.ts', query: { kind: 'function', parent: 'outer' } }, ctx as any);
     expect(result.isError).toBe(false);
     const names = result.details.matches.map(m => m.name);
-    expect(names).not.toContain('inner');
+    // CONTRACT CORRECTION (Cycle 49): this test used to assert that `inner` is
+    // NOT found under `outer`, because its DIRECT parent is a BlockStatement.
+    // That was the defect — `parent` documents the ENCLOSING container, and
+    // `getParentContainer` now climbs the ancestor chain, so a nested function
+    // IS attributed to its enclosing function.
+    expect(names).toContain('inner');
+    // `outer` itself is top-level: its container is the Program, not itself.
     expect(names).not.toContain('outer');
+  });
+
+  it('excludes a function whose enclosing container is not the requested one', async () => {
+    const code = `
+function a() { function nestedInA() {} }
+function b() { function nestedInB() {} }
+    `;
+    await fs.writeFile('test.ts', code);
+    const ctx = { cwd: tmpDir };
+    const result = await execute({ file: 'test.ts', query: { kind: 'function', parent: 'a' } }, ctx as any);
+    const names = result.details.matches.map(m => m.name);
+    expect(names).toEqual(['nestedInA']);
+    expect(names).not.toContain('nestedInB');
   });
 
   it('returns empty matches for unknown kind', async () => {

@@ -53,8 +53,7 @@ async function checkForUpdate(): Promise<string | undefined> {
         clearTimeout(connectionTimeoutId);
         if (!response.ok) return undefined;
         const data = await response.json();
-        // @ts-ignore
-        const latestVersion = data.version;
+        const latestVersion = (data as any).version;
         if (latestVersion && latestVersion !== PI_VERSION) {
             return latestVersion;
         }

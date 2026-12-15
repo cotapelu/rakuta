@@ -382,3 +382,135 @@ export { x };
     await unlink(file);
   });
 });
+
+// ============================================================
+// Cycle 48: the user-facing summary and the export-kind matrix
+//
+// No test had ever asserted the SUMMARY — the text the agent actually reads —
+// nor `detectLanguage`, so the whole output path of this capability was
+// unverified. The assertions below were written against a probe of the real
+// output (Cycle 34 lesson: measure the composition before writing the number).
+// ============================================================
+describe("codebase.analyze_ast — the summary the caller reads", () => {
+  const rich = [
+    "import def from 'mod-a';",
+    "import * as ns from 'mod-b';",
+    "import { a, b as c } from 'mod-c';",
+    "import type { T } from 'mod-d';",
+    "export interface Iface { x: number }",
+    "export type Alias = string;",
+    "export enum E { A }",
+    "export const K = 1;",
+    "export let L = 2;",
+    "export function fn() {}",
+    "export class Cls {}",
+    "export { a, b as bb };",
+    "export default function named() {}",
+  ].join("\n");
+
+  async function analyze(code: string, file = "sample.ts") {
+    const file_path = await writeTempFile(code, file.split(".").pop());
+    const result = await analyzeAstModule.execute(
+      { file: path.basename(file_path) },
+      { cwd: path.dirname(file_path) } as TestContext,
+    );
+    await unlink(file_path);
+    return result;
+  }
+
+  it("renders the file header, line count and language", async () => {
+    const result = await analyze("const a = 1;");
+
+    expect(result.content[0].text).toContain("📄 File:");
+    expect(result.content[0].text).toContain("📏 Lines: 1");
+    expect(result.content[0].text).toContain("🔤 Language: ts");
+  });
+
+  it("renders each import form with its clause", async () => {
+    const result = await analyze(rich);
+
+    expect(result.content[0].text).toContain('📥 Imports (4):');
+    expect(result.content[0].text).toContain('1. def from "mod-a"');
+    expect(result.content[0].text).toContain('2. * as ns from "mod-b"');
+    expect(result.content[0].text).toContain('3. from "mod-c"');
+    expect(result.content[0].text).toContain('4. from "mod-d"');
+  });
+
+  it("marks a type-only import in the details", async () => {
+    const result = await analyze(rich);
+
+    const typeImport = result.details.imports.find((i: any) => i.moduleSpecifier === "mod-d");
+    expect(typeImport.typeOnly).toBe(true);
+    expect(typeImport.namedImports).toEqual(["T"]);
+  });
+
+  it("renders the export list, including an aliased re-export", async () => {
+    const result = await analyze(rich);
+
+    expect(result.content[0].text).toContain("📤 Exports (9):");
+    expect(result.content[0].text).toContain("1. named Iface");
+    expect(result.content[0].text).toContain("8. named bb as b");
+    expect(result.content[0].text).toContain("9. default named");
+    expect(result.details.exports.find((e: any) => e.name === "bb").aliases).toEqual(["b"]);
+  });
+
+  it("renders the symbol list with each kind and its line", async () => {
+    const result = await analyze(rich);
+
+    expect(result.content[0].text).toContain("🔧 Symbols (8):");
+    expect(result.content[0].text).toContain("1. interface Iface (line 5)");
+    expect(result.content[0].text).toContain("3. enum E (line 7)");
+    expect(result.content[0].text).toContain("7. class Cls (line 11)");
+  });
+
+  it("lists an exported const ONCE, with its precise kind (was twice: variable + const)", async () => {
+    const result = await analyze(rich);
+
+    const k = result.details.symbols.filter((s: any) => s.name === "K");
+    expect(k).toHaveLength(1);
+    expect(k[0].kind).toBe("const");
+    // Same for let: the generic 'variable' twin is gone.
+    expect(result.details.symbols.filter((s: any) => s.name === "L")).toHaveLength(1);
+  });
+
+  it("counts the exported symbols once each in the summary header", async () => {
+    const result = await analyze("export const a = 1;\nexport const b = 2;\nexport function f() {}");
+
+    // 3 declarations, not 5 (the two extra 'variable' twins).
+    expect(result.details.symbols).toHaveLength(3);
+    expect(result.content[0].text).toContain("🔧 Symbols (3):");
+  });
+
+  it("detects the language from the extension", async () => {
+    for (const [file, language] of [
+      ["a.ts", "ts"],
+      ["a.tsx", "tsx"],
+      ["a.js", "js"],
+      ["a.jsx", "jsx"],
+      ["a.txt", "unknown"],
+      ["noextension", "unknown"],
+    ] as const) {
+      const result = await analyze("const x = 1;", file);
+      expect(result.details.language).toBe(language);
+    }
+  });
+
+  it("records the import name of an alias, not only the local binding (documented as-is)", async () => {
+    const result = await analyze(rich);
+
+    // `b as c` is recorded as the LOCAL name, so the imported name `b` is not in
+    // the details. Pinned deliberately: whether `namedImports` should hold the
+    // imported names, the local names, or both is a contract decision — it is
+    // tracked in docs/TODO.md, not changed here.
+    const modC = result.details.imports.find((i: any) => i.moduleSpecifier === "mod-c");
+    expect(modC.namedImports).toEqual(["a", "c"]);
+  });
+
+  it("still reports a non-exported const exactly once", async () => {
+    const result = await analyze("const hidden = 1;");
+
+    expect(result.details.symbols).toEqual([
+      { name: "hidden", kind: "const", line: 1, column: 6 },
+    ]);
+  });
+});

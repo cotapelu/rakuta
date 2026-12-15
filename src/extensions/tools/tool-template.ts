@@ -200,8 +200,7 @@ async function executeCommand(
 
   return {
     content: [{ type: "text", text: result.stdout }],
-    // @ts-ignore
-    details: result,
+    details: result as any,
     isError: false
   } as const;
 }

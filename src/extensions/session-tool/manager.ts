@@ -105,6 +105,9 @@ export class MultiSessionManager {
         throw new Error(`Already active on session: ${sessionId}`);
       }
       const targetMeta = this.requireMetadata(sessionId);
+      // Capture the previous active BEFORE setActive moves it: the old rollback
+      // read getActive() inside the catch, i.e. the failed target itself.
+      const previousActiveId = this.registry.getActive()?.id ?? this.rootSessionId;
       const succeeded = this.registry.setActive(sessionId);
       if (!succeeded) {
         throw new Error(`Failed to activate session: ${sessionId}`);
@@ -114,7 +117,7 @@ export class MultiSessionManager {
         logger.debug(`Switched to session: ${sessionId} (${targetMeta.filePath})`);
         await this.persistRegistry();
       } catch (err) {
-        this.registry.setActive(this.registry.getActive()?.id ?? this.rootSessionId!);
+        if (previousActiveId) this.registry.setActive(previousActiveId);
         throw err;
       }
     });

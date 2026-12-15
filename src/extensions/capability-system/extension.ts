@@ -113,8 +113,7 @@ function formatPluginInventory(stats: any, plugins: any[]): string {
 /** Show a scrollable text page that closes on escape or ctrl+c. */
 function showTextPage(ctx: any, text: string): void {
   ctx.ui.custom((tui: any, theme: any, kb: any, done: any) => {
-    const comp = new Text(text);
-    // @ts-ignore
+    const comp = new Text(text) as { handleInput?: (data: string) => void };
     comp.handleInput = (data: string) => {
       if (data === 'escape' || data === 'ctrl+c') done(undefined);
     };

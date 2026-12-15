@@ -9,8 +9,7 @@ import * as skillsDir from "./skill-reader/skills-dir.js";
 // ============================================================================
 
 const commands: Record<string, () => Promise<any>> = {
-  // @ts-ignore
-  read_skill: () => import('./skill-reader/read-skill.js'),
+  read_skill: () => import('./skill-reader/read-skill.js') as Promise<any>,
 };
 
 // ============================================================================

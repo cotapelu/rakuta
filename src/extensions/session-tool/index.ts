@@ -42,6 +42,14 @@ export function createSessionTool(): ToolDefinition {
 // Extension wrapper
 export default function sessionToolExtension(api: ExtensionAPI) {
   api.on("session_start", async (_event: unknown, _ctx: unknown) => {
-    api.registerTool(createSessionTool());
+    // The handler is async, so a throw here would surface as an UNHANDLED
+    // REJECTION and the session tool would silently never be registered — the
+    // failure would have no caller to report it to. Catch it and log at error
+    // level (visible at the default `warn` gate) instead.
+    try {
+      api.registerTool(createSessionTool());
+    } catch (error) {
+      logger.error("Failed to register the session tool", { error: String(error) });
+    }
   });
 }

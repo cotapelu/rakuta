@@ -213,6 +213,12 @@ Mock external deps; test pure logic only; tests <100ms; deterministic. Include: 
 
 ---
 
+## REPO RULES LEARNED (2026-12-15, Cycle 43 — hai dòng, giữ nguyên ngắn)
+1. **"Comment-only" edit vẫn phải chạy test scoped của file đó.** Một bản patch xoá `@ts-ignore` đã ăn luôn `await` kế bên → mọi sub-tool call trả về "no content, no error" (thành công giả cho một read thất bại). Diff từng ký tự trước khi gọi là comment-only.
+2. **Đọc coverage THEO FILE, không theo aggregate.** Gate 80% xanh trong khi 26/209 file <50% branch và cả subsystem `session-tool` (0%) đang chạy production. Entry queue phải mang số đo + lệnh acceptance; `docs/TODO.md` là queue hiện hành.
+
+---
+
 ## TEMPLATE
 ```
 Expert engineer. Production code:

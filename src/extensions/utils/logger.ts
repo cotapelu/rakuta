@@ -142,20 +142,16 @@ function writePrettyLogLine(
 }
 
 function write(level: LogLevel, tag: string | undefined, args: unknown[]): void {
-  // One channel, one gate: every level is written to STDERR and gated by
-  // PI_LOG_LEVEL (default `warn`, so failures are always visible).
+  // One channel, one gate: every level goes to STDERR, gated by PI_LOG_LEVEL
+  // (default `warn`, so failures are always visible). A message that must
+  // ALWAYS reach the user is `warn`/`error` — exactly what the default surfaces.
   //
-  // Cycle 38: this function used to ALSO echo through `console.debug/info/
-  // warn/error`, ungated. In Node those two first channels write to STDOUT, so
-  // every info/debug diagnostic from any extension polluted machine-readable
-  // stdout — the unit tests could not see it because vitest replaces the global
-  // console, so the spy on process.stdout never fired. The CLI contract gate
-  // (`--mode json` emits parseable JSON only) caught it instead.
-  //
-  // A message that must ALWAYS reach the user is `warn` (or `error`), which is
-  // exactly what the default level surfaces; see the headless `/ofm chain
-  // edit` hint, which moved from info to warn for that reason.
+  // Cycle 38: this function also echoed through `console.debug/info/...`, which
+  // in Node writes to STDOUT and polluted `--mode json`; the CLI contract gate
+  // caught it (see docs/AGENT_PROFILE.md). Cycle 47: the JSON branch also
+  // ignored the gate entirely, so `PI_LOG_LEVEL=off` was not off.
   const gated = isEnabled(level);
+  if (!gated) return;
   if (isJsonFormat()) {
     writeJsonLogLine(level, tag, args);
     return;

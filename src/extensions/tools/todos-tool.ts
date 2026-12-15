@@ -288,8 +288,7 @@ export function normalizeParams(params: unknown): any {
   const normalized = params as Record<string, unknown>;
   parseAddPhase(normalized);
   parseStringOps(normalized, ["add_task", "update", "remove_task", "delete"]);
-  // @ts-ignore
-  return normalized;
+  return normalized as any;
 }
 
 // ============================================================================
@@ -527,7 +526,6 @@ export function applyOp(
   params: any
 ): { phases: TodoPhase[]; nextTaskId: number; nextPhaseId: number; errors: string[] } {
   const file: TodoFile = { phases, nextTaskId, nextPhaseId };
-  // @ts-ignore
   const { file: updated, errors } = applySingleOp(file, params);
   return {
     phases: updated.phases,

@@ -32,7 +32,6 @@ interface Match {
 // --- AST walking utility with parent pointer ---
 function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
   if (!node || typeof node !== 'object') return;
-  // @ts-ignore
   node._parent = parent;
   visitor(node, parent);
   for (const key in node) {
@@ -216,11 +215,35 @@ function getMatchInfo(node: any, kind: string): { name?: string; kind: string } 
 }
 
 // --- Parent container resolution ---
-function getParentContainer(node: any, directParent: any): any {
-  if (node.type === 'MethodDefinition' && directParent?.type === 'ClassBody') {
-    return directParent._parent; // climb to ClassDeclaration
+/** A container the parent filter can attribute a match to (a class or a NAMED function). */
+function isAttributableContainer(container: any): boolean {
+  const type = container?.type;
+  if (type === 'ClassDeclaration' || type === 'ClassExpression') return true;
+  if (
+    type === 'FunctionDeclaration' ||
+    type === 'FunctionExpression' ||
+    type === 'ArrowFunctionExpression'
+  ) {
+    return Boolean(container.id?.name);
   }
-  return directParent;
+  return false;
+}
+
+/**
+ * The nearest enclosing class or named function, or the direct parent when the
+ * node is not nested inside one.
+ *
+ * The old code climbed only when the NODE itself was a MethodDefinition — a node
+ * type no query kind matches — so a call or a local variable inside a method
+ * sat under an ExpressionStatement/BlockStatement and was never attributed to
+ * its class. Climbing the ancestor chain fixes `call` and `symbol` alike.
+ */
+function getParentContainer(_node: any, directParent: any): any {
+  let container = directParent;
+  while (container && !isAttributableContainer(container)) {
+    container = container._parent;
+  }
+  return container ?? directParent;
 }
 
 function parentMatches(container: any, parentName: string): boolean {
@@ -247,12 +270,24 @@ function toMatch(node: any, nodeKind: string, nodeName: string | undefined, cont
 }
 
 /** Record one node when it survives the query's filters. */
+/**
+ * A method is reported by its `MethodDefinition`; its `FunctionExpression` is
+ * the same function one node deeper, and `handleFunction` matches both. Skipping
+ * the inner expression keeps one row per method (it would otherwise appear twice
+ * once the parent filter attributes it to the class).
+ */
+function isMethodBodyExpression(node: any, directParent: any): boolean {
+  return node.type === 'FunctionExpression' && directParent?.type === 'MethodDefinition';
+}
+
 function recordMatch(
   node: any,
   query: { kind: string; name?: string; parent?: string },
   directParent: any,
   matches: Match[],
 ): void {
+  if (isMethodBodyExpression(node, directParent)) return;
+
   const matchInfo = getMatchInfo(node, query.kind);
   if (!matchInfo) return;
 

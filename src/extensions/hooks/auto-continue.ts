@@ -16,56 +16,26 @@
 
 import { createLogger } from "../utils/logger.js";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import * as path from "node:path";
-import { existsSync, readFileSync } from "node:fs";
 import { AutoContinueController } from "./auto-continue-controller.js";
-
-const DEFAULT_IDLE_MESSAGE = "Continue next task in docs/TODO.md, remember update done and git commit.";
-const REMINDER_FILE = "AUTO-CONTINUE.md";
+import { resolveIdleMessage } from "./auto-continue-reminder.js";
 
 // Create logger for this hook
 const logger = createLogger('AutoContinue');
 
-function findProjectRoot(startPath: string): string {
-	let current = startPath;
-	const root = path.parse(current).root;
-	while (current && current !== root) {
-		if (
-			existsSync(path.join(current, "package.json")) ||
-			existsSync(path.join(current, ".git")) ||
-			existsSync(path.join(current, "pi.config.json"))
-		) {
-			return current;
-		}
-		const parent = path.dirname(current);
-		if (parent === current) break;
-		current = parent;
-	}
-	return startPath;
-}
-
-function loadReminderMessage(): string {
-	try {
-		const projectRoot = findProjectRoot(process.cwd());
-		const filePath = path.join(projectRoot, REMINDER_FILE);
-		if (existsSync(filePath)) {
-			const content = readFileSync(filePath, "utf-8");
-			const trimmed = content.trim();
-			if (trimmed) {
-				// stderr, level-gated: `logger.log` is the stdout channel reserved for
-				// user-facing output, and a startup diagnostic there pollutes --mode json.
-				logger.info(`[AutoContinue] Loaded reminder from ${filePath}`);
-				return trimmed;
-			}
-		}
-	} catch (error) {
-		logger.error("[AutoContinue] Failed to load reminder file", { error });
-	}
-	logger.info("[AutoContinue] Using default message");
-	return DEFAULT_IDLE_MESSAGE;
-}
-
-const IDLE_MESSAGE = loadReminderMessage();
+/**
+ * Reminder discovery (project-root walk → AUTO-CONTINUE.md read → default
+ * fallback, never throwing) lives in `auto-continue-reminder.ts`, which is
+ * unit-tested in isolation.
+ *
+ * Before Cycle 43 this file carried a second copy of that discovery inline and
+ * the copy was the one actually running: the extracted module was imported by
+ * nothing but its own suite, so a fix there could never reach the shipped hook
+ * (§4.4 — the Cycle 32/36/41 duplicate pattern). One implementation, wired here.
+ *
+ * Both copies resolved identically (same project markers, same trim, same
+ * fallback, both never throw), so the observable message is unchanged.
+ */
+const IDLE_MESSAGE = resolveIdleMessage(process.cwd());
 
 /**
  * Build the controller with this module's reminder message injected: the

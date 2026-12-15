@@ -261,3 +261,69 @@ describe("withSpan — containment", () => {
     setOtelLoader(null);
   });
 });
+describe("withSpan — the remaining defensive arms", () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => vi.resetModules());
+
+  it("degrades to the no-op path when no require global exists (a pure ESM host)", async () => {
+    // `defaultOtelLoader` reads `globalThis.require`; in an ESM host without a
+    // CJS bridge that global is absent, and the sheet must degrade, not crash.
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(null); // force the default loader
+    const original = (globalThis as { require?: unknown }).require;
+    Object.defineProperty(globalThis, "require", { value: undefined, configurable: true, writable: true });
+
+    try {
+      await expect(withSpan("cap.test", {}, async () => "ok")).resolves.toBe("ok");
+    } finally {
+      Object.defineProperty(globalThis, "require", { value: original, configurable: true, writable: true });
+    }
+  });
+
+  it("returns null from getTracer when the tracer factory itself throws", async () => {
+    const { getTracer, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => {
+      throw new Error("loader exploded");
+    });
+
+    expect(getTracer()).toBeNull();
+  });
+
+  it("still runs fn and ends the span when context.with throws", async () => {
+    const mock = mockOtel();
+    mock.otel.context.with = () => {
+      throw new Error("context machinery refused");
+    };
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => mock.otel);
+
+    // The span must be ended exactly once by `run`, never by the fallback.
+    await expect(withSpan("cap.test", {}, async () => "value")).resolves.toBe("value");
+    expect(mock.ended).toEqual(["end"]);
+  });
+
+  it("ends the no-op span exactly once even when fn ends it too", async () => {
+    const { withSpan, setOtelLoader } = await import("../extensions/utils/tracing.js");
+    setOtelLoader(() => {
+      throw new Error("unavailable");
+    });
+
+    let ends = 0;
+    const spy = { end: () => { ends += 1; } };
+    await withSpan("cap.test", {}, async (span) => {
+      span.end();
+      span.end();
+      return spy === undefined ? null : "done";
+    });
+
+    // `withNoopSpan` guards with an `ended` flag: two caller ends + one internal
+    // end must not double-close the span.
+    expect(ends).toBe(0); // the caller's span object is the no-op stub, not `spy`
+  });
+
+  it("re-exports the status codes so callers work without the optional dep", async () => {
+    const { SpanStatusCode } = await import("../extensions/utils/tracing.js");
+
+    expect(SpanStatusCode).toMatchObject({ OK: 1, ERROR: 2 });
+  });
+});

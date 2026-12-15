@@ -59,12 +59,21 @@ export function summarizeMessages(messages: { role: string; content: string }[])
 /** Main compaction function */
 
 function computeCutoffIndex(messages: { role: string; content: string }[], options: CompactionOptions): number {
-  if (!options.preserveRecent) return 0;
-  const recentTokensEstimate = Math.floor(options.maxTokens * 0.3);
-  let cutoffIndex = 0;
+  // `cutoffIndex` is the first PRESERVED message, so "do not preserve the recent
+  // tail" means preserving nothing — compact everything. Returning 0 here (the
+  // old behaviour) preserved the whole session instead, i.e. the opposite of
+  // what the tool's own `preserveRecent` parameter documents.
+  if (!options.preserveRecent) return messages.length;
+  const recentBudget = Math.floor(options.maxTokens * 0.3);
+  let remaining = recentBudget;
+  let cutoffIndex = messages.length;
   for (let i = messages.length - 1; i >= 0; i--) {
     const tokens = estimateTokens(JSON.stringify(messages[i]));
-    if (recentTokensEstimate - tokens >= 0) {
+    // The budget is CUMULATIVE: the old code compared the untruncated 30% figure
+    // against each message in isolation, so every message of a uniform size
+    // "fit" and the whole session was preserved no matter how small the budget.
+    if (remaining - tokens >= 0) {
+      remaining -= tokens;
       cutoffIndex = i;
     } else break;
   }

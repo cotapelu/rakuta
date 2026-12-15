@@ -98,7 +98,6 @@ async function handleHttpSubtool(tool: any, toolCallId: string, args: any, signa
     return { isError: true, content: [{ type: "text", text: error.message }], details: undefined };
   }
   const command = `curl ${buildLoaderCurlArgs(request).map((a) => JSON.stringify(a)).join(" ")}`;
-  // @ts-ignore
   const result: any = await tool.execute(toolCallId, { command }, signal, onUpdate, ctx);
   return {
     isError: result?.isError ?? false,
@@ -107,7 +106,9 @@ async function handleHttpSubtool(tool: any, toolCallId: string, args: any, signa
   };
 }
 async function handleGenericSubtool(tool: any, toolCallId: string, args: any, signal?: AbortSignal, onUpdate?: any, ctx?: any): Promise<any> {
-  // @ts-ignore
+  // `await` is load-bearing: without it `result` is a Promise, so `result.content`/
+  // `result.isError` are always undefined and every generic sub-tool call would be
+  // normalised to "no content, no error" (a silent success for a failed read).
   const result: any = await tool.execute(toolCallId, args, signal, onUpdate, ctx);
   return {
     isError: result?.isError ?? false,
@@ -191,8 +192,7 @@ export function createSubLoaderToolDefinition(): ToolDefinition {
       },
       required: ["subtool", "args"],
     },
-    // @ts-ignore
-    execute: executeSubtool,
+    execute: executeSubtool as any,
   };
 }
 

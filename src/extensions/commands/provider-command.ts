@@ -16,7 +16,6 @@ function buildProviderMap(models: any[]): Map<string, { name: string; baseUrl?: 
   for (const m of models) {
     const provider = m.provider;
     if (!map.has(provider)) {
-      // @ts-ignore
       map.set(provider, { name: provider, baseUrl: m.providerBaseUrl, models: [] });
     }
     map.get(provider)!.models.push(m.id);

@@ -94,8 +94,13 @@ function buildCleanupResult(
       operation: 'cleanup',
       dryRun: isDryRun,
       filesConsidered,
-      filesAffected: isDryRun ? filesAffected : filesAffected,
-      deletedFiles: isDryRun ? deletedFiles : deletedFiles,
+      // Both ternary arms of `filesAffected`/`deletedFiles` used to be the same
+      // expression (Cycle 43): two branches that could never differ, i.e. two
+      // uncovered branches and no decision to defend. The dry-run/complete
+      // distinction that IS observable lives in `verb`/`emoji` above and in the
+      // `filesToDelete`/`filesDeleted` key below.
+      filesAffected,
+      deletedFiles,
       ...(isDryRun ? { filesToDelete: filesAffected } : { filesDeleted: filesAffected }),
     },
   };

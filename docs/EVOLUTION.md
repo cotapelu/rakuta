@@ -957,3 +957,84 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
 - **Real defects fixed**: (1) the untested primitive, found by 13/13 surviving mutants; (2) a duplicated magic constant (`armTimeout(30000)` vs `LOCK_TIMEOUT_MS`, §4.3) exposed as the last survivor; (3) my own mis-paired mutation target and two stale cost claims in config, all corrected with measurements
 - **Debt retired**: 13 undefended decisions in production code; 1 duplicated constant; 1 wrong test pairing
 - **Next candidates**: a THIRD Mutex implementation exists (`master-tool/utils/mutex.ts`, with `tryLock`) and both are in production — §4.4 consolidation is a real finding, deliberately deferred per §14 (surgical) and tracked; the `jf` prompt-token product decision (asked four times) remains the only non-engineering item
+
+---
+
+## Cycle 42 (2026-12-15) — Mutex consolidation shipped (record written in Cycle 43)
+
+- **Status**: ✅ completed in commit 6d71eb8; **re-verified green** in Cycle 43's full 27-gate run (EXIT=0)
+- **Change**: the second `Mutex` implementation (`master-tool/utils/mutex.ts`, 49 lines, no timeout, no recovery) became a compat re-export of the shared one (`utils/mutex.ts`), which gained `tryLock` — the only API the discarded copy had. One primitive, one decision to defend
+- **Debt retired**: a production concurrency primitive with two implementations and two timeout behaviours; the shared one now carries the recovery the discarded one never had
+- **Record gap (corrected in Cycle 43)**: the authoring commit wrote no metrics/profile/evolution entry for this change — the three files below were updated one cycle late, by measurement
+
+---
+
+## Cycle 43 (2026-12-15) — v5.0 directive: repair a red gate, then sweep the whole pipeline
+
+- **Directive**: user directive "production-app-engineering" (master command v5.0). With the P0/P1/P2/P3 queues empty, the cycle ran the **full 27-gate pipeline** — the honest way to verify accumulated state, same as Cycles 38 and 40
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **3835/3835** (284 files, +54) · coverage **89.47 / 83.10 / 90.35 / 90.77** (was 87.76 / 81.43 / 88.44 / 89.35) · files below 50% branch **26 → 17** · mutation 55/55 killed · architecture 0 errors / 0 warnings · artifact 60/60 · `npm run check` 0 errors in 307 files
+- **Trajectory change**: the coverage gap is now tracked **per file** (17 files <50% branch, listed with measured numbers in `docs/TODO.md`) instead of by the aggregate the gate measures. The session-tool subsystem — the tool surface the agent itself calls — went from 23.94% stmts to a defended dispatch path (`router.ts` 0% → 8 tests) and 7 operation files 0% → 100%
+- **Real defects fixed**:
+  1. **P0 silent-success regression**: `handleGenericSubtool` dropped `await tool.execute(...)` → every generic sub-tool call reported "no content, no error". Root-caused against HEAD and a diff-wide grep; the fix is one token plus a comment naming the failure mode
+  2. **§4.4 duplicate**: the auto-continue hook ran its own copy of the reminder discovery while the tested module was dead in production — fourth occurrence of this class in the repo (skill-reader/goal, auto-continue state machine, mutex, reminder)
+  3. **Two dead branches** in `buildCleanupResult` (identical ternary arms)
+  4. **Dangling instruction**: the loop's own default message pointed at `docs/TODO.md`, which did not exist
+- **Debt retired**: 2-test red gate; 1 duplicated discovery implementation; 8 files at 0% coverage; 2 never-differing branches; 1 dangling production path reference; the Cycle 42 record gap
+- **Next candidates**: the remaining coverage queue in `docs/TODO.md` (P1: `session-tool/manager.ts` 0%, `session-tool/index.ts` 11.76%, `project-profile/*` 0-37%, `commands/*` 0%, `kilo-provider.ts` 3.63%, `cli/dependencies.ts` 11.76%); the dependency-drift batch (8 packages, `npm outdated`); the `jf` product decision (asked four times, still the only non-engineering item)
+- **Standing rule added**: "comment-only" edits get a scoped test run of the touched file before being called done — this cycle's P0 was hidden inside one
+
+---
+
+## Cycle 44 (2026-12-15) — Coverage queue burn-down: 17 → 9 files below 50% branch
+
+- **Directive**: v5.0 re-issued with the queue non-empty → the loop continues on `docs/TODO.md` P1 in listed order (coverage deep dive is the top actionable band once CRITICAL/HIGH/SECURITY/PERFORMANCE are clean)
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **3927/3927** (291 files, +92) · coverage **91.41 / 84.88 / 91.66 / 92.82** (was 89.47 / 83.10 / 90.35 / 90.77) · **files below 50% branch 17 → 9** · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 307 files
+- **Trajectory change**: the project-profile detector — the module that decides which quality gates apply to this very repo — went from 6 files at 0–58% branch to **93.75–100%**, so the thresholds in `docs/PROJECT_PROFILE.md` are now defensible by test rather than by reading the source. The session-tool entry point (`index.ts`, the singleton every session operation resolves through) went 11.76% → 87.5% branch
+- **Real defects fixed**: (1) **unhandled rejection in the `session_start` handler** — a registration failure left the session tool silently absent; (2) three wrong expectations of mine corrected against measured behaviour (zero counters → `small`; `firebase` → cloud not serverless; `parseYaml` lowercases values not keys) — each pinned as a contract, none "fixed" in the product where no change was required
+- **Debt retired**: 89 uncovered branches in `project-profile`; the session-tool singleton, bus-path builder and two slash commands from 0%; 8 files above the 50%-branch line
+- **Standing rule added**: mock paths in `__tests__/` are relative to the TEST file; and every async `api.on(...)` handler guards its body (the two rules that produced this cycle's only product change)
+- **Next candidates** (`docs/TODO.md`, measured): `session-tool/manager.ts` **0%** (360 lines — the last 0% file of consequence), `kilo-provider.ts` 3.63%, `cli/dependencies.ts` 11.76%, `piclaw-header.ts` 22.72%, `compaction/algorithm.ts` 31.81%, `session-tool/utils.ts` 39.13%, `session-tool/registry.ts` 43.15%, `session-tool/operations/list.ts` 58.33%; the `parseYaml` key-case behaviour decision (product, not engineering); the dependency-drift batch
+
+---
+
+## Cycle 45 (2026-12-15) — `manager.ts` 0% → 84.94% branch, and the switch-rollback defect it hid
+
+- **Directive**: v5.0 re-issued with the queue non-empty → `docs/TODO.md` P1 head (`session-tool/manager.ts`, the last file of consequence at zero coverage)
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **3976/3976** (292 files, +49) · coverage **93.13 / 86.55 / 93.65 / 94.70** (was 91.41 / 84.88 / 91.66 / 92.82) · **files below 50% branch 9 → 6** · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 307 files
+- **Trajectory change**: the session manager — the coordinator every session operation funnels through — moved from zero coverage to 84.94% branch with the real registry and the real mutex behind it. The invariant "registry.active === the runtime's current session" is now defended by a test, which is how the rollback defect was found
+- **Real defects fixed**: (1) **`switchTo` restored the failed target on rollback** because its catch re-read the value `setActive` had already overwritten — the registry then claimed a session the runtime never entered (probe-verified, fixed by capturing the pre-state); (2) the same-millisecond `createdAt` tie-break that makes "most recent first" an artefact — documented, not "fixed", because choosing a deterministic secondary key is a behaviour decision
+- **Debt retired**: 360 lines of 0% production code; the `registry.ts` residue (43.15% → 83.15%) pulled up by the same suite; one silent state-divergence class
+- **Correction of my own assumptions (3)**, all corrected against measured behaviour rather than by editing the product: the child-active invariant, the chain-vs-siblings semantics of consecutive `createChild`, and the ordering tie-break. Each is now pinned by a test so the next reader inherits the fact instead of re-deriving it
+- **Product decisions opened (not guessed)**: whether `clearAll()` should also drop the root (it currently cannot, by design of `dispose`'s root guard) — pinned and queued
+- **Next candidates** (`docs/TODO.md`, measured): `kilo-provider.ts` 3.63% · `cli/dependencies.ts` 11.76% · `piclaw-header.ts` 22.72% · `ofm-provider-provider.ts` 25% · `compaction/algorithm.ts` 31.81% · `session-tool/utils.ts` 39.13%; the ordering tie-break; the `clearAll` semantics; the `parseYaml` key case; the dependency-drift batch; the `jf` decision
+- **Standing rule added**: run `npm run quality-budget` (2s) after any edit to a measured file — a comment alone can trip the ratchet 4 minutes into a full pipeline run
+
+---
+
+## Cycle 46 (2026-12-15) — The per-file coverage queue closes: 0 files below 50% branch
+
+- **Directive**: v5.0 re-issued with the queue non-empty → worked `docs/TODO.md` P1 to exhaustion (the directive's stop condition #4)
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **4071/4071** (298 files, +95) · coverage **94.30 / 88.18 / 94.56 / 95.88** (was 93.13 / 86.55 / 93.65 / 94.70) · **files below 50% branch: 3 → 0** (26 at Cycle 43's start) · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 307 files
+- **Trajectory change**: the coverage gap is no longer a *class* of file (a whole subsystem at 0%) but individual functions — the worst remaining are `tracing.ts` 64.28%, `lifecycle.ts` 66.66%, `git-command.ts` 50%, `multi-agent/router.ts` 50%, `program-name.ts` 55.55%, `session-tool/operations/list.ts` 58.33%. That is the shift from "untested subsystem" to "residual function", which is the end of the P1 band
+- **Real defects fixed (5)**:
+  1. **`preserveRecent: false` compacted nothing** (the flag's documented meaning and the code's meaning were inverted) — `compaction/algorithm.ts`
+  2. **The 30% recent-message budget was compared per message, never spent** — same function; monotonicity now pinned by a test
+  3. **A 503 answered with "listing was not JSON"** — the status check ran after the body parse in `kilo-provider.ts`
+  4. **A roster mock that captured a value instead of a binding** — silently emptied `registerKiloProvider`'s roster in tests (fixed with a live getter)
+  5. **A mock path relative to the wrong directory** — third occurrence; now a standing rule in AGENTS.md
+- **Debt retired**: 95 uncovered branches across 6 files; one dead import in an existing test (`resolveSessionFile`, never exported); the entire `<50% branch` list
+- **Standing rules added** (AGENTS.md): (a) mock paths are relative to the TEST file — from `__tests__/` every sibling is `../x.js`; (b) a hoisted mock whose subject is read lazily MUST be a getter; (c) every boolean parameter gets both branches asserted as DIFFERENT; (d) in a fetch helper, check `response.ok` before parsing the body
+- **Next candidates**: the residual per-function list above; then the open product decisions in `docs/TODO.md` — `clearAll()` semantics, the `createdAt` tie-break, the `parseYaml` key case, the dependency-drift batch (8 packages), and the `jf` branding decision (asked four times, the only non-engineering item)
+
+---
+
+## Cycle 47 (2026-12-15) — The observability core: `off` was not off on the JSON channel
+
+- **Directive**: v5.0 re-issued with the queue non-empty → next items by absolute uncovered-branch count (the loggers were the highest-value remaining gap: every diagnostic in the product depends on them)
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **4122/4122** (300 files, +51) · coverage **94.42 / 88.50 / 94.59 / 95.90** (was 94.30 / 88.18 / 94.56 / 95.88) · `src/logger.ts` 76.92% → 92.30% branch · `extensions/utils/logger.ts` 75% → 91.37% · `tracing.ts` 64.28% → 75% · `operations/list.ts` 58.33% → 66.66% · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 307 files
+- **Trajectory change**: the JSON `meta` rendering — the path that decides whether an `Error` reaches an operator as fields or as `{}` — is now pinned for every value class (function, symbol, bigint, errno code, cause, circular). The two loggers are now held to ONE shared contract by one suite, so a future divergence fails a test instead of shipping
+- **Real defects fixed**: (1) **the extension logger's JSON path ignored `PI_LOG_LEVEL` entirely** — `off` did not silence the machine-readable channel, contradicting the module's own documented contract; (2) the same suite exposed that the two logger copies disagreed about the gate, which each file's own suite had been green through
+- **Debt retired**: 36 uncovered branches in the observability core; 10 in the tracing shim's defensive arms; 10 in the session-list operation; one self-inflicted ratchet hit (4th) fixed by compressing archaeology out of a measured function
+- **Standing rules added** (AGENTS.md): (a) run `npm run quality-budget` (2s) after ANY edit to a measured file — four occurrences of a comment tripping the ratchet; (b) ONE shared suite over duplicated modules (`describe.each`), because per-file suites are green while copies diverge
+- **Next candidates** (measured, `docs/TODO.md`): `todos-tool.ts` 66 uncovered · `ast-detectors.ts` 63 · `ast_query.ts` 44 · `dependency_tree.ts` 32 · `analyze_ast.ts` 26 · `capability-system/registry.ts` 16 · `cli/session-store.ts` 12 — the codebase-analysis plugin cluster is the largest remaining band, and it powers the very tools the agent runs
+- **Product decisions still open** (not engineering): `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the dependency-drift batch · the `jf` branding decision

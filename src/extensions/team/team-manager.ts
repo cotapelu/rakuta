@@ -535,15 +535,24 @@ export class AgentTeam implements AgentTeamRuntime {
 
   /**
    * Waits in a loop until all tasks are completed.
-   * Polls team status every 100ms.
+   * Polls team status every 100ms. Aborts after WAIT_FOR_COMPLETION_TIMEOUT_MS
+   * to avoid an infinite loop if tasks can never finish (zombie agents, etc.).
    */
+  private static readonly WAIT_FOR_COMPLETION_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+
   async waitForCompletion(): Promise<void> {
+    const startTime = Date.now();
     while (true) {
       const summary = await this.getTeamStatus();
       if (summary.completedTasks === summary.totalTasks && summary.totalTasks > 0) {
         return;
       }
-       
+      if (Date.now() - startTime > AgentTeam.WAIT_FOR_COMPLETION_TIMEOUT_MS) {
+        throw new Error(
+          `waitForCompletion timed out after ${AgentTeam.WAIT_FOR_COMPLETION_TIMEOUT_MS}ms: ` +
+          `${summary.completedTasks}/${summary.totalTasks} tasks completed`
+        );
+      }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
   }

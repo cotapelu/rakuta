@@ -43,16 +43,14 @@ interface TeamStatus {
 }
 
 function getState(ctx: ExtensionContext): TeamWidgetSessionState | undefined {
-  // @ts-ignore - accessing symbol property
-  return ctx[TEAM_WIDGET_STATE];
+  return (ctx as any)[TEAM_WIDGET_STATE];
 }
 
 export function ensureState(ctx: ExtensionContext): TeamWidgetSessionState {
   let state = getState(ctx);
   if (!state) {
     state = { enabled: true, ctx: ctx, intervalId: null };
-    // @ts-ignore - symbol-keyed property
-    ctx[TEAM_WIDGET_STATE] = state;
+    (ctx as any)[TEAM_WIDGET_STATE] = state;
   }
   return state;
 }
@@ -177,13 +175,11 @@ export function getTeamWidgetEnabled(ctx: ExtensionContext): boolean {
 export function registerTeamWidget(api: ExtensionAPI): void {
   api.on('session_start', async (_event, ctx: ExtensionContext) => {
     const state: TeamWidgetSessionState = { enabled: true, ctx: ctx, intervalId: null };
-    // @ts-ignore
-    ctx[TEAM_WIDGET_STATE] = state;
+    (ctx as any)[TEAM_WIDGET_STATE] = state;
     if (state.enabled) startWidget(ctx);
     api.on('session_shutdown', () => {
       stopWidget(state);
-      // @ts-ignore
-      delete ctx[TEAM_WIDGET_STATE];
+      delete (ctx as any)[TEAM_WIDGET_STATE];
     });
   });
 }

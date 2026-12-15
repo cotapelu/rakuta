@@ -38,7 +38,7 @@ function buildError(state: MemoryState, action: string, error: string, extra: Re
   return {
     content: [{ type: "text" as const, text: `Error: ${error}` }],
     details: { action, memories: [...state.memories], nextId: state.nextId, error, ...extra },
-    isError: false
+    isError: true
   };
 }
 

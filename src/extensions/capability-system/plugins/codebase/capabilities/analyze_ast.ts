@@ -99,9 +99,14 @@ function handleImport(node: any, result: AnalysisResult) {
 // Export handling — named
 // ============================================================
 function extractVariableDeclarations(decl: any, result: AnalysisResult) {
+  // The EXPORTS list is this path's job. The SYMBOL itself is recorded by the
+  // `VariableDeclarator` handler with its precise kind (const/let/variable) and
+  // column; adding a generic "variable" entry here produced a second, coarser
+  // record of the same declaration — `addSymbol` dedupes on name+kind+line, so
+  // the differing kind let both survive and every exported const appeared twice
+  // in the user-facing summary.
   decl.declarations.forEach((d: any) => {
     result.exports.push({ type: "named", name: d.id.name });
-    addSymbol(result, { name: d.id.name, kind: "variable", line: d.loc.start.line });
   });
 }
 

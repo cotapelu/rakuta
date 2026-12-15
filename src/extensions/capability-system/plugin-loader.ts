@@ -228,8 +228,7 @@ export class PluginLoader {
 
   private async loadExecuteModule(executePath: string): Promise<{executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>}> {
     const executeModule = await this.dynamicImport(executePath);
-    // @ts-ignore - dynamic module shape
-    const rawExecuteFn = executeModule.execute || executeModule.default;
+    const rawExecuteFn = (executeModule as any).execute || (executeModule as any).default;
     if (typeof rawExecuteFn !== "function") throw new Error("Missing execute function");
     const executeFn = rawExecuteFn as (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
     return { executeFn };
@@ -239,8 +238,7 @@ export class PluginLoader {
     if (!existsSync(rendererPath)) return undefined;
     try {
       const rendererModule = await this.dynamicImport(rendererPath);
-      // @ts-ignore - dynamic module shape
-      return rendererModule.renderResult || rendererModule.default;
+      return (rendererModule as any).renderResult || (rendererModule as any).default;
     } catch {
       return undefined;
     }
@@ -322,8 +320,7 @@ export class PluginLoader {
     }
     try {
       const mod = await import('module');
-      // @ts-ignore - accessing internal ESM cache
-      const esmCache = mod._cache;
+      const esmCache = (mod as any)._cache;
       if (esmCache && esmCache[fileUrl]) {
         delete esmCache[fileUrl];
       }
