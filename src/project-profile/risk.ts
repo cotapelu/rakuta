@@ -78,21 +78,29 @@ async function detectRiskFallback(cwd: string): Promise<'high' | 'medium'> {
 }
 
 /** Detect the risk category of the project. */
+/** Run every keyword level once; a failed level marks the whole scan failed. */
+async function scanAllLevels(cwd: string): Promise<{ counts: Record<string, number>; failed: boolean }> {
+  const counts: Record<string, number> = {};
+  let failed = false;
+  for (const [level, words] of Object.entries(RISK_KEYWORDS)) {
+    const scan = await countMatches(cwd, words);
+    counts[level] = scan.count;
+    failed = failed || scan.failed;
+  }
+  return { counts, failed };
+}
+
+/** Detect the risk category of the project. */
 export async function detectRisk(cwd: string, evidence: Evidence): Promise<'low' | 'medium' | 'high'> {
   try {
-    const counts: Record<string, number> = {};
-    let scanFailed = false;
-    for (const [level, words] of Object.entries(RISK_KEYWORDS)) {
-      const scan = await countMatches(cwd, words);
-      counts[level] = scan.count;
-      scanFailed = scanFailed || scan.failed;
-    }
-    evidence.riskKeywordCounts = counts;
-
-    if (scanFailed) {
+    const { counts, failed } = await scanAllLevels(cwd);
+    // Only a scan that actually ran may publish its counts: writing them before
+    // this check made a FAILED scan render as measured zeros (Cycle 50).
+    if (failed) {
       logger.warn('[ProjectProfile] Risk keyword scan failed, using the conservative fallback');
       return detectRiskFallback(cwd);
     }
+    evidence.riskKeywordCounts = counts;
     if (counts.high > 0) return 'high';
     if (counts.medium > 0) return 'medium';
     return 'low';

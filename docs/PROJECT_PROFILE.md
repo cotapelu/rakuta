@@ -1,20 +1,20 @@
 # Project Profile
 
-**Generated**: 2026-12-15T22:46:39.518Z
+**Generated**: 2026-12-15T23:30:03.422Z
 **Source**: Auto-detected at startup
 
 ## Size
 - Category: **LARGE**
 - Evidence:
-  - LOC: 99706
-  - Files: 589
-  - Tests: 312
+  - LOC: 99952
+  - Files: 591
+  - Tests: 314
   - Dependencies: 16
 ## Risk
 - Category: **HIGH**
 - Evidence:
-  - High-risk keywords: 1924
-  - Medium-risk keywords: 3054
+  - High-risk keywords: 1928
+  - Medium-risk keywords: 3061
   - Low-risk keywords: 231
 - ⚠️ High-risk keywords detected – full compliance scanning enabled
 
@@ -27,7 +27,7 @@
 - Category: **SMALL**
 - Evidence:
   - Authors (30d): 1
-  - Commits (30d): 174
+  - Commits (30d): 175
   - PR estimate: 0
   - CODEOWNERS: No
 - Process: 1 review required

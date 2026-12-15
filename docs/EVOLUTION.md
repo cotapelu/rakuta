@@ -1053,3 +1053,18 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
 - **Standing rules added** (AGENTS.md): (a) for every `emit('x')` grep the matching `on('x')` — a channel with a listener nobody emits, or an emitter nobody hears, is the defect; (b) a `_`-prefixed parameter is a design question, not lint appeasement; (c) when asserting WHICH argument a collaborator received, mock the implementation — a spy alone still runs the real function
 - **Next candidates** (measured, `docs/TODO.md`): `todos-tool.ts` 66 uncovered (79.62%) — the largest remaining, and its contract is pure prose (`parameters: {}`), so closing it also hardens the LLM-facing surface; `ast-detectors.ts` 63; `dependency_tree.ts` 32; `capability-system/registry.ts` 16; `cli/session-store.ts` 12
 - **Product decisions still open** (not engineering): `todos` schema vs guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision
+
+---
+
+## Cycle 51 (2026-12-15) — The profile writer recorded "measured zeros" for a scan that never ran
+
+- **Directive**: v5.0 re-issued with the queue non-empty → the profile regression surfaced by Cycle 50's build was investigated to root cause instead of being restored and forgotten
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **4241/4241** (305 files, +19) · coverage **94.77 / 88.80 / 95.34 / 96.25** (functions +0.5) · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 309 files · `npm run quality-budget` EXIT=0 (41 functions >25 lines, 0 complexity >10)
+- **Trajectory change**: the project profile — the document that decides which gates apply to this repo — can no longer be silently blanked by a failed run, and can no longer report zeros for a scan that never executed. The end-to-end proof is the file itself: after a full gate run in a sandbox that denies the detectors' shell, it still carries `LOC: 99706`
+- **Real defects fixed (2, same root: publishing before knowing)**:
+  1. `detectRisk` published `riskKeywordCounts` before checking `scanFailed` — a failed scan rendered as measured zeros; the assignment moved after the check and the scan loop extracted (`detectRisk` 29 → 18 lines)
+  2. The profile writer overwrote a good measurement with blanks on a failed detection; it now skips the write and logs at warn
+- **Debt retired**: the residual gaps in `risk.ts` and `write.ts`; one self-inflicted ratchet hit
+- **Standing rule added**: **publish a number only after the measurement succeeded** — the same shape as Cycle 46's "gate computed then ignored" and Cycle 50's "two modules that never meet". Three cycles, one family: a value written before its condition is verified
+- **Next candidates** (measured, `docs/TODO.md`): `todos-tool.ts` 66 uncovered (79.62%) — the largest remaining, and its contract is pure prose (`parameters: {}`); `ast-detectors.ts` 63; `dependency_tree.ts` 32; `capability-system/registry.ts` 16; `cli/session-store.ts` 12
+- **Product decisions still open** (not engineering): `todos` schema vs guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision
