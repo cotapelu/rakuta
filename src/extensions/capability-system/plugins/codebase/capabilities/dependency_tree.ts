@@ -167,10 +167,38 @@ function resolveInAllFiles(specifier: string, referrer: string, allFiles: Set<st
     const candidate = base + ext;
     if (allFiles.has(candidate)) return candidate;
   }
+  // The specifier already carries a JS extension: look for its typed twin.
+  const typed = resolveTypedCounterpart(base, allFiles);
+  if (typed) return typed;
   // If the specifier itself is an absolute path present in allFiles
   if (allFiles.has(specifier)) return specifier;
   // Also try resolving the specifier as is relative to cwd (if it's absolute)
   if (allFiles.has(resolve(specifier))) return resolve(specifier);
+  return null;
+}
+
+/**
+ * The typed counterpart of a specifier that already carries a JS extension.
+ *
+ * A TypeScript file imports its sibling as `./b.js` (the ESM convention Node's
+ * resolution requires), which is `./b.ts` on disk. APPENDING an extension cannot
+ * express that — the specifier already has one — so before Cycle 54 every such
+ * import was dropped, and a whole TypeScript tree came out with `totalEdges: 0`
+ * (this repository carries 233 `.js` specifiers in `src/`).
+ */
+const TYPED_EXTENSIONS: ReadonlyArray<readonly [string, string]> = [
+  ['.js', '.ts'],
+  ['.jsx', '.tsx'],
+  ['.mjs', '.mts'],
+];
+
+/** Resolve a `./x.js` specifier to the `./x.ts` file, when that is what exists. */
+function resolveTypedCounterpart(base: string, allFiles: Set<string>): string | null {
+  for (const [from, to] of TYPED_EXTENSIONS) {
+    if (!base.endsWith(from)) continue;
+    const candidate = `${base.slice(0, -from.length)}${to}`;
+    if (allFiles.has(candidate)) return candidate;
+  }
   return null;
 }
 
@@ -418,8 +446,11 @@ function convertToRelative(cwd: string, absResult: GraphResult): GraphResult {
 /** The envelope for a read/parse failure, naming the file that broke. */
 function parseFailure(error: unknown, files: string[]): any {
   const message = error instanceof Error ? error.message : String(error);
-  // Extract file from error message if possible, else use first file
-  const fileMatch = message.match(/processing file (\S+)/);
+  // Extract file from error message if possible, else use first file.
+  // Cycle 54: the pattern captured `\S+`, which swallowed the colon the message
+  // format puts after the path (`Error processing file a.ts: ENOENT …`), so
+  // `details.file` was reported as `a.ts:` — no consumer matching on it matched.
+  const fileMatch = message.match(/processing file ([^\s:]+)/);
   const file = fileMatch ? fileMatch[1] : files[0] || '';
   return { content: [{ type: "text" as const, text: message }], isError: true, details: { file, error: message } };
 }

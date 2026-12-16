@@ -53,7 +53,7 @@ Every file below reached ≥95% branch once a suite existed.
 |---|---|---|---|---|
 - [x] ~~`src/extensions/tools/todos-tool.ts` (66)~~ — closed to 86.76% branch in Cycle 52, with a real defect found (an array passed the object validator)
 - [x] ~~`.../capabilities/audit/ast-detectors.ts` (63)~~ — closed to 88.67% branch in Cycle 53, with a real security defect found (the HMAC check read the secret instead of the options)
-| 1 | `.../capabilities/dependency_tree.ts` | 32 | 76.97% | now the largest single file |
+- [x] ~~`.../capabilities/dependency_tree.ts` (32)~~ — Cycle 54: a real defect fixed (every `.js` specifier was dropped → an empty tree) + 21 tests; **31 uncovered paths remain** (helpers 43–74, resolution fallbacks 160/174/176, formatter 286–344) — the same metric says this file is NOT finished
 | 4 | `src/extensions/capability-system/registry.ts` | 16 | 72.88% | duplicate detection |
 | 5 | `src/cli/session-store.ts` | 12 | 79.31% | session store |
 

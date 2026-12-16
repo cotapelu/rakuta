@@ -1096,3 +1096,18 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
 - **Standing rules added** (AGENTS.md): (a) when two paths can report the same input, test the input twice — once with each path disabled — or the fallback will hide a dead check; (b) a check over a line-oriented stream must handle an unterminated final line, and must report truncation separately from a content violation
 - **Next candidates** (measured, `docs/TODO.md`): `dependency_tree.ts` 32 uncovered (76.97%) — now the largest; `capability-system/registry.ts` 16; `cli/session-store.ts` 12; `benchmark.ts` 8; `todos-renderer.ts` 8; the residual 14 in `ast-detectors.ts` (the XSS sink helpers, pinned separately by the XSS suites)
 - **Product decisions still open** (not engineering): `todos` schema vs guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision · the contract probe's 30s budget (raise it, or give the probe a key that fails fast?)
+
+---
+
+## Cycle 54 (2026-12-15) — The dependency tree came out empty for every TypeScript import
+
+- **Directive**: v5.0 re-issued with the queue non-empty → `dependency_tree.ts`, the largest remaining coverage gap
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **4338/4338** (307 files, +21) · coverage **95.29 / 89.62 / 95.59 / 96.60** · `dependency_tree.ts` 76.97% → **77.24% branch, 96.03% stmts, 100% functions** (absolute uncovered paths 32 → **31**) · contract 17/17 · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 309 files · `npm run quality-budget` EXIT=0
+- **Trajectory change**: the capability that powers `dependency_tree` now resolves the repository's own import convention. Before this cycle, running it on this repo returned an empty graph — the tool whose job is to show the dependency graph showed none, silently. The cycle's value is that defect, not the percentage
+- **Real defects fixed (2)**:
+  1. **A `.js` specifier could never resolve to its `.ts` twin** (the resolver only appended extensions), so every TypeScript edge was dropped. Fixed with `resolveTypedCounterpart`, tried after the append-list misses so nothing that resolved before changes
+  2. `parseFailure` reported `details.file` with a trailing colon because its capture group swallowed the message's punctuation
+- **Debt retired**: 1 uncovered path in the file chosen by the ranking metric (32 → 31), plus the whole class of "the resolver silently returns nothing" |
+- **Standing rule added**: **when a fix adds branch points, cover them in the same cycle** — both the quality-budget ratchet and the absolute-uncovered ranking measure the file, so a fix that grows it must add more tests than it adds branches. And report the absolute number, not the flattering percentage |
+- **Next candidates** (measured, `docs/TODO.md`): the remaining 31 uncovered paths in `dependency_tree.ts` (specifier helpers 43–74, resolution fallbacks 160/174/176, output formatter 286–344) · `capability-system/registry.ts` 16 · `cli/session-store.ts` 12 · `benchmark.ts` 8 · `todos-renderer.ts` 8 · `session-tool/operations/list.ts` 8 |
+- **Product decisions still open** (not engineering): `todos` schema vs guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision · the contract probe's 30s budget |
