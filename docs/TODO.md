@@ -52,17 +52,14 @@ Every file below reached ≥95% branch once a suite existed.
 | # | File | Uncov br | Branch % | Note |
 |---|---|---|---|---|
 - [x] ~~`src/extensions/tools/todos-tool.ts` (66)~~ — closed to 86.76% branch in Cycle 52, with a real defect found (an array passed the object validator)
-| 1 | `.../capabilities/audit/ast-detectors.ts` | 63 | 75.39% | now the largest single file |
-| 2 | `.../capabilities/audit/ast-detectors.ts` | 63 | 75.39% | AST detectors |
-| 3 | `.../capabilities/dependency_tree.ts` | 32 | 76.97% | dependency tree |
+- [x] ~~`.../capabilities/audit/ast-detectors.ts` (63)~~ — closed to 88.67% branch in Cycle 53, with a real security defect found (the HMAC check read the secret instead of the options)
+| 1 | `.../capabilities/dependency_tree.ts` | 32 | 76.97% | now the largest single file |
 | 4 | `src/extensions/capability-system/registry.ts` | 16 | 72.88% | duplicate detection |
 | 5 | `src/cli/session-store.ts` | 12 | 79.31% | session store |
 
 - [x] ~~`multi-agent/message-bus.ts` (29, **6.45% stmts**)~~ — closed Cycle 50, with a real defect found
 - [x] ~~`multi-agent/parent-tools.ts` (16, **6.45% stmts**)~~ — closed Cycle 50, 100%
-| 2 | `.../capabilities/audit/ast-detectors.ts` | 63 | 75.39% | AST detectors |
 | 3 | `.../capabilities/ast_query.ts` | 44 | 73.00% | AST query |
-| 4 | `.../capabilities/dependency_tree.ts` | 32 | 76.97% | dependency tree |
 | 5 | `.../capabilities/analyze_ast.ts` | 26 | 76.14% | AST analysis |
 | 6 | `src/extensions/capability-system/registry.ts` | 16 | 72.88% | duplicate detection |
 | 7 | `src/cli/session-store.ts` | 12 | 79.31% | session store |

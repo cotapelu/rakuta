@@ -126,17 +126,28 @@ function contractSuite(agentDir: string): CaseResult[] {
 
   // Channel contract: --mode json streams JSON events (no human prose on stdout).
   const jsonRun = runCli(['--mode', 'json', '--print', 'smoke-probe'], agentDir, { PI_API_KEY: 'smoke-noop' });
-  const jsonLines = jsonRun.stdout.split('\n').filter((l) => l.trim().length > 0);
-  const allJson = jsonLines.every((l) => {
-    try {
-      JSON.parse(l);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  // Cycle 53: this probe exceeds the 30s spawn budget when the provider is slow
+  // (a bogus key makes every attempt retry), and `spawnSync` then KILLS the child
+  // and returns whatever it captured — which can end MID-LINE. An unterminated
+  // final line cannot be judged as a channel violation; counting it as one made
+  // this gate fail for the wrong reason (it passed on every re-run).
+  const rawLines = jsonRun.stdout.split('\n');
+  const endedMidLine = rawLines.length > 0 && rawLines[rawLines.length - 1].trim().length > 0;
+  const jsonLines = rawLines.filter((l) => l.trim().length > 0);
+  const judgeable = endedMidLine ? jsonLines.slice(0, -1) : jsonLines;
+  const allJson = judgeable.every(isJson);
   results.push(
-    check('--mode json emits parseable JSON lines only', jsonLines.length > 0 && allJson, `non-JSON output: ${jsonLines.find((l) => !isJson(l))?.slice(0, 80) ?? '(none)'}`),
+    check(
+      '--mode json emits parseable JSON lines only',
+      judgeable.length > 0 && allJson,
+      `non-JSON output: ${judgeable.find((l) => !isJson(l))?.slice(0, 80) ?? '(none)'}`,
+    ),
+  );
+  // Truncation is reported on its own: it is a probe-budget signal, not a
+  // channel violation, and the two must never be confused again.
+  results.push(
+    check('--mode json output ended mid-line (probe budget)', !endedMidLine,
+      'the probe was killed before finishing a line — the run exceeded the 30s spawn budget'),
   );
 
   return results;

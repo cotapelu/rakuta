@@ -228,7 +228,12 @@ interface JwtScan {
 function inspectJwtSign(node: any, state: JwtScan): void {
   state.jwtUsed = true;
   if (!state.firstSignNode) state.firstSignNode = node;
-  if (signsWithHmac(node.arguments[1])) state.found = node;
+  // Cycle 53: this read `arguments[1]` — the secret/key — so the HMAC check never
+  // fired and EVERY symmetric-signing finding was missed. The options object is
+  // the third argument, matching `inspectJwtVerify` below. The "used without a
+  // verify" fallback masked it: a sign with no verify was flagged anyway, for a
+  // different reason, so the missing check was invisible.
+  if (signsWithHmac(node.arguments[2])) state.found = node;
 }
 
 /**

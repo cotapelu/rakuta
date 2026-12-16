@@ -1081,3 +1081,18 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
 - **Standing rules added** (AGENTS.md): (a) an object guard is `typeof === 'object' && !== null && !Array.isArray`; (b) count the directories from the TEST file when writing a relative import; (c) compare CONTENT, not bytes, when a format carries a timestamp
 - **Next candidates** (measured, `docs/TODO.md`): `ast-detectors.ts` 63 uncovered (75.39%) — now the largest; `dependency_tree.ts` 32; `capability-system/registry.ts` 16; `cli/session-store.ts` 12; `benchmark.ts` 8; the residual ~27 in `todos-tool.ts` (render paths, pinned separately by the TUI suites)
 - **Product decisions still open** (not engineering): give `todos` a schema (would break `todos({ op: {...} })`) or keep guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision
+
+---
+
+## Cycle 53 (2026-12-15) — The JWT detector read the wrong argument; the contract gate failed for the wrong reason
+
+- **Directive**: v5.0 re-issued with the queue non-empty → `ast-detectors.ts`, the largest remaining coverage gap
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **4317/4317** (306 files, +37) · coverage **95.28 / 89.62 / 95.59 / 96.60** (was 95.08 / 89.13 / 95.48 / 96.42) · `ast-detectors.ts` 75.39% → **88.67% branch / 100% functions** · **contract 17/17** · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 309 files · `npm run quality-budget` EXIT=0
+- **Trajectory change**: the security dimension's policy arms — which algorithm is acceptable, which query counts as scoped to the caller, which handler kinds are scanned — are now pinned case by case. The JWT detector can no longer miss a symmetric key, and the contract gate can no longer mistake a killed probe for a polluted stdout
+- **Real defects fixed (2)**:
+  1. **`signsWithHmac(node.arguments[1])` read the secret, not the options** — every HS256/HS384 signing finding was missed, and the unverified-fallback hid it. Now `arguments[2]`, with the case that isolates it (`sign HS256` **plus** a proper `verify RS256`) pinned
+  2. **The contract gate counted an unterminated final line as non-JSON output** — the probe exceeds `spawnSync`'s 30s budget and a timed-out spawn returns truncated stdout. Complete lines are judged; truncation is its own check
+- **Debt retired**: 63 → 14 uncovered branches in the largest remaining file; one flaky-by-design gate
+- **Standing rules added** (AGENTS.md): (a) when two paths can report the same input, test the input twice — once with each path disabled — or the fallback will hide a dead check; (b) a check over a line-oriented stream must handle an unterminated final line, and must report truncation separately from a content violation
+- **Next candidates** (measured, `docs/TODO.md`): `dependency_tree.ts` 32 uncovered (76.97%) — now the largest; `capability-system/registry.ts` 16; `cli/session-store.ts` 12; `benchmark.ts` 8; `todos-renderer.ts` 8; the residual 14 in `ast-detectors.ts` (the XSS sink helpers, pinned separately by the XSS suites)
+- **Product decisions still open** (not engineering): `todos` schema vs guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision · the contract probe's 30s budget (raise it, or give the probe a key that fails fast?)
