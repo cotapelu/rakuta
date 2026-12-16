@@ -1,6 +1,8 @@
 import type { SessionMetadata } from '../registry.js';
 import type { MultiSessionManager } from '../manager.js';
 
+const MAX_TAGS_DISPLAY = 3;
+
 /** Keep only the sessions whose liveness matches the filter. */
 function filterByState(sessions: SessionMetadata[], filterState?: 'active' | 'inactive' | 'all'): SessionMetadata[] {
   if (filterState !== 'active' && filterState !== 'inactive') return sessions;
@@ -45,7 +47,7 @@ export function formatListOutput(sessions: SessionMetadata[], mgr: MultiSessionM
   const lines = sessions.map((s) => {
     const active = s.id === activeId ? '🟢' : '⚪';
     const name = s.name ? `"${s.name}"` : '(unnamed)';
-    const tags = s.tags.length > 0 ? `[${s.tags.slice(0, 3).join(', ')}]` : '';
+    const tags = s.tags.length > 0 ? `[${s.tags.slice(0, MAX_TAGS_DISPLAY).join(', ')}]` : '';
     const file = s.filePath.split('/').pop();
     return `${active} ${s.id} ${name} ${tags} (${file})`;
   });

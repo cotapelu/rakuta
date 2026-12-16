@@ -19,6 +19,9 @@ import type { Model } from "@earendil-works/pi-ai";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+const DEFAULT_CONTEXT_WINDOW = 4096;
+const DEFAULT_MAX_TOKENS = 4096;
+
 const PROJECT_ROOT = join(__dirname, "..");
 const OUTPUT_DIR = join(PROJECT_ROOT, "src", "extensions", "providers", "models");
 const OUTPUT_FILE = join(OUTPUT_DIR, "custom-models.generated.ts");
@@ -108,8 +111,8 @@ async function loadModelsDevData(): Promise<Model<any>[]> {
           cacheRead: m.cost?.cache_read || 0,
           cacheWrite: m.cost?.cache_write || 0,
         },
-        contextWindow: m.limit?.context || 4096,
-        maxTokens: m.limit?.output || 4096,
+        contextWindow: m.limit?.context || DEFAULT_CONTEXT_WINDOW,
+        maxTokens: m.limit?.output || DEFAULT_MAX_TOKENS,
       });
       modelCount++;
     }

@@ -2,6 +2,8 @@ import { readFile, readdir } from 'fs/promises';
 import { join, relative, extname } from 'path';
 import * as ts from 'typescript';
 
+const DEFAULT_LIMIT = 50;
+
 export interface SymbolMatch {
   file: string;
   name: string;
@@ -137,7 +139,7 @@ export async function scanCodebase(
     limit?: number;
   } = {}
 ): Promise<{ matches: SymbolMatch[] }> {
-  const { kind = 'all', limit = 50, query } = options;
+  const { kind = 'all', limit = DEFAULT_LIMIT, query } = options;
   let files: string[];
   try {
     files = await collectTsFiles(cwd);

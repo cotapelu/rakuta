@@ -47,6 +47,13 @@ export const readSchema = Type.Object({
 /**
  * List directory contents (ls)
  */
+/** The `ls` flags for one call: `-la` for all, `-lR` for recursive, else `-l`. */
+function lsFlags(all: boolean, recursive: boolean, path?: string): string[] {
+  if (all) return ['-la'];
+  if (recursive) return ['-lR'];
+  return path ? ['-l', path] : ['-l'];
+}
+
 export async function executeLs(
   args: any,
   cwd: string,
@@ -55,14 +62,8 @@ export async function executeLs(
 ) {
   const { path, recursive = false, all = false } = args as { path?: string; recursive?: boolean; all?: boolean };
   try {
-    const lsArgs: string[] = [];
-    if (all) lsArgs.push("-la");
-    else if (recursive) lsArgs.push("-lR");
-    else if (path) lsArgs.push("-l", path);
-    else lsArgs.push("-l");
-
     const targetPath = path || cwd;
-    const result = await ctx!.exec("ls", lsArgs, { cwd: targetPath, signal });
+    const result = await ctx!.exec("ls", lsFlags(all, recursive, path), { cwd: targetPath, signal });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, path: targetPath },
@@ -106,6 +107,14 @@ function hasShellMetacharacter(pattern: string): boolean {
 /**
  * Find files by pattern (find)
  */
+/** The `find` argument list: root, optional depth cap, then the name pattern. */
+function buildFindArgs(path: string, pattern: string, maxDepth?: number): string[] {
+  const findArgs: string[] = [path];
+  if (maxDepth) findArgs.push("-maxdepth", String(maxDepth));
+  findArgs.push("-name", pattern);
+  return findArgs;
+}
+
 export async function executeFind(
   args: any,
   cwd: string,
@@ -118,11 +127,8 @@ export async function executeFind(
     if (!pattern || hasShellMetacharacter(pattern)) {
       return { content: [{ type: "text", text: `find error: invalid pattern (contains shell metacharacters)` }], details: undefined, isError: true } as const;
     }
-    const findArgs: string[] = [path];
-    if (maxDepth) findArgs.push("-maxdepth", String(maxDepth));
-    findArgs.push("-name", pattern);
 
-    const result = await ctx!.exec("find", findArgs, { cwd, signal });
+    const result = await ctx!.exec("find", buildFindArgs(path, pattern, maxDepth), { cwd, signal });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, pattern, path },
@@ -147,24 +153,28 @@ function buildGrepArgs(options: { pattern: string; include?: string; exclude?: s
 /**
  * Search file contents (grep)
  */
+/** One grep call's parameters, read from the raw tool arguments. */
+function readGrepParams(args: any, cwd: string): {
+  pattern: string; path: string; include?: string; exclude?: string; ignoreCase: boolean
+} {
+  const { pattern, path = cwd, include, exclude, ignoreCase = false } = args as {
+    pattern: string; path?: string; include?: string; exclude?: string; ignoreCase?: boolean;
+  };
+  return { pattern, path: path || cwd, include, exclude, ignoreCase };
+}
+
 export async function executeGrep(
   args: any,
   cwd: string,
   signal?: AbortSignal,
   ctx?: any,
 ) {
-  const { pattern, path = cwd, include, exclude, ignoreCase = false } = args as {
-    pattern: string;
-    path?: string;
-    include?: string;
-    exclude?: string;
-    ignoreCase?: boolean;
-  };
   try {
-    const result = await ctx!.exec("grep", buildGrepArgs({ pattern, include, exclude, ignoreCase }), { cwd: path || cwd, signal });
+    const { pattern, path, include, exclude, ignoreCase } = readGrepParams(args, cwd);
+    const result = await ctx!.exec("grep", buildGrepArgs({ pattern, include, exclude, ignoreCase }), { cwd: path, signal });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
-      details: { exitCode: result.code, killed: result.killed, pattern, path: path || cwd },
+      details: { exitCode: result.code, killed: result.killed, pattern, path },
       isError: result.code !== 0,
     } as const;
   } catch (error: any) {
@@ -194,6 +204,18 @@ function toPositiveInteger(value: unknown): number | undefined {
 /**
  * Read file contents with optional offset/limit
  */
+/** The `cat` pipeline for one read: escaped path, then tail/head for offset+limit. */
+function buildReadCommand(path: string, offset?: unknown, limit?: unknown): string {
+  // Escape single quotes in path to prevent command injection
+  const safePath = path.replace(/'/g, "'\\''");
+  let cmd = `cat '${safePath}'`;
+  const lineNumber = toPositiveInteger(offset);
+  if (lineNumber !== undefined) cmd += ` | tail -n +${lineNumber}`;
+  const lineCount = toPositiveInteger(limit);
+  if (lineCount !== undefined) cmd += ` | head -n ${lineCount}`;
+  return cmd;
+}
+
 export async function executeRead(
   args: any,
   cwd: string,
@@ -203,15 +225,7 @@ export async function executeRead(
   const { path, offset, limit } = args as { path: string; offset?: unknown; limit?: unknown };
   try {
     // Use bash + cat + tail/head for streaming
-    // Escape single quotes in path to prevent command injection
-    const safePath = path.replace(/'/g, "'\\''");
-    let cmd = `cat '${safePath}'`;
-    const lineNumber = toPositiveInteger(offset);
-    if (lineNumber !== undefined) cmd += ` | tail -n +${lineNumber}`;
-    const lineCount = toPositiveInteger(limit);
-    if (lineCount !== undefined) cmd += ` | head -n ${lineCount}`;
-
-    const result = await ctx!.exec("bash", ["-c", cmd], { cwd, signal });
+    const result = await ctx!.exec("bash", ["-c", buildReadCommand(path, offset, limit)], { cwd, signal });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, path, offset, limit },

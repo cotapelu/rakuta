@@ -3,6 +3,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from '../../../logger.js';
 
+const HOURS_PER_DAY = 24;
+const MINUTES_PER_HOUR = 60;
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1000;
+const DEFAULT_OLDER_THAN_DAYS = 30;
+const DEFAULT_KEEP_COUNT = 100;
+
 /**
  * Cleanup old session files on disk
  *
@@ -44,7 +51,7 @@ function selectFilesToDelete(
   keepCount: number,
 ): string[] {
   const now = Date.now();
-  const cutoff = now - olderThanDays * 24 * 60 * 60 * 1000;
+  const cutoff = now - olderThanDays * HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MS_PER_SECOND;
   const toDelete: string[] = [];
 
   for (let i = 0; i < fileStats.length; i++) {
@@ -125,8 +132,8 @@ export async function operationCleanup(
   const files = await readSessionFiles(sessionDir);
   const fileStats = await getFileStats(files);
 
-  const olderThanDays = params.olderThanDays ?? 30;
-  const keepCount = params.keepCount ?? 100;
+  const olderThanDays = params.olderThanDays ?? DEFAULT_OLDER_THAN_DAYS;
+  const keepCount = params.keepCount ?? DEFAULT_KEEP_COUNT;
   const uniqueDelete = selectFilesToDelete(fileStats, olderThanDays, keepCount);
 
   if (params.dryRun) {

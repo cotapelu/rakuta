@@ -269,12 +269,16 @@ function compressResponsesPayload(payload: Record<string, unknown>, stats: RtkSt
  * fact (the saver ran and found nothing), and silence would look like the saver
  * never ran at all.
  */
+const KIB = 1024;
+const BYTES_PER_MIB = KIB * KIB;
+const PERCENT_BASE = 100;
+
 export function describeSavings(stats: RtkStats | null | undefined): string | null {
   if (!stats || stats.enabled === false) return null
   const before = Number.isFinite(stats.bytesBefore) ? stats.bytesBefore : 0
   const after = Number.isFinite(stats.bytesAfter) ? stats.bytesAfter : 0
   const saved = before - after
-  const pct = before > 0 ? Math.round((saved / before) * 100) : 0
+  const pct = before > 0 ? Math.round((saved / before) * PERCENT_BASE) : 0
   const hits = Array.isArray(stats.hits) ? stats.hits : []
   const filters = Array.from(new Set(hits.map((hit) => hit.filter)))
   if (hits.length === 0) {
@@ -285,8 +289,8 @@ export function describeSavings(stats: RtkStats | null | undefined): string | nu
 
 /** Byte count as a human would read it: B below 1 KiB, one decimal above. */
 function humanBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes >= BYTES_PER_MIB) return `${(bytes / BYTES_PER_MIB).toFixed(1)} MB`
+  if (bytes >= KIB) return `${(bytes / KIB).toFixed(1)} KB`
   return `${bytes} B`
 }
 

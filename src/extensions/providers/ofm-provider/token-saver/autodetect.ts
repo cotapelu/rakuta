@@ -48,6 +48,15 @@ const RE_GIT_STATUS = /^On branch |^nothing to commit|^Changes (not |to be )|^Un
 const RE_GIT_LOG = /^[*|/\\ ]*commit [0-9a-f]{7,40}$/m
 // Two blank status columns are not porcelain; they are ordinary indentation.
 const RE_PORCELAIN = /^(?!  )[ MADRCU?!][ MADRCU?!] \S/m
+
+const MIN_NON_EMPTY_FOR_FIND = 3;
+const MIN_LS_ROW_MATCHES = 3;
+const MIN_NON_EMPTY_FOR_DEDUP = 5;
+const MAX_FIRST_LINES = 5;
+const MIN_PORCELAIN_LINES = 3;
+const MIN_PORCELAIN_RATIO = 0.6;
+const LINE_NUMBERED_SAMPLE_SIZE = 100;
+const MIN_NON_EMPTY_FOR_LINE_NUMBERED = 5;
 const RE_BUILD_OUTPUT = /^(npm (warn|error|ERR!)|yarn (warn|error)|\s*Compiling\s+\S+|\s*Downloading\s+\S+|added \d+ package|\[ERROR\]|BUILD (SUCCESS|FAILED)|\s*Finished\s+|Successfully (installed|built)|ERROR:)/im
 const RE_TREE_GLYPH = /[├└]──|│  /
 const RE_LS_ROW = /^[-dlbcps][rwx-]{9}/m
@@ -122,7 +131,7 @@ function detectGrep(text: string, first5: string[]): RtkFilter | null {
 }
 
 function detectFind(nonEmpty: string[]): RtkFilter | null {
-  return nonEmpty.length >= 3 && nonEmpty.every(isPathLike) ? find : null
+  return nonEmpty.length >= MIN_NON_EMPTY_FOR_FIND && nonEmpty.every(isPathLike) ? find : null
 }
 
 function detectTree(head: string): RtkFilter | null {
@@ -130,7 +139,7 @@ function detectTree(head: string): RtkFilter | null {
 }
 
 function detectLs(head: string): RtkFilter | null {
-  return (RE_LS_TOTAL.test(head) || countMatches(head, RE_LS_ROW) >= 3) ? ls : null
+  return (RE_LS_TOTAL.test(head) || countMatches(head, RE_LS_ROW) >= MIN_LS_ROW_MATCHES) ? ls : null
 }
 
 function detectSearchList(head: string): RtkFilter | null {
@@ -143,7 +152,7 @@ function detectLineNumbered(text: string, lines: string[]): RtkFilter | null {
 }
 
 function detectDedupLog(nonEmpty: string[]): RtkFilter | null {
-  return nonEmpty.length >= 5 ? dedupLog : null
+  return nonEmpty.length >= MIN_NON_EMPTY_FOR_DEDUP ? dedupLog : null
 }
 
 function detectSmartTruncate(text: string): RtkFilter | null {
@@ -152,7 +161,7 @@ function detectSmartTruncate(text: string): RtkFilter | null {
 
 function first5(text: string): string[] {
   const result: string[] = []
-  for (let start = 0; start < text.length && result.length < 5;) {
+  for (let start = 0; start < text.length && result.length < MAX_FIRST_LINES;) {
     const newline = text.indexOf('\n', start)
     const end = newline === -1 ? text.length : newline
     const line = text.slice(start, end)
@@ -185,9 +194,9 @@ function isPathLike(line: string): boolean {
  */
 function isMostlyPorcelain(head: string): boolean {
   const lines = head.split('\n').filter((l) => l.trim())
-  if (lines.length < 3) return false
+  if (lines.length < MIN_PORCELAIN_LINES) return false
   const hits = lines.filter((l) => RE_PORCELAIN.test(l)).length
-  return hits / lines.length >= 0.6
+  return hits / lines.length >= MIN_PORCELAIN_RATIO
 }
 
 /**
@@ -200,13 +209,13 @@ function isMostlyPorcelain(head: string): boolean {
 function isLineNumbered(lines: string[]): boolean {
   let hits = 0
   let nonEmpty = 0
-  const sample = lines.slice(0, 100)
+  const sample = lines.slice(0, LINE_NUMBERED_SAMPLE_SIZE)
   for (const l of sample) {
     if (l.length === 0) continue
     nonEmpty++
     if (READ_NUMBERED_LINE_RE.test(l)) hits++
   }
-  if (nonEmpty < 5) return false
+  if (nonEmpty < MIN_NON_EMPTY_FOR_LINE_NUMBERED) return false
   return hits / nonEmpty >= READ_NUMBERED_MIN_HIT_RATIO
 }
 

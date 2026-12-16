@@ -10,6 +10,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
+const SECTION_DIVIDER_LENGTH = 40;
+
 interface BranchSummaryDetails {
   fromId: string;
   summary: string;
@@ -49,7 +51,7 @@ function renderBranchSummary(details: BranchSummaryDetails, theme: any): Text {
   pushDetails(lines, details, theme);
 
   // Visual separator
-  lines.push("\n" + theme.fg("border", "─".repeat(40)));
+  lines.push("\n" + theme.fg("border", "─".repeat(SECTION_DIVIDER_LENGTH)));
 
   return new Text(lines.join("\n"));
 }

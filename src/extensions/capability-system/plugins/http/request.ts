@@ -19,6 +19,10 @@ export const schema = Type.Object({
   validateStatus: Type.Optional(Type.Boolean({ description: "Throw on non-2xx status" })),
 }, { required: ["url"], additionalProperties: false });
 
+const DEFAULT_TIMEOUT_MS = 30000;
+const HTTP_STATUS_OK_MIN = 200;
+const HTTP_STATUS_OK_MAX = 300;
+
 interface HttpRequestParams {
   method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH" | "HEAD" | "OPTIONS";
   url: string;
@@ -140,7 +144,7 @@ function resolveRequestParams(params: HttpRequestParams): ResolvedParams {
     url: params.url,
     headers: params.headers ?? {},
     body: params.body,
-    timeout: params.timeout ?? 30000,
+    timeout: params.timeout ?? DEFAULT_TIMEOUT_MS,
     followRedirects: params.followRedirects ?? true,
     validateStatus: params.validateStatus ?? true,
   };
@@ -167,7 +171,7 @@ export async function execute(params: HttpRequestParams, _ctx: any): Promise<any
   try {
     const result = await performFetch(resolved, controller);
     clearTimeout(timeoutId);
-    if (resolved.validateStatus && (result.status < 200 || result.status >= 300)) {
+    if (resolved.validateStatus && (result.status < HTTP_STATUS_OK_MIN || result.status >= HTTP_STATUS_OK_MAX)) {
       return failureResult(result);
     }
     return successResult(result, startTime);

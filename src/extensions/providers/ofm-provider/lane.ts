@@ -18,8 +18,11 @@ import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/compat'
 import { rotateSession } from './fingerprint.js'
 import { createDsmlScrubber, foldToSse, friendlyMessage, readHead, readRemainder, replayStream, sniffBody, SNIFF_BYTES, transportCause, withIdleTimeout } from './transport.js'
 
+const DEFAULT_IDLE_MS = 300_000;
+const LANE_ERROR_PREVIEW_LENGTH = 200;
+
 /** How long a stream may go without a `data:`-bearing chunk. 0 disables. */
-const IDLE_MS = Number(process.env.OFM_STREAM_IDLE_MS ?? 300_000)
+const IDLE_MS = Number(process.env.OFM_STREAM_IDLE_MS ?? DEFAULT_IDLE_MS)
 
 function renameAliasedBlock(block: any, aliases: Map<string, string>): void {
   if (block && aliases.has(block.name)) block.name = aliases.get(block.name)
@@ -238,7 +241,7 @@ export function sseGuard(next: typeof fetch) {
     const text = head.done ? head.text : await readRemainder(head)
     if (shape === 'json') return handleJsonBody(text, response)
     if (shape === 'empty') throw new Error('the gateway answered 200 with an empty body; the request produced no stream')
-    throw new Error(friendlyMessage(text) ?? `the gateway answered 200 with a non-stream body: ${text.slice(0, 200)}`)
+    throw new Error(friendlyMessage(text) ?? `the gateway answered 200 with a non-stream body: ${text.slice(0, LANE_ERROR_PREVIEW_LENGTH)}`)
   }
 }
 

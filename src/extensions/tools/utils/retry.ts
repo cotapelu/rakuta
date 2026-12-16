@@ -32,6 +32,10 @@ export interface RetryOptions {
   onExhausted?: (lastError: Error) => void;
 }
 
+const DEFAULT_MAX_ATTEMPTS = 5;
+const DEFAULT_BASE_DELAY_MS = 100;
+const DEFAULT_MAX_DELAY_MS = 5000;
+
 const DEFAULT_RETRYABLE_ERRORS = [
   'ECONNREFUSED',
   'ETIMEDOUT',
@@ -94,7 +98,7 @@ function attemptOutcome(
   }
   options.onRetry?.(attempt + 1, error);
   return {
-    delayMs: calculateBackoffDelay(attempt, options.baseDelayMs ?? 100, options.maxDelayMs ?? 5000),
+    delayMs: calculateBackoffDelay(attempt, options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS, options.maxDelayMs ?? DEFAULT_MAX_DELAY_MS),
   };
 }
 
@@ -106,11 +110,16 @@ function attemptOutcome(
  * @returns The result of the function
  * @throws The last error if all attempts are exhausted
  */
+/** Normalise whatever was thrown into an Error. */
+function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
 async function retryWithBackoff<T>(
   fn: () => Promise<T>,
   options: RetryOptions = {}
 ): Promise<T> {
-  const { maxAttempts = 5 } = options;
+  const { maxAttempts = DEFAULT_MAX_ATTEMPTS } = options;
 
   let lastError: Error | null = null;
 
@@ -118,7 +127,7 @@ async function retryWithBackoff<T>(
     try {
       return await fn();
     } catch (error: unknown) {
-      lastError = error instanceof Error ? error : new Error(String(error));
+      lastError = toError(error);
 
       const next = attemptOutcome(attempt, maxAttempts, lastError, options);
       if (next === null) throw lastError;
@@ -162,7 +171,7 @@ function retrySyncWithBackoff<T>(
   fn: () => T,
   options: RetryOptions = {}
 ): T {
-  const { maxAttempts = 5 } = options;
+  const { maxAttempts = DEFAULT_MAX_ATTEMPTS } = options;
 
   let lastError: Error | null = null;
 
@@ -170,7 +179,7 @@ function retrySyncWithBackoff<T>(
     try {
       return fn();
     } catch (error: unknown) {
-      lastError = error instanceof Error ? error : new Error(String(error));
+      lastError = toError(error);
 
       const next = attemptOutcome(attempt, maxAttempts, lastError, options);
       if (next === null) throw lastError;

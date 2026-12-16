@@ -9,14 +9,22 @@
 
 import type { CommandModule, CommandRegistryEntry } from "../types/command-module.js";
 
+const MINUTES_PER_HOUR = 60;
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1000;
+const CACHE_TTL_MINUTES = 5;
+const DEFAULT_MAX_CACHE_SIZE = 100;
+
+const DEFAULT_CACHE_TTL_MS = CACHE_TTL_MINUTES * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MS_PER_SECOND;
+
 export class CommandCache {
   private cache: Map<string, CommandRegistryEntry> = new Map();
   private readonly ttl: number;
   private maxSize: number;
 
   constructor(options: { ttl?: number; maxSize?: number } = {}) {
-    this.ttl = options.ttl ?? 5 * 60 * 1000; // 5 minutes default
-    this.maxSize = options.maxSize ?? 100; // Max 100 commands cached
+    this.ttl = options.ttl ?? DEFAULT_CACHE_TTL_MS;
+    this.maxSize = options.maxSize ?? DEFAULT_MAX_CACHE_SIZE;
   }
 
   /**

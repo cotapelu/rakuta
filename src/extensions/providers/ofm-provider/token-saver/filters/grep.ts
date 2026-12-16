@@ -15,6 +15,9 @@ import { GREP_PER_FILE_MAX } from '../constants.js'
 import { parseGrepOutput } from '../hitLine.js'
 import type { RtkFilter } from '../applyFilter.js'
 
+/** Right-padding width for line numbers in grep output. */
+const LINE_NUMBER_PAD_WIDTH = 4;
+
 /** Matches grouped by file, in stable sorted order (same prompt bytes twice). */
 function groupByFile(hits: Array<{ file: string; line: string; content: string }>): Map<string, Array<[string, string]>> {
   const byFile = new Map<string, Array<[string, string]>>()
@@ -31,7 +34,7 @@ function renderFileBlock(file: string, matches: Array<[string, string]>): string
   let out = `[file] ${file} (${matches.length}):\n`
   for (const [lineNum, content] of matches.slice(0, GREP_PER_FILE_MAX)) {
     // Rust: format!("  {:>4}: {}", line_num, content.trim())
-    out += `  ${lineNum.padStart(4)}: ${content.trim()}\n`
+    out += `  ${lineNum.padStart(LINE_NUMBER_PAD_WIDTH)}: ${content.trim()}\n`
   }
   if (matches.length > GREP_PER_FILE_MAX) {
     out += `  +${matches.length - GREP_PER_FILE_MAX}\n`

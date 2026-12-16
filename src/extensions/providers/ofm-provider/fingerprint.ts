@@ -19,6 +19,15 @@ export const CLIENT_UA = 'opencode/latest/2.0.26/cli'
 
 const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 
+const SESSION_ID_HEX_CHARS = 6
+const SESSION_ID_SHIFT_BASE = 40
+const SESSION_ID_SHIFT_STEP = 8
+const SESSION_ID_SEQ_MULTIPLIER = 0x1000n
+const SESSION_ID_SEQ_MASK = 0xffn
+const CRYPTO_RANDOM_BYTES = 14
+const BASE62_MODULUS = 62
+const HEX_PAD_WIDTH = 2
+
 /** The two tools the v2 gate requires. Verbatim from OpenCode v2.0.26 — never reword. */
 export const FINGERPRINT_TOOL_DEFINITIONS = {
   read: {
@@ -110,10 +119,10 @@ export function mintSessionId(timestamp = Date.now(), seqState = { last: 0, stam
     seqState.last = 0
   }
   seqState.last += 1
-  const value = ~(BigInt(timestamp) * 0x1000n + BigInt(seqState.last))
+  const value = ~(BigInt(timestamp) * SESSION_ID_SEQ_MULTIPLIER + BigInt(seqState.last))
   let hex = ''
-  for (let i = 0; i < 6; i += 1) hex += Number((value >> BigInt(40 - 8 * i)) & 0xffn).toString(16).padStart(2, '0')
-  return `ses_${hex}${base62From(cryptoRandomBytes(14))}`
+  for (let i = 0; i < SESSION_ID_HEX_CHARS; i += 1) hex += Number((value >> BigInt(SESSION_ID_SHIFT_BASE - SESSION_ID_SHIFT_STEP * i)) & SESSION_ID_SEQ_MASK).toString(16).padStart(HEX_PAD_WIDTH, '0')
+  return `ses_${hex}${base62From(cryptoRandomBytes(CRYPTO_RANDOM_BYTES))}`
 }
 
 const counter = { last: 0, stamp: 0 }
@@ -121,7 +130,7 @@ const counter = { last: 0, stamp: 0 }
 /** Random 14 base62 characters for the session id's entropy half. */
 function base62From(bytes: Uint8Array) {
   let out = ''
-  for (const byte of bytes) out += BASE62[byte % 62]
+  for (const byte of bytes) out += BASE62[byte % BASE62_MODULUS]
   return out
 }
 

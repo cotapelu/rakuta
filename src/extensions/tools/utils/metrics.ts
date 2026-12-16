@@ -13,7 +13,19 @@
  */
 
 /** Standard histogram buckets for HTTP request duration (seconds). */
-export const HTTP_DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+const BUCKET_0_005 = 0.005;
+const BUCKET_0_01 = 0.01;
+const BUCKET_0_025 = 0.025;
+const BUCKET_0_05 = 0.05;
+const BUCKET_0_1 = 0.1;
+const BUCKET_0_25 = 0.25;
+const BUCKET_0_5 = 0.5;
+const BUCKET_1 = 1;
+const BUCKET_2_5 = 2.5;
+const BUCKET_5 = 5;
+const BUCKET_10 = 10;
+
+export const HTTP_DURATION_BUCKETS = [BUCKET_0_005, BUCKET_0_01, BUCKET_0_025, BUCKET_0_05, BUCKET_0_1, BUCKET_0_25, BUCKET_0_5, BUCKET_1, BUCKET_2_5, BUCKET_5, BUCKET_10];
 
 /** The bounded placeholder used when a URL cannot be parsed. */
 export const METRIC_PATH_UNKNOWN = "unknown";

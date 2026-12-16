@@ -6,8 +6,7 @@
 import { logger as log } from "../utils/logger.js";
 import { existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "path";
-import type { Component } from "@earendil-works/pi-tui";
-import { Text } from "@earendil-works/pi-tui";
+import { type Component, Text } from "@earendil-works/pi-tui";
 import {
   TopTierRenderComponent,
   rebuildTopTierComponent,
@@ -16,14 +15,17 @@ import {
 import { fileURLToPath } from "url";
 import { PluginLoader, getGlobalLoader, setGlobalLoader, createPluginLoader } from "./plugin-loader.js";
 import { getCapabilityRegistry } from "./registry.js";
-import type { Capability } from "./types.js";
-import type { CapabilityContext } from "./types.js";
+import type { Capability, CapabilityContext } from "./types.js";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { createCapabilityDiscoveryCapability } from "./prompt-integration.js";
 import { withSpan } from "../utils/tracing.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+const PLUGIN_INVENTORY_DIVIDER_LENGTH = 30;
+const PARTIAL_UPDATE_INTERVAL_MS = 500;
+const CAPABILITY_SUGGEST_LIMIT = 5;
 
 /** Register every capability-system surface the host exposes. */
 function registerSurfaces(api: any, registry: any, loader: PluginLoader): void {
@@ -98,7 +100,7 @@ function registerDiscoveryCapability(registry: any): void {
 
 /** The plain-text inventory the /plugins command shows. */
 function formatPluginInventory(stats: any, plugins: any[]): string {
-  let out = `📦 Capability System\n${"=".repeat(30)}\n\nPlugins: ${stats.totalPlugins}\nCapabilities: ${stats.totalCapabilities}\n\n`;
+  let out = `📦 Capability System\n${"=".repeat(PLUGIN_INVENTORY_DIVIDER_LENGTH)}\n\nPlugins: ${stats.totalPlugins}\nCapabilities: ${stats.totalCapabilities}\n\n`;
 
   for (const p of plugins) {
     out += `📦 ${p.manifest.name} (${p.manifest.id})\n`;
@@ -351,7 +353,7 @@ function renderRouterCall(args: any, theme: any, context: any): Text {
 /** Updates the timer interval for partial results. */
 function updatePartialInterval(state: RouterRendererState, options: any, context: any): void {
   if (state.startedAt !== undefined && options.isPartial && !state.interval) {
-    state.interval = setInterval(() => context.invalidate(), 500);
+    state.interval = setInterval(() => context.invalidate(), PARTIAL_UPDATE_INTERVAL_MS);
   }
 }
 
@@ -429,7 +431,7 @@ const ROUTER_PARAMETERS = {
 function capabilityNotFound(capability: string, registry: any) {
   const suggestions = registry.listAll()
     .filter((c: any) => c.id.includes(capability.split('.').pop() || ''))
-    .slice(0, 5).map((c: any) => c.id);
+    .slice(0, CAPABILITY_SUGGEST_LIMIT).map((c: any) => c.id);
   return {
     content: [{ type: "text" as const, text: `❌ Not found: ${capability}\nSuggestions: ${suggestions.length > 0 ? suggestions.join(', ') : 'none'}` }],
     isError: true,

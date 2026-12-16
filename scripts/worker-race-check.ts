@@ -23,6 +23,12 @@ import { shutdownWorker } from '../src/utils/worker-cleanup.js';
 const WORKERS = 20;
 /** Wall-clock ceiling for the whole run. */
 const BUDGET_MS = 30_000;
+/** Timeout for the exit promise (falls back to false if worker hangs). */
+const EXIT_TIMEOUT_MS = 10_000;
+/** Timeout for message handler race. */
+const MESSAGE_TIMEOUT_MS = 2_000;
+/** Delay for timer-based termination race. */
+const TIMER_DELAY_MS = 1_000;
 
 /** A worker busy enough to still be running when the terminations land. */
 const WORKER_SOURCE = `
@@ -48,18 +54,18 @@ async function raceOneWorker(): Promise<RaceOutcome> {
     // NOT unref'd on purpose: an unref'd timer lets the event loop drain
     // while this promise is still pending, and the process exits 0 with the
     // assertions never having run — a green gate that measured nothing.
-    setTimeout(() => resolve(false), 10_000);
+    setTimeout(() => resolve(false), EXIT_TIMEOUT_MS);
   });
 
   // Race 1: terminate from a message callback (the runtime's shape).
   const fromMessage = new Promise<void>((resolve) => {
     worker.once('message', () => resolve(void shutdownWorker(worker)));
-    setTimeout(() => resolve(), 2_000);
+    setTimeout(() => resolve(), MESSAGE_TIMEOUT_MS);
   });
 
   // Race 2: terminate again from a timer while the first may be in flight.
   const fromTimer = new Promise<void>((resolve) => {
-    setTimeout(() => resolve(void shutdownWorker(worker)), 1_000);
+    setTimeout(() => resolve(void shutdownWorker(worker)), TIMER_DELAY_MS);
   });
 
   await Promise.all([fromMessage, fromTimer, shutdownWorker(worker)]);

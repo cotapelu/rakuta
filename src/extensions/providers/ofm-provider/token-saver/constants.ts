@@ -17,7 +17,9 @@
  * runaway dump. Running thirteen regexes across it buys nothing and costs
  * latency on the request's critical path, so the blob passes through untouched.
  */
-export const RAW_CAP = 10 * 1024 * 1024
+const BYTES_PER_KB = 1024;
+
+export const RAW_CAP = 10 * BYTES_PER_KB * BYTES_PER_KB
 
 /**
  * Blobs below 500 bytes are never compacted.

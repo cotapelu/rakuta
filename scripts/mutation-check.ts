@@ -29,6 +29,11 @@ import ts from 'typescript';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = resolve(here, '..');
 
+const MAX_NUMERIC_MUTANT_VALUE = 10_000;
+const OUTPUT_SLICE_LENGTH = 400;
+const OUTPUT_HEAD_SLICE_COUNT = 3;
+const OUTPUT_HEAD_SLICE_LENGTH = 200;
+
 /**
  * The mutation targets: a pure library and the file whose suite defends it.
  *
@@ -105,7 +110,7 @@ function numericMutants(node: ts.NumericLiteral): Array<{ text: string; kind: st
   if (!Number.isFinite(value)) return [];
   const out: Array<{ text: string; kind: string }> = [];
   if (value > 1) out.push({ text: String(value - 1), kind: 'numeric-1' });
-  if (value < 10_000) out.push({ text: String(value + 1), kind: 'numeric+1' });
+  if (value < MAX_NUMERIC_MUTANT_VALUE) out.push({ text: String(value + 1), kind: 'numeric+1' });
   return out;
 }
 
@@ -156,7 +161,7 @@ function runSuite(testFile: string, testTimeoutMs: number): { killed: boolean; o
   });
   return {
     killed: result.status !== 0,
-    output: `${result.stdout ?? ''}${result.stderr ?? ''}`.slice(-400),
+    output: `${result.stdout ?? ''}${result.stderr ?? ''}`.slice(-OUTPUT_SLICE_LENGTH),
   };
 }
 
@@ -199,7 +204,7 @@ function main(): void {
         } else {
           survivors.push(`${target.source} ${mutant.id}`);
           console.log(`  ✗ ${mutant.id} — SURVIVED`);
-          if (output.trim()) console.log(`    (suite still passed: ${output.split('\n').slice(-3).join(' | ').slice(0, 200)})`);
+          if (output.trim()) console.log(`    (suite still passed: ${output.split('\n').slice(-OUTPUT_HEAD_SLICE_COUNT).join(' | ').slice(0, OUTPUT_HEAD_SLICE_LENGTH)})`);
         }
       }
     } finally {

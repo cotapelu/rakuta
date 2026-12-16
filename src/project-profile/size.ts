@@ -14,6 +14,16 @@ const execAsync = promisify(exec);
 /** Stdout budget for the shell counters below (see risk.ts). */
 const GREP_MAX_BUFFER = 32 * 1024 * 1024;
 
+/** Size classification thresholds (LOC, files, tests, deps). */
+const SMALL_LOC = 10_000;
+const SMALL_FILES = 100;
+const SMALL_TESTS = 50;
+const SMALL_DEPS = 20;
+const LARGE_LOC = 100_000;
+const LARGE_FILES = 500;
+const LARGE_TESTS = 200;
+const LARGE_DEPS = 50;
+
 async function countWith(cwd: string, command: string): Promise<number> {
   // A generous maxBuffer: these commands pipe through `wc -l`, but a
   // non-zero exit on a repository without git history must not be mistaken
@@ -55,8 +65,8 @@ async function countDependencies(cwd: string): Promise<number> {
 
 /** Classify the project size from the collected counters. */
 function classify(loc: number, files: number, tests: number, deps: number): 'small' | 'medium' | 'large' {
-  if (loc < 10_000 && files < 100 && tests < 50 && deps < 20) return 'small';
-  if (loc > 100_000 || files > 500 || tests > 200 || deps > 50) return 'large';
+  if (loc < SMALL_LOC && files < SMALL_FILES && tests < SMALL_TESTS && deps < SMALL_DEPS) return 'small';
+  if (loc > LARGE_LOC || files > LARGE_FILES || tests > LARGE_TESTS || deps > LARGE_DEPS) return 'large';
   return 'medium';
 }
 

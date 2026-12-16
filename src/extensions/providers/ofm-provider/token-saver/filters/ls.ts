@@ -17,9 +17,13 @@ import type { RtkFilter } from '../applyFilter.js'
 // Rust LS_DATE_RE: month + day + (year|HH:MM)
 const LS_DATE_RE = /\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+(\d{4}|\d{2}:\d{2})\s+/
 
+const BYTES_PER_MIB = 1_048_576;
+const BYTES_PER_KIB = 1024;
+const MIN_BEFORE_PARTS = 4;
+
 function humanSize(bytes: number): string {
-  if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)}M`
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)}K`
+  if (bytes >= BYTES_PER_MIB) return `${(bytes / BYTES_PER_MIB).toFixed(1)}M`
+  if (bytes >= BYTES_PER_KIB) return `${(bytes / BYTES_PER_KIB).toFixed(1)}K`
   return `${bytes}B`
 }
 
@@ -45,7 +49,7 @@ function parseLsLine(line: string): LsRow | null {
   const name = line.slice(m.index + m[0].length)
   const beforeDate = line.slice(0, m.index)
   const beforeParts = beforeDate.split(/\s+/).filter(Boolean)
-  if (beforeParts.length < 4) return null
+  if (beforeParts.length < MIN_BEFORE_PARTS) return null
 
   const perms = beforeParts[0]
   const fileType = perms.charAt(0)

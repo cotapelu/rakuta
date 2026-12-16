@@ -10,6 +10,8 @@
 // TYPES
 // ============================================================================
 
+const MAX_VARIATIONS = 3;
+
 interface GeneratedGuidelines {
   parameters: string[];
   examples: string[];
@@ -148,7 +150,7 @@ function generateVariations(
     if (!type) continue;
     variations.push(...processVariationForProp(capabilityId, key, prop, type));
   }
-  return variations.slice(0, 3);
+  return variations.slice(0, MAX_VARIATIONS);
 }
 
 function processVariationForProp(capabilityId: string, key: string, prop: any, type: any): string[] {

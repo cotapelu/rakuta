@@ -7,19 +7,23 @@
  * Stateful commands: auto-restore, mutex, auto-save.
  */
 
-import type {
-  CommandModule,
-  CommandMetadata,
-  CommandResult,
-  CommandRegistryEntry,
-  MasterToolOptions
+import {
+  type CommandModule,
+  type CommandMetadata,
+  type CommandResult,
+  type CommandRegistryEntry,
+  type MasterToolOptions,
+  DEFAULT_MASTER_TOOL_OPTIONS,
 } from "./types/command-module.js";
-import { DEFAULT_MASTER_TOOL_OPTIONS } from "./types/command-module.js";
 import { CommandCache } from "./utils/command-cache.js";
 import { CommandValidator, getValidator } from "./utils/command-validator.js";
 // import { Text } from "@earendil-works/pi-tui"; // unused
 import { StateManager } from "./state-manager.js";
 import { logger } from "../../logger.js";
+
+const MAX_AUDIT_LOGS = 1000;
+const SUCCESS_RATE_PRECISION = 10;
+const PERCENT_BASE = 100;
 
 export interface ExecutionContext {
   toolCallId: string;
@@ -244,9 +248,9 @@ export class CommandExecutor {
    */
   private logAudit(log: AuditLog): void {
     this.auditLogs.push(log);
-    // Keep only last 1000 logs
-    if (this.auditLogs.length > 1000) {
-      this.auditLogs = this.auditLogs.slice(-1000);
+    // Keep only last MAX_AUDIT_LOGS logs
+    if (this.auditLogs.length > MAX_AUDIT_LOGS) {
+      this.auditLogs = this.auditLogs.slice(-MAX_AUDIT_LOGS);
     }
   }
 
@@ -296,7 +300,7 @@ export class CommandExecutor {
   private computeSuccessRate(totalExecutions: number): number {
     if (totalExecutions === 0) return 0;
     const successful = this.auditLogs.filter(l => l.success).length;
-    return Math.round(((successful / totalExecutions) * 100) * 10) / 10;
+    return Math.round(((successful / totalExecutions) * PERCENT_BASE) * SUCCESS_RATE_PRECISION) / SUCCESS_RATE_PRECISION;
   }
 
   private groupErrorsByCommand(): Map<string, { count: number; lastError: string }> {

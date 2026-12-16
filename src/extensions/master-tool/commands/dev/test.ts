@@ -10,6 +10,9 @@
 import { Type } from "typebox";
 import { Text } from "@earendil-works/pi-tui";
 
+const PERCENT_BASE = 100;
+const STDERR_PREVIEW_LENGTH = 500;
+
 export const metadata = {
   name: "dev.test",
   category: "dev",
@@ -147,7 +150,7 @@ function buildTestResultLines(data: TestResult, theme: any): string[] {
   }
   const total = data.passed + data.failed + data.skipped;
   if (total > 0) {
-    const passRate = ((data.passed / total) * 100).toFixed(1);
+    const passRate = ((data.passed / total) * PERCENT_BASE).toFixed(1);
     lines.push(`\nPass rate: ${passRate}%`);
   }
   return lines;
@@ -156,7 +159,7 @@ function buildTestResultLines(data: TestResult, theme: any): string[] {
 // Optional custom renderer
 export function renderResult(result: any, options: any, theme: any): any {
   if (result.code !== 0) {
-    return new Text(theme.fg("error", `❌ Tests failed\n\n${result.stderr?.slice(0, 500) || ''}`));
+    return new Text(theme.fg("error", `❌ Tests failed\n\n${result.stderr?.slice(0, STDERR_PREVIEW_LENGTH) || ''}`));
   }
   const data = result.data as TestResult | undefined;
   if (!data) {

@@ -15,6 +15,14 @@ import { Compile } from "typebox/compile";
 import type { TSchema } from "typebox";
 import type { CommandMetadata, CommandResult } from "../types/command-module.js";
 
+const RATE_LIMIT_WINDOW_SECONDS = 60;
+const MS_PER_SECOND = 1000;
+const MAX_ARGS_SIZE_KIB = 100;
+const BYTES_PER_KIB = 1024;
+
+const RATE_LIMIT_WINDOW_MS = RATE_LIMIT_WINDOW_SECONDS * MS_PER_SECOND;
+const MAX_ARGS_SIZE_BYTES = MAX_ARGS_SIZE_KIB * BYTES_PER_KIB;
+
 export interface ValidationResult {
   valid: boolean;
   errors?: Array<{
@@ -68,7 +76,7 @@ export class CommandValidator {
       // increments, so the first call must not be counted twice here.
       const newEntry = {
         count: 0,
-        resetTime: now + 60 * 1000
+        resetTime: now + RATE_LIMIT_WINDOW_MS
       };
       this.rateLimits.set(commandName, newEntry);
       return newEntry;
@@ -173,7 +181,7 @@ export class CommandValidator {
 
     try {
       const jsonStr = JSON.stringify(args);
-      if (jsonStr.length > 100 * 1024) {
+      if (jsonStr.length > MAX_ARGS_SIZE_BYTES) {
         errors.push("Arguments too large (max 100KB)");
       }
     } catch {

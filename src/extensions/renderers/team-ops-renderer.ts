@@ -11,6 +11,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { ICONS } from "../utils/icons.js";
 
+const MAX_AGENT_TASK_PREVIEW = 40;
+const MAX_MESSAGES_DISPLAY = 10;
+const MAX_MESSAGE_PREVIEW = 60;
+const MAX_VALUE_PREVIEW = 200;
+
 interface TeamStatusDetails {
   teamId: string;
   totalAgents: number;
@@ -43,7 +48,7 @@ function renderGetTeamStatus(details: any, _theme: any): string[] {
     lines.push("\nAgents:");
     for (const agent of status.agents) {
       const statusIcon = agent.status === "working" ? "🔄" : "💤";
-      lines.push(`  ${statusIcon} ${agent.id}: ${agent.status}${agent.currentTask ? ` - ${agent.currentTask.substring(0, 40)}...` : ''}`);
+      lines.push(`  ${statusIcon} ${agent.id}: ${agent.status}${agent.currentTask ? ` - ${agent.currentTask.substring(0, MAX_AGENT_TASK_PREVIEW)}...` : ''}`);
     }
   }
   return lines;
@@ -53,11 +58,11 @@ function renderGetMessages(details: any, theme: any): string[] {
   const messages = details.messages as TeamMessage[] || [];
   const lines: string[] = [];
   lines.push(`\nMessages (${messages.length}):`);
-  for (const msg of messages.slice(0, 10)) {
-    lines.push(`  [${msg.channel}] ${theme.fg("accent", msg.from)}: ${msg.content.substring(0, 60)}${msg.content.length > 60 ? '...' : ''}`);
+  for (const msg of messages.slice(0, MAX_MESSAGES_DISPLAY)) {
+    lines.push(`  [${msg.channel}] ${theme.fg("accent", msg.from)}: ${msg.content.substring(0, MAX_MESSAGE_PREVIEW)}${msg.content.length > MAX_MESSAGE_PREVIEW ? '...' : ''}`);
   }
-  if (messages.length > 10) {
-    lines.push(`  ${theme.fg("dim", `...and ${messages.length - 10} more.`)}`);
+  if (messages.length > MAX_MESSAGES_DISPLAY) {
+    lines.push(`  ${theme.fg("dim", `...and ${messages.length - MAX_MESSAGES_DISPLAY} more.`)}`);
   }
   return lines;
 }
@@ -66,7 +71,7 @@ function renderWorkspaceRead(details: any, theme: any): string[] {
   const lines: string[] = [];
   lines.push(`\nWorkspace key: ${theme.fg("accent", details.key)}`);
   if (details.value !== undefined) {
-    lines.push(`Value: ${theme.fg("text", details.value.substring(0, 200))}${details.value.length > 200 ? '...' : ''}`);
+    lines.push(`Value: ${theme.fg("text", details.value.substring(0, MAX_VALUE_PREVIEW))}${details.value.length > MAX_VALUE_PREVIEW ? '...' : ''}`);
   } else {
     lines.push(theme.fg("dim", "No value set"));
   }

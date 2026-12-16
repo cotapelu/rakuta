@@ -20,8 +20,7 @@
  * are merged, mirroring what the built-in catalog itself ships.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
 import type { Model } from "@earendil-works/pi-ai";
 import type { RefreshModelsContext } from "@earendil-works/pi-ai/models";
 import { nvidiaProvider } from "@earendil-works/pi-ai/providers/nvidia";

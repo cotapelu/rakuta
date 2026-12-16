@@ -18,6 +18,8 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
+
+const MAX_SERIALIZATION_DEPTH = 4;
 import { BashActionExecutor } from './bash-executor.js';
 import type { BashAction } from './bash-action-types.js';
 
@@ -94,7 +96,7 @@ function ensureExecutor(ctx: ExtensionContext): BashActionExecutor {
 function toSerializable(value: unknown, depth = 0): unknown {
   if (typeof value === 'function') return undefined;
   if (value === null || typeof value !== 'object') return value;
-  if (depth > 4) return undefined;
+  if (depth > MAX_SERIALIZATION_DEPTH) return undefined;
   if (Array.isArray(value)) return value.map((v) => toSerializable(v, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {

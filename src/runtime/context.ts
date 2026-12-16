@@ -85,9 +85,8 @@
  * When the runtime is created, call setCurrentRuntime(runtime).
  * Tools can then call getCurrentRuntime() to access it.
  */
-import type { AgentSessionRuntime, AgentSession, AgentSessionServices, AgentSessionRuntimeDiagnostic, ToolDefinition, ExtensionRunner, SessionManager, ToolInfo } from '@earendil-works/pi-coding-agent';
+import { type AgentSessionRuntime, type AgentSession, type AgentSessionServices, type AgentSessionRuntimeDiagnostic, type ToolDefinition, type ExtensionRunner, type SessionManager, type ToolInfo, getAgentDir } from '@earendil-works/pi-coding-agent';
 import type { Model } from '@earendil-works/pi-ai';
-import { getAgentDir } from '@earendil-works/pi-coding-agent';
 
 let currentRuntime: AgentSessionRuntime | null = null;
 

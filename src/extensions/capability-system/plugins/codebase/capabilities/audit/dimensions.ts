@@ -69,11 +69,16 @@ export function assessSeverity(impact: string, likelihood: string): "CRITICAL" |
   const impactScore = { "data loss": 3, "financial": 3, "security": 3, "performance": 2, "reliability": 2, "maintainability": 1 }[impact] || 1;
   const likelihoodScore = { "high": 3, "medium": 2, "low": 1 }[likelihood] || 1;
   const score = impactScore * likelihoodScore;
-  if (score >= 8) return "CRITICAL";
-  if (score >= 6) return "HIGH";
-  if (score >= 3) return "MEDIUM";
+  if (score >= SEVERITY_CRITICAL) return "CRITICAL";
+  if (score >= SEVERITY_HIGH) return "HIGH";
+  if (score >= SEVERITY_MEDIUM) return "MEDIUM";
   return "LOW";
 }
+
+const SEVERITY_CRITICAL = 8;
+const SEVERITY_HIGH = 6;
+const SEVERITY_MEDIUM = 3;
+const MAGIC_CONST_MATCH_THRESHOLD = 5;
 
 /**
  * Every field of a finding except its location, which each check supplies.
@@ -501,7 +506,7 @@ function checkMagicConstants(content: string, relPath: string): AuditIssue | nul
   if (!relPath.includes('__tests__') && !relPath.endsWith('.test.ts')) {
     const magicConstRegex = /(?:if|return|===|!==)\s*(\d+)\s*(?:&&|]|}|$)/;
     const matches = content.match(magicConstRegex);
-    if (matches && matches.length > 5) {
+    if (matches && matches.length > MAGIC_CONST_MATCH_THRESHOLD) {
       return {
         dimension: "Business Logic Integrity",
         severity: "LOW",

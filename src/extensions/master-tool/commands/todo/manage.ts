@@ -18,6 +18,8 @@ import { Type } from "typebox";
 import { promises as fs } from "fs";
 import { join, dirname } from "path";
 // import { fileURLToPath } from "url"; // unused
+
+const MAX_RECENT_TASKS = 10;
 import { Mutex } from "../../utils/mutex.js";
 // import { withFileMutationQueue } from "@earendil-works/pi-coding-agent"; // unused
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -298,13 +300,13 @@ function renderList(theme: any, data: any): Text {
   lines.push('Total: ' + theme.fg('highlight', data.stats.total.toString()) + ' | ' + theme.fg('success', data.stats.done + ' done') + ' | ' + theme.fg('text', data.stats.pending + ' pending'));
   if (data.tasks.length > 0) {
     lines.push('');
-    const recent = data.tasks.slice(-10);
+    const recent = data.tasks.slice(-MAX_RECENT_TASKS);
     for (const task of recent) {
       const icon = task.done ? '✅' : '⏳';
       const color = task.done ? 'dim' : 'text';
       lines.push(icon + ' ' + theme.fg(color, '[' + task.id + '] ' + task.content));
     }
-    if (data.tasks.length > 10) lines.push(theme.fg('dim', '... and ' + (data.tasks.length - 10) + ' more'));
+    if (data.tasks.length > MAX_RECENT_TASKS) lines.push(theme.fg('dim', '... and ' + (data.tasks.length - MAX_RECENT_TASKS) + ' more'));
   } else {
     lines.push('\nNo tasks yet. Add one with action=\'add\'.');
   }

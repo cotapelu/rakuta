@@ -15,6 +15,18 @@ import { parseInWorker } from "./parser-worker.js";
 
 // __filename unused
 
+// Halstead metrics constants (industry approximations)
+const HALSTEAD_BUGS_DIVISOR = 3000;
+const BUGS_DECIMAL_PLACES = 3;
+const VOLUME_DECIMAL_PLACES = 0;
+// Maintainability Index constants
+const MI_BASE = 171;
+const MI_LOG_VOLUME_COEF = 5.2;
+const MI_CYCLOMATIC_COEF = 0.23;
+const MI_LOC_COEF = 16.2;
+const MI_MIN = 0;
+const MI_MAX = 100;
+
 // Simple walker
 function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
   if (!node || typeof node !== 'object') return;
@@ -156,7 +168,7 @@ function computeHalstead(counts: HalsteadCounts): any {
   const volume = length * Math.log2(vocabulary) || 0;
   const difficulty = (n1 / 2) * (N2 / n2) || 0;
   const effort = difficulty * volume;
-  const bugs = volume / 3000; // industry approximation
+  const bugs = volume / HALSTEAD_BUGS_DIVISOR; // industry approximation
 
   return { n1, n2, N1, N2, vocabulary, length, volume, difficulty, effort, bugs };
 }
@@ -167,9 +179,9 @@ function computeHalstead(counts: HalsteadCounts): any {
 function computeMaintainabilityIndex(volume: number, cyclomatic: number, lines: number): number {
   const lnVolume = Math.log(volume) || 0;
   const lnLoc = Math.log(lines) || 0;
-  const raw = 171 - 5.2 * lnVolume - 0.23 * cyclomatic - 16.2 * lnLoc;
+  const raw = MI_BASE - MI_LOG_VOLUME_COEF * lnVolume - MI_CYCLOMATIC_COEF * cyclomatic - MI_LOC_COEF * lnLoc;
   // Clamp to 0-100 range
-  return Math.max(0, Math.min(100, raw));
+  return Math.max(MI_MIN, Math.min(MI_MAX, raw));
 }
 
 interface ComplexityResult {
@@ -292,25 +304,32 @@ function formatOutput(r: ComplexityResult): string {
 🌀 Cyclomatic Complexity: ${r.cyclomatic} (${complexityRating(r.cyclomatic)})
 
 📊 Halstead Metrics:
-   Volume: ${r.halstead.volume.toFixed(0)}
-   Difficulty: ${r.halstead.difficulty.toFixed(0)}
-   Effort: ${r.halstead.effort.toFixed(0)}
-   Estimated Bugs: ${r.halstead.bugs.toFixed(3)}
+   Volume: ${r.halstead.volume.toFixed(VOLUME_DECIMAL_PLACES)}
+   Difficulty: ${r.halstead.difficulty.toFixed(VOLUME_DECIMAL_PLACES)}
+   Effort: ${r.halstead.effort.toFixed(VOLUME_DECIMAL_PLACES)}
+   Estimated Bugs: ${r.halstead.bugs.toFixed(BUGS_DECIMAL_PLACES)}
 
 🛠️ Maintainability Index: ${r.maintainability} (${miRating(r.maintainability)})
 `.trim();
 }
 
 export function complexityRating(cc: number): string {
-  if (cc <= 10) return 'Low (simple)';
-  if (cc <= 20) return 'Moderate';
-  if (cc <= 50) return 'High (complex)';
+  if (cc <= COMPLEXITY_LOW) return 'Low (simple)';
+  if (cc <= COMPLEXITY_MODERATE) return 'Moderate';
+  if (cc <= COMPLEXITY_HIGH) return 'High (complex)';
   return 'Very High (risky)';
 }
 
 export function miRating(mi: number): string {
-  if (mi >= 85) return 'Excellent';
-  if (mi >= 65) return 'Good';
-  if (mi >= 40) return 'Fair';
+  if (mi >= MI_EXCELLENT) return 'Excellent';
+  if (mi >= MI_GOOD) return 'Good';
+  if (mi >= MI_FAIR) return 'Fair';
   return 'Poor';
 }
+
+const COMPLEXITY_LOW = 10;
+const COMPLEXITY_MODERATE = 20;
+const COMPLEXITY_HIGH = 50;
+const MI_EXCELLENT = 85;
+const MI_GOOD = 65;
+const MI_FAIR = 40;

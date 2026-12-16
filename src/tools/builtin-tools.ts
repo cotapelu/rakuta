@@ -1,5 +1,5 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import {
+  type ToolDefinition,
   createBashToolDefinition,
   createReadToolDefinition,
   createEditToolDefinition,

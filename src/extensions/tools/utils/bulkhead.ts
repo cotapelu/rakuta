@@ -24,6 +24,11 @@ export interface BulkheadOptions {
   name?: string;
 }
 
+const DEFAULT_MAX_CONCURRENCY = 10;
+const DEFAULT_MAX_QUEUE_SIZE = 100;
+const DEFAULT_QUEUE_TIMEOUT_MS = 5000;
+const DEFAULT_BULKHEAD_NAME = 'bulkhead';
+
 export interface BulkheadStats {
   name: string;
   maxConcurrency: number;
@@ -53,10 +58,10 @@ export class Bulkhead {
 
   constructor(options: BulkheadOptions = {}) {
     this.options = {
-      maxConcurrency: options.maxConcurrency ?? 10,
-      maxQueueSize: options.maxQueueSize ?? 100,
-      queueTimeoutMs: options.queueTimeoutMs ?? 5000,
-      name: options.name ?? 'bulkhead',
+      maxConcurrency: options.maxConcurrency ?? DEFAULT_MAX_CONCURRENCY,
+      maxQueueSize: options.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE,
+      queueTimeoutMs: options.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS,
+      name: options.name ?? DEFAULT_BULKHEAD_NAME,
     };
     this.semaphore = 0;
     this.queue = [];
@@ -78,15 +83,7 @@ export class Bulkhead {
   async execute<T>(fn: () => Promise<T>): Promise<T> {
     // Fast path: have capacity
     if (this.semaphore < this.options.maxConcurrency) {
-      this.acquireSlot();
-      try {
-        const result = await fn();
-        this.releaseSlot();
-        return result;
-      } catch (err) {
-        this.releaseSlot();
-        throw err;
-      }
+      return this.runWithSlot(fn);
     }
 
     // At capacity - try to queue
@@ -99,6 +96,24 @@ export class Bulkhead {
     }
 
     // Queue the request
+    return this.enqueue(fn);
+  }
+
+  /** Run under a slot, releasing it on both the success and failure paths. */
+  private async runWithSlot<T>(fn: () => Promise<T>): Promise<T> {
+    this.acquireSlot();
+    try {
+      const result = await fn();
+      this.releaseSlot();
+      return result;
+    } catch (err) {
+      this.releaseSlot();
+      throw err;
+    }
+  }
+
+  /** Queue the request with a timeout that unqueues and rejects on expiry. */
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const queueItem: QueuedTask<T> = {
         fn,
@@ -157,16 +172,21 @@ export class Bulkhead {
     this.stats.totalExecutions++;
 
     // Execute the queued function
-    next
-      .fn()
-      .then((value) => {
+    this.runQueued(next);
+  }
+
+  /** Run a dequeued task, releasing its slot whichever way it settles. */
+  private runQueued<T>(task: QueuedTask<T>): void {
+    task.fn().then(
+      (value) => {
         this.releaseSlot();
-        next.resolve(value);
-      })
-      .catch((err) => {
+        task.resolve(value);
+      },
+      (err: Error) => {
         this.releaseSlot();
-        next.reject(err);
-      });
+        task.reject(err);
+      },
+    );
   }
 
   /**

@@ -77,7 +77,15 @@ export class MultiSessionManager {
   tags?: string[];
   parentSession?: string;
 } = {}): Promise<import('./registry.js').SessionMetadata> {
-  return this.sessionMutex.run(async () => {
+  return this.sessionMutex.run(() => this.registerNewChild(options));
+}
+
+/** The mutex-protected body of `createChild`: validate, create, register, persist. */
+private async registerNewChild(options: {
+  name?: string;
+  tags?: string[];
+  parentSession?: string;
+}): Promise<import('./registry.js').SessionMetadata> {
     const parentId = resolveParentId(options, this.registry, this.rootSessionId);
     if (!parentId) {
       throw new Error('No parent session available');
@@ -95,11 +103,14 @@ export class MultiSessionManager {
     logger.debug(`Created child session: ${metadata.id} (parent: ${parentId})`);
     await this.persistRegistry();
     return metadata;
-  });
 }
 
   async switchTo(sessionId: string): Promise<void> {
-    return this.sessionMutex.run(async () => {
+    return this.sessionMutex.run(() => this.switchActiveSession(sessionId));
+  }
+
+  /** The mutex-protected body of `switchTo`: validate, activate, rollback on failure. */
+  private async switchActiveSession(sessionId: string): Promise<void> {
       this.requireSession(sessionId);
       if (this.isAlreadyActive(sessionId)) {
         throw new Error(`Already active on session: ${sessionId}`);
@@ -120,7 +131,6 @@ export class MultiSessionManager {
         if (previousActiveId) this.registry.setActive(previousActiveId);
         throw err;
       }
-    });
   }
 
   async switchToParent(): Promise<void> {
@@ -167,6 +177,11 @@ export class MultiSessionManager {
     }
     this.registry.unregister(targetId, 'user_request');
     await this.persistRegistry();
+    this.reportDisposal(targetId, disposeRuntime);
+  }
+
+  /** Tear the runtime down too when asked, then log what actually went away. */
+  private async reportDisposal(targetId: string, disposeRuntime: boolean): Promise<void> {
     if (disposeRuntime) {
       await this.runtime.dispose();
       this.registry.clear();
@@ -243,13 +258,21 @@ export class MultiSessionManager {
       childCount: this.registry.getChildren(this.rootSessionId!).length,
       disposedCount: all.length - nonDisposed.length,
       historySize: this.registry.getHistory().length,
-      ...(this.cleanupStats.operations > 0 ? {
-        cleanup: {
-          operations: this.cleanupStats.operations,
-          totalCleaned: this.cleanupStats.totalCleaned,
-          lastCleanup: this.cleanupStats.lastCleanup?.toISOString(),
-        },
-      } : {}),
+      ...this.cleanupReport(),
+    };
+  }
+
+  /** The cleanup block, present only once a cleanup has actually run. */
+  private cleanupReport(): {
+    cleanup?: { operations: number; totalCleaned: number; lastCleanup?: string };
+  } {
+    if (this.cleanupStats.operations === 0) return {};
+    return {
+      cleanup: {
+        operations: this.cleanupStats.operations,
+        totalCleaned: this.cleanupStats.totalCleaned,
+        lastCleanup: this.cleanupStats.lastCleanup?.toISOString(),
+      },
     };
   }
 

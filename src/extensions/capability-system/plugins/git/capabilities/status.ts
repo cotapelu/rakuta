@@ -17,6 +17,12 @@ export const schema = Type.Object({}, { additionalProperties: false });
 /** The prefix of the branch header in the porcelain output. */
 const BRANCH_PREFIX = "## ";
 
+/** Porcelain status code length (two chars: XY in "XY path"). */
+const STATUS_CODE_LENGTH = 2;
+
+/** Offset where the file path starts in a porcelain line (after "XY "). */
+const FILE_PATH_OFFSET = 3;
+
 /** The file lines of the porcelain output, without the branch header. */
 function fileLines(stdout: string): string[] {
   return stdout
@@ -39,8 +45,8 @@ function classifyFiles(lines: string[]): { staged: string[]; unstaged: string[];
   const untracked: string[] = [];
 
   for (const line of lines) {
-    const code = line.slice(0, 2);
-    const file = line.slice(3);
+    const code = line.slice(0, STATUS_CODE_LENGTH);
+    const file = line.slice(FILE_PATH_OFFSET);
     if (code === "??") {
       untracked.push(file);
     } else if (code.startsWith(" ")) {

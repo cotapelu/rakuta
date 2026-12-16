@@ -11,6 +11,10 @@ export const schema = Type.Object({}, { additionalProperties: false });
 
 type HealthCheck = { status: string; detail?: string };
 
+const KIB = 1024;
+const BYTES_PER_MB = KIB * KIB;
+const MEMORY_WARNING_THRESHOLD = 0.9;
+
 function nodeHealthCheck(): HealthCheck {
   try {
     return { status: "ok", detail: process.version };
@@ -22,10 +26,10 @@ function nodeHealthCheck(): HealthCheck {
 function memoryHealthCheck(): HealthCheck {
   try {
     const mem = process.memoryUsage();
-    const heapUsedMB = Math.round(mem.heapUsed / 1024 / 1024);
-    const heapTotalMB = Math.round(mem.heapTotal / 1024 / 1024);
+    const heapUsedMB = Math.round(mem.heapUsed / BYTES_PER_MB);
+    const heapTotalMB = Math.round(mem.heapTotal / BYTES_PER_MB);
     return {
-      status: heapUsedMB < heapTotalMB * 0.9 ? "ok" : "warning",
+      status: heapUsedMB < heapTotalMB * MEMORY_WARNING_THRESHOLD ? "ok" : "warning",
       detail: `${heapUsedMB}MB / ${heapTotalMB}MB`,
     };
   } catch (e) {

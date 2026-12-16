@@ -6,6 +6,8 @@ import type { AskQuestionParams, ChildErrorParams, CompleteParams, ReportProgres
  */
 let currentChildId: string | null = null;
 
+const DEFAULT_CHILD_TIMEOUT_MS = 120000;
+
 /**
  * Set the current child agent ID. Internal use only.
  * @param childId - The child session ID
@@ -67,7 +69,7 @@ export function askQuestion(params: AskQuestionParams) {
   sendToParent({ type: 'question', payload: params });
 
   return new Promise<{ content: { type: 'text'; text: string }[] }>((resolve) => {
-    const timer = setTimeout(() => resolve({ content: [{ type: 'text', text: 'timeout' }] }), 120000);
+    const timer = setTimeout(() => resolve({ content: [{ type: 'text', text: 'timeout' }] }), DEFAULT_CHILD_TIMEOUT_MS);
 
     const unsub = messageBus.onIncomingMessage(id, (msg) => {
       if (msg.type === 'input') {

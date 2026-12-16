@@ -35,6 +35,10 @@ import { kiloModels, kiloProvider, PROVIDER_ID as KILO_ID } from './kilo.js'
 import { opencodeModels, opencodeProvider, PROVIDER_ID as OPENECODE_ID } from './opencode.js'
 import { describeChains, registerChain, registerChains, resolveLink, unregisterChain } from './runtime.js'
 
+/** The sticky-limit range `/ofm chain set sticky` accepts. */
+const MIN_STICKY_LIMIT = 1;
+const MAX_STICKY_LIMIT = 16;
+
 /** What every verb of the command works against. */
 interface OfmCommandState {
   pi: any
@@ -162,20 +166,15 @@ async function collectEdits(ctx: any, target: any): Promise<EditDraft> {
 }
 
 /** Run the wizard and build the next chain, or report why it stopped. */
-async function collectWizardEdits(
+/** Turn one wizard round into either a built chain edit or the reason it stopped. */
+function buildFromWizard(
   state: OfmCommandState,
   target: any,
+  collected: any,
   notify: (message: string) => void,
-): Promise<{ stop: true } | { built: any }> {
-  const collected = await collectEdits(state.ctx, target)
-  if ('error' in collected) {
-    notify(collected.error)
-    return { stop: true }
-  }
-  if ('cancelled' in collected) {
-    notify('edit cancelled — nothing changed')
-    return { stop: true }
-  }
+): { stop: true } | { built: any } {
+  const stop = wizardStopReason(collected, notify)
+  if (stop !== undefined) return { stop: true }
   const built = buildChainEdit({ current: target, name: collected.name, links: collected.links, strategy: collected.strategy, stickyLimit: collected.stickyLimit })
   if (built.error !== undefined) {
     notify(built.error)
@@ -184,10 +183,45 @@ async function collectWizardEdits(
   return { built }
 }
 
+/** The reason a wizard round produced no edit, or undefined when it did. */
+function wizardStopReason(collected: any, notify: (message: string) => void): true | undefined {
+  if ('error' in collected) {
+    notify(collected.error)
+    return true
+  }
+  if ('cancelled' in collected) {
+    notify('edit cancelled — nothing changed')
+    return true
+  }
+  return undefined
+}
+
+async function collectWizardEdits(
+  state: OfmCommandState,
+  target: any,
+  notify: (message: string) => void,
+): Promise<{ stop: true } | { built: any }> {
+  const collected = await collectEdits(state.ctx, target)
+  return buildFromWizard(state, target, collected, notify)
+}
+
 /**
  * Everything that can stop the wizard before it writes, as one guard.
  * @returns the validated edit, or { stop: true } after the explainer was sent.
  */
+/** The headless hint, plus the log+nofify pair that makes sure it is seen. */
+function refuseHeadlessChainEditor(state: OfmCommandState, notify: (message: string) => void): { stop: true } {
+  const hint = 'the chain editor needs an interactive session; use /ofm chain set <id> links|strategy|sticky, or edit ~/.our-free-model/chains.json'
+  // The hint goes to the log as well as the notify helper (which is gated on
+  // hasUI): a headless session is exactly the one that would swallow it.
+  // `warn`, not `info`: it is guidance the user must see, and `warn` is the
+  // level the default PI_LOG_LEVEL surfaces. `info` is gated quiet by default
+  // (Cycle 38 removed the ungated console echo that used to leak it to stdout).
+  log.warn(hint)
+  notify(hint)
+  return { stop: true }
+}
+
 async function collectChainEdit(
   state: OfmCommandState,
   words: string[],
@@ -196,17 +230,7 @@ async function collectChainEdit(
   const query = words.slice(2).join(' ')
   const target = findChain(state, query, notify)
   if (target === undefined) return { stop: true }
-  if (!state.ctx.hasUI) {
-    const hint = 'the chain editor needs an interactive session; use /ofm chain set <id> links|strategy|sticky, or edit ~/.our-free-model/chains.json'
-    // The hint goes to the log as well as the notify helper (which is gated on
-    // hasUI): a headless session is exactly the one that would swallow it.
-    // `warn`, not `info`: it is guidance the user must see, and `warn` is the
-    // level the default PI_LOG_LEVEL surfaces. `info` is gated quiet by default
-    // (Cycle 38 removed the ungated console echo that used to leak it to stdout).
-    log.warn(hint)
-    notify(hint)
-    return { stop: true }
-  }
+  if (!state.ctx.hasUI) return refuseHeadlessChainEditor(state, notify)
   const wizard = await collectWizardEdits(state, target, notify)
   if ('stop' in wizard) return { stop: true }
   const check = evaluateAdd({ models: wizard.built.chain.models }, resolvesNow(state))
@@ -249,13 +273,13 @@ function parseStrategyValue(value: string): { strategy: string; stickyLimit?: nu
   if (parsed === null) return null
   return {
     strategy: parsed[1].toLowerCase(),
-    stickyLimit: parsed[2] === undefined ? undefined : Math.min(16, Number(parsed[2])),
+    stickyLimit: parsed[2] === undefined ? undefined : Math.min(MAX_STICKY_LIMIT, Number(parsed[2])),
   }
 }
 
 function parseStickyValue(value: string): { stickyLimit: number } | null {
   const sticky = Number(value.trim())
-  if (!Number.isInteger(sticky) || sticky < 1 || sticky > 16) return null
+  if (!Number.isInteger(sticky) || sticky < MIN_STICKY_LIMIT || sticky > MAX_STICKY_LIMIT) return null
   return { stickyLimit: sticky }
 }
 
@@ -285,27 +309,36 @@ function resolveChainFieldState(
 }
 
 /** `/ofm chain set <id|name> strategy <…>` and `… sticky <n>` */
+const CHAIN_SET_GROUP_TARGET = 1;
+const CHAIN_SET_GROUP_FIELD = 2;
+const CHAIN_SET_GROUP_VALUE = 3;
+
 function setChainField(setInput: string, state: OfmCommandState, notify: (message: string) => void) {
   const match = /^([^\s]+)\s+(strategy|sticky)\s+(.+)$/i.exec(setInput)
-  const named = match !== null ? chainByName(state.chains, match[1]) : undefined
+  const named = match !== null ? chainByName(state.chains, match[CHAIN_SET_GROUP_TARGET]) : undefined
   if (match === null || named === undefined) {
     notify(CHAIN_SET_USAGE)
     return
   }
 
-  const patch = buildChainFieldPatch(match[2], match[3], named)
+  const patch = buildChainFieldPatch(match[CHAIN_SET_GROUP_FIELD], match[CHAIN_SET_GROUP_VALUE], named)
   if (patch === null) {
-    if (match[2].toLowerCase() === 'strategy') {
-      notify('strategy must be fallback or round-robin, optionally round-robin:<sticky>')
-    } else {
-      notify('sticky must be 1..16')
-    }
+    notifyRejectedField(match[CHAIN_SET_GROUP_FIELD], notify)
     return
   }
 
   const updated = applyChainEdit(state, named, { ...named, ...patch })
   const state2 = resolveChainFieldState(updated ?? named, patch)
   notify(`chain ${named.id} updated (${state2.shown}${state2.sticky > 1 ? `:${state2.sticky}` : ''})`)
+}
+
+/** Why a `strategy`/`sticky` patch was refused — the field decides the message. */
+function notifyRejectedField(field: string, notify: (message: string) => void): void {
+  if (field.toLowerCase() === 'strategy') {
+    notify('strategy must be fallback or round-robin, optionally round-robin:<sticky>')
+  } else {
+    notify('sticky must be 1..16')
+  }
 }
 
 /** `/ofm chain set …`, whichever of the three shapes the user typed. */
@@ -423,6 +456,29 @@ function reportStatus(state: OfmCommandState, notify: (message: string) => void)
  * chain array — keeps the single source of truth, and a verb that writes the
  * chain file resyncs that array in place.
  */
+/** The words of one `/ofm` invocation, with the verb and the rest split out. */
+function readOfmWords(arg: string): { words: string[]; head: string; rest: string } {
+  const words = String(arg ?? '').trim().split(/\s+/).filter(Boolean)
+  return { words, head: (words[0] ?? 'status').toLowerCase(), rest: words.slice(1).join(' ') }
+}
+
+/** Run the verb the user typed; anything unrecognised reports status. */
+async function dispatchOfmVerb(state: OfmCommandState, parsed: ReturnType<typeof readOfmWords>, notify: (message: string) => void): Promise<void> {
+  if (parsed.head === 'chain') {
+    await runChainCommand(state, parsed.words, parsed.rest, notify)
+    return
+  }
+  if (parsed.head === 'refresh') {
+    await refreshLanes(state, notify)
+    return
+  }
+  if (parsed.head === 'saver') {
+    runSaverCommand(state, parsed.words, notify)
+    return
+  }
+  reportStatus(state, notify)
+}
+
 export function createOfmCommand(base: OfmCommandBase) {
   return {
     description: 'Our Free Model: status | refresh | saver [on|off|stats] | chain [add|set|remove|enable|disable]',
@@ -432,22 +488,7 @@ export function createOfmCommand(base: OfmCommandBase) {
       // against — arrives with the call, not with the registration.
       const state: OfmCommandState = { pi: base.pi, chains: base.chains, ctx }
       const notify = (message: string) => { if (state.ctx.hasUI) state.ctx.ui.notify(message, 'info') }
-      const words = String(arg ?? '').trim().split(/\s+/).filter(Boolean)
-      const head = (words[0] ?? 'status').toLowerCase()
-      const rest = words.slice(1).join(' ')
-      if (head === 'chain') {
-        await runChainCommand(state, words, rest, notify)
-        return
-      }
-      if (head === 'refresh') {
-        await refreshLanes(state, notify)
-        return
-      }
-      if (head === 'saver') {
-        runSaverCommand(state, words, notify)
-        return
-      }
-      reportStatus(state, notify)
+      await dispatchOfmVerb(state, readOfmWords(arg), notify)
     },
   }
 }

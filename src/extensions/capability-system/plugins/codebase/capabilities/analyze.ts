@@ -19,6 +19,13 @@ export const schema = Type.Object({
   file: Type.String({ description: "File path to analyze (relative to cwd)" })
 }, { required: ["file"], additionalProperties: false });
 
+// Regex match group indices for import declarations
+const GROUP_STAR_TOKEN = 1;
+const GROUP_STAR_ALIAS = 2;
+const GROUP_NAMED_GROUP = 3;
+const GROUP_DEFAULT_IMPORT = 4;
+const GROUP_MODULE_SPECIFIER = 5;
+
 // Type guard for valid file extensions
 function isCodeExtension(ext: string): ext is 'ts' | 'tsx' | 'js' | 'jsx' | 'json' {
   return ['ts', 'tsx', 'js', 'jsx', 'json'].includes(ext);
@@ -87,11 +94,11 @@ function tryParseImport(line: string, lineNum: number, imports: ImportInfo[]): b
   const importMatch = line.match(IMPORT_DECL_REGEX);
   if (importMatch) {
     // Groups: 1: '*' (star token), 2: alias for * as, 3: namedGroup '{...}', 4: defaultImport identifier, 5: moduleSpecifier
-    const starToken = importMatch[1];
-    const starAlias = importMatch[2];
-    const namedGroup = importMatch[3];
-    const defaultImport = importMatch[4];
-    const moduleSpecifier = importMatch[5];
+    const starToken = importMatch[GROUP_STAR_TOKEN];
+    const starAlias = importMatch[GROUP_STAR_ALIAS];
+    const namedGroup = importMatch[GROUP_NAMED_GROUP];
+    const defaultImport = importMatch[GROUP_DEFAULT_IMPORT];
+    const moduleSpecifier = importMatch[GROUP_MODULE_SPECIFIER];
     const importInfo: ImportInfo = { moduleSpecifier };
     if (starToken) {
       importInfo.importClause = `* as ${starAlias}`;

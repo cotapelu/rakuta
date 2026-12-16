@@ -5,8 +5,15 @@
  * Extracted from AgentTeam for single responsibility.
  */
 
+// ============================================================================
+// 1. IMPORTS & CONSTANTS
+// ============================================================================
+
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { logger } from "../../logger.js";
+
+const TASK_PREVIEW_LENGTH = 200;
+const RESULT_PREVIEW_LENGTH = 150;
 
 export interface TaskStatus {
   assignee: string | null;
@@ -153,7 +160,7 @@ export class TaskManager {
     }
     this.notifyUpdate(
       `🔨 Agent ${role} claimed task ${taskIndex}`,
-      { agent: role, taskIndex: taskIndex, taskPreview: this.tasks[taskIndex].substring(0, 200), retryCount: task.retryCount }
+      { agent: role, taskIndex: taskIndex, taskPreview: this.tasks[taskIndex].substring(0, TASK_PREVIEW_LENGTH), retryCount: task.retryCount }
     );
   }
 
@@ -216,7 +223,7 @@ export class TaskManager {
     if (notify && role) {
       this.notifyUpdate(
         `✅ Agent ${role} completed task ${taskIndex}`,
-        { agent: role, taskIndex, resultPreview: result.substring(0, 150) }
+        { agent: role, taskIndex, resultPreview: result.substring(0, RESULT_PREVIEW_LENGTH) }
       );
     }
   }

@@ -10,6 +10,8 @@ import { promises as fs } from "fs";
 import { join } from "path";
 import { parseInWorker } from "./parser-worker.js";
 
+const DEFAULT_MAX_RESULTS = 50;
+
 
 export const schema = Type.Object({
   file: Type.String({ description: "File path to query (relative to cwd)" }),
@@ -321,7 +323,7 @@ function createCollectMatchesVisitor(
 
 function collectMatches(ast: any, query: any): Match[] {
   const { kind, name, parent: parentName, limit } = query;
-  const maxResults = limit || 50;
+  const maxResults = limit || DEFAULT_MAX_RESULTS;
   const matches: Match[] = [];
   const abortRef = { value: false };
 

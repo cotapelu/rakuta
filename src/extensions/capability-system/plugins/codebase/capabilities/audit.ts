@@ -29,6 +29,9 @@ import { join } from "path";
 export const schema = Type.Object({
   includeTests: Type.Boolean({ description: "Generate test cases for each finding (default true)" })
 }, { additionalProperties: false });
+
+const PERCENT_BASE = 100;
+const AUDIT_REPORT_DIVIDER_LENGTH = 50;
 // The ten audit dimensions live in ./audit/dimensions.ts (N-6 seam); they are
 // re-exported here so existing importers keep working.
 import {
@@ -187,16 +190,20 @@ function countBySeverity(allIssues: AuditIssue[]): Record<'CRITICAL' | 'HIGH' | 
 }
 
 /** The single headline risk level a set of counts adds up to. */
+const HIGH_RISK_THRESHOLD = 3;
+
 function overallRiskFrom(counts: Record<'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW', number>): AuditReport['summary']['overallRisk'] {
   if (counts.CRITICAL > 0) return "CRITICAL";
-  if (counts.HIGH >= 3) return "HIGH";
+  if (counts.HIGH >= HIGH_RISK_THRESHOLD) return "HIGH";
   return counts.HIGH > 0 ? "MEDIUM" : "LOW";
 }
+
+const CHECKLIST_PASS_SCORE = 90;
 
 function computeSummary(allIssues: AuditIssue[], checklist: Record<string, boolean>, dimensionCount: number): AuditReport['summary'] {
   const severityCounts = countBySeverity(allIssues);
 
-  const checklistScore = Object.values(checklist).filter(v => v).length / dimensionCount * 100;
+  const checklistScore = Object.values(checklist).filter(v => v).length / dimensionCount * PERCENT_BASE;
   const estimatedFixTimeDays = allIssues.reduce((sum, i) => sum + (FIX_TIME_MAP[i.priority] || 1), 0);
 
   return {
@@ -206,7 +213,7 @@ function computeSummary(allIssues: AuditIssue[], checklist: Record<string, boole
     mediumCount: severityCounts.MEDIUM,
     lowCount: severityCounts.LOW,
     estimatedFixTimeDays: Math.ceil(estimatedFixTimeDays),
-    passChecklist: checklistScore >= 90,
+    passChecklist: checklistScore >= CHECKLIST_PASS_SCORE,
     checklistScore: Math.round(checklistScore)
   };
 }
@@ -247,11 +254,13 @@ function generateRecommendations(severityCounts: { CRITICAL: number; HIGH: numbe
 }
 
 /** The report heading, carrying the executive summary. */
+const HEADER_DIVIDER_LENGTH = 50;
+
 function reportHeaderLines(report: AuditReport): string[] {
   const s = report.summary;
   return [
     "# SYSTEM AUDIT REPORT",
-    "=".repeat(50),
+    "=".repeat(HEADER_DIVIDER_LENGTH),
     "",
     "## Executive Summary",
     `- Overall Risk: ${s.overallRisk}`,
@@ -263,7 +272,7 @@ function reportHeaderLines(report: AuditReport): string[] {
     `- Checklist Pass: ${s.passChecklist ? '✅' : '❌'} (${s.checklistScore}%)`,
     "",
     "## Detailed Findings",
-    "-".repeat(50),
+    "-".repeat(AUDIT_REPORT_DIVIDER_LENGTH),
   ];
 }
 

@@ -1,5 +1,4 @@
-import { Type } from "typebox";
-import type { Static } from "typebox";
+import { Type, type Static } from "typebox";
 
 export const schema = Type.Object({
   files: Type.Array(Type.String(), { description: "Danh sách file" })

@@ -9,8 +9,7 @@
  */
 
 import { Type } from "typebox";
-import { promises as fsp } from "fs"; // async FS
-import { readFileSync, existsSync } from "fs"; // sync FS
+import { promises as fsp, readFileSync, existsSync } from "fs"; // async FS + sync FS
 import { join } from "path";
 import { parseInWorker } from "./parser-worker.js";
 
@@ -18,6 +17,17 @@ import { parseInWorker } from "./parser-worker.js";
 export const schema = Type.Object({
   threshold: Type.Number({ minimum: 0, maximum: 100, description: "Passing threshold (default 90)" })
 }, { additionalProperties: false });
+
+const BOILERPLATE_MEANINGFUL_THRESHOLD = 30;
+const DUPLICABLE_LOGIC_THRESHOLD = 3;
+const DEFAULT_DUPLICATION_WINDOW_SIZE = 8;
+const MAX_FUNCTION_LINES = 20;
+const REPORT_DIVIDER_LENGTH = 40;
+const COMPLIANCE_CATEGORY_MAX = 20;
+const COVERAGE_THRESHOLD = 80;
+const DEFAULT_QUALITY_THRESHOLD = 90;
+const PERCENT_BASE = 100;
+const PERCENT_DECIMAL_PLACES = 1;
 
 interface FunctionStat {
   name: string;
@@ -223,13 +233,13 @@ function isDuplicationNoiseFile(relPath: string): boolean {
 /** True when a file is too boilerplate-heavy for duplication to mean anything. */
 function isBoilerplateHeavy(lines: string[]): boolean {
   const meaningful = lines.filter(l => !/^import |^export |^\/\/|^\/\*|^\s*$/.test(l)).length;
-  return meaningful < 30;
+  return meaningful < BOILERPLATE_MEANINGFUL_THRESHOLD;
 }
 
 /** True when a sliding window carries real duplicated logic (not boilerplate). */
 function hasDuplicableLogic(window: string[]): boolean {
   const nonBoilerplate = window.filter(l => !BOILERPLATE_PATTERNS.some(r => r.test(l))).length;
-  return nonBoilerplate >= 3;
+  return nonBoilerplate >= DUPLICABLE_LOGIC_THRESHOLD;
 }
 
 /** Count and index duplicated blocks inside one file's sliding windows. */
@@ -282,7 +292,7 @@ async function indexFileDuplicates(
 }
 
 // Duplicate detection across files
-async function computeDuplicationScore(cwd: string, files: string[], windowSize: number = 8): Promise<CategoryScore> {
+async function computeDuplicationScore(cwd: string, files: string[], windowSize: number = DEFAULT_DUPLICATION_WINDOW_SIZE): Promise<CategoryScore> {
   const blockMap = new Map<string, Array<{file: string, startLine: number}>>();
   let duplicatedBlockCount = 0;
 
@@ -417,15 +427,15 @@ function scoreFunctionSize(analysis: AnalysisFile[]): CategoryScore {
     if (excludedFromSizeScoring(file.path)) continue;
     for (const func of file.functions) {
       const size = func.endLine - func.startLine + 1;
-      if (size > 20) oversized.push({ file: file.path, name: func.name, size });
+      if (size > MAX_FUNCTION_LINES) oversized.push({ file: file.path, name: func.name, size });
     }
   }
-  if (oversized.length === 0) return { score: 10, max: 10, details: 'All functions ≤ 20 lines' };
+  if (oversized.length === 0) return { score: 10, max: 10, details: `All functions ≤ ${MAX_FUNCTION_LINES} lines` };
   const first = oversized[0];
   return {
     score: 0,
     max: 10,
-    details: `${oversized.length} function(s) exceed 20 lines (e.g., ${first.file}:${first.name}(${first.size} lines))`,
+    details: `${oversized.length} function(s) exceed ${MAX_FUNCTION_LINES} lines (e.g., ${first.file}:${first.name}(${first.size} lines))`,
   };
 }
 
@@ -462,12 +472,12 @@ const CATEGORY_LABELS: Record<string, string> = {
 function reportHeader(threshold: number, total: number, pass: boolean): string[] {
   return [
     '🏛️ QUALITY GATE ASSESSMENT',
-    '='.repeat(40),
+    '='.repeat(REPORT_DIVIDER_LENGTH),
     `Threshold: ${threshold}`,
     `Overall: ${total}/100 — ${pass ? '✅ PASS' : '❌ FAIL'}`,
     '',
     'Category Scores:',
-    '-'.repeat(40),
+    '-'.repeat(REPORT_DIVIDER_LENGTH),
   ];
 }
 
@@ -643,13 +653,13 @@ function complianceScore(
   missingDetails: string,
 ): CategoryScore {
   if (measured.total === 0) {
-    return { score: 20, max: 20, details: `No ${vacuousSubject} (perfect vacuous)` };
+    return { score: COMPLIANCE_CATEGORY_MAX, max: COMPLIANCE_CATEGORY_MAX, details: `No ${vacuousSubject} (perfect vacuous)` };
   }
   const coverage = (measured.total - measured.missing) / measured.total;
-  const score = coverage >= 0.8 ? ((coverage === 1 ? 1 : 0.8) * 20) : Math.round(coverage * 20);
+  const score = coverage >= COVERAGE_THRESHOLD / PERCENT_BASE ? ((coverage === 1 ? 1 : COVERAGE_THRESHOLD / PERCENT_BASE) * COMPLIANCE_CATEGORY_MAX) : Math.round(coverage * COMPLIANCE_CATEGORY_MAX);
   return {
     score,
-    max: 20,
+    max: COMPLIANCE_CATEGORY_MAX,
     details: `${measured.missing}/${measured.total} ${missingDetails}`,
   };
 }
@@ -767,13 +777,13 @@ function coveragePercentFromFinal(cwd: string): number {
     totalBranches += counted.total;
     coveredBranches += counted.covered;
   }
-  return totalBranches === 0 ? 100 : (coveredBranches / totalBranches) * 100;
+  return totalBranches === 0 ? PERCENT_BASE : (coveredBranches / totalBranches) * PERCENT_BASE;
 }
 
 /** Coverage category score on the 10-point scale (full marks at ≥80%). */
 function coverageCategory(percent: number): CategoryScore {
-  const score = percent >= 80 ? 10 : Math.round((percent / 80) * 10);
-  return { score, max: 10, details: `Branch coverage: ${percent.toFixed(1)}%`, percent };
+  const score = percent >= COVERAGE_THRESHOLD ? 10 : Math.round((percent / COVERAGE_THRESHOLD) * 10);
+  return { score, max: 10, details: `Branch coverage: ${percent.toFixed(PERCENT_DECIMAL_PLACES)}%`, percent };
 }
 
 // Coverage score from vitest coverage data
@@ -814,7 +824,7 @@ async function loadAnalysisForGate(cwd: string): Promise<{ files: string[]; anal
 
 export async function execute(params: { threshold?: number }, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
-  const threshold = params.threshold ?? 90;
+  const threshold = params.threshold ?? DEFAULT_QUALITY_THRESHOLD;
 
   const loaded = await loadAnalysisForGate(cwd);
   if (!loaded) {

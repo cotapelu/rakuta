@@ -9,6 +9,9 @@
 
 import type { BashResult } from './bash-action-types.js';
 
+const DEFAULT_CACHE_MAX_SIZE = 1000;
+const DEFAULT_CACHE_TTL_MS = 60000;
+
 /** Per-action execution metrics (the `/bash stats` view). */
 export interface Metrics {
   count: number;
@@ -28,7 +31,7 @@ export class SimpleLRUCache {
   private cache = new Map<string, CacheEntry>();
   private maxSize: number;
   private defaultTTL: number;
-  constructor(maxSize: number = 1000, defaultTTL: number = 60000) {
+  constructor(maxSize: number = DEFAULT_CACHE_MAX_SIZE, defaultTTL: number = DEFAULT_CACHE_TTL_MS) {
     this.maxSize = maxSize;
     this.defaultTTL = defaultTTL;
   }

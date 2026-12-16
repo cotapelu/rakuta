@@ -146,6 +146,10 @@ export default defineConfig({
       typeAware: true,
       typeCheck: true,
     },
+    // ESLint plugins loadable by oxlint (Node >= 22.18 type-strips TS plugins).
+    plugins: ['import', 'node', 'typescript', 'unicorn', 'oxc'],
+    // Custom domain plugin (create ./eslint-plugin-rakuta/index.ts when ready).
+    jsPlugins: [],
     ignorePatterns: [
       'dist/**',
       'coverage/**',
@@ -164,20 +168,21 @@ export default defineConfig({
       // Not code; oxc's stricter tsconfig stance false-positives on them.
       'tsconfig*.json',
       '*.config.ts',
+      // Lazydsh parity: scratch/temp/plugin dirs excluded from lint gate.
+      'tmp',
+      'dspi-ofm-*',
+      '**/dspi-ofm-*/**',
+      'eslint-plugin-rakuta/**',
     ],
     rules: {
-      // Unused params: underscore prefix marks intentional non-use (the Pi
-      // SDK tool interface requires params some tools don't read).
+      // ------------------------------------------------------------------
+      // Rakuta native oxlint rules (Quality Gate, error-level).
+      // ------------------------------------------------------------------
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
       'eqeqeq': 'error',
-      // Restored from the retired eslint.config.js, where these were ERRORs:
-      // unhandled rejections were a real defect class in this codebase.
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/await-thenable': 'error',
-      // Remaining ERRORs from the retired eslint.config.js — restored so the
-      // migration did not silently drop gate coverage.
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
       '@typescript-eslint/no-unsafe-enum-comparison': 'error',
       '@typescript-eslint/unbound-method': 'error',
@@ -186,14 +191,72 @@ export default defineConfig({
       'no-unused-labels': 'error',
       'no-constant-condition': 'error',
       'no-fallthrough': 'error',
+
+      // X.md Quality Gate — function/file size, complexity, duplicates.
+      'max-lines-per-function': ['error', 20],
+      'complexity': ['error', 10],
+      'max-statements': ['error', 20],
+      'max-lines': ['error', 300],
+      'max-nested-callbacks': ['error', 3],
+      'no-magic-numbers': ['error', { ignore: [-1, 0, 1, 2, 5, 10, 60, 100, 1000] }],
+      'no-eval': 'error',
+      'no-debugger': 'error',
+      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/strict-boolean-expressions': 'warn',
+      'no-duplicate-imports': ['error'],
+      'no-duplicates': ['error'],
+
+      // ------------------------------------------------------------------
+      // Lazydsh parity — ESLint-style namespaced rules (warn-first).
+      // ------------------------------------------------------------------
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      'eslint/max-depth': ['error', 3],
+      'import/no-duplicates': ['warn'],
+      'import/no-cycle': ['warn'],
+      'node/no-sync': ['warn'],
+      'unicorn/no-array-for-each': ['warn'],
+      'unicorn/prefer-ternary': ['warn'],
     },
-    // Dev scripts print their report to stdout by design; the rule that fires
-    // on production paths has nothing to say there (same layering the vp
-    // guide's eslint example uses for scripts/ and test/).
+    // Per-file ratchet (lazydsh style): exclude/relax files that still carry
+    // legacy violations; delete an entry when its file is cleaned up.
     overrides: [
       {
+        // Dev scripts print to stdout by design.
         files: ['scripts/**/*.ts', 'scripts/**/*.cjs', 'scripts/**/*.mjs'],
-        rules: { 'no-console': 'off' },
+        rules: { 'no-console': 'off', 'node/no-sync': 'off' },
+      },
+      {
+        // Test files: strict quality gates do not apply to test bodies.
+        files: ['src/**/*.test.ts', 'src/**/__tests__/**', 'tests/**/*.test.ts'],
+        rules: {
+          'max-lines-per-function': 'off',
+          'complexity': 'off',
+          'max-statements': 'off',
+          'max-lines': 'off',
+          'max-nested-callbacks': 'off',
+          'no-magic-numbers': 'off',
+          '@typescript-eslint/no-explicit-any': 'off',
+          'no-console': 'off',
+          'eslint/max-depth': 'off',
+        },
+      },
+      {
+        // ofm-provider: dynamic provider configs legitimately use `any`.
+        files: ['src/extensions/providers/ofm-provider/**'],
+        rules: { '@typescript-eslint/no-explicit-any': 'off' },
+      },
+      {
+        // Layering: runtime must not import interactive-mode (documented
+        // convention; enforced by code review until import plugin supports it).
+        files: ['src/runtime/**'],
+        rules: {},
+      },
+      {
+        // Layering: utils must not import runtime or interactive-mode
+        // (documented convention; enforced by code review until import plugin
+        // supports it).
+        files: ['src/utils/**'],
+        rules: {},
       },
     ],
   },

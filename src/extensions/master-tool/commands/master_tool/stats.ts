@@ -9,6 +9,9 @@
 import type { CommandMetadata, CommandResult } from '../../types/command-module.js';
 import { getRegistry } from '../../master-tool.js';
 
+const MS_PER_SECOND = 1000;
+const DURATION_DECIMAL_PLACES = 6;
+
 export const metadata: CommandMetadata = {
   name: 'master_tool.stats',
   category: 'master',
@@ -64,8 +67,8 @@ function formatDurations(stats: any): string[] {
   lines.push('# HELP jf_command_duration_seconds_total Total duration of command executions in seconds');
   lines.push('# TYPE jf_command_duration_seconds_total counter');
   for (const cs of stats.commandStats) {
-    const seconds = (cs.count * cs.avgDuration) / 1000;
-    lines.push(`jf_command_duration_seconds_total{command="${cs.command}"} ${seconds.toFixed(6)}`);
+    const seconds = (cs.count * cs.avgDuration) / MS_PER_SECOND;
+    lines.push(`jf_command_duration_seconds_total{command="${cs.command}"} ${seconds.toFixed(DURATION_DECIMAL_PLACES)}`);
   }
   lines.push('');
   return lines;

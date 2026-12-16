@@ -23,6 +23,10 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const root = resolve(here, '..');
 const CLI = resolve(root, 'dist/cli.mjs');
 
+const STDOUT_SLICE_LENGTH = 80;
+const STDERR_SLICE_LENGTH = 40;
+const OUTPUT_PREVIEW_LENGTH = 120;
+
 export interface CaseResult {
   name: string;
   passed: boolean;
@@ -72,7 +76,7 @@ function integrationSuite(agentDir: string): CaseResult[] {
     check(
       'version matches package.json',
       version.stdout.trim().split('\n').pop()?.trim() === pkg.version,
-      `stdout tail: ${version.stdout.trim().slice(-40)}`,
+      `stdout tail: ${version.stdout.trim().slice(-STDERR_SLICE_LENGTH)}`,
     ),
   );
 
@@ -106,7 +110,7 @@ function contractSuite(agentDir: string): CaseResult[] {
   const unknown = runCli(['--definitely-not-an-option'], agentDir);
   results.push(check('unknown option exits 1', unknown.status === 1, `exit=${unknown.status}`));
   results.push(check('unknown option reports on stderr', unknown.stderr.trim().length > 0, 'stderr empty'));
-  results.push(check('unknown option keeps stdout clean', unknown.stdout.trim().length === 0, `stdout: ${unknown.stdout.slice(0, 80)}`));
+  results.push(check('unknown option keeps stdout clean', unknown.stdout.trim().length === 0, `stdout: ${unknown.stdout.slice(0, STDOUT_SLICE_LENGTH)}`));
   results.push(check('unknown option has no stack trace', !/at Object\.|at Module\./.test(unknown.stderr + unknown.stdout), 'stack trace leaked'));
 
   // Missing required argument: rejected with exit 1.
@@ -140,7 +144,7 @@ function contractSuite(agentDir: string): CaseResult[] {
     check(
       '--mode json emits parseable JSON lines only',
       judgeable.length > 0 && allJson,
-      `non-JSON output: ${judgeable.find((l) => !isJson(l))?.slice(0, 80) ?? '(none)'}`,
+      `non-JSON output: ${judgeable.find((l) => !isJson(l))?.slice(0, STDOUT_SLICE_LENGTH) ?? '(none)'}`,
     ),
   );
   // Truncation is reported on its own: it is a probe-budget signal, not a
@@ -182,7 +186,7 @@ function performanceSuite(agentDir: string): CaseResult[] {
     const t0 = performance.now();
     const outcome = runCli(args, agentDir);
     const elapsed = performance.now() - t0;
-    results.push(check(`${label} exits 0`, outcome.status === 0, `exit=${outcome.status} stderr=${outcome.stderr.slice(0, 120)}`));
+    results.push(check(`${label} exits 0`, outcome.status === 0, `exit=${outcome.status} stderr=${outcome.stderr.slice(0, OUTPUT_PREVIEW_LENGTH)}`));
     results.push(
       check(`${label} startup < ${BUDGET_MS}ms (measured ${Math.round(elapsed)}ms)`, elapsed < BUDGET_MS, 'over budget'),
     );

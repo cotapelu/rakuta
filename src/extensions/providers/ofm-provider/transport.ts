@@ -15,6 +15,10 @@
 const DSML_OPENING = '<｜DSML｜'
 const DSML_TAG = /<｜DSML｜[^>]*>/g
 
+const HEADER_SNIFF_PREFIX_LENGTH = 64;
+const DEFAULT_READ_HEAD_TIMEOUT_MS = 30000;
+const TRANSPORT_CAUSE_MAX_DEPTH = 3;
+
 /**
  * Split text at a trailing `<` that might still grow into a DSML opening.
  *
@@ -55,7 +59,7 @@ export function sniffBody(text: unknown) {
   // eslint-disable-next-line @typescript-eslint/no-base-to-string
   const head = String(text ?? '').replace(/^﻿/, '').trimStart()
   if (head === '') return 'empty'
-  if (head.startsWith(':') || /^(?:data|event|id|retry)[ \t]*:/m.test(head.slice(0, 64))) return 'sse'
+  if (head.startsWith(':') || /^(?:data|event|id|retry)[ \t]*:/m.test(head.slice(0, HEADER_SNIFF_PREFIX_LENGTH))) return 'sse'
   if (head.startsWith('{') || head.startsWith('[')) return 'json'
   return 'unknown'
 }
@@ -258,7 +262,7 @@ async function readHeadBuffer(stream: ReadableStream<Uint8Array>, limit: number,
   return { reader, chunks: acc.chunks, done, text: acc.text, decoder }
 }
 
-export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF_BYTES, { signal, timeoutMs = 30000 }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF_BYTES, { signal, timeoutMs = DEFAULT_READ_HEAD_TIMEOUT_MS }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
   return readHeadBuffer(stream, limit, signal, timeoutMs)
 }
 
@@ -478,7 +482,7 @@ function causeLine(node: any): string {
 export function transportCause(error: unknown) {
   const parts: string[] = []
   let node: any = error
-  for (let depth = 0; depth < 3 && node?.cause !== undefined; depth += 1) {
+  for (let depth = 0; depth < TRANSPORT_CAUSE_MAX_DEPTH && node?.cause !== undefined; depth += 1) {
     node = node.cause
     if (node === null || typeof node !== 'object') break
     const fact = causeLine(node)

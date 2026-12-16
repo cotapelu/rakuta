@@ -15,6 +15,8 @@
 import { GIT_DIFF_HUNK_MAX_LINES } from '../constants.js'
 import type { RtkFilter } from '../applyFilter.js'
 
+const DEFAULT_GIT_DIFF_MAX_LINES = 500;
+
 /**
  * @param diff - raw `git diff` output
  * @param maxLines - cap on output lines; the trailing marker is appended when
@@ -170,7 +172,7 @@ function finalizeDiff(result: string[], state: DiffState): void {
   }
 }
 
-export function gitDiff(diff: string, maxLines = 500): string {
+export function gitDiff(diff: string, maxLines = DEFAULT_GIT_DIFF_MAX_LINES): string {
   const result: string[] = []
   const state = newDiffState()
   const maxHunkLines = GIT_DIFF_HUNK_MAX_LINES

@@ -32,6 +32,9 @@ export const schema = Type.Object({
   porcelain: Type.Optional(Type.Boolean({ description: "Use porcelain format (default: true)" }))
 }, { additionalProperties: false });
 
+const STATUS_CODE_LENGTH = 2;
+const FILE_PATH_OFFSET = 3;
+
 interface GitStatusResult {
   branch: string;
   staged: string[];
@@ -43,7 +46,7 @@ interface GitStatusResult {
 function parseBranch(lines: string[]): string {
   const branchLine = lines.find((l: string) => l.startsWith('## '));
   if (!branchLine) return '(unknown)';
-  return branchLine.slice(3).split('...')[0].trim();
+  return branchLine.slice(FILE_PATH_OFFSET).split('...')[0].trim();
 }
 
 function processEntries(lines: string[]): { staged: string[]; unstaged: string[]; untracked: string[] } {
@@ -52,8 +55,8 @@ function processEntries(lines: string[]): { staged: string[]; unstaged: string[]
   const untracked: string[] = [];
   for (const line of lines) {
     if (line.startsWith('##')) continue;
-    const code = line.slice(0, 2);
-    const file = line.slice(3);
+    const code = line.slice(0, STATUS_CODE_LENGTH);
+    const file = line.slice(FILE_PATH_OFFSET);
     if (code === '??') {
       untracked.push(file);
     } else if (code.startsWith(' ')) {

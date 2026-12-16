@@ -9,6 +9,8 @@ import { createGoalCommand } from './goal-command.js';
 
 const logger = createLogger('PromptHook');
 
+const MAX_PROMPT_ARG_CHARS = 10000;
+
 // ============================================================================
 // 2. PUBLIC API
 // ============================================================================
@@ -80,7 +82,7 @@ function sanitizePromptArgs(args: string[]): string[] {
     if (typeof arg !== 'string') return '';
     // Remove control characters (except newlines/tabs) and limit to 10000 chars
     // eslint-disable-next-line no-control-regex
-    return arg.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').slice(0, 10000);
+    return arg.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').slice(0, MAX_PROMPT_ARG_CHARS);
   });
 }
 

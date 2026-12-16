@@ -4,6 +4,8 @@ import { Type } from "typebox";
 import * as fsp from "fs/promises";
 import * as skillsDir from "./skill-reader/skills-dir.js";
 
+const MD_EXTENSION_LENGTH = 3;
+
 // ============================================================================
 // 1. COMMANDS REGISTRY (Dynamic imports)
 // ============================================================================
@@ -107,7 +109,7 @@ async function getAvailableSkills(): Promise<string[]> {
     const files = await fsp.readdir(skillsDirPath);
     return files
       .filter(f => f.endsWith('.md'))
-      .map(f => f.slice(0, -3)) // remove '.md'
+      .map(f => f.slice(0, -MD_EXTENSION_LENGTH)) // remove '.md'
       .sort();
   } catch {
     // Silently return empty if directory not accessible

@@ -1,105 +1,87 @@
+/**
+ * Quality gate integrity — what still enforces quality after the
+ * 27-gate pipeline removal.
+ *
+ * HISTORY: this file verified the Makefile-driven 27-gate pipeline
+ * (`make all-gates`, 20 gate targets, 9 `npm run *-scan` / `*-check`
+ * scripts). That pipeline was removed on 2026-12-16 by explicit
+ * instruction, which turned 10 of this file's 13 assertions into gates
+ * whose subject no longer exists — X.md §18: a gate that only prints
+ * without verifying a real exit code is not a gate.
+ *
+ * What follows asserts the enforcement that DOES exist today: the
+ * `vite.config.ts` Quality Gate (X.md §5 thresholds) and the publish
+ * surface.
+ *
+ * DEBT — recorded, not silently dropped. These release gates now have NO
+ * mechanical enforcement: secret scan · compliance check · license scan ·
+ * package audit · sign-off · observability check · config validation ·
+ * PII scan · mutation check. Revisit trigger: any `npm publish`, or the
+ * first release candidate.
+ */
+
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import viteConfig from "../../vite.config.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const makefile = readFileSync(join(root, "Makefile"), "utf8");
 const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const rules = viteConfig.lint?.rules ?? {};
+const lintOptions = viteConfig.lint?.options ?? {};
 
-function logicalLines(content: string): string[] {
-  return content.replace(/\\\n/g, " ").split("\n");
+/** Severity of a rule entry, normalised across "error" and ["error", ...]. */
+function severityOf(entry: unknown): string | undefined {
+  if (Array.isArray(entry)) return String(entry[0]);
+  return entry === undefined ? undefined : String(entry);
 }
 
-function targetDependencies(name: string): string[] {
-  const line = logicalLines(makefile).find((candidate) => candidate.startsWith(`${name}:`));
-  if (!line) {
-    return [];
-  }
-  return line
-    .slice(name.length + 1)
-    .split(/\s+/)
-    .filter(Boolean);
-}
-
-const makeAvailable = spawnSync("make", ["--version"], { encoding: "utf8" }).status === 0;
-
-describe("quality gate pipeline", () => {
-  it("contains no escaped newline sequences in recipes", () => {
-    expect(makefile).not.toMatch(/\\n(?:\\t|else|fi|#)/);
-  });
-
-  it.skipIf(!makeAvailable)("parses the all-gates target", () => {
-    const result = spawnSync("make", ["-n", "all-gates"], { cwd: root, encoding: "utf8" });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("npm run secret-scan");
-    expect(result.stdout).toContain("npm run compliance-check");
-  });
-
-  it.skipIf(!makeAvailable)("parses the quality target with security gates", () => {
-    const result = spawnSync("make", ["-n", "quality"], { cwd: root, encoding: "utf8" });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("npm audit");
-    expect(result.stdout).toContain("npm run secret-scan");
-  });
-
-  it("wires all 27 gates into the all-gates target", () => {
-    const dependencies = targetDependencies("all-gates");
-
-    expect(dependencies).toEqual(
-      expect.arrayContaining([
-        "quality-gates",
-        "integration-tests",
-        "contract-tests",
-        "migration-validation",
-        "seed-data",
-        "security-scan",
-        "secrets-scan",
-        "compliance-check",
-        "license-scan",
-        "performance-sanity",
-        "load-stress",
-        "endurance",
-        "spike-test",
-        "chaos-test",
-        "circuit-breaker",
-        "retry-backoff",
-        "observability",
-        "config-validation",
-        "packaging",
-        "sign-off",
-      ]),
-    );
-  });
-
-  it("runs security and compliance gates from the quality target", () => {
-    const dependencies = targetDependencies("quality");
-
-    expect(dependencies).toEqual(
-      expect.arrayContaining(["quality-gates", "security-scan", "secrets-scan", "compliance-check"]),
-    );
-  });
-
-  it("delegates secret and compliance gates to repo-local scripts", () => {
-    expect(makefile).toContain("npm run secret-scan");
-    expect(makefile).toContain("npm run compliance-check");
-    // These scripts are invoked via Makefile targets, not directly in package.json
-  });
-
+describe("quality gate integrity", () => {
   it("enforces at least 80 percent coverage on every metric", () => {
     const thresholds = viteConfig.test?.coverage?.thresholds?.global as
       | Record<string, number>
       | undefined;
 
     expect(thresholds).toBeDefined();
-    expect(thresholds?.statements).toBeGreaterThanOrEqual(80);
-    expect(thresholds?.branches).toBeGreaterThanOrEqual(80);
-    expect(thresholds?.functions).toBeGreaterThanOrEqual(80);
-    expect(thresholds?.lines).toBeGreaterThanOrEqual(80);
+    for (const metric of ["statements", "branches", "functions", "lines"]) {
+      expect(thresholds?.[metric]).toBeGreaterThanOrEqual(80);
+    }
+  });
+
+  it("runs the suite over sources and integration tests", () => {
+    expect(viteConfig.test?.include).toEqual(
+      expect.arrayContaining(["src/**/*.test.ts", "tests/**/*.test.ts"]),
+    );
+  });
+
+  it("gates function size, complexity and nesting at error level", () => {
+    expect(severityOf(rules["max-lines-per-function"])).toBe("error");
+    expect(severityOf(rules["complexity"])).toBe("error");
+    expect(severityOf(rules["max-nested-callbacks"])).toBe("error");
+    expect(severityOf(rules["max-lines"])).toBe("error");
+  });
+
+  it("gates magic constants and duplicate imports at error level", () => {
+    expect(severityOf(rules["no-magic-numbers"])).toBe("error");
+    expect(severityOf(rules["no-duplicate-imports"])).toBe("error");
+    expect(severityOf(rules["no-duplicates"])).toBe("error");
+  });
+
+  it("refuses eval and debugger at error level", () => {
+    expect(severityOf(rules["no-eval"])).toBe("error");
+    expect(severityOf(rules["no-debugger"])).toBe("error");
+  });
+
+  it("lints with type-aware rules enabled", () => {
+    expect(lintOptions.typeAware).toBe(true);
+    expect(lintOptions.typeCheck).toBe(true);
+  });
+
+  it("loads the ESLint plugin namespaces oxlint implements", () => {
+    expect(viteConfig.lint?.plugins).toEqual(
+      expect.arrayContaining(["typescript", "import", "node"]),
+    );
   });
 
   it("publishes only the runtime artifact", () => {
@@ -110,17 +92,5 @@ describe("quality gate pipeline", () => {
     const buildScript = packageJson.scripts.build as string;
 
     expect(buildScript).not.toContain('cpx "src/extensions/**/*" dist/extensions');
-    // Build uses vp pack which handles asset copying internally
-  });
-
-  it("verifies the package content in the packaging gate", () => {
-    expect(makefile).toContain("npm run package-audit");
-    // package-audit is invoked via Makefile target
-  });
-
-  it("validates the sign-off checklist in the sign-off gate", () => {
-    expect(makefile).toContain("npm run sign-off-check");
-    // sign-off-check is invoked via Makefile target
-    expect(makefile).not.toContain("SIGN_OFF_CHECKLIST.md (to be created)");
   });
 });

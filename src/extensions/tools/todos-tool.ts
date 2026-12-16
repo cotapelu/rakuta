@@ -12,10 +12,9 @@
 
 import { existsSync, promises as fs } from "node:fs"; // mkdirSync unused
 import { dirname, join } from "node:path";
-import type { ToolDefinition, ExtensionAPI, ExtensionContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
+import { type ToolDefinition, type ExtensionAPI, type ExtensionContext, type AgentToolResult, withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Mutex } from "../utils/mutex.js";
-import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { logger } from "../../logger.js";
 // import { getAgentDir } from "@earendil-works/pi-coding-agent"; // unused
 

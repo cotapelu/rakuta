@@ -14,6 +14,8 @@ function missingMessagesResult(toolCallId: string): {
   };
 }
 
+const DEFAULT_MAX_TOKENS = 4000;
+
 /** The success line: either what was compacted, or why nothing was. */
 function buildCompactOutput(result: any, budget: number): string {
   if (result.summary) {
@@ -57,12 +59,12 @@ export const compactContextTool: ToolDefinition = {
         return missingMessagesResult(toolCallId);
       }
       const result = await compactSession(messages, {
-        maxTokens: params.maxTokens ?? 4000,
+        maxTokens: params.maxTokens ?? DEFAULT_MAX_TOKENS,
         preserveRecent: params.preserveRecent ?? true,
         strategy: params.strategy ?? 'hierarchical',
       });
       return {
-        content: [{ type: 'text', text: buildCompactOutput(result, params.maxTokens ?? 4000) }],
+        content: [{ type: 'text', text: buildCompactOutput(result, params.maxTokens ?? DEFAULT_MAX_TOKENS) }],
         details: { toolCallId, status: 'success', ...result },
       };
     } catch (error: any) {

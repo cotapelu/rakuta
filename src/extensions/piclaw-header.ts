@@ -1,9 +1,11 @@
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { fileURLToPath } from "url";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
+
+const FETCH_TIMEOUT_MS = 10000;
+const CONNECTION_TIMEOUT_MS = 5000;
 
 /** Where the version check asks for the latest published package. */
 const NPM_LATEST_URL = process.env.PI_NPM_REGISTRY_URL ?? 'https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest';
@@ -43,9 +45,9 @@ async function checkForUpdate(): Promise<string | undefined> {
     if (process.env.PI_SKIP_VERSION_CHECK || process.env.PI_OFFLINE) return undefined;
     try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
         // Also set a connection timeout for DNS resolution
-        const connectionTimeoutId = setTimeout(() => controller.abort(), 5000);
+        const connectionTimeoutId = setTimeout(() => controller.abort(), CONNECTION_TIMEOUT_MS);
         const response = await fetch(NPM_LATEST_URL, {
             signal: controller.signal,
         });

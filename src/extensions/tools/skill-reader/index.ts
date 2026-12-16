@@ -1,6 +1,5 @@
 import type { ToolDefinition, ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { loadSkillCore } from '../../../tools/skills/skill-core.js';
-import type { LoadSkillOptions } from '../../../tools/skills/skill-core.js';
+import { loadSkillCore, type LoadSkillOptions } from '../../../tools/skills/skill-core.js';
 
 /**
  * Extension tool definition for skill_reader.

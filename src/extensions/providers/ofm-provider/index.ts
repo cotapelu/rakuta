@@ -28,12 +28,10 @@ import { readChains } from './chain-store.js'
 import { readSaver } from './saver-store.js'
 import { activePrompts } from './token-saver/prompts.js'
 import { noticeText, shouldNotice, writeAck } from './disclaimer.js'
-import { kiloProvider, PROVIDER_ID as KILO_ID, staticKiloModels } from './kilo.js'
-import { opencodeProvider, PROVIDER_ID as OPENECODE_ID, staticOpencodeModels } from './opencode.js'
+import { kiloProvider, PROVIDER_ID as KILO_ID, staticKiloModels, kiloModels } from './kilo.js'
+import { opencodeProvider, PROVIDER_ID as OPENECODE_ID, staticOpencodeModels, opencodeModels } from './opencode.js'
 import { clampLevel, registerChain, registerChains } from './runtime.js'
 import { createOfmCommand } from './commands.js'
-import { kiloModels } from './kilo.js'
-import { opencodeModels } from './opencode.js'
 
 /**
  * The live roster of one lane, or the offline snapshot when the listing does

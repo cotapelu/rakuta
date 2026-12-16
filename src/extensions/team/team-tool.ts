@@ -17,6 +17,8 @@ interface TeamToolParams {
 }
 // TeamToolContext not needed explicitly; we'll use ExtensionContext and cast for runtime access.
 
+const PARAM_PREVIEW_LENGTH = 20;
+
 
 export function registerTeamTool(api: ExtensionAPI): void {
   api.registerTool(createTeamTool());
@@ -26,7 +28,7 @@ export function registerTeamTool(api: ExtensionAPI): void {
 function parseTeamToolParams(params: any): { parsed?: TeamToolParams; error?: AgentToolResult } {
   if (typeof params === "string") {
     if (params.startsWith('call_')) {
-      return { error: { content: [{ type: "text" as const, text: `❌ Error: team_run expects a JSON object with tasks and optional teamSize. Received a call reference string (${params.substring(0, 20)}...). Call references must be resolved before passing to tools.` }], isError: true, details: { error: "Unresolved call reference" } } };
+      return { error: { content: [{ type: "text" as const, text: `❌ Error: team_run expects a JSON object with tasks and optional teamSize. Received a call reference string (${params.substring(0, PARAM_PREVIEW_LENGTH)}...). Call references must be resolved before passing to tools.` }], isError: true, details: { error: "Unresolved call reference" } } };
     }
     try {
       return { parsed: JSON.parse(params) };

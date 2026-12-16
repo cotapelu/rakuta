@@ -10,10 +10,13 @@ export const schema = Type.Object({
   count: Type.Optional(Type.Number({ minimum: 1, maximum: 100, default: 10 }))
 }, { additionalProperties: false });
 
+const MIN_COMMIT_COUNT = 1;
+const MAX_COMMIT_COUNT = 100;
+
 /** The number of commits to show, clamped to the documented range. */
 function resolveCount(count?: number): number {
   if (!count || !Number.isFinite(count)) return 10;
-  return Math.min(Math.max(Math.trunc(count), 1), 100);
+  return Math.min(Math.max(Math.trunc(count), MIN_COMMIT_COUNT), MAX_COMMIT_COUNT);
 }
 
 export async function execute(params: { count?: number } = {}, ctx: any): Promise<any> {

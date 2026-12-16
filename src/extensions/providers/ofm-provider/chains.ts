@@ -52,14 +52,25 @@ const STRATEGY_FIELD = /^(fallback|round-robin|smart|usage|pace)(?::([1-9][0-9]{
  */
 const FAILURE_THRESHOLD = 3
 
+const CHAIN_ID_SLUG_MAX = 48
+const CHAIN_ID_HASH_SLICE = 8
+const STICKY_LIMIT_MAX = 16
+
+const QUOTA_STALE_MINUTES = 15
+const QUOTA_STALE_MS = QUOTA_STALE_MINUTES * 60 * 1000
+const QUOTA_FUTURE_TOLERANCE_MS = 60 * 1000
+
+const SECONDS_PER_WEEK = 604_800
+const MS_PER_HOUR = 3_600_000
+
 /** Stable, URL-safe id: `My Chain` -> `chain:my-chain`. */
 export function chainId(name: string) {
   const normalized = String(name ?? '').trim().toLowerCase()
   if (normalized === '') return ''
-  const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+  const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, CHAIN_ID_SLUG_MAX)
   const identity = slug && !/[^\x20-\x7e]/.test(normalized)
     ? slug
-    : `${slug || 'chain'}-${createHash('sha256').update(normalized).digest('hex').slice(0, 8)}`
+    : `${slug || 'chain'}-${createHash('sha256').update(normalized).digest('hex').slice(0, CHAIN_ID_HASH_SLICE)}`
   return `${CHAIN_PREFIX}${identity}`
 }
 
@@ -72,7 +83,7 @@ function validateStrategy(strategy: string): boolean {
 }
 
 function clampStickyLimit(limit: number): number {
-  return Math.min(16, Math.trunc(limit))
+  return Math.min(STICKY_LIMIT_MAX, Math.trunc(limit))
 }
 
 /**
@@ -418,7 +429,7 @@ function getQuotaReadings(row: any, quotaMap: Record<string, any>, now: number) 
   const addr = address(row)
   const quota = quotaMap[addr]
   const checked = Date.parse(quota?.checkedAt ?? '')
-  if (!quota || !['ok', 'available'].includes(quota.status) || !Number.isFinite(checked) || now - checked > 15 * 60_000 || checked > now + 60_000) return []
+  if (!quota || !['ok', 'available'].includes(quota.status) || !Number.isFinite(checked) || now - checked > QUOTA_STALE_MS || checked > now + QUOTA_FUTURE_TOLERANCE_MS) return []
   return (quota.windows ?? []).filter((w: any) => typeof w?.remainingPercent === 'number' && w.remainingPercent >= 0 && w.remainingPercent <= 100)
 }
 
@@ -435,7 +446,7 @@ function buildScored(members: any[], request: any, now: number) {
     const windows = getQuotaReadings(row, quotaMap, now)
     const exhausted = windows.some((w: any) => w.remainingPercent <= 0)
     const reset = Math.min(...windows.filter((w: any) => w.remainingPercent > 0).map((w: any) => Date.parse(w.resetsAt ?? '')).filter(Number.isFinite))
-    const weekly = windows.find((w: any) => w.kind === 'weekly' || w.windowSeconds === 604_800)
+    const weekly = windows.find((w: any) => w.kind === 'weekly' || w.windowSeconds === SECONDS_PER_WEEK)
     const pace = getPace(weekly, now)
     const usage = getUsage(usageMap, row)
     const known = windows.length > 0
@@ -445,7 +456,7 @@ function buildScored(members: any[], request: any, now: number) {
 
 function getPace(weekly: any, now: number) {
   if (!weekly || !Number.isFinite(Date.parse(weekly.resetsAt ?? ''))) return null
-  const hours = (Date.parse(weekly.resetsAt ?? '') - now) / 3_600_000
+  const hours = (Date.parse(weekly.resetsAt ?? '') - now) / MS_PER_HOUR
   return hours > 0 ? weekly.remainingPercent / Math.max(hours, 1 / 60) : null
 }
 

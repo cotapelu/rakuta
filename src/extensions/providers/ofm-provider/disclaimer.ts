@@ -18,6 +18,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+const FILE_MODE_OWNER_READ_WRITE = 0o600;
+
 /** Bump to re-show the notice after the copy or the lanes change. */
 export const NOTICE_VERSION = 1
 
@@ -50,10 +52,10 @@ export function writeAck(dataDir?: string) {
   const directory = path.dirname(file)
   const temp = `${file}.tmp`
   fs.mkdirSync(directory, { recursive: true })
-  fs.writeFileSync(temp, `${JSON.stringify({ version: NOTICE_VERSION, at: Date.now() }, undefined, 2)}\n`, { mode: 0o600 })
+  fs.writeFileSync(temp, `${JSON.stringify({ version: NOTICE_VERSION, at: Date.now() }, undefined, 2)}\n`, { mode: FILE_MODE_OWNER_READ_WRITE })
   fs.renameSync(temp, file)
   try {
-    fs.chmodSync(file, 0o600)
+    fs.chmodSync(file, FILE_MODE_OWNER_READ_WRITE)
   } catch {
     /* the rename already carried the temp file's mode on every platform that has one */
   }

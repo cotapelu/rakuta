@@ -1,6 +1,5 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { loadSkillCore } from './skill-core.js';
-import type { LoadSkillOptions } from './skill-core.js';
+import { loadSkillCore, type LoadSkillOptions } from './skill-core.js';
 
 export const skillTool: ToolDefinition = {
   name: 'skills',

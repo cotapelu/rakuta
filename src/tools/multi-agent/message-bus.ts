@@ -9,8 +9,12 @@ export class MessageBus extends EventEmitter {
   private childToParentHandlers: ChildToParentHandler[] = [];
   private childIncomingHandlers = new Map<string, ((msg: ParentToChildMessage) => void)[]>();
 
+  private readonly CORRELATION_ID_RANDOM_SLICE_START = 2;
+  private readonly CORRELATION_ID_RANDOM_SLICE_END = 9;
+  private readonly DEFAULT_TIMEOUT_MS = 30000;
+
   private generateCorrelationId(): string {
-    return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    return `${Date.now()}-${Math.random().toString(36).slice(this.CORRELATION_ID_RANDOM_SLICE_START, this.CORRELATION_ID_RANDOM_SLICE_END)}`;
   }
 
   private createEnvelope<M extends ParentToChildMessage | ChildToParentMessage>(
@@ -107,7 +111,7 @@ export class MessageBus extends EventEmitter {
   waitForParentMessage<T extends ChildToParentMessage['type']>(
     childId: string,
     type: T,
-    timeoutMs = 30000
+    timeoutMs = this.DEFAULT_TIMEOUT_MS
   ): Promise<Extract<ChildToParentMessage, { type: T }> | null> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
@@ -130,7 +134,7 @@ export class MessageBus extends EventEmitter {
   waitForIncomingMessage(
     childId: string,
     type: ParentToChildMessage['type'],
-    timeoutMs = 30000
+    timeoutMs = this.DEFAULT_TIMEOUT_MS
   ): Promise<ParentToChildMessage | null> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {

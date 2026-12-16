@@ -13,6 +13,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { normalizeChains } from './chains.js'
 
+const FILE_MODE_OWNER_READ_WRITE = 0o600;
+
 const FILE_NAME = 'chains.json'
 
 /** `~/.our-free-model/chains.json`, overridable for tests. */
@@ -37,10 +39,10 @@ export function writeChains(chains: any[]) {
   const directory = path.dirname(file)
   const temp = `${file}.tmp`
   fs.mkdirSync(directory, { recursive: true })
-  fs.writeFileSync(temp, `${JSON.stringify({ version: 1, chains: normalized }, undefined, 2)}\n`, { mode: 0o600 })
+  fs.writeFileSync(temp, `${JSON.stringify({ version: 1, chains: normalized }, undefined, 2)}\n`, { mode: FILE_MODE_OWNER_READ_WRITE })
   fs.renameSync(temp, file)
   try {
-    fs.chmodSync(file, 0o600)
+    fs.chmodSync(file, FILE_MODE_OWNER_READ_WRITE)
   } catch {
     /* the rename already carried the temp file's mode on every platform that has one */
   }

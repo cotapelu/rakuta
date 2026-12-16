@@ -18,18 +18,23 @@
  *      roster (new ids added, existing ids updated).
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { KILO_MODELS_ALL } from "./models/index.js";
 
 export const KILO_BASE_URL = "https://api.kilo.ai/api/gateway";
 export const KILO_MODELS_URL = `${KILO_BASE_URL}/models`;
 
+const DEFAULT_CONTEXT_WINDOW = 4096;
+const DEFAULT_MAX_TOKENS = 4096;
+const PER_MILLION = 1_000_000;
+const FETCH_TIMEOUT_MS = 20000;
+const LISTING_ERROR_PREVIEW_LENGTH = 200;
+
 /** Convert a per-token pricing string (e.g. "0.000004") into a per-1M figure. */
 function perMillion(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return 0;
-  return n * 1_000_000;
+  return n * PER_MILLION;
 }
 
 function getInputModalities(row: any): string[] {
@@ -53,7 +58,7 @@ function hasReasoning(params: string[]): boolean {
 function getContextWindow(row: any): number {
   if (typeof row?.context_length === 'number' && row.context_length) return row.context_length;
   if (typeof row?.top_provider?.context_length === 'number') return row.top_provider.context_length;
-  return 4096;
+  return DEFAULT_CONTEXT_WINDOW;
 }
 
 function getMaxTokens(row: any): number {
@@ -63,7 +68,7 @@ function getMaxTokens(row: any): number {
   )
     return row.top_provider.max_completion_tokens;
   if (typeof row?.top_provider?.max_tokens === 'number') return row.top_provider.max_tokens;
-  return 4096;
+  return DEFAULT_MAX_TOKENS;
 }
 
 function buildCost(pricing: any): { input: number; output: number; cacheRead: number; cacheWrite: number } {
@@ -115,18 +120,18 @@ export function kiloRowToModel(row: any): any {
 export async function fetchKiloModels(signal?: AbortSignal): Promise<any[]> {
   const response = await fetch(KILO_MODELS_URL, {
     headers: { accept: "application/json" },
-    signal: signal ?? AbortSignal.timeout(20000),
+    signal: signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   const text = await response.text();
   // Status BEFORE parse: an error page is usually not JSON, and reporting
   // "listing was not JSON" for a 503 throws away the only useful field. The
   // JSON error below is still reachable — for a 200 whose body is not JSON.
-  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, 200)}`);
+  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`);
   let payload: any;
   try {
     payload = JSON.parse(text);
   } catch {
-    throw new Error(`listing was not JSON: ${text.slice(0, 200)}`);
+    throw new Error(`listing was not JSON: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`);
   }
   const rows = Array.isArray(payload?.data) ? payload.data : [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -13,15 +13,25 @@
  * - createBashToolDefinition (for HTTP via curl)
  */
 
-import type { ExtensionAPI, ToolDefinition, ExtensionContext } from "@earendil-works/pi-coding-agent"; // AgentToolResult unused
+// ============================================================================
+// 1. IMPORTS & CONSTANTS
+// ============================================================================
+
 import { type HttpRequest, parseHttpRequest } from "./sub-tools/http-request.js";
 import {
+  type ExtensionAPI,
+  type ToolDefinition,
+  type ExtensionContext,
   createReadToolDefinition,
   createLsToolDefinition,
   createFindToolDefinition,
   createGrepToolDefinition,
   createBashToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+
+const SUBTOOL_ID_PREFIX = "subtool-";
+const SUBTOOL_RANDOM_SLICE_START = 2;
+const VALID_SUBTOOLS = ["http","ls","find","grep","read"];
 
 // Cache for per-context tool instances
 const toolCache = new WeakMap<ExtensionContext, Map<string, ToolDefinition>>();
@@ -136,10 +146,9 @@ async function executeSubtool(
   ctx: ExtensionContext
 ): Promise<any> {
   const { subtool, args } = params;
-  const toolCallId = `subtool-${subtool}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const toolCallId = `${SUBTOOL_ID_PREFIX}${subtool}-${Date.now()}-${Math.random().toString(36).slice(SUBTOOL_RANDOM_SLICE_START)}`;
   if (!subtool) return { isError: true, content: [{ type: "text", text: "Missing required parameter: subtool" }], details: undefined };
-  const valid = ["http","ls","find","grep","read"];
-  if (!valid.includes(subtool)) return { isError: true, content: [{ type: "text", text: `Unknown sub-tool: ${subtool}. Valid: ${valid.join(", ")}` }], details: undefined };
+  if (!VALID_SUBTOOLS.includes(subtool)) return { isError: true, content: [{ type: "text", text: `Unknown sub-tool: ${subtool}. Valid: ${VALID_SUBTOOLS.join(", ")}` }], details: undefined };
   try {
     const tool = getToolForSubtool(ctx, subtool);
     return await (subtool === "http"

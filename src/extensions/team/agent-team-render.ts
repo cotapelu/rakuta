@@ -15,6 +15,8 @@ export function renderAgentEnd(role: string, stopReason?: unknown): string {
   return `[${role}] Agent finished: ${String(stopReason)}`;
 }
 
+const MESSAGE_PREVIEW_LENGTH = 200;
+
 export function renderMessageStart(role: string, message?: unknown): string | null {
   if (!message || typeof message !== 'object') return null;
   const msg = message as { role?: string; content?: unknown };
@@ -22,7 +24,7 @@ export function renderMessageStart(role: string, message?: unknown): string | nu
   const content = extractText(msg);
   if (!content) return null;
   const prefix = msg.role === 'user' ? 'User' : 'Assistant';
-  return `[${role}] ${prefix}: ${content.substring(0, 200)}`;
+  return `[${role}] ${prefix}: ${content.substring(0, MESSAGE_PREVIEW_LENGTH)}`;
 }
 
 export function renderToolExecution(role: string, toolName: unknown, isStart: boolean): string | null {

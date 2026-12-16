@@ -10,6 +10,8 @@
 import type { BashAction } from './bash-action-types.js';
 import type { Metrics } from './bash-data-structures.js';
 
+const ACTION_NAME_WIDTH = 15;
+
 /** The argument lines of the help of one action. */
 export function buildActionArguments(action: BashAction): string[] {
   if (!action.schema?.properties) return [];
@@ -64,7 +66,7 @@ export function buildGeneralHelp(
   let output = `Bash Action (${actions.length} actions):\n\n`;
   for (const action of actions) {
     const m = metrics.get(action.name);
-    output += `• ${action.name.padEnd(15)} ${action.description}`;
+    output += `• ${action.name.padEnd(ACTION_NAME_WIDTH)} ${action.description}`;
     if (m) output += ` [${m.count} runs]`;
     output += '\n';
   }

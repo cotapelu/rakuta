@@ -1,7 +1,9 @@
 import type { MultiSessionManager } from '../manager.js';
 
+const DEFAULT_HISTORY_LIMIT = 20;
+
 export function operationHistory(mgr: MultiSessionManager, params: { limit?: number }) {
-  const limit = params.limit ?? 20;
+  const limit = params.limit ?? DEFAULT_HISTORY_LIMIT;
   const history = mgr.getHistory(limit);
 
   const lines = history.map(

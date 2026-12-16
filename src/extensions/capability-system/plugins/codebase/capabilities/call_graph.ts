@@ -381,10 +381,13 @@ function buildResult(nodeSet: Map<string, CallGraphNode>, edges: CallGraphEdge[]
   };
 }
 
+const DEFAULT_CALL_GRAPH_DEPTH = 1;
+const DEFAULT_CALL_GRAPH_LIMIT = 50;
+
 export async function execute(params: { file: string; entryPoints?: string[]; query: any }, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
   const { query = {} } = params;
-  const { depth = 1, includeCrossFile = false, limit = 50 } = query;
+  const { depth = DEFAULT_CALL_GRAPH_DEPTH, includeCrossFile = false, limit = DEFAULT_CALL_GRAPH_LIMIT } = query;
   const nameFilter = query.name;
 
   const roots = determineRoots(params.file, params.entryPoints);

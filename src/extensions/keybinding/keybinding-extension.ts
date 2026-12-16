@@ -18,12 +18,29 @@
  * Shortcuts are active only in TUI mode and when the agent is idle.
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync } from "fs";
 import { join, dirname } from "path";
 import { homedir } from "os";
 import { createLogger } from '../utils/logger.js';
+
+// Key modifier bit masks (bitfield: ctrl=4, alt=2, shift=1)
+const MOD_CTRL = 4;
+const MOD_ALT = 2;
+const MOD_SHIFT = 1;
+
+// Control character codes
+const ESC_KEY_CODE = 27;
+const MIN_CTRL_CHAR_CODE = 1;
+const MAX_CTRL_CHAR_CODE = 26;
+const CTRL_CHAR_OFFSET = 96;
+const SS3_KEY_LENGTH = 3;
+
+// Regex match group indices
+const MATCH_KEYNUM_INDEX = 1;
+const MATCH_MOD_INDEX = 2;
+const MATCH_FINAL_INDEX = 3;
+const CSI_DATA_INDEX = 1;
 
 // The dot-directory is derived from the SDK's own agent dir: its parent is the
 // config directory. Importing a `CONFIG_DIR_NAME` constant couples this module
@@ -51,9 +68,9 @@ function decodeModifiers(mod?: string): string[] {
   if (isNaN(num)) return [];
   const m = num - 1;
   const mods: string[] = [];
-  if (m & 4) mods.push("ctrl");
-  if (m & 2) mods.push("alt");
-  if (m & 1) mods.push("shift");
+  if (m & MOD_CTRL) mods.push("ctrl");
+  if (m & MOD_ALT) mods.push("alt");
+  if (m & MOD_SHIFT) mods.push("shift");
   return mods;
 }
 
@@ -70,9 +87,9 @@ const TILDE_KEY_MAP: Record<string, string> = {
 
 function normalizeSingleChar(data: string): string | null {
   const code = data.charCodeAt(0);
-  if (code === 27) return null; // escape, ignore
-  if (code >= 1 && code <= 26) {
-    const letter = String.fromCharCode(code + 96);
+  if (code === ESC_KEY_CODE) return null; // escape, ignore
+  if (code >= MIN_CTRL_CHAR_CODE && code <= MAX_CTRL_CHAR_CODE) {
+    const letter = String.fromCharCode(code + CTRL_CHAR_OFFSET);
     return `ctrl+${letter}`;
   }
   return data.toLowerCase();
@@ -99,9 +116,9 @@ function normalizeCSIKey(csi: string): string | null {
   const m = csi.match(/^(\d+)?(?:;(\d+))?([A-Za-z~])$/);
   if (!m) return null;
 
-  const keyNum = m[1];
-  const mod = m[2];
-  const final = m[3];
+  const keyNum = m[MATCH_KEYNUM_INDEX];
+  const mod = m[MATCH_MOD_INDEX];
+  const final = m[MATCH_FINAL_INDEX];
   const base = mapFinalToBase(final, keyNum);
   if (!base) return null;
 
@@ -115,7 +132,7 @@ export function normalizeTerminalKey(data: string): string | null {
   if (!data.startsWith('\x1b')) return null;
 
   // SS3 function keys F1-F4
-  if (data.length === 3 && data[1] === 'O') return normalizeSS3Key(data);
+  if (data.length === SS3_KEY_LENGTH && data[CSI_DATA_INDEX] === 'O') return normalizeSS3Key(data);
 
   // CSI sequences
   const csi = data.slice(2); // strip \x1b[

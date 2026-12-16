@@ -18,6 +18,8 @@ export const schema = Type.Object({
   files: Type.Array(Type.String(), { description: "List of file paths (relative to cwd)" })
 }, { required: ["files"], additionalProperties: false });
 
+const REPORT_DIVIDER_LENGTH = 40;
+
 interface MetricResult {
   file: string;
   lines: number;
@@ -138,7 +140,7 @@ async function computeMetrics(cwd: string, files: string[]): Promise<{ results: 
 function formatResultsAsText(results: MetricResult[], stats: Result['stats']): string {
   const lines: string[] = [];
   lines.push("📊 Code Metrics");
-  lines.push("=".repeat(40));
+  lines.push("=".repeat(REPORT_DIVIDER_LENGTH));
   lines.push(`Total Files: ${stats.totalFiles}`);
   lines.push(`Total Lines: ${stats.totalLines}`);
   lines.push(`Total Functions: ${stats.totalFunctions}`);
@@ -146,7 +148,7 @@ function formatResultsAsText(results: MetricResult[], stats: Result['stats']): s
   lines.push(`Total Imports: ${stats.totalImports}`);
   lines.push(`Total Exports: ${stats.totalExports}`);
   lines.push("\nPer File:");
-  lines.push("-".repeat(40));
+  lines.push("-".repeat(REPORT_DIVIDER_LENGTH));
   for (const r of results) {
     if (r.error) {
       lines.push(`❌ ${r.file}: ${r.error}`);

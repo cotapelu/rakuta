@@ -18,6 +18,11 @@ import { TaskManager } from "./task-manager.js";
 import { AgentMonitor } from "./agent-monitor.js";
 import * as path from "node:path";
 import { TeamRegistry } from "./team-registry.js";
+
+const TEAM_ID_RANDOM_SLICE_START = 2;
+const TEAM_ID_RANDOM_SLICE_END = 8;
+const VALUE_PREVIEW_LENGTH = 150;
+const CONTENT_PREVIEW_LENGTH = 200;
 import {
   getEventText,
   renderAgentEnd,
@@ -313,7 +318,7 @@ export class AgentTeam implements AgentTeamRuntime {
       this.agentWorkspace.set(key, value, owner);
       this.notifyUpdate(this.createUpdate(
         `📝 ${owner} wrote to workspace: ${key}`,
-        { key, owner, valuePreview: String(value).substring(0, 150) }
+        { key, owner, valuePreview: String(value).substring(0, VALUE_PREVIEW_LENGTH) }
       ));
     });
   }
@@ -401,7 +406,7 @@ export class AgentTeam implements AgentTeamRuntime {
       this.agentMessageBus.publish(channel, from, content);
       this.notifyUpdate(this.createUpdate(
         `📢 [${channel}] ${from}: ${content.substring(0, 100)}`,
-        { channel, from, contentPreview: content.substring(0, 200) }
+        { channel, from, contentPreview: content.substring(0, CONTENT_PREVIEW_LENGTH) }
       ));
     });
   }
@@ -878,7 +883,7 @@ function createTeamBase(team: AgentTeam, roles: string[]): void {
 }
 
 function generateTeamId(): string {
-  return `team-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `team-${Date.now()}-${Math.random().toString(36).slice(TEAM_ID_RANDOM_SLICE_START, TEAM_ID_RANDOM_SLICE_END)}`;
 }
 
 export async function bootPiclawTeam(

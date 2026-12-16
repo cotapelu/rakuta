@@ -18,6 +18,12 @@ class Mutex {
 
 const stateMutex = new Mutex();
 
+const MEMORY_TEXT_PREVIEW_LENGTH = 80;
+const MEMORY_TEXT_CALL_PREVIEW_LENGTH = 30;
+
+const DEFAULT_MAX_SHOW = 50;
+const MEM_TEXT_PREVIEW_MAX = 60;
+
 export interface Memory {
   id: number;
   text: string;
@@ -56,7 +62,7 @@ function executeAdd(state: MemoryState, api: ExtensionAPI, params: any): any {
 function executeList(state: MemoryState): any {
   const details = { action: "list", memories: [...state.memories], nextId: state.nextId };
   if (state.memories.length === 0) return { content: [{ type: "text", text: "No memories stored." }], details, isError: false };
-  const lines = state.memories.map(m => `#${m.id}: ${m.text.length > 80 ? m.text.substring(0, 80) + "..." : m.text}${m.tags ? ` [${m.tags.join(", ")}]` : ""}`);
+  const lines = state.memories.map(m => `#${m.id}: ${m.text.length > MEMORY_TEXT_PREVIEW_LENGTH ? m.text.substring(0, MEMORY_TEXT_PREVIEW_LENGTH) + "..." : m.text}${m.tags ? ` [${m.tags.join(", ")}]` : ""}`);
   return { content: [{ type: "text", text: lines.join("\n") }], details, isError: false };
 }
 
@@ -151,7 +157,7 @@ export class MemoryListComponent {
   }
 }
 
-function buildMemoryLines(memories: Memory[], theme: Theme, maxShow = 50): string[] {
+function buildMemoryLines(memories: Memory[], theme: Theme, maxShow = DEFAULT_MAX_SHOW): string[] {
   const th = theme;
   const lines: string[] = [];
   lines.push("");
@@ -176,7 +182,7 @@ function renderMemoryList(memories: Memory[], theme: Theme, maxShow: number): st
   const lines: string[] = [];
   for (const mem of toShow) {
     const id = th.fg("accent", `#${mem.id}`);
-    const preview = mem.text.length > 60 ? mem.text.substring(0, 60) + "..." : mem.text;
+    const preview = mem.text.length > MEM_TEXT_PREVIEW_MAX ? mem.text.substring(0, MEM_TEXT_PREVIEW_MAX) + "..." : mem.text;
     const text = th.fg("text", preview);
     const tags = mem.tags && mem.tags.length > 0 ? th.fg("dim", ` [${mem.tags.join(", ")}]`) : "";
     lines.push(`  ${id} ${text}${tags}`);
@@ -209,7 +215,7 @@ function memoryRenderCall(args: any, theme: any, _context: any): Text {
   const th = theme;
   let text = th.fg("toolTitle", th.bold("memory ")) + th.fg("muted", args.action);
   if (args.text) {
-    const preview = args.text.substring(0, 30) + (args.text.length > 30 ? "..." : "");
+    const preview = args.text.substring(0, MEMORY_TEXT_CALL_PREVIEW_LENGTH) + (args.text.length > MEMORY_TEXT_CALL_PREVIEW_LENGTH ? "..." : "");
     text += " " + th.fg("dim", '"' + preview + '"');
   }
   if (args.id !== undefined) text += " " + th.fg("accent", "#" + args.id);

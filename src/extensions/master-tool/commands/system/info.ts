@@ -11,6 +11,15 @@ import { Type } from "typebox";
 import * as os from "node:os";
 import { Text } from "@earendil-works/pi-tui";
 
+const KB_BYTES = 1024;
+const MB_BYTES = KB_BYTES * KB_BYTES;
+const SECONDS_PER_DAY = 86400;
+const SECONDS_PER_HOUR = 3600;
+const SECONDS_PER_MINUTE = 60;
+const PERCENT_BASE = 100;
+const BAR_LENGTH = 20;
+const LINE_WIDTH = 40;
+
 export const metadata = {
   name: "system.info",
   category: "system",
@@ -84,10 +93,10 @@ function collectSystemInfo(): SystemInfo {
       cores: cpus.length
     },
     memory: {
-      totalMB: Math.round(totalmem / (1024 * 1024)),
-      freeMB: Math.round(freemem / (1024 * 1024)),
-      usedMB: Math.round(usedmem / (1024 * 1024)),
-      usagePercent: Number(((usedmem / totalmem) * 100).toFixed(1))
+      totalMB: Math.round(totalmem / MB_BYTES),
+      freeMB: Math.round(freemem / MB_BYTES),
+      usedMB: Math.round(usedmem / MB_BYTES),
+      usagePercent: Number(((usedmem / totalmem) * PERCENT_BASE).toFixed(1))
     },
     node: {
       version: process.version,
@@ -99,7 +108,7 @@ function collectSystemInfo(): SystemInfo {
 function formatOutput(info: SystemInfo, detailed?: boolean): string {
   const lines: string[] = [
     "🖥️  System Information",
-    "─".repeat(40),
+    "─".repeat(LINE_WIDTH),
     "",
     `OS:     ${info.platform} (${info.arch})`,
     `Host:   ${info.hostname}`,
@@ -122,9 +131,9 @@ function formatOutput(info: SystemInfo, detailed?: boolean): string {
 }
 
 function formatUptime(seconds: number): string {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
+  const days = Math.floor(seconds / SECONDS_PER_DAY);
+  const hours = Math.floor((seconds % SECONDS_PER_DAY) / SECONDS_PER_HOUR);
+  const mins = Math.floor((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
   if (days > 0) return `${days}d ${hours}h ${mins}m`;
   if (hours > 0) return `${hours}h ${mins}m`;
   return `${mins}m`;
@@ -152,7 +161,7 @@ function buildSystemInfoLines(data: SystemInfo, theme: any): string[] {
   lines.push(`CPU: ${theme.fg("highlight", data.cpu.model)} (${data.cpu.cores} cores)`);
 
   const memPct = data.memory.usagePercent;
-  const memBar = createBar(memPct / 100, 20);
+  const memBar = createBar(memPct / PERCENT_BASE, BAR_LENGTH);
   lines.push(`RAM: ${memBar} ${memPct}%`);
   lines.push(`     ${theme.fg("muted", `${data.memory.usedMB}MB / ${data.memory.totalMB}MB`)}`);
 

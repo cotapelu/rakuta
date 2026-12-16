@@ -11,20 +11,19 @@ import { readdir, stat } from "fs/promises";
 import type { Dirent } from "fs";
 import { join, extname, basename, dirname } from "path";
 import { fileURLToPath } from "url";
-import type {
-  CommandModule,
-  CommandMetadata,
+import {
+  type CommandModule,
+  type CommandMetadata,
   // CommandRegistryEntry unused - removed
-  CommandLoader,
-  MasterToolOptions
+  type CommandLoader,
+  type CommandRegistryEntry,
+  type MasterToolOptions,
+  DEFAULT_MASTER_TOOL_OPTIONS,
 } from "./types/command-module.js";
-import { CommandExecutor } from "./command-executor.js";
-import type { CommandRegistryEntry } from "./types/command-module.js";
+import { CommandExecutor, type ExecutionContext } from "./command-executor.js";
 import { resolveRuntimeModulePath } from "../runtime-module.js";
 import { firstDirWith } from "../../utils/asset-path.js";
 import { logger } from "../utils/logger.js";
-import { DEFAULT_MASTER_TOOL_OPTIONS } from "./types/command-module.js";
-import type { ExecutionContext } from "./command-executor.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

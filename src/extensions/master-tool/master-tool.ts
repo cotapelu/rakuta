@@ -32,7 +32,14 @@ import type {
   AgentToolResult,
   AgentToolUpdateCallback
 } from "@earendil-works/pi-coding-agent";
-// import { Type } from "typebox"; // unused removed
+
+const KIB = 1024;
+const BYTES_PER_MIB = KIB * KIB;
+const MAX_OUTPUT_SIZE = BYTES_PER_MIB;
+const PREVIEW_EXPANDED = 50;
+const PREVIEW_COLLAPSED = 10;
+const CMD_PAD_WIDTH = 30;
+const CACHE_STATS_DISPLAY_LIMIT = 5;
 import { Text } from "@earendil-works/pi-tui";
 import { CommandRegistry } from "./command-registry.js";
 import { DEFAULT_MASTER_TOOL_OPTIONS } from "./types/command-module.js";
@@ -173,7 +180,7 @@ async function executeRegularCommand(
     signal,
     onUpdate: _onUpdate,
     ctx,
-    maxOutputSize: options.maxOutputSize ?? 1024 * 1024
+    maxOutputSize: options.maxOutputSize ?? MAX_OUTPUT_SIZE
   });
   return {
     content: result.content,
@@ -244,7 +251,7 @@ function renderMasterResultSuccess(theme: Theme, command: string, details: any, 
     .trim();
 
   if (stdoutText) {
-    const maxPreview = expanded ? 50 : 10;
+    const maxPreview = expanded ? PREVIEW_EXPANDED : PREVIEW_COLLAPSED;
     lines.push(formatStdoutPreview(stdoutText, maxPreview, theme));
   }
 
@@ -329,7 +336,7 @@ function handleListCommand(registry: CommandRegistry, _args: any): AgentToolResu
 ` +
       cmds.map(cmd => {
         const cmdInfo = commands.find(c => c.name === cmd);
-        return `  • ${cmd.padEnd(30)} ${cmdInfo?.description || "No description"}`;
+        return `  • ${cmd.padEnd(CMD_PAD_WIDTH)} ${cmdInfo?.description || "No description"}`;
       }).join("\n") + "\n"
     ).join("\n") +
     "Usage: master_tool({ command: 'category.action', args: {...} })\n" +
@@ -379,10 +386,10 @@ function handleHelpCommand(registry: CommandRegistry, args: any): AgentToolResul
 function handleStatsCommand(registry: CommandRegistry): AgentToolResult<any> {
   const stats = registry.getStats();
   const lines = [`📊 Master Tool Statistics`, ``, `Registered commands: ${stats.registeredCommands}`, `Total executions: ${stats.totalExecutions}`, `Success rate: ${stats.successRate}%`, ``, `Cache:`, `  Size: ${stats.cacheStats.size} entries`, `  Entries:`];
-  for (const e of stats.cacheStats.entries.slice(0,5)) lines.push(`    - ${e.name} (hits: ${e.loadCount}, age: ${Math.round(e.ageMs/1000)}s)`);
+  for (const e of stats.cacheStats.entries.slice(0, CACHE_STATS_DISPLAY_LIMIT)) lines.push(`    - ${e.name} (hits: ${e.loadCount}, age: ${Math.round(e.ageMs/1000)}s)`);
   if (stats.recentErrors.length > 0) {
     lines.push(`⚠️  Recent Errors:`);
-    for (const err of stats.recentErrors.slice(0,5)) lines.push(`  • ${err.command}: ${err.error} (${err.count}x)`);
+    for (const err of stats.recentErrors.slice(0, CACHE_STATS_DISPLAY_LIMIT)) lines.push(`  • ${err.command}: ${err.error} (${err.count}x)`);
   }
   return { content: [{ type: "text", text: lines.join("\n") }], details: stats, isError: false };
 }

@@ -19,6 +19,10 @@ import { createLogger } from "../utils/logger.js";
 
 const log = createLogger('team-orchestration');
 
+const TEAM_ID_RANDOM_SLICE_START = 2;
+const TEAM_ID_RANDOM_SLICE_END = 8;
+const MONITOR_INTERVAL_MS = 1000;
+
 export { validateOptions };
 
 
@@ -31,7 +35,7 @@ function createTeamBase(team: AgentTeam, roles: string[]): void {
 }
 
 function generateTeamId(): string {
-  return `team-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `team-${Date.now()}-${Math.random().toString(36).slice(TEAM_ID_RANDOM_SLICE_START, TEAM_ID_RANDOM_SLICE_END)}`;
 }
 
 export async function bootPiclawTeam(
@@ -73,7 +77,7 @@ export function startCompletionMonitor(team: AgentTeam): void {
         }
       }
     }).catch((e) => log.error('Status error:', e));
-  }, 1000);
+  }, MONITOR_INTERVAL_MS);
 }
 
 function sendImmediateStartUpdate(team: AgentTeam, onUpdate?: (update: AgentToolResult<unknown>) => void, tasks?: string[]): void {

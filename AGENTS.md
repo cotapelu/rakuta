@@ -213,9 +213,9 @@ Mock external deps; test pure logic only; tests <100ms; deterministic. Include: 
 
 ---
 
-## REPO RULES LEARNED (2026-12-15, Cycle 43 — hai dòng, giữ nguyên ngắn)
-1. **"Comment-only" edit vẫn phải chạy test scoped của file đó.** Một bản patch xoá `@ts-ignore` đã ăn luôn `await` kế bên → mọi sub-tool call trả về "no content, no error" (thành công giả cho một read thất bại). Diff từng ký tự trước khi gọi là comment-only.
-2. **Đọc coverage THEO FILE, không theo aggregate.** Gate 80% xanh trong khi 26/209 file <50% branch và cả subsystem `session-tool` (0%) đang chạy production. Entry queue phải mang số đo + lệnh acceptance; `docs/TODO.md` là queue hiện hành.
+## REPO RULES LEARNED (2026-12-16, Cycle 44 — hai dòng, giữ nguyên ngắn)
+1. **Thay magic number = chỉ đổi TÊN, không đổi GIÁ TRỊ.** `CHAIN_ID_HASH_SLICE` (8→16) và `MEMORY_TEXT_PREVIEW_LENGTH` (80→60) đều bị đổi nhầm giá trị → đổi hành vi runtime → fail 2+2 test. Trước khi gán tên, grep đúng value trong test liên quan; sau khi sửa chạy test scoped NGAY.
+2. **Xoá file/script phải chạy lại test import nó.** Xoá `Makefile` + 9 gate script làm hỏng 2 test file pre-existing (`quality-gates`, `quality-budget`) vốn là bằng chứng duy nhất cho 27-gate pipeline. Test chỉ còn subject đã mất thì viết lại cho khớp hiện thực + ghi DEBT rõ ràng, KHÔNG xóa im lặng.
 
 ---
 

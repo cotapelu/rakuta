@@ -31,8 +31,7 @@
  */
 
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { Static } from "typebox";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { schema as exampleSchema } from './tool-template/example-command.js';
 import { schema as anotherSchema } from './tool-template/another-command.js';
 // Validation: import { validate } from "@sinclair/typebox/validate"; (optional)

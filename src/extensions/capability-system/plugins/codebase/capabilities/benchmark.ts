@@ -21,6 +21,19 @@ import type { EditOperation } from "./safe_edit.ts";
 import { performance } from "perf_hooks";
 import { resolveSecurePath } from "../../../../tools/utils/path-security.js";
 
+const KIB = 1024;
+const BYTES_PER_MB = KIB * KIB;
+const P50_PERCENTILE = 0.5;
+const P90_PERCENTILE = 0.9;
+const P99_PERCENTILE = 0.99;
+const MS_PER_SECOND = 1000;
+const DECIMAL_PLACES = 3;
+const METRIC_DECIMAL_PLACES = 2;
+const DEFAULT_ITERATIONS = 100;
+const DEFAULT_WARMUP = 10;
+const CALL_GRAPH_SMALL_DEPTH = 20;
+const CALL_GRAPH_LARGE_DEPTH = 50;
+
 
 export const schema = Type.Object({
   scenario: Type.Union([
@@ -96,14 +109,14 @@ async function runWarmup(warmup: number, scenario: string, cwd: string, customFi
 
 async function runMeasuredIterations(iterations: number, scenario: string, cwd: string, customFile: string | undefined, ctx: any): Promise<IterationStats> {
   const times: number[] = [];
-  let peakMem = process.memoryUsage().heapUsed / 1024 / 1024;
+  let peakMem = process.memoryUsage().heapUsed / BYTES_PER_MB;
 
   for (let i = 0; i < iterations; i++) {
     const t0 = performance.now();
     await runIteration(scenario, cwd, customFile, ctx);
     const t1 = performance.now();
     times.push(t1 - t0);
-    const mem = process.memoryUsage().heapUsed / 1024 / 1024;
+    const mem = process.memoryUsage().heapUsed / BYTES_PER_MB;
     peakMem = Math.max(peakMem, mem);
   }
 
@@ -115,12 +128,12 @@ function computeStatistics(times: number[], totalTime: number, iterations: numbe
 } {
   times.sort((a, b) => a - b);
   const avg = times.reduce((a, b) => a + b, 0) / times.length;
-  const p50 = times[Math.floor(times.length * 0.5)];
-  const p90 = times[Math.floor(times.length * 0.9)];
-  const p99 = times[Math.floor(times.length * 0.99)];
+  const p50 = times[Math.floor(times.length * P50_PERCENTILE)];
+  const p90 = times[Math.floor(times.length * P90_PERCENTILE)];
+  const p99 = times[Math.floor(times.length * P99_PERCENTILE)];
   const min = times[0];
   const max = times[times.length - 1];
-  const throughput = (iterations / totalTime) * 1000; // ops per second
+  const throughput = (iterations / totalTime) * MS_PER_SECOND; // ops per second
   return { avg, p50, p90, p99, min, max, throughput };
 }
 
@@ -139,7 +152,7 @@ function checkSLOs(p50: number, p99: number, scenario: string): {
 
 /** The latency, throughput and memory block. */
 function timingLines(r: BenchmarkResult): string[] {
-  const num = (v: number) => v.toFixed(3);
+  const num = (v: number) => v.toFixed(DECIMAL_PLACES);
   return [
     "Latency (ms):",
     `  Avg:  ${num(r.avgMs)}`,
@@ -148,22 +161,22 @@ function timingLines(r: BenchmarkResult): string[] {
     `  p99:  ${num(r.p99Ms)}`,
     `  Min:  ${num(r.minMs)}`,
     `  Max:  ${num(r.maxMs)}`,
-    `Memory: ${r.memoryPeakMB.toFixed(2)} MB`,
+    `Memory: ${r.memoryPeakMB.toFixed(METRIC_DECIMAL_PLACES)} MB`,
   ];
 }
 
 /** One SLO row, with its pass marker. */
 function sloLine(r: { metric: string; actual: number; target: number; pass: boolean }): string {
   const status = r.pass ? '✅' : '❌';
-  return `  ${status} ${r.metric}: ${r.actual.toFixed(3)} (target ≤${r.target})`;
+  return `  ${status} ${r.metric}: ${r.actual.toFixed(DECIMAL_PLACES)} (target ≤${r.target})`;
 }
 
 function formatOutput(result: BenchmarkResult & { totalTimeMs: number }, iterations: number): string {
   const lines: string[] = [
     `📈 Benchmark: ${result.scenario}`,
     `Iterations: ${iterations}`,
-    `Total Time: ${result.totalTimeMs.toFixed(2)} ms`,
-    `Throughput: ${result.throughputOpsPerSec.toFixed(2)} ops/sec`,
+    `Total Time: ${result.totalTimeMs.toFixed(METRIC_DECIMAL_PLACES)} ms`,
+    `Throughput: ${result.throughputOpsPerSec.toFixed(METRIC_DECIMAL_PLACES)} ops/sec`,
     "",
     ...timingLines(result),
     "",
@@ -225,7 +238,7 @@ async function measureScenario(
 
 export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string; customFile?: string }, ctx: any): Promise<any> {
   const cwd = ctx.cwd || process.cwd();
-  const iterations = params.iterations || 100;
+  const iterations = params.iterations || DEFAULT_ITERATIONS;
   const scenario = params.scenario;
 
   assertNoCustomCode(params.customCode);
@@ -234,7 +247,7 @@ export async function execute(params: { scenario: string; iterations?: number; w
   // 10 discarded iterations.
   const customFile = resolveCustomFile(cwd, params.customFile);
 
-  const { times, total, peakMem } = await measureScenario(scenario, iterations, params.warmup || 10, cwd, customFile, ctx);
+  const { times, total, peakMem } = await measureScenario(scenario, iterations, params.warmup || DEFAULT_WARMUP, cwd, customFile, ctx);
   const result = benchmarkResultOf(scenario, iterations, times, total, peakMem);
 
   return {
@@ -345,8 +358,8 @@ function benchmarkScenarios(
   return {
     analyze_file: () => benchAnalyzeFile(),
     safe_edit: () => benchSafeEdit(cwd, ctx),
-    call_graph_small: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts', 20),
-    call_graph_large: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts', 50),
+    call_graph_small: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts', CALL_GRAPH_SMALL_DEPTH),
+    call_graph_large: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts', CALL_GRAPH_LARGE_DEPTH),
     dependency_tree_deep: () => benchDependencyTree(cwd, ctx),
     custom: () => benchCustom(customFile!),
   };

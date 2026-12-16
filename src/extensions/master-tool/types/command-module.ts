@@ -134,12 +134,16 @@ export interface MasterToolOptions {
   excludeCommands?: string[];
 }
 
+const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_MAX_OUTPUT_SIZE = 1024 * 1024; // 1MB
+const DEFAULT_RATE_LIMIT_PER_MINUTE = 1000;
+
 export const DEFAULT_MASTER_TOOL_OPTIONS: MasterToolOptions = {
   enableCache: true,
-  cacheTTL: 5 * 60 * 1000, // 5 minutes
+  cacheTTL: DEFAULT_CACHE_TTL_MS,
   enableAudit: false,
-  maxOutputSize: 1024 * 1024, // 1MB
-  rateLimitPerMinute: 1000, // default safe limit
+  maxOutputSize: DEFAULT_MAX_OUTPUT_SIZE,
+  rateLimitPerMinute: DEFAULT_RATE_LIMIT_PER_MINUTE,
   excludeCategories: [],
   excludeCommands: []
 };

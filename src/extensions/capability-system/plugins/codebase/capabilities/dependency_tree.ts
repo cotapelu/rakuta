@@ -57,7 +57,10 @@ function processExportSpecifiers(node: any, exports: string[]): void {
   if (node.specifiers) {
     node.specifiers.forEach((spec: any) => {
       if (spec.exported) {
-        const name = spec.exported.type === 'Identifier' ? spec.exported.name : spec.exported.name;
+        // Cycle 55: both arms read `.name`, so a StringLiteral export name
+        // (`export { x as "str-name" }`, valid ES2022) was recorded as undefined.
+        // A Literal carries its text in `value`.
+        const name = spec.exported.type === 'Identifier' ? spec.exported.name : spec.exported.value;
         exports.push(name);
       }
     });

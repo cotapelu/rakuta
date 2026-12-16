@@ -2,8 +2,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 import {
   createAgentSessionFromServices,
   type AgentSessionServices,
+  type SessionManager,
 } from '@earendil-works/pi-coding-agent';
-import type { SessionManager } from '@earendil-works/pi-coding-agent';
 import { messageBus } from '../message-bus.js';
 import { setCurrentChildId } from '../child-tools.js';
 import type { ChildConfig } from '../types.js';

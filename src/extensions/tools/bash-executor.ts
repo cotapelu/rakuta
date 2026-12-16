@@ -10,11 +10,7 @@
  * or bash-tool, and the facade keeps the public API unchanged.
  */
 
-import type {
-  AgentToolUpdateCallback,
-  ExtensionContext,
-} from '@earendil-works/pi-coding-agent';
-import { createBashToolDefinition } from '@earendil-works/pi-coding-agent';
+import { type AgentToolUpdateCallback, type ExtensionContext, createBashToolDefinition } from '@earendil-works/pi-coding-agent';
 import crypto from 'crypto';
 import type { BashAction, BashResult } from './bash-action-types.js';
 import { SimpleLRUCache, TokenBucket, type Metrics } from './bash-data-structures.js';
@@ -27,6 +23,11 @@ import {
 // The types stay importable from here: external code and tests import them
 // from the entry module, and bash-action-types.ts is the single definition.
 export type { BashAction, BashResult };
+
+const DEFAULT_CACHE_SIZE = 1000;
+const DEFAULT_CACHE_TTL_MS = 60000;
+const DEFAULT_TIMEOUT_MS = 30000;
+const TOOL_CALL_ID_RANDOM_SLICE_START = 2;
 
 // ============================================================================
 // BASH ACTION EXECUTOR (Class)
@@ -47,7 +48,7 @@ export class BashActionExecutor {
     options: { cacheSize?: number; cacheDefaultTTL?: number } = {}
   ) {
     this.ctx = ctx;
-    this.cache = new SimpleLRUCache(options.cacheSize || 1000, options.cacheDefaultTTL || 60000);
+    this.cache = new SimpleLRUCache(options.cacheSize || DEFAULT_CACHE_SIZE, options.cacheDefaultTTL || DEFAULT_CACHE_TTL_MS);
     const cwd = ctx.cwd || process.cwd();
     this.bashTool = createBashToolDefinition(cwd, { commandPrefix: '' });
   }
@@ -91,7 +92,7 @@ export class BashActionExecutor {
     this.enforceRateLimit(actionName);
     this.validateArgsOrThrow(args, action.schema);
     const command = this.buildCommand(action, args);
-    const timeoutMs = action.options?.timeout || 30000;
+    const timeoutMs = action.options?.timeout || DEFAULT_TIMEOUT_MS;
     return await this.executeCommand(actionName, command, signal, onUpdate, timeoutMs);
   }
 
@@ -171,13 +172,13 @@ export class BashActionExecutor {
 
   /** The call id of one command execution. */
   private buildToolCallId(actionName: string): string {
-    return `bash-${actionName}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return `bash-${actionName}-${Date.now()}-${Math.random().toString(36).slice(TOOL_CALL_ID_RANDOM_SLICE_START)}`;
   }
 
   /** The timer that aborts a command that runs too long. */
   private startAbortTimer(signal?: AbortSignal, timeoutMs?: number): NodeJS.Timeout | null {
     if (!signal) return null;
-    return setTimeout(() => signal.dispatchEvent(new Event('abort')), timeoutMs || 30000);
+    return setTimeout(() => signal.dispatchEvent(new Event('abort')), timeoutMs || DEFAULT_TIMEOUT_MS);
   }
 
   private async executeCommand(

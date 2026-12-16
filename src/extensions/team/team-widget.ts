@@ -18,6 +18,9 @@ import type { RegisteredTeam } from "./team-types.js";
 // Unique symbol for per-session state attachment
 const TEAM_WIDGET_STATE = Symbol('teamWidgetState');
 
+const TEAM_ID_SLICE_LENGTH = 6;
+const WIDGET_REFRESH_INTERVAL_MS = 2000;
+
 interface TeamWidgetSessionState {
   enabled: boolean;
   ctx: ExtensionContext | null;
@@ -67,7 +70,7 @@ export function buildHeaderLines(theme: ExtensionUIContext["theme"]): string[] {
  * two ratios out of one string, and the widget is read at a glance.
  */
 export function buildTeamLines(ui: ExtensionUIContext, teamId: string, status: TeamStatus): string[] {
-  const shortId = teamId.slice(-6);
+  const shortId = teamId.slice(-TEAM_ID_SLICE_LENGTH);
   const lines: string[] = [];
   lines.push(ui.theme.fg("accent", `Team ${shortId}`));
   lines.push(`  Tasks: ${status.completedTasks}/${status.totalTasks} (pending: ${status.pendingTasks}, failed: ${status.failedTasks})`);
@@ -90,7 +93,7 @@ function processTeams(ui: ExtensionUIContext, teams: Map<string, RegisteredTeam>
           if (--pending === 0) resolve();
         },
         () => {
-          lines.push(ui.theme.fg("error", `Team ${teamId.slice(-6)}: error fetching status`));
+          lines.push(ui.theme.fg("error", `Team ${teamId.slice(-TEAM_ID_SLICE_LENGTH)}: error fetching status`));
           if (--pending === 0) resolve();
         }
       );
@@ -131,7 +134,7 @@ export function startWidget(ctx: ExtensionContext) {
     if (state.enabled && state.ctx) {
       refreshWidget(state.ctx.ui).catch(() => {});
     }
-  }, 2000);
+  }, WIDGET_REFRESH_INTERVAL_MS);
 }
 
 export function stopWidget(state: TeamWidgetSessionState) {

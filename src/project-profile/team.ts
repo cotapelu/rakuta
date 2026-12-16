@@ -14,6 +14,12 @@ const execAsync = promisify(exec);
 /** Stdout budget for the shell counters below (see risk.ts). */
 const GREP_MAX_BUFFER = 32 * 1024 * 1024;
 
+/** Team-size classification thresholds (author count, PR count, commits). */
+const LARGE_ORG_AUTHOR_COUNT = 10;
+const LARGE_ORG_PR_COUNT = 20;
+const SOLO_AUTHOR_COUNT = 1;
+const SOLO_COMMIT_COUNT = 100;
+
 /** Raw team counters used for the classification. */
 interface TeamEvidence {
   authorCount: number;
@@ -83,8 +89,8 @@ export async function detectTeam(
     // A review process (CODEOWNERS, many pull requests, many authors) is a
     // stronger signal than the author count, which is unreliable outside a
     // git repository.
-    if (team.authorCount > 10 || team.prCount > 20 || team.codeowners) return 'large-org';
-    if (team.authorCount === 1 && team.commitCount < 100) return 'solo';
+    if (team.authorCount > LARGE_ORG_AUTHOR_COUNT || team.prCount > LARGE_ORG_PR_COUNT || team.codeowners) return 'large-org';
+    if (team.authorCount === SOLO_AUTHOR_COUNT && team.commitCount < SOLO_COMMIT_COUNT) return 'solo';
     return 'small';
   } catch (error) {
     logger.warn('[ProjectProfile] Team detection failed', { error: String(error) });

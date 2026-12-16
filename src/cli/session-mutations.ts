@@ -14,6 +14,8 @@ export interface SessionMutationResult {
   tags: string[];
 }
 
+const HEADER_SCAN_MAX_LINES = 200;
+
 /** Normalise a tag list: trimmed, de-duplicated, order preserved. */
 export function normalizeTags(tags: string[]): string[] {
   const seen = new Set<string>();
@@ -38,7 +40,7 @@ export function mergeTags(current: string[], incoming: string[], remove: boolean
 }
 
 /** Read the persisted tag list from a session file (bounded to the header scan window). */
-export function readSessionTags(filePath: string, maxLines = 200): string[] {
+export function readSessionTags(filePath: string, maxLines = HEADER_SCAN_MAX_LINES): string[] {
   if (!existsSync(filePath)) {
     return [];
   }

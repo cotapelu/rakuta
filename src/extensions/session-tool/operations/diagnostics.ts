@@ -1,5 +1,8 @@
 import type { MultiSessionManager } from '../manager.js';
 
+const KIB = 1024;
+const BYTES_PER_MB = KIB * KIB;
+
 export function operationDiagnostics(mgr: MultiSessionManager) {
   const diag = mgr.getDiagnostics();
   const registryState = JSON.stringify(mgr.exportMetadata(), null, 2);
@@ -26,7 +29,7 @@ export function operationDiagnostics(mgr: MultiSessionManager) {
           `History Size: ${diag.historySize}\n` +
           `System Uptime: ${system.uptime.toFixed(2)}s\n` +
           `Node: ${system.nodeVersion} (${system.platform})\n` +
-          `Memory (RSS): ${(system.memory.rss / 1024 / 1024).toFixed(2)} MB\n\n` +
+          `Memory (RSS): ${(system.memory.rss / BYTES_PER_MB).toFixed(2)} MB\n\n` +
           `Registry State:\n${registryState}`,
       },
     ],

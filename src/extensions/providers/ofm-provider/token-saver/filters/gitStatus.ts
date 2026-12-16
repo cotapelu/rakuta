@@ -17,6 +17,9 @@
 import { STATUS_MAX_FILES, STATUS_MAX_UNTRACKED } from '../constants.js'
 import type { RtkFilter } from '../applyFilter.js'
 
+const PORCELAIN_MIN_LENGTH = 3;
+const PORCELAIN_PATH_OFFSET = 3;
+
 interface GitStatusState {
   branch: string
   stagedFiles: string[]
@@ -60,11 +63,11 @@ function handleWorktreeColumn(y: string, file: string, state: GitStatusState): v
 }
 
 function parsePorcelainLine(raw: string, state: GitStatusState): boolean {
-  if (raw.length < 3 || !/^[ MADRCU?!][ MADRCU?!] /.test(raw)) {
+  if (raw.length < PORCELAIN_MIN_LENGTH || !/^[ MADRCU?!][ MADRCU?!] /.test(raw)) {
     return false
   }
 
-  const file = raw.slice(3)
+  const file = raw.slice(PORCELAIN_PATH_OFFSET)
 
   if (raw.slice(0, 2) === '??') {
     state.untracked++

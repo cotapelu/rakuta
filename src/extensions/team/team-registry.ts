@@ -18,6 +18,7 @@ export class TeamRegistry {
   private locked = false;
   private autoDisposeTimers: Map<string, NodeJS.Timeout> = new Map();
   private readonly AUTO_DISPOSE_DELAY = 5 * 60 * 1000; // 5 minutes
+  private readonly AUTO_DISPOSE_POLL_INTERVAL = 200;
 
   private constructor() {}
 
@@ -106,7 +107,7 @@ export class TeamRegistry {
         return false;
       }
 
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await new Promise(resolve => setTimeout(resolve, this.AUTO_DISPOSE_POLL_INTERVAL));
     }
   }
 

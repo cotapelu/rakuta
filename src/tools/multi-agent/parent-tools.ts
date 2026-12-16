@@ -7,6 +7,8 @@ import type { SpawnChildParams, SendMessageParams, AwaitResultParams, ListChildr
  */
 let runtimeInstance: MultiAgentRuntime | null = null;
 
+const DEFAULT_CHILD_TIMEOUT_MS = 120000;
+
 /**
  * Set the multi-agent runtime instance. Internal use only.
  * @param runtime - The runtime to use for child operations
@@ -91,7 +93,7 @@ export async function awaitResult(params: AwaitResultParams): Promise<{ content:
   const message = await messageBus.waitForParentMessage(
     params.childId,
     'result',
-    params.timeoutMs ?? 120000
+    params.timeoutMs ?? DEFAULT_CHILD_TIMEOUT_MS
   );
 
   if (!message) {

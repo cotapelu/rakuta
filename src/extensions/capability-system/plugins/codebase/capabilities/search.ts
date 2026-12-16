@@ -12,6 +12,8 @@ import { join, extname, relative } from "path";
 // removed unused url import and __filename
 
 const CODE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.json', '.md'];
+const MAX_SNIPPET_LENGTH = 120;
+const MAX_SEARCH_RESULTS = 50;
 
 export const schema = Type.Object({
   query: Type.String({ description: "Search query (plain text)" }),
@@ -67,7 +69,7 @@ async function scanAndCollect(filePath: string, cwd: string, query: string, case
         file: relPath,
         line: i + 1,
         column: idx + 1,
-        text: line.trim().substring(0, 120)
+        text: line.trim().substring(0, MAX_SNIPPET_LENGTH)
       });
     }
   }
@@ -126,7 +128,7 @@ function validateAndPrepare(params: { query: string; filePattern?: string; maxRe
   return {
     cwd,
     query,
-    maxResults: params.maxResults ?? 50,
+    maxResults: params.maxResults ?? MAX_SEARCH_RESULTS,
     caseSensitive: params.caseSensitive ?? false,
     filePattern: params.filePattern?.toLowerCase(),
   };

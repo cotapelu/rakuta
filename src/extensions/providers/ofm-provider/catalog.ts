@@ -31,6 +31,20 @@ const PI_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 /** Wire value of the off rung on the OpenCode lane: the gateway's own `none`. */
 const OPENECODE_OFF = 'none'
 
+// Context window sizes (bytes)
+const CTX_1M = 1048576
+const CTX_256K = 262144
+const CTX_128K = 128000
+const CTX_32K = 32768
+
+// Max output sizes (bytes)
+const OUT_131K = 131072
+const OUT_384K = 384000
+const OUT_524K = 524288
+const OUT_65K = 65536
+const OUT_64K = 64000
+const OUT_4K = 4096
+
 /**
  * Per-id overrides for the free ids this lane serves today, where the listing
  * would mis-state the model. Capacities are the **served** ones (the listing
@@ -39,45 +53,45 @@ const OPENECODE_OFF = 'none'
  */
 const FREE_ID_OVERRIDES = {
   'pulse-alpha-free': {
-    vision: true, contextWindow: 1048576, maxOutput: 131072,
+    vision: true, contextWindow: CTX_1M, maxOutput: OUT_131K,
     efforts: ['low', 'high', 'max'],
   },
   'deepseek-v4.1-flash-free': {
-    vision: true, contextWindow: 1048576, maxOutput: 384000,
+    vision: true, contextWindow: CTX_1M, maxOutput: OUT_384K,
     efforts: ['disabled', 'low', 'high', 'max'],
   },
   'glm-5.3-flash-free': {
-    vision: true, contextWindow: 1048576, maxOutput: 131072,
+    vision: true, contextWindow: CTX_1M, maxOutput: OUT_131K,
     efforts: ['low', 'high', 'max'],
   },
   'nemotron-3.5-super-vl-free': {
-    vision: true, contextWindow: 1048576, maxOutput: 131072,
+    vision: true, contextWindow: CTX_1M, maxOutput: OUT_131K,
     efforts: ['disabled', 'minimal', 'low', 'medium', 'high', 'xhigh'],
   },
   'space-bunny-free': {
-    vision: true, contextWindow: 1048576, maxOutput: 524288,
+    vision: true, contextWindow: CTX_1M, maxOutput: OUT_524K,
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   },
   'longcat-2.5-preview-free': {
-    vision: false, contextWindow: 1048576, maxOutput: 131072,
+    vision: false, contextWindow: CTX_1M, maxOutput: OUT_131K,
   },
   'big-pickle': {
-    vision: true, contextWindow: 262144, maxOutput: 131072,
+    vision: true, contextWindow: CTX_256K, maxOutput: OUT_131K,
   },
 }
 
 /** Family-wide fallbacks, consulted when no per-id override exists. */
 const FREE_CAPABILITIES = [
-  { match: /^mimo.*v2\.6/, vision: true, contextWindow: 1048576, maxOutput: 131072 },
-  { match: /^mimo.*v2\.5/, vision: true, contextWindow: 1048576, maxOutput: 131072 },
-  { match: /^mimo/, vision: true, contextWindow: 262144, maxOutput: 131072 },
-  { match: /^muse.?spark/, vision: true, contextWindow: 1048576, maxOutput: 131072 },
-  { match: /^nemotron/, vision: false, contextWindow: 128000, maxOutput: 32768 },
-  { match: /^ling/, vision: false, contextWindow: 128000, maxOutput: 32768 },
-  { match: /^space.?bunny/, vision: true, contextWindow: 262144, maxOutput: 65536 },
-  { match: /^union/, vision: false, contextWindow: 262144, maxOutput: 131072 },
-  { match: /^deepseek/, vision: false, contextWindow: 128000, maxOutput: 64000 },
-  { match: /^jev/, vision: false, contextWindow: 32768, maxOutput: 4096 },
+  { match: /^mimo.*v2\.6/, vision: true, contextWindow: CTX_1M, maxOutput: OUT_131K },
+  { match: /^mimo.*v2\.5/, vision: true, contextWindow: CTX_1M, maxOutput: OUT_131K },
+  { match: /^mimo/, vision: true, contextWindow: CTX_256K, maxOutput: OUT_131K },
+  { match: /^muse.?spark/, vision: true, contextWindow: CTX_1M, maxOutput: OUT_131K },
+  { match: /^nemotron/, vision: false, contextWindow: CTX_128K, maxOutput: 32768 },
+  { match: /^ling/, vision: false, contextWindow: CTX_128K, maxOutput: 32768 },
+  { match: /^space.?bunny/, vision: true, contextWindow: CTX_256K, maxOutput: OUT_65K },
+  { match: /^union/, vision: false, contextWindow: CTX_256K, maxOutput: OUT_131K },
+  { match: /^deepseek/, vision: false, contextWindow: CTX_128K, maxOutput: OUT_64K },
+  { match: /^jev/, vision: false, contextWindow: CTX_32K, maxOutput: OUT_4K },
 ]
 
 /** Ids the free lane serves without a `-free` suffix in their id. */
@@ -154,17 +168,20 @@ async function getJson(url: string, { headers = {}, signal }: { headers?: Record
   // a refusal (429, 503) in plain text far more often than in JSON. Parsing
   // first meant those answers threw "listing was not JSON" and lost the status
   // entirely — which is the one part of the message a user can act on.
-  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, 200)}`)
+  if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`)
   try {
     return JSON.parse(text)
   } catch {
-    throw new Error(`listing was not JSON: ${text.slice(0, 200)}`)
+    throw new Error(`listing was not JSON: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`)
   }
 }
 
 /** Fetch the OpenCode free lane's listing, wearing the client fingerprint. */
 /** Simple TTL cache for listing responses (30s). */
 const LISTING_CACHE_TTL_MS = 30_000
+const LISTING_ERROR_PREVIEW_LENGTH = 200
+const DEFAULT_CONTEXT_WINDOW = 200000
+const DEFAULT_MAX_TOKENS = 32000
 const listingCache = new Map<string, { data: any; expires: number }>()
 
 function getCachedListing(url: string): unknown {
@@ -256,11 +273,11 @@ function getVision(caps: any, row: any): boolean {
 }
 
 function getContextWindow(caps: any, limit: any): number {
-  return caps.contextWindow ?? limit?.context ?? 200000
+  return caps.contextWindow ?? limit?.context ?? DEFAULT_CONTEXT_WINDOW
 }
 
 function getMaxTokens(caps: any, limit: any): number {
-  return caps.maxOutput ?? limit?.output ?? 32000
+  return caps.maxOutput ?? limit?.output ?? DEFAULT_MAX_TOKENS
 }
 
 function buildBaseModel(row: any, vision: boolean, reasoning: boolean): any {
@@ -325,8 +342,8 @@ function buildKiloModel(row: any, map: any, vision: boolean): any {
     reasoning: map !== undefined,
     input: vision ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: row.context_length ?? 200000,
-    maxTokens: row.top_provider?.max_completion_tokens ?? 32000,
+    contextWindow: row.context_length ?? DEFAULT_CONTEXT_WINDOW,
+    maxTokens: row.top_provider?.max_completion_tokens ?? DEFAULT_MAX_TOKENS,
     // The gateway is OpenAI-shaped but rejects the fields a strict OpenAI
     // endpoint accepts: `store` is in no listing row's parameters, and most free
     // rows only take `max_tokens`.
@@ -348,15 +365,15 @@ export const STATIC_OPENECODE_MODELS = [
   // The lane's own long-standing anonymous id: no `-free` suffix, no declared
   // thinking menu, and it is on the live listing today — the snapshot has to
   // carry it or a machine with no route upstream loses a model the lane serves.
-  { id: 'big-pickle', name: 'Big Pickle', contextWindow: 262144, maxOutput: 131072, vision: true },
-  { id: 'beam-free', name: 'Beam Free', contextWindow: 1048576, maxOutput: 131072, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-  { id: 'flint-40b-free', name: 'Flint 40B Free', contextWindow: 262144, maxOutput: 65536, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-  { id: 'mimo-v2.6-flash-free', name: 'MiMo-V2.6-Flash Free', contextWindow: 1048576, maxOutput: 131072, vision: true },
-  { id: 'nemotron-3.5-super-vl-free', name: 'Nemotron 3.5 Super VL Free', contextWindow: 1048576, maxOutput: 131072, vision: true, efforts: ['disabled', 'minimal', 'low', 'medium', 'high', 'xhigh'] },
-  { id: 'nemotron-3.5-lightning-free', name: 'Nemotron 3.5 Lightning Free', contextWindow: 128000, maxOutput: 32768 },
-  { id: 'deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash Free', contextWindow: 1048576, maxOutput: 384000, vision: true, efforts: ['disabled', 'low', 'high', 'max'] },
-  { id: 'glm-5.3-flash-free', name: 'GLM-5.3-Flash Free', contextWindow: 1048576, maxOutput: 131072, vision: true, efforts: ['low', 'high', 'max'] },
-  { id: 'pulse-alpha-free', name: 'Pulse Alpha Free', contextWindow: 1048576, maxOutput: 131072, vision: true, efforts: ['low', 'high', 'max'] },
+  { id: 'big-pickle', name: 'Big Pickle', contextWindow: CTX_256K, maxOutput: OUT_131K, vision: true },
+  { id: 'beam-free', name: 'Beam Free', contextWindow: CTX_1M, maxOutput: OUT_131K, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+  { id: 'flint-40b-free', name: 'Flint 40B Free', contextWindow: CTX_256K, maxOutput: OUT_65K, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+  { id: 'mimo-v2.6-flash-free', name: 'MiMo-V2.6-Flash Free', contextWindow: CTX_1M, maxOutput: OUT_131K, vision: true },
+  { id: 'nemotron-3.5-super-vl-free', name: 'Nemotron 3.5 Super VL Free', contextWindow: CTX_1M, maxOutput: OUT_131K, vision: true, efforts: ['disabled', 'minimal', 'low', 'medium', 'high', 'xhigh'] },
+  { id: 'nemotron-3.5-lightning-free', name: 'Nemotron 3.5 Lightning Free', contextWindow: CTX_128K, maxOutput: 32768 },
+  { id: 'deepseek-v4.1-flash-free', name: 'DeepSeek V4.1 Flash Free', contextWindow: CTX_1M, maxOutput: OUT_384K, vision: true, efforts: ['disabled', 'low', 'high', 'max'] },
+  { id: 'glm-5.3-flash-free', name: 'GLM-5.3-Flash Free', contextWindow: CTX_1M, maxOutput: OUT_131K, vision: true, efforts: ['low', 'high', 'max'] },
+  { id: 'pulse-alpha-free', name: 'Pulse Alpha Free', contextWindow: CTX_1M, maxOutput: OUT_131K, vision: true, efforts: ['low', 'high', 'max'] },
 ]
 
 export const STATIC_KILO_MODELS = [
@@ -366,15 +383,15 @@ export const STATIC_KILO_MODELS = [
   // live listing builds, instead of sending an id Kilo will not route.
   { id: 'kilo-auto-free', wire: 'kilo-auto/free', name: 'Kilo Auto Free (router)', contextWindow: 256000, maxTokens: 32768, canDisable: false },
   { id: 'nvidia-nemotron-3.5-super-vl-free', wire: 'nvidia/nemotron-3.5-super-vl:free', name: 'Nemotron 3.5 Super VL', contextWindow: 1000000, maxTokens: 131072, vision: true },
-  { id: 'reflection-beam-free', wire: 'reflection/beam-free', name: 'Beam Free', contextWindow: 1048576, maxTokens: 131072 },
+  { id: 'reflection-beam-free', wire: 'reflection/beam-free', name: 'Beam Free', contextWindow: CTX_1M, maxTokens: 131072 },
   { id: 'stealth-glyph-cluster', wire: 'stealth/glyph-cluster', name: 'Glyph Cluster', contextWindow: 256000, maxTokens: 256000 },
-  { id: 'recursive-flint-v1.0-free', wire: 'recursive/flint-v1.0:free', name: 'Flint v1.0', contextWindow: 262144, maxTokens: 235929 },
-  { id: 'xingchen-agi-xing4.0-29b-a4b-free', wire: 'xingchen-agi/xing4.0-29b-a4b:free', name: 'Xing 4.0 29B A4B', contextWindow: 262144, maxTokens: 235929 },
+  { id: 'recursive-flint-v1.0-free', wire: 'recursive/flint-v1.0:free', name: 'Flint v1.0', contextWindow: CTX_256K, maxTokens: 235929 },
+  { id: 'xingchen-agi-xing4.0-29b-a4b-free', wire: 'xingchen-agi/xing4.0-29b-a4b:free', name: 'Xing 4.0 29B A4B', contextWindow: CTX_256K, maxTokens: 235929 },
   { id: 'dots-studio-dots-3-note-preview-free', wire: 'dots-studio/dots-3-note-preview:free', name: 'Dots 3 Note Preview', contextWindow: 512000, maxTokens: 460800, vision: true },
   { id: 'liquid-lfm-2.5-2.6b-free', wire: 'liquid/lfm-2.5-2.6b:free', name: 'LFM 2.5 2.6B', contextWindow: 65536, maxTokens: 8192, canDisable: false },
   { id: 'nvidia-nemotron-3.5-lightning-free', wire: 'nvidia/nemotron-3.5-lightning:free', name: 'Nemotron 3.5 Lightning', contextWindow: 1000000, maxTokens: 65536 },
   { id: 'cohere-north-mini-code-free', wire: 'cohere/north-mini-code:free', name: 'North Mini Code', contextWindow: 256000, maxTokens: 64000 },
-  { id: 'nvidia-nemotron-3.5-content-safety-free', wire: 'nvidia/nemotron-3.5-content-safety:free', name: 'Nemotron 3.5 Content Safety', contextWindow: 128000, maxTokens: 8192, vision: true },
+  { id: 'nvidia-nemotron-3.5-content-safety-free', wire: 'nvidia/nemotron-3.5-content-safety:free', name: 'Nemotron 3.5 Content Safety', contextWindow: CTX_128K, maxTokens: 8192, vision: true },
   { id: 'nvidia-nemotron-3-ultra-550b-a55b-free', wire: 'nvidia/nemotron-3-ultra-550b-a55b:free', name: 'Nemotron 3 Ultra 550B', contextWindow: 1000000, maxTokens: 65536 },
   { id: 'nvidia-nemotron-3-nano-omni-30b-a3b-reasoning-free', wire: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', name: 'Nemotron 3 Nano Omni', contextWindow: 256000, maxTokens: 65536, vision: true },
   { id: 'openrouter-free', wire: 'openrouter/free', name: 'OpenRouter Free (router)', contextWindow: 200000, maxTokens: 32000, vision: true, canDisable: false },
@@ -383,9 +400,9 @@ export const STATIC_KILO_MODELS = [
   // `thinkingmachines/` are a mandatory-thinking family (see
   // KILO_REASONING_MANDATORY), so the snapshot marks them canDisable:false and
   // the live path assigns them no off rung either.
-  { id: 'thinkingmachines-inkling-free', wire: 'thinkingmachines/inkling:free', name: 'Inkling', contextWindow: 1048576, maxTokens: 262144, vision: true, canDisable: false },
-  { id: 'thinkingmachines-inkling-small-free', wire: 'thinkingmachines/inkling-small:free', name: 'Inkling Small', contextWindow: 1048576, maxTokens: 262144, vision: true, canDisable: false },
-  { id: 'google-gemma-4-31b-it-free', wire: 'google/gemma-4-31b-it:free', name: 'Gemma 4 31B IT', contextWindow: 262144, maxTokens: 32768, vision: true },
+  { id: 'thinkingmachines-inkling-free', wire: 'thinkingmachines/inkling:free', name: 'Inkling', contextWindow: CTX_1M, maxTokens: 262144, vision: true, canDisable: false },
+  { id: 'thinkingmachines-inkling-small-free', wire: 'thinkingmachines/inkling-small:free', name: 'Inkling Small', contextWindow: CTX_1M, maxTokens: 262144, vision: true, canDisable: false },
+  { id: 'google-gemma-4-31b-it-free', wire: 'google/gemma-4-31b-it:free', name: 'Gemma 4 31B IT', contextWindow: CTX_256K, maxTokens: 32768, vision: true },
 ]
 
 /**

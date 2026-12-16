@@ -6,25 +6,42 @@
 import { existsSync, readFileSync, readdirSync, watch } from "fs";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
-import type {
-  PluginManifest,
-  PluginLoaderOptions,
-  LoadedPlugin,
-  Capability,
-  PluginLoaderStats,
-  CapabilityManifest,
-  CapabilityRegistry,
+import {
+  type PluginManifest,
+  type PluginLoaderOptions,
+  type LoadedPlugin,
+  type Capability,
+  type PluginLoaderStats,
+  type CapabilityManifest,
+  type CapabilityRegistry,
   // CapabilityExecute removed - unused
+  MANIFEST_FILENAME,
 } from "./types.js";
 import type { ExtensionContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { getCapabilityRegistry } from "./registry.js";
-import { MANIFEST_FILENAME } from "./types.js";
 import { generateCapabilityGuidelines, extractMinimalParams } from "./guideline-generator.js";
 import { resolveRuntimeModulePath } from "../runtime-module.js";
 import { createLogger } from '../utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+const BACKOFF_BASE_MS = 200;
+const MAX_LOAD_RETRIES = 5;
+const NEW_PLUGIN_DEBOUNCE_MS = 500;
+const RELOAD_DEBOUNCE_MS = 200;
+
+/** Everything one capability is built from, in one bundle. */
+interface CapabilityParts {
+  pluginId: string;
+  capMan: CapabilityManifest;
+  pluginMan: PluginManifest;
+  executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
+  renderResultFn: Capability["renderResult"] | undefined;
+  capabilityId: string;
+  finalGuidelines: string[];
+  promptSnippet: string;
+}
 
 export class PluginLoader {
   private options: Required<PluginLoaderOptions>;
@@ -62,7 +79,11 @@ export class PluginLoader {
     if (this.loadPromise) {
       return this.loadPromise;
     }
+    return this.startLoad();
+  }
 
+  /** Run the one-shot load, dropping the cached promise so a failure may retry. */
+  private startLoad(): Promise<PluginLoaderStats> {
     this.loadPromise = (async () => {
       try {
         const stats = await this.performLoadAll();
@@ -73,7 +94,6 @@ export class PluginLoader {
         throw error;
       }
     })();
-
     return this.loadPromise;
   }
 
@@ -174,6 +194,24 @@ export class PluginLoader {
     return capabilities;
   }
 
+  /** The reload/unload pair one loaded plugin exposes. */
+private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<LoadedPlugin, 'reload' | 'unload'> {
+    return {
+      reload: async () => {
+        this.unloadPlugin(manifest.id);
+        return this.loadPlugin(pluginFolder);
+      },
+      unload: () => this.unloadPlugin(manifest.id)
+    };
+  }
+
+  /** Register every capability the plugin contributes. */
+  private registerCapabilities(capabilities: Capability[]): void {
+    for (const cap of capabilities) {
+      this.registry.register(cap);
+    }
+  }
+
   private finalizePlugin(
     pluginFolder: string,
     pluginPath: string,
@@ -183,21 +221,29 @@ export class PluginLoader {
     const loaded: LoadedPlugin = {
       manifest,
       capabilities,
-      reload: async () => {
-        this.unloadPlugin(manifest.id);
-        return this.loadPlugin(pluginFolder);
-      },
-      unload: () => this.unloadPlugin(manifest.id)
+      ...this.pluginLifecycle(pluginFolder, manifest),
     };
     this.loadedPlugins.set(manifest.id, loaded);
-    for (const cap of capabilities) {
-      this.registry.register(cap);
-    }
+    this.registerCapabilities(capabilities);
     this.options.onPluginLoaded(manifest);
     if (this.options.watchMode) {
       this.watchSinglePlugin(pluginPath, manifest.id);
     }
     return loaded;
+  }
+
+  /** The execute/render implementations one capability's paths resolve to. */
+  private async loadCapabilityModules(
+    pluginPath: string,
+    capMan: CapabilityManifest,
+  ): Promise<{
+    executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
+    renderResultFn: Capability["renderResult"] | undefined;
+  }> {
+    const { executePath, rendererPath } = resolveCapabilityPaths(pluginPath, capMan);
+    const { executeFn } = await this.loadExecuteModule(executePath);
+    const renderResultFn = rendererPath ? await this.loadRendererModule(rendererPath) : undefined;
+    return { executeFn, renderResultFn };
   }
 
   private async createCapability(
@@ -206,24 +252,12 @@ export class PluginLoader {
     capMan: CapabilityManifest,
     pluginMan: PluginManifest
   ): Promise<Capability> {
-    const { executePath, rendererPath } = resolveCapabilityPaths(pluginPath, capMan);
-    const { executeFn } = await this.loadExecuteModule(executePath);
-    const renderResultFn = rendererPath ? await this.loadRendererModule(rendererPath) : undefined;
     const capabilityId = `${pluginMan.id}.${capMan.id}`;
-    const { finalGuidelines, promptSnippet } = buildCapabilityMetadata(
-      capabilityId,
-      capMan,
-    );
-    return this.buildCapability(
-      pluginId,
-      capMan,
-      pluginMan,
-      executeFn,
-      renderResultFn,
-      capabilityId,
-      finalGuidelines,
-      promptSnippet
-    );
+    const { executeFn, renderResultFn } = await this.loadCapabilityModules(pluginPath, capMan);
+    const { finalGuidelines, promptSnippet } = buildCapabilityMetadata(capabilityId, capMan);
+    return this.buildCapability({
+      pluginId, capMan, pluginMan, executeFn, renderResultFn, capabilityId, finalGuidelines, promptSnippet,
+    });
   }
 
   private async loadExecuteModule(executePath: string): Promise<{executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>}> {
@@ -244,26 +278,10 @@ export class PluginLoader {
     }
   }
 
-  private buildCapability(
-    pluginId: string,
-    capMan: CapabilityManifest,
-    pluginMan: PluginManifest,
-    executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>,
-    renderResultFn: Capability["renderResult"] | undefined,
-    capabilityId: string,
-    finalGuidelines: string[],
-    promptSnippet: string
-  ): Capability {
-    const base = buildCapabilityBase(
-      pluginId,
-      capabilityId,
-      capMan,
-      pluginMan,
-      finalGuidelines,
-      promptSnippet
-    );
-    base.execute = this.createExecuteHandler(capabilityId, executeFn);
-    return renderResultFn ? { ...base, renderResult: renderResultFn } : base;
+  private buildCapability(parts: CapabilityParts): Capability {
+    const base = buildCapabilityBase(parts);
+    base.execute = this.createExecuteHandler(parts.capabilityId, parts.executeFn);
+    return parts.renderResultFn ? { ...base, renderResult: parts.renderResultFn } : base;
   }
 
   /**
@@ -355,7 +373,7 @@ export class PluginLoader {
    */
   private loadNewPluginWithRetry(pluginFolder: string, manifestPath: string): void {
     let retries = 0;
-    const maxRetries = 5;
+    const maxRetries = MAX_LOAD_RETRIES;
     const tryLoad = () => {
       if (existsSync(manifestPath)) {
         this.loadPlugin(pluginFolder).catch(err => {
@@ -363,7 +381,7 @@ export class PluginLoader {
         });
       } else if (retries < maxRetries) {
         retries++;
-        setTimeout(tryLoad, 200 * Math.pow(2, retries));
+        setTimeout(tryLoad, BACKOFF_BASE_MS * Math.pow(2, retries));
       } else {
         log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
       }
@@ -382,7 +400,7 @@ export class PluginLoader {
       this.newPluginTimers.delete(pluginFolder);
       const manifestPath = join(join(this.options.pluginsDir, pluginFolder), MANIFEST_FILENAME);
       this.loadNewPluginWithRetry(pluginFolder, manifestPath);
-    }, 500); // 500ms debounce allows file system operations to complete
+    }, NEW_PLUGIN_DEBOUNCE_MS); // ${NEW_PLUGIN_DEBOUNCE_MS}ms debounce allows file system operations to complete
 
     this.newPluginTimers.set(pluginFolder, timer);
   }
@@ -486,7 +504,7 @@ export class PluginLoader {
       if (this.loadedPlugins.has(pluginId)) {
         this.loadPlugin(pluginId).catch(err => log.error(`[PluginLoader] Reload failed for ${pluginId}:`, err));
       }
-    }, 200); // 200ms debounce
+    }, RELOAD_DEBOUNCE_MS); // ${RELOAD_DEBOUNCE_MS}ms debounce
 
     this.reloadTimers.set(pluginId, timer);
   }
@@ -570,27 +588,21 @@ function buildCapabilityMetadata(
 }
 
 /** Xây dựng object capability cơ bản (không có renderResult, chưa gán execute). */
-function buildCapabilityBase(
-  pluginId: string,
-  capabilityId: string,
-  capMan: CapabilityManifest,
-  pluginMan: PluginManifest,
-  finalGuidelines: string[],
-  promptSnippet: string
-): Capability {
+/** The static half of a capability: everything except execute/renderResult. */
+function buildCapabilityBase(parts: CapabilityParts): Capability {
   return {
-    id: capabilityId,
-    name: capMan.name,
-    description: capMan.description,
-    pluginId,
-    promptSnippet,
-    promptGuidelines: finalGuidelines,
-    parameters: capMan.inputSchema,
-    outputSchema: capMan.outputSchema,
+    id: parts.capabilityId,
+    name: parts.capMan.name,
+    description: parts.capMan.description,
+    pluginId: parts.pluginId,
+    promptSnippet: parts.promptSnippet,
+    promptGuidelines: parts.finalGuidelines,
+    parameters: parts.capMan.inputSchema,
+    outputSchema: parts.capMan.outputSchema,
     execute: undefined as unknown as Capability["execute"],
-    tags: pluginMan.tags,
-    dependencies: capMan.dependencies,
-    permissions: capMan.permissions
+    tags: parts.pluginMan.tags,
+    dependencies: parts.capMan.dependencies,
+    permissions: parts.capMan.permissions
   };
 }
 

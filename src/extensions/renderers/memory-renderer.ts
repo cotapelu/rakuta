@@ -11,6 +11,9 @@ import { Text } from "@earendil-works/pi-tui";
 import { ICONS } from "../utils/icons.js";
 import { styleError } from "../utils/render-utils.js";
 
+const MEMORY_PREVIEW_LENGTH = 60;
+const SEARCH_MAX_MEMORIES = 15;
+
 interface Memory {
   id: number;
   text: string;
@@ -56,7 +59,7 @@ function renderMemoryError(details: MemoryDetails, theme: any): string | null {
 }
 
 function formatMemoryPreview(mem: Memory): string {
-  return mem.text.length > 60 ? mem.text.substring(0, 60) + "..." : mem.text;
+  return mem.text.length > MEMORY_PREVIEW_LENGTH ? mem.text.substring(0, MEMORY_PREVIEW_LENGTH) + "..." : mem.text;
 }
 
 function formatMemoryTags(mem: Memory, theme: any): string {
@@ -79,13 +82,13 @@ function renderSearchMatch(mem: Memory, query: string, theme: any): string {
 
 function renderSearchMatches(details: MemoryDetails, theme: any): string[] {
   const query = details.query || "";
-  const showMemories = details.memories.slice(0, 15);
+  const showMemories = details.memories.slice(0, SEARCH_MAX_MEMORIES);
   const lines: string[] = ["\nMatches:"];
   for (const mem of showMemories) {
     lines.push(renderSearchMatch(mem, query, theme));
   }
-  if (details.memories.length > 15) {
-    lines.push(`  ${theme.fg("dim", `...and ${details.memories.length - 15} more.`)}`);
+  if (details.memories.length > SEARCH_MAX_MEMORIES) {
+    lines.push(`  ${theme.fg("dim", `...and ${details.memories.length - SEARCH_MAX_MEMORIES} more.`)}`);
   }
   return lines;
 }
