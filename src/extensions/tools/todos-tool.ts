@@ -284,7 +284,14 @@ function parseStringOps(normalized: Record<string, unknown>, ops: string[]): voi
 
 export function normalizeParams(params: unknown): any {
   if (typeof params === "string") params = JSON.parse(params);
-  if (typeof params !== "object" || params === null) throw new Error("Parameters must be an object");
+  // An ARRAY passes `typeof === 'object'`, so it used to slip through this guard
+  // and fail later inside the operation dispatch with a message that names no
+  // cause. A model sending a JSON array (a plausible mistake for a tool whose
+  // guidelines show object parameters) gets the same clear error as any other
+  // non-object.
+  if (typeof params !== "object" || params === null || Array.isArray(params)) {
+    throw new Error("Parameters must be an object");
+  }
   const normalized = params as Record<string, unknown>;
   parseAddPhase(normalized);
   parseStringOps(normalized, ["add_task", "update", "remove_task", "delete"]);

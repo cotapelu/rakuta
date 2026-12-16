@@ -51,7 +51,8 @@ Every file below reached ≥95% branch once a suite existed.
 
 | # | File | Uncov br | Branch % | Note |
 |---|---|---|---|---|
-| 1 | `src/extensions/tools/todos-tool.ts` | 66 | 79.62% | the largest single file left; its schema is `{}` so guidelines ARE the contract |
+- [x] ~~`src/extensions/tools/todos-tool.ts` (66)~~ — closed to 86.76% branch in Cycle 52, with a real defect found (an array passed the object validator)
+| 1 | `.../capabilities/audit/ast-detectors.ts` | 63 | 75.39% | now the largest single file |
 | 2 | `.../capabilities/audit/ast-detectors.ts` | 63 | 75.39% | AST detectors |
 | 3 | `.../capabilities/dependency_tree.ts` | 32 | 76.97% | dependency tree |
 | 4 | `src/extensions/capability-system/registry.ts` | 16 | 72.88% | duplicate detection |

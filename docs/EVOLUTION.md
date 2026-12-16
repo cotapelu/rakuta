@@ -1068,3 +1068,16 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
 - **Standing rule added**: **publish a number only after the measurement succeeded** — the same shape as Cycle 46's "gate computed then ignored" and Cycle 50's "two modules that never meet". Three cycles, one family: a value written before its condition is verified
 - **Next candidates** (measured, `docs/TODO.md`): `todos-tool.ts` 66 uncovered (79.62%) — the largest remaining, and its contract is pure prose (`parameters: {}`); `ast-detectors.ts` 63; `dependency_tree.ts` 32; `capability-system/registry.ts` 16; `cli/session-store.ts` 12
 - **Product decisions still open** (not engineering): `todos` schema vs guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision
+
+---
+
+## Cycle 52 (2026-12-15) — The `todos` tool: 66 uncovered branches, and an array the validator waved through
+
+- **Directive**: v5.0 re-issued with the queue non-empty → queue head by absolute uncovered-branch count; the item chosen is also the one the previous cycle's contract audit flagged as prose-only
+- **Health Score inputs (measured)**: `make all-gates` **EXIT=0** (28 gates, 0 FAIL lines) · tests **4280/4280** (306 files, +39) · coverage **95.08 / 89.13 / 95.48 / 96.42** (was 94.77 / 88.80 / 95.34 / 96.25) · `todos-tool.ts` 79.62% → **86.76% branch** · mutation 55/55 killed · architecture 0/0 · artifact 60/60 · `npm run check` 0 errors in 309 files · `npm run quality-budget` EXIT=0 (41 functions >25 lines)
+- **Trajectory change**: the state machine behind the tool — load, save, reconstruct from conversation, the ONE-in_progress invariant, the "never recover a failed tool result" rule — is now defended end-to-end against a real filesystem. The tool's promise "Data persists to `.piclaw/agent/todos.json`" is pinned by a test that reads the file back
+- **Real defect fixed**: **an array passed the parameter validator** (`typeof [] === 'object'`), reaching the operation dispatch and failing with a message that named no cause; now rejected at the door with the same clear error as any other non-object. Third occurrence of the "guard that reads correct until you hand it the one type JS reports as an object" family
+- **Debt retired**: ~40 of the 66 uncovered branches in the largest remaining file; the whole persistence/reconstruction path
+- **Standing rules added** (AGENTS.md): (a) an object guard is `typeof === 'object' && !== null && !Array.isArray`; (b) count the directories from the TEST file when writing a relative import; (c) compare CONTENT, not bytes, when a format carries a timestamp
+- **Next candidates** (measured, `docs/TODO.md`): `ast-detectors.ts` 63 uncovered (75.39%) — now the largest; `dependency_tree.ts` 32; `capability-system/registry.ts` 16; `cli/session-store.ts` 12; `benchmark.ts` 8; the residual ~27 in `todos-tool.ts` (render paths, pinned separately by the TUI suites)
+- **Product decisions still open** (not engineering): give `todos` a schema (would break `todos({ op: {...} })`) or keep guidelines-only · `clearAll()` semantics · the `createdAt` tie-break · the `parseYaml` key case · the `jf` branding decision
