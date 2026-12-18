@@ -118,10 +118,6 @@ function shouldSkipProvider(apiType: string): boolean {
   return apiType !== "openai-completions";
 }
 
-function processProviderModels(key: string, provider: ModelsDevProvider): ModelInfo[] {
-  const models: ModelInfo[] = [];
-  if (!provider?.models || !provider.api) {
-    console.log(`  ⚠️  ${key}: Missing provider data or api field in models.dev`);
 function processModelsFromProvider(providerModels: Record<string, ModelsDevModel>, apiType: string, key: string, baseUrl: string): { models: ModelInfo[]; count: number } {
   const models: ModelInfo[] = [];
   let modelCount = 0;
@@ -165,8 +161,9 @@ async function loadModelsDevData(): Promise<Model<any>[]> {
   const models: Model<any>[] = [];
   for (const key of CUSTOM_PROVIDER_KEYS) {
     const provider = data[key];
+    if (!provider) continue;
     const providerModels = processProviderModels(key, provider);
-    models.push(...providerModels);
+    models.push(...(providerModels as Model<any>[]));
   }
 
   console.log(`\nTotal loaded: ${models.length} models`);
