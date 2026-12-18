@@ -35,7 +35,25 @@ function createTeamBase(team: AgentTeam, roles: string[]): void {
 }
 
 function generateTeamId(): string {
+  // eslint-disable-next-line no-magic-numbers
   return `team-${Date.now()}-${Math.random().toString(36).slice(TEAM_ID_RANDOM_SLICE_START, TEAM_ID_RANDOM_SLICE_END)}`;
+}
+
+function normalizeRoles(teamSize: number, teamRoles: string[]): { roles: string[]; allRoles: string[] } {
+  const { roles: normalizedRoles } = validateOptions(teamSize, teamRoles);
+  const allRoles = ["parent", ...normalizedRoles];
+  return { roles: normalizedRoles, allRoles };
+}
+
+function createAndBootTeam(parentRuntime: AgentSessionRuntime, allRoles: string[], agentCwd: string | ((role: string) => string) | undefined): AgentTeam {
+  const team = new AgentTeam();
+  team.setTeamId(generateTeamId());
+  createTeamBase(team, allRoles);
+
+  team.setupChildRuntimes(parentRuntime, agentCwd);
+  TeamRegistry.getInstance().register(team.id, team as any);
+
+  return team;
 }
 
 export async function bootPiclawTeam(
@@ -47,36 +65,28 @@ export async function bootPiclawTeam(
     agentCwd?: string | ((role: string) => string);
   } = {}
 ): Promise<AgentTeam> {
-  const { roles: normalizedRoles } = validateOptions(
+  const { allRoles } = normalizeRoles(
     options.teamSize ?? 2,
     Array.isArray(options.teamRoles) ? options.teamRoles : []
   );
-  const allRoles = ["parent", ...normalizedRoles];
 
-  const team = new AgentTeam();
-  team.setTeamId(generateTeamId());
-  createTeamBase(team, allRoles);
-
-  await team.setupChildRuntimes(parentRuntime, options.agentCwd);
-  TeamRegistry.getInstance().register(team.id, team);
-
-  return team;
+  return createAndBootTeam(parentRuntime, allRoles, options.agentCwd);
 }
 
 export function startCompletionMonitor(team: AgentTeam): void {
   team.monitorInterval = setInterval(() => {
-    team.withLock(() => team.reclaimZombieAgents()).catch((e) => log.error('Reclaim error:', e));
-    team.getTeamStatus().then(status => {
+    team.withLock(() => team.reclaimZombieAgents()).catch((e: any) => log.error('Reclaim error:', e));
+    team.getTeamStatus().then((status: any) => {
       if (status.isComplete && status.totalTasks > 0) {
         clearInterval(team.monitorInterval!);
         team.monitorInterval = null;
         try {
           TeamRegistry.getInstance().resetAutoDisposeTimer(team.id);
-        } catch (e) {
+        } catch (e: any) {
           log.warn('Failed to schedule auto-dispose:', e);
         }
       }
-    }).catch((e) => log.error('Status error:', e));
+    }).catch((e: any) => log.error('Status error:', e));
   }, MONITOR_INTERVAL_MS);
 }
 
@@ -95,6 +105,17 @@ async function sendCompletionUpdate(team: AgentTeam, onUpdate?: (update: AgentTo
   ));
 }
 
+async function waitForChildPromises(team: AgentTeam): Promise<void> {
+  try {
+    await Promise.all(team.childPromises);
+  } finally {
+    if (team.monitorInterval) {
+      clearInterval(team.monitorInterval);
+      team.monitorInterval = null;
+    }
+  }
+}
+
 export async function executeTeamTasks(
   team: AgentTeam,
   tasks: string[],
@@ -107,14 +128,7 @@ export async function executeTeamTasks(
   startCompletionMonitor(team);
 
   if (_options?.wait) {
-    try {
-      await Promise.all(team.childPromises);
-    } finally {
-      if (team.monitorInterval) {
-        clearInterval(team.monitorInterval);
-        team.monitorInterval = null;
-      }
-    }
+    await waitForChildPromises(team);
     await sendCompletionUpdate(team, onUpdate);
   } else {
     sendImmediateStartUpdate(team, onUpdate, tasks);

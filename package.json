@@ -24,6 +24,7 @@
     "test": "vp test run",
     "lint": "vp lint",
     "check": "vp check",
+    "typecheck": "tsc --noEmit",
     "fmt": "vp fmt",
     "clean": "rimraf dist coverage",
     "prepare": "husky"

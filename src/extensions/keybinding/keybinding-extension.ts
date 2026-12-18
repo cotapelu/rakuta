@@ -179,6 +179,10 @@ function handleTerminalInput(
   if (!cmd) {
     return undefined;
   }
+  return executeTerminalCmd(api, ctx, cmd);
+}
+
+function executeTerminalCmd(api: ExtensionAPI, ctx: ExtensionContext, cmd: string): { consume: boolean } | undefined {
   try {
     api.sendUserMessage(`/${cmd}`);
   } catch (err: any) {

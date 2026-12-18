@@ -86,11 +86,6 @@ function displayName(id: string): string {
 
 /** Map one listing row onto a pi model config, in the shape the built-in ones use. */
 export function rowToModel(row: NvidiaModelRow): Model<"openai-completions"> {
-  const contextWindow =
-    typeof row.context_window === "number" && row.context_window > 0
-      ? row.context_window
-      : DEFAULT_CONTEXT_WINDOW;
-
   return {
     id: row.id,
     name: displayName(row.id),
@@ -100,11 +95,19 @@ export function rowToModel(row: NvidiaModelRow): Model<"openai-completions"> {
     reasoning: row.supports_thinking === true,
     input: row.model_type === "vlm" ? ["text", "image"] : ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow,
+    contextWindow: buildContextWindow(row),
     maxTokens: DEFAULT_MAX_TOKENS,
     headers: { ...NVIDIA_MODEL_HEADERS },
     type: "chat",
   };
+}
+
+function buildContextWindow(row: NvidiaModelRow): number {
+  const contextWindow =
+    typeof row.context_window === "number" && row.context_window > 0
+      ? row.context_window
+      : DEFAULT_CONTEXT_WINDOW;
+  return contextWindow;
 }
 
 /** Read NVIDIA's public listing. Throws on a non-2xx answer or a malformed body. */
@@ -137,22 +140,18 @@ export async function registerNvidiaProvider(api: ExtensionAPI): Promise<void> {
   const baseModels = base.getModels();
   const baseIds = new Set(baseModels.map((model: Model<"openai-completions">) => model.id));
 
-  // Last roster known good: the built-in one until a listing succeeds.
-  let lastModels: RosterModel[] = [...baseModels];
+  const config: ProviderConfig = buildNvidiaConfig(baseModels as Model<"openai-completions">[], baseIds);
+  api.registerProvider("nvidia", config);
+}
 
-  const config: ProviderConfig = {
+let lastModels: RosterModel[] = [];
+
+function buildNvidiaConfig(baseModels: Model<"openai-completions">[], baseIds: Set<string>): ProviderConfig {
+  return {
     api: "openai-completions",
-    // The header the lib puts on every NVIDIA model. Declared at provider
-    // level, not per model: an extension model definition loses its `headers`
-    // when the roster is composed (provider-composer's extensionModelFrom-
-    // Definition returns `headers: undefined`), and the request-time lookup
-    // only sees the models registered here — so per-model headers on a model
-    // fetched later would never be sent. Provider-level headers apply to all
-    // models of this provider, the lib's own ones included.
     headers: { ...NVIDIA_MODEL_HEADERS },
     models: [...baseModels],
     refreshModels: async (context: RefreshModelsContext): Promise<RosterModel[]> => {
-      // Offline / cache-restore phase — keep the last roster without touching the network.
       if (!context?.allowNetwork) return lastModels;
 
       try {
@@ -164,11 +163,8 @@ export async function registerNvidiaProvider(api: ExtensionAPI): Promise<void> {
         lastModels = [...baseModels, ...fresh];
         return lastModels;
       } catch {
-        // A failed listing keeps the last roster (kilo-provider's contract).
         return lastModels;
       }
     },
   };
-
-  api.registerProvider("nvidia", config);
 }

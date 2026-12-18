@@ -28,6 +28,7 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
 const DEFAULT_MAX_TOKENS = 4096;
 const PER_MILLION = 1_000_000;
 const FETCH_TIMEOUT_MS = 20000;
+const KILO_ID = "kilo";
 const LISTING_ERROR_PREVIEW_LENGTH = 200;
 
 /** Convert a per-token pricing string (e.g. "0.000004") into a per-1M figure. */
@@ -91,9 +92,32 @@ function buildCost(pricing: any): { input: number; output: number; cacheRead: nu
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function kiloRowToModel(row: any): any {
-  if (!row || typeof row.id !== 'string' || row.id.trim() === '') return null;
-  if (row.isFree === true) return null;
+  const rowId = row?.id
+  if (!rowId || typeof rowId !== 'string' || rowId.trim() === '') return null
+  if (row.isFree === true) return null
 
+  return buildKiloRowModel(rowId, row)
+}
+
+function buildKiloRowModel(rowId: string, row: any): any {
+  const props = buildKiloRowProps(row)
+
+  return {
+    id: rowId,
+    baseUrl: KILO_BASE_URL,
+    api: 'openai-completions',
+    ...props,
+  }
+}
+
+function buildKiloRowProps(row: any): {
+  name: string;
+  reasoning: boolean;
+  input: any;
+  cost: any;
+  contextWindow: number;
+  maxTokens: number;
+} {
   const inputMods = getInputModalities(row);
   const vision = hasVision(inputMods);
   const params = getSupportedParameters(row);
@@ -103,17 +127,29 @@ export function kiloRowToModel(row: any): any {
   const maxTokens = getMaxTokens(row);
   const name = typeof row.name === 'string' && row.name ? row.name : row.id;
 
-  return {
-    id: row.id,
-    name,
-    baseUrl: KILO_BASE_URL,
-    api: 'openai-completions',
-    reasoning,
-    input: vision ? (['text', 'image'] as any) : (['text'] as any),
-    cost: buildCost(pricing),
-    contextWindow,
-    maxTokens,
-  };
+  return buildKiloRowPropsResult(name, reasoning, visionInput(vision), buildCost(pricing), contextWindow, maxTokens);
+}
+
+function buildKiloRowPropsResult(
+  name: string,
+  reasoning: boolean,
+  input: any,
+  cost: any,
+  contextWindow: number,
+  maxTokens: number,
+): {
+  name: string;
+  reasoning: boolean;
+  input: any;
+  cost: any;
+  contextWindow: number;
+  maxTokens: number;
+} {
+  return { name, reasoning, input, cost, contextWindow, maxTokens };
+}
+
+function visionInput(vision: boolean): any[] {
+  return vision ? (['text', 'image'] as any) : (['text'] as any);
 }
 
 /** Fetch the paid roster live from Kilo's gateway. Throws on failure. */
@@ -140,21 +176,12 @@ export async function fetchKiloModels(signal?: AbortSignal): Promise<any[]> {
 
 /** Merge build-time roster with live rows: add new ids, update existing ones. */
 function mergeRosters(base: any[], live: any[]): any[] {
-  // Return a new array (immutable) to prevent race conditions
   const merged = base.map((m) => ({ ...m, ...(m.cost ? { cost: { ...m.cost } } : {}) }));
   const byId = new Map(merged.map((m) => [m.id, m]));
   for (const lm of live) {
     const existing = byId.get(lm.id);
     if (existing) {
-      Object.assign(existing, {
-        name: lm.name,
-        baseUrl: lm.baseUrl || existing.baseUrl,
-        reasoning: lm.reasoning,
-        input: lm.input,
-        cost: lm.cost,
-        contextWindow: lm.contextWindow,
-        maxTokens: lm.maxTokens,
-      });
+      mergeExistingEntry(existing, lm);
     } else {
       merged.push({ ...lm });
       byId.set(lm.id, merged[merged.length - 1]);
@@ -163,28 +190,46 @@ function mergeRosters(base: any[], live: any[]): any[] {
   return merged;
 }
 
+function mergeExistingEntry(existing: any, lm: any): void {
+  Object.assign(existing, {
+    name: lm.name,
+    baseUrl: lm.baseUrl || existing.baseUrl,
+    reasoning: lm.reasoning,
+    input: lm.input,
+    cost: lm.cost,
+    contextWindow: lm.contextWindow,
+    maxTokens: lm.maxTokens,
+  });
+}
+
 export async function registerKiloProvider(api: ExtensionAPI): Promise<void> {
-  // 1. Build-time roster only (no network at registration).
+  api.registerProvider(KILO_ID, buildKiloProviderConfig());
+}
+
+function buildKiloProviderConfig(): ProviderConfig {
   const baseModels: any[] = (KILO_MODELS_ALL ?? []).map((m: any) => ({
     ...m,
     baseUrl: m.baseUrl || "https://api.kilo.ai/api/gateway",
   }));
 
-  const config: ProviderConfig = {
+  return {
     baseUrl: "https://api.kilo.ai/api/gateway",
     apiKey: "$KILO_API_KEY",
     api: "openai-completions",
     models: baseModels,
-    refreshModels: async (context: { signal?: AbortSignal }) => {
-      try {
-        const liveModels = await fetchKiloModels(context?.signal);
-        if (liveModels.length > 0) return mergeRosters(baseModels, liveModels);
-      } catch {
-        /* fall through */
-      }
-      return baseModels;
-    },
+    refreshModels: buildKiloRefreshModels(baseModels),
   };
-
-  api.registerProvider("kilo", config);
 }
+
+function buildKiloRefreshModels(baseModels: any[]): ProviderConfig['refreshModels'] {
+  return async (context: { signal?: AbortSignal }) => {
+    try {
+      const liveModels = await fetchKiloModels(context?.signal);
+      if (liveModels.length > 0) return mergeRosters(baseModels, liveModels);
+    } catch {
+      /* fall through */
+    }
+    return baseModels;
+  };
+}
+

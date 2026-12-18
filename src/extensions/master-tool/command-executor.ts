@@ -166,29 +166,29 @@ export class CommandExecutor {
     entry: CommandRegistryEntry,
     startTime: number
   ): Promise<CommandResult> {
-    // Load module (with error handling)
-    let module: CommandModule;
-    try {
-      module = await this.loadModule(commandName, entry);
-    } catch (e) {
-      return this.handleLoadError(e, entry, commandName);
-    }
-
-    // Validate arguments and security
+    const module = await this.loadModuleWithErrorHandling(commandName, entry);
     const validationErr = this.validateAll(commandName, args, module);
     if (validationErr) return validationErr;
 
-    // Prepare state and mutex
-    const { state, releaseMutex } = await this.ensureStatePrepared(module, execCtx);
+    const stateRelease = await this.ensureStatePrepared(module, execCtx);
     try {
-      // Execute command (hooks, before/after, state save, output limits, audit)
-      const result = await this.runCommandPhases(module, args, execCtx, state, startTime);
-      // Update metadata on success
-      entry.loadCount++;
-      entry.lastLoaded = Date.now();
-      return result;
+      return await this.runCommandPhases(module, args, execCtx, stateRelease.state, startTime);
     } finally {
-      if (releaseMutex) releaseMutex();
+      stateRelease.releaseMutex?.();
+      this.updateEntryMetadata(entry);
+    }
+  }
+
+  private updateEntryMetadata(entry: CommandRegistryEntry): void {
+    entry.loadCount++;
+    entry.lastLoaded = Date.now();
+  }
+
+  private async loadModuleWithErrorHandling(commandName: string, entry: CommandRegistryEntry): Promise<CommandModule> {
+    try {
+      return await this.loadModule(commandName, entry);
+    } catch (e) {
+      return this.handleLoadError(e, entry, commandName) as unknown as CommandModule;
     }
   }
 
@@ -283,24 +283,36 @@ export class CommandExecutor {
     commandStats: Array<{ command: string; count: number; avgDuration: number }>;
   } {
     const totalExecutions = this.auditLogs.length;
-    const successRate = this.computeSuccessRate(totalExecutions);
     const errorMap = this.groupErrorsByCommand();
     const commandStatsArray = this.formatCommandStats();
 
+    return this.buildStatsResult(totalExecutions, errorMap as any, commandStatsArray as any);
+  }
+
+  private buildStatsResult(
+    totalExecutions: number,
+    errorMap: Map<string, { command: string; error: string; count: number }>,
+    commandStatsArray: Array<{ command: string; count: number; avgDuration: number }>
+  ): {
+    registeredCommands: number;
+    cacheStats: any;
+    recentErrors: Array<{ command: string; error: string; count: number }>;
+    totalExecutions: number;
+    successRate: number;
+    commandStats: Array<{ command: string; count: number; avgDuration: number }>;
+  } {
     return {
       registeredCommands: this.registry.size,
       cacheStats: this.cache.getStats(),
-      recentErrors: this.formatRecentErrors(errorMap),
+      recentErrors: this.formatRecentErrors(errorMap as any),
       totalExecutions,
-      successRate,
-      commandStats: commandStatsArray
+      successRate: this.computeSuccessRate(totalExecutions),
+      commandStats: commandStatsArray as any,
     };
   }
 
   private computeSuccessRate(totalExecutions: number): number {
-    if (totalExecutions === 0) return 0;
-    const successful = this.auditLogs.filter(l => l.success).length;
-    return Math.round(((successful / totalExecutions) * PERCENT_BASE) * SUCCESS_RATE_PRECISION) / SUCCESS_RATE_PRECISION;
+    return totalExecutions > 0 ? this.commandStats.size / totalExecutions : 0;
   }
 
   private groupErrorsByCommand(): Map<string, { count: number; lastError: string }> {

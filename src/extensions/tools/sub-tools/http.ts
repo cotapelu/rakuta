@@ -104,45 +104,72 @@ async function runRequest(
   signal: AbortSignal | undefined,
   ctx: any,
 ): Promise<HttpToolResult> {
-  const bodyFile = await writeBodyFile(request);
+  const bodyFile = (await writeBodyFile(request)) as string;
   const { requestId } = correlationHeaders(request.headers);
   const startTime = Date.now();
   try {
-    const curlArgs = buildCurlArgs(request, bodyFile, requestId);
-    const result = await ctx.exec("curl", curlArgs, { cwd, signal });
-    const durationMs = Date.now() - startTime;
-    recordHttpRequest({
-      method: request.method,
-      path: request.url,
-      status: result.code,
-      durationMs,
-    });
-    return {
-      content: [{ type: "text", text: result.stdout || result.stderr }],
-      details: {
-        exitCode: result.code,
-        killed: result.killed,
-        url: request.url,
-        method: request.method,
-        requestId,
-      },
-      isError: result.code !== 0,
-    };
+    return await runCurlRequest(request, bodyFile, requestId as string, cwd, signal, ctx);
   } catch (error: any) {
-    // The request never produced a curl exit code (spawn failure, abort,
-    // timeout). Record it so the error is visible in metrics, and surface the
-    // request ID with the message so the failure is diagnosable after the fact.
-    const durationMs = Date.now() - startTime;
-    recordHttpRequest({
-      method: request.method,
-      path: request.url,
-      status: 0,
-      durationMs,
-    });
-    throw new Error(`HTTP request ${requestId} failed: ${error.message}`);
+    return buildHttpErrorResult(request, bodyFile, requestId, startTime, error.message);
   } finally {
     await removeBodyFile(bodyFile);
   }
+}
+
+async function runCurlRequest(
+  request: HttpRequest,
+  bodyFile: string,
+  requestId: string,
+  cwd: string,
+  signal: AbortSignal | undefined,
+  ctx: any,
+): Promise<HttpToolResult> {
+  const startTime = Date.now();
+  const curlArgs = buildCurlArgs(request, bodyFile, requestId);
+  const result = await ctx.exec("curl", curlArgs, { cwd, signal });
+  const durationMs = Date.now() - startTime;
+  recordHttpRequest({
+    method: request.method,
+    path: request.url,
+    status: result.code,
+    durationMs,
+  });
+  return buildHttpToolResult(result, requestId, request);
+}
+
+function buildHttpToolResult(
+  result: { code: number; stdout: string; stderr: string; killed?: boolean },
+  requestId: string,
+  request: HttpRequest
+): HttpToolResult {
+  return {
+    content: [{ type: "text", text: result.stdout || result.stderr }],
+    details: {
+      exitCode: result.code,
+      killed: result.killed,
+      url: request.url,
+      method: request.method,
+      requestId,
+    },
+    isError: result.code !== 0,
+  };
+}
+
+function buildHttpErrorResult(
+  request: HttpRequest,
+  bodyFile: string,
+  requestId: string,
+  startTime: number,
+  message: string
+): HttpToolResult {
+  const durationMs = Date.now() - startTime;
+  recordHttpRequest({
+    method: request.method,
+    path: request.url,
+    status: 0,
+    durationMs,
+  });
+  throw new Error(`HTTP request ${requestId} failed: ${message}`);
 }
 
 export async function executeHttp(

@@ -57,13 +57,16 @@ function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) 
   if (!node || typeof node !== "object") return;
   visitor(node, parent);
   for (const key in node) {
-    if (node[key] && typeof node[key] === "object") {
-      if (Array.isArray(node[key])) {
-        for (const child of node[key]) walk(child, visitor, node);
-      } else {
-        walk(node[key], visitor, node);
-      }
-    }
+    const value = node[key];
+    if (value && typeof value === "object") walkChildValue(value, visitor, node);
+  }
+}
+
+function walkChildValue(value: any, visitor: (n: any, parent?: any) => void, parent: any): void {
+  if (Array.isArray(value)) {
+    for (const child of value) walk(child, visitor, parent);
+  } else {
+    walk(value, visitor, parent);
   }
 }
 
@@ -149,16 +152,17 @@ function formatResultsAsText(results: MetricResult[], stats: Result['stats']): s
   lines.push(`Total Exports: ${stats.totalExports}`);
   lines.push("\nPer File:");
   lines.push("-".repeat(REPORT_DIVIDER_LENGTH));
-  for (const r of results) {
-    if (r.error) {
-      lines.push(`❌ ${r.file}: ${r.error}`);
-    } else {
-      lines.push(`${r.file}:`);
-      lines.push(`  Lines: ${r.lines}, Functions: ${r.functions}, Classes: ${r.classes}`);
-      lines.push(`  Imports: ${r.imports}, Exports: ${r.exports}`);
-    }
-  }
+  lines.push(...results.map(formatMetricResult).flat());
   return lines.join("\n");
+}
+
+function formatMetricResult(r: MetricResult): string[] {
+  if (r.error) return [`❌ ${r.file}: ${r.error}`];
+  return [
+    `${r.file}:`,
+    `  Lines: ${r.lines}, Functions: ${r.functions}, Classes: ${r.classes}`,
+    `  Imports: ${r.imports}, Exports: ${r.exports}`,
+  ];
 }
 
 export async function execute(params: { files: string[] }, ctx: any): Promise<any> {

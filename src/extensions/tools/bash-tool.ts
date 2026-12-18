@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * The bash_action tool layer: prompt contract, meta commands, result
  * rendering and the built-in actions. Extracted from bash-actions.ts

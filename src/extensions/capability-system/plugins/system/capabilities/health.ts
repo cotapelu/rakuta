@@ -86,7 +86,7 @@ function providerConnectivityHealthCheck(): HealthCheck {
   }
 }
 
-function overallStatus(checks: Record<string, HealthCheck>): string {
+function computeOverallStatus(checks: Record<string, HealthCheck>): string {
   let overall = "healthy";
   for (const check of Object.values(checks)) {
     if (check.status === "error") overall = "unhealthy";
@@ -104,17 +104,10 @@ export async function execute(_params: Record<string, never>, _ctx: any): Promis
     pluginLoader: pluginLoaderHealthCheck(),
     providerConnectivity: providerConnectivityHealthCheck(),
   };
-
-  const overall = overallStatus(checks);
-  const result = {
-    status: overall,
-    timestamp: new Date().toISOString(),
-    checks,
-  };
-
+  const overall = computeOverallStatus(checks);
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
-    details: result,
+    content: [{ type: "text" as const, text: JSON.stringify({ status: overall, timestamp: new Date().toISOString(), checks }, null, 2) }],
+    details: { status: overall, timestamp: new Date().toISOString(), checks },
     isError: overall === "unhealthy",
   };
 }

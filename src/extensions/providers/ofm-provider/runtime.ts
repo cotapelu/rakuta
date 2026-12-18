@@ -69,16 +69,18 @@ export function registerChain(pi: any, chain: any, ctx?: any) {
     ...(limits.contextWindow === undefined ? {} : { contextWindow: limits.contextWindow }),
     ...(limits.maxTokens === undefined ? {} : { maxTokens: limits.maxTokens }),
     ...(limits.input === undefined ? {} : { input: limits.input }),
-    route: (request: any, routeCtx: any) => {
-      const links = chain.models.map((address: string) => resolveLink(routeCtx, address)).filter(Boolean)
-      if (links.length === 0) {
-        throw new Error(`the chain "${chain.name}" has no link that exists right now: ${chain.models.join(', ')}`)
-      }
-      const { index, state } = decideLink({ chain, members: links, request })
-      const model = links[index]
-      return { model, thinkingLevel: clampLevel(request.thinkingLevel, model), state }
-    },
+    route: (request: any, routeCtx: any) => routeChain(chain, routeCtx, members),
   })
+}
+
+function routeChain(chain: any, routeCtx: any, members: any[]): { model: any; thinkingLevel: any; state: any } {
+  const links = chain.models.map((address: string) => resolveLink(routeCtx, address)).filter(Boolean)
+  if (links.length === 0) {
+    throw new Error(`the chain "${chain.name}" has no link that exists right now: ${chain.models.join(', ')}`)
+  }
+  const { index, state } = decideLink({ chain, members: links, request: routeCtx.request })
+  const model = links[index]
+  return { model, thinkingLevel: clampLevel(routeCtx.request.thinkingLevel, model), state }
 }
 
 /** Register every enabled chain, after the lanes exist to resolve links against. */

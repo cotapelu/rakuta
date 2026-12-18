@@ -52,23 +52,34 @@ function parseBody(body: string | Record<string, any> | null | undefined, header
 function parseResponse(response: Response): Promise<HttpResponse> {
   const contentType = response.headers.get("content-type") || "";
   const isJson = contentType.includes("application/json");
-  
+
   return response.text().then(text => {
-    let data: any = text;
-    if (isJson && text) {
-      try { data = JSON.parse(text); } catch { /* keep as text */ }
-    }
-    const headers: Record<string, string> = {};
-    response.headers.forEach((value, key) => { headers[key] = value; });
-    return {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-      data,
-      url: response.url,
-      durationMs: 0
-    };
+    const data = parseResponseBody(text, isJson);
+    const headers = extractHeaders(response.headers);
+    return buildHttpResponse(response, headers, data);
   });
+}
+
+function parseResponseBody(text: string, isJson: boolean): any {
+  if (!isJson || !text) return text;
+  try { return JSON.parse(text); } catch { return text; }
+}
+
+function extractHeaders(headers: Headers): Record<string, string> {
+  const result: Record<string, string> = {};
+  headers.forEach((value, key) => { result[key] = value; });
+  return result;
+}
+
+function buildHttpResponse(response: Response, headers: Record<string, string>, data: any): HttpResponse {
+  return {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+    data,
+    url: response.url,
+    durationMs: 0
+  };
 }
 
 type HttpResult = {

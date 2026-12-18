@@ -111,28 +111,50 @@ function assembleRuntime(result: CreateAgentSessionResult, services: AgentServic
 /**
  * Tạo runtime factory sử dụng addon đã đăng ký.
  */
+interface RuntimeBuildResult {
+  result: CreateAgentSessionResult;
+  services: AgentServices;
+}
+
+async function loadAddons(cwd: string): Promise<{ tools: unknown; extensions: ExtensionFactories }> {
+  // Deferred import to avoid circular dependency with extensions registry.
+  const { registerAllAddon } = await import('../index.js');
+  return registerAllAddon(cwd);
+}
+
+async function detectProfileAndBoot(cwd: string): Promise<void> {
+  await detectAndWriteProfile(cwd);
+  bootMark('after-detectAndWriteProfile');
+}
+
+async function createServicesFromAddons(cwd: string, agentDir: string, addonExtensions: ExtensionFactories): Promise<AgentServices> {
+  const servicesOptions = buildServicesOptions(cwd, agentDir, addonExtensions);
+  return await createAgentSessionServices(servicesOptions);
+}
+
+async function buildRuntimeFromOptions(options: Parameters<CreateAgentSessionRuntimeFactory>[0]): Promise<RuntimeBuildResult> {
+  const { cwd, agentDir, sessionManager, sessionStartEvent } = options;
+
+  bootMark('factory-start');
+
+  await detectProfileAndBoot(cwd);
+
+  const { tools, extensions: addonExtensions } = await loadAddons(cwd);
+  bootMark('after-import-index');
+  bootMark('after-registerAllAddon');
+  const services = await createServicesFromAddons(cwd, agentDir, addonExtensions);
+  bootMark('after-createAgentSessionServices');
+
+  const sessionOptions = buildSessionOptions(services, sessionManager, sessionStartEvent, tools as CreateAgentSessionFromServicesOptions['customTools']);
+  const result: CreateAgentSessionResult = await createAgentSessionFromServices(sessionOptions);
+  bootMark('after-createAgentSessionFromServices');
+
+  return { result, services };
+}
+
 export function createRuntimeFactory(): CreateAgentSessionRuntimeFactory {
   return async (options) => {
-    const { cwd, agentDir, sessionManager, sessionStartEvent } = options;
-
-    bootMark('factory-start');
-
-    // 1. Detect and record the project profile (for the quality thresholds).
-    await detectAndWriteProfile(cwd);
-    bootMark('after-detectAndWriteProfile');
-
-    // Deferred import to avoid circular dependency with extensions registry.
-    const { registerAllAddon } = await import('../index.js');
-    bootMark('after-import-index');
-    const { tools, extensions: addonExtensions } = registerAllAddon(cwd);
-    bootMark('after-registerAllAddon');
-    const servicesOptions = buildServicesOptions(cwd, agentDir, addonExtensions);
-    const services = await createAgentSessionServices(servicesOptions);
-    bootMark('after-createAgentSessionServices');
-    const sessionOptions = buildSessionOptions(services, sessionManager, sessionStartEvent, tools);
-    const result: CreateAgentSessionResult = await createAgentSessionFromServices(sessionOptions);
-    bootMark('after-createAgentSessionFromServices');
-
+    const { result, services } = await buildRuntimeFromOptions(options);
     return assembleRuntime(result, services);
   };
 }

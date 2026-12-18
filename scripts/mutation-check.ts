@@ -115,36 +115,35 @@ function numericMutants(node: ts.NumericLiteral): Array<{ text: string; kind: st
 }
 
 /** One mutant per mutation point in the file. */
+function pushMutant(mutants: Mutant[], sourceFile: ts.SourceFile, node: ts.Node, text: string, kind: string): void {
+  mutants.push({
+    id: `${kind}@${sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1}`,
+    start: node.getStart(),
+    end: node.getEnd(),
+    text,
+    kind,
+  });
+}
+
+function visitMutantNodes(node: ts.Node, sourceFile: ts.SourceFile, mutants: Mutant[], push: (mutants: Mutant[], sourceFile: ts.SourceFile, node: ts.Node, text: string, kind: string) => void): void {
+  if (ts.isNumericLiteral(node)) {
+    for (const m of numericMutants(node)) push(mutants, sourceFile, node, m.text, m.kind);
+  } else if (ts.isBinaryExpression(node) && COMPARISON_SWAPS[node.operatorToken.kind]) {
+    push(mutants, sourceFile, node.operatorToken, COMPARISON_SWAPS[node.operatorToken.kind], 'comparison');
+  } else if (ts.isBinaryExpression(node) && LOGICAL_SWAPS[node.operatorToken.kind]) {
+    push(mutants, sourceFile, node.operatorToken, LOGICAL_SWAPS[node.operatorToken.kind], 'logical');
+  } else if (node.kind === ts.SyntaxKind.TrueKeyword) {
+    push(mutants, sourceFile, node, 'false', 'boolean');
+  } else if (node.kind === ts.SyntaxKind.FalseKeyword) {
+    push(mutants, sourceFile, node, 'true', 'boolean');
+  }
+  ts.forEachChild(node, child => visitMutantNodes(child, sourceFile, mutants, push));
+}
+
 function collectMutants(filePath: string, content: string): Mutant[] {
   const sourceFile = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const mutants: Mutant[] = [];
-
-  const push = (node: ts.Node, text: string, kind: string): void => {
-    mutants.push({
-      id: `${kind}@${sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1}`,
-      start: node.getStart(),
-      end: node.getEnd(),
-      text,
-      kind,
-    });
-  };
-
-  const visit = (node: ts.Node): void => {
-    if (ts.isNumericLiteral(node)) {
-      for (const m of numericMutants(node)) push(node, m.text, m.kind);
-    } else if (ts.isBinaryExpression(node) && COMPARISON_SWAPS[node.operatorToken.kind]) {
-      push(node.operatorToken, COMPARISON_SWAPS[node.operatorToken.kind], 'comparison');
-    } else if (ts.isBinaryExpression(node) && LOGICAL_SWAPS[node.operatorToken.kind]) {
-      push(node.operatorToken, LOGICAL_SWAPS[node.operatorToken.kind], 'logical');
-    } else if (node.kind === ts.SyntaxKind.TrueKeyword) {
-      push(node, 'false', 'boolean');
-    } else if (node.kind === ts.SyntaxKind.FalseKeyword) {
-      push(node, 'true', 'boolean');
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-
+  visitMutantNodes(sourceFile, sourceFile, mutants, pushMutant);
   return mutants;
 }
 
@@ -166,6 +165,77 @@ function runSuite(testFile: string, testTimeoutMs: number): { killed: boolean; o
 }
 
 function main(): void {
+function processMutant(mutant: Mutant, sourcePath: string, original: string, target: any, survivors: string[]): void {
+  writeFileSync(sourcePath, applyMutant(original, mutant));
+  const { killed, output } = runSuite(target.test, target.testTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS);
+  if (killed) {
+    console.log(`  ✓ ${mutant.id} — killed`);
+  } else {
+    survivors.push(`${target.source} ${mutant.id}`);
+    console.log(`  ✗ ${mutant.id} — SURVIVED`);
+    if (output.trim()) console.log(`    (suite still passed: ${output.split('\n').slice(-OUTPUT_HEAD_SLICE_COUNT).join(' | ').slice(0, OUTPUT_HEAD_SLICE_LENGTH)})`);
+  }
+}
+
+function reportMutationResults(totalMutants: number, killedMutants: number, survivors: string[], KILL_TARGET: number): void {
+  const rate = totalMutants > 0 ? killedMutants / totalMutants : 0;
+  console.log(`  killed ${killedMutants}/${totalMutants} (${(rate * 100).toFixed(1)}%, target ${(KILL_TARGET * 100).toFixed(0)}%)`);
+  if (survivors.length > 0) {
+    console.log('  surviving mutants (suite blind spots):');
+    for (const s of survivors) console.log(`    - ${s}`);
+  }
+  if (rate < KILL_TARGET) {
+    console.error(`[ERROR] MutationSuite Score - ${(rate * 100).toFixed(1)}% killed < ${(KILL_TARGET * 100).toFixed(0)}% target - the suite does not defend this library`);
+    process.exit(1);
+  }
+  console.log('✓ Mutation suite passed');
+}
+
+function processMutationTarget(target: any, sourcePath: string, original: string, survivors: string[]): { totalMutants: number; killedMutants: number } {
+  let totalMutants = 0;
+  let killedMutants = 0;
+
+  const mutants = collectMutants(target.source, original);
+  console.log(`=== Mutation Suite: ${target.source} (${mutants.length} mutants) ===`);
+
+  for (const mutant of mutants) {
+    totalMutants += 1;
+    processMutant(mutant, sourcePath, original, target, survivors);
+    if (!survivors.includes(`${target.source} ${mutant.id}`)) killedMutants += 1;
+  }
+
+  return { totalMutants, killedMutants };
+}
+
+function createRestoreHandler(sourcePath: string, backupPath: string, original: string): () => void {
+  const restore = (): void => {
+    if (existsSync(backupPath)) {
+      renameSync(backupPath, sourcePath);
+    }
+    const hash = createHash('sha256').update(readFileSync(sourcePath)).digest('hex');
+    if (hash !== createHash('sha256').update(original).digest('hex')) {
+      console.error(`[ERROR] MutationSuite Restore - ${sourcePath} was NOT restored - run: git checkout -- ${sourcePath}`);
+      process.exit(2);
+    }
+  };
+  process.on('exit', restore);
+  return restore;
+}
+
+function runOneTarget(target: any, sourcePath: string, original: string, survivors: string[]): { totalMutants: number; killedMutants: number } {
+  const backupPath = `${sourcePath}.mutation-bak`;
+  copyFileSync(sourcePath, backupPath);
+  const restore = createRestoreHandler(sourcePath, backupPath, original);
+
+  try {
+    return processMutationTarget(target, sourcePath, original, survivors);
+  } finally {
+    restore();
+    process.off('exit', restore);
+  }
+}
+
+function main(): void {
   let totalMutants = 0;
   let killedMutants = 0;
   const survivors: string[] = [];
@@ -173,57 +243,12 @@ function main(): void {
   for (const target of TARGETS) {
     const sourcePath = resolve(root, target.source);
     const original = readFileSync(sourcePath, 'utf-8');
-    const backupPath = `${sourcePath}.mutation-bak`;
-    copyFileSync(sourcePath, backupPath);
-
-    const restore = (): void => {
-      if (existsSync(backupPath)) {
-        renameSync(backupPath, sourcePath);
-      }
-      // The restore is only real if the bytes are the original ones back.
-      const hash = createHash('sha256').update(readFileSync(sourcePath)).digest('hex');
-      if (hash !== createHash('sha256').update(original).digest('hex')) {
-        console.error(`[ERROR] MutationSuite Restore - ${target.source} was NOT restored - run: git checkout -- ${target.source}`);
-        process.exit(2);
-      }
-    };
-    process.on('exit', restore);
-    // A crash (throw) must still restore: the finally below plus the exit trap.
-
-    try {
-      const mutants = collectMutants(target.source, original);
-      console.log(`=== Mutation Suite: ${target.source} (${mutants.length} mutants) ===`);
-
-      for (const mutant of mutants) {
-        writeFileSync(sourcePath, applyMutant(original, mutant));
-        const { killed, output } = runSuite(target.test, target.testTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS);
-        totalMutants += 1;
-        if (killed) {
-          killedMutants += 1;
-          console.log(`  ✓ ${mutant.id} — killed`);
-        } else {
-          survivors.push(`${target.source} ${mutant.id}`);
-          console.log(`  ✗ ${mutant.id} — SURVIVED`);
-          if (output.trim()) console.log(`    (suite still passed: ${output.split('\n').slice(-OUTPUT_HEAD_SLICE_COUNT).join(' | ').slice(0, OUTPUT_HEAD_SLICE_LENGTH)})`);
-        }
-      }
-    } finally {
-      restore();
-      process.off('exit', restore);
-    }
-
-    const rate = totalMutants > 0 ? killedMutants / totalMutants : 0;
-    console.log(`  killed ${killedMutants}/${totalMutants} (${(rate * 100).toFixed(1)}%, target ${(KILL_TARGET * 100).toFixed(0)}%)`);
-    if (survivors.length > 0) {
-      console.log('  surviving mutants (suite blind spots):');
-      for (const s of survivors) console.log(`    - ${s}`);
-    }
-    if (rate < KILL_TARGET) {
-      console.error(`[ERROR] MutationSuite Score - ${(rate * 100).toFixed(1)}% killed < ${(KILL_TARGET * 100).toFixed(0)}% target - the suite does not defend this library`);
-      process.exit(1);
-    }
-    console.log('✓ Mutation suite passed');
+    const { totalMutants: t, killedMutants: k } = runOneTarget(target, sourcePath, original, survivors);
+    totalMutants += t;
+    killedMutants += k;
   }
+
+  reportMutationResults(totalMutants, killedMutants, survivors, KILL_TARGET);
 }
 
 main();

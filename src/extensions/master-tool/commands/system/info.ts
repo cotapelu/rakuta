@@ -88,16 +88,8 @@ function collectSystemInfo(): SystemInfo {
     platform: os.platform(),
     arch: os.arch(),
     hostname: os.hostname(),
-    cpu: {
-      model: cpus[0]?.model || "Unknown",
-      cores: cpus.length
-    },
-    memory: {
-      totalMB: Math.round(totalmem / MB_BYTES),
-      freeMB: Math.round(freemem / MB_BYTES),
-      usedMB: Math.round(usedmem / MB_BYTES),
-      usagePercent: Number(((usedmem / totalmem) * PERCENT_BASE).toFixed(1))
-    },
+    cpu: buildCpuInfo(cpus),
+    memory: buildMemoryInfo(totalmem, freemem, usedmem),
     node: {
       version: process.version,
       uptime: os.uptime()
@@ -105,8 +97,32 @@ function collectSystemInfo(): SystemInfo {
   };
 }
 
+function buildCpuInfo(cpus: readonly { model?: string; speed?: number; times?: Record<string, number> }[]): { model: string; cores: number } {
+  return {
+    model: cpus[0]?.model || "Unknown",
+    cores: cpus.length
+  };
+}
+
+function buildMemoryInfo(totalmem: number, freemem: number, usedmem: number): { totalMB: number; freeMB: number; usedMB: number; usagePercent: number } {
+  return {
+    totalMB: Math.round(totalmem / MB_BYTES),
+    freeMB: Math.round(freemem / MB_BYTES),
+    usedMB: Math.round(usedmem / MB_BYTES),
+    usagePercent: Number(((usedmem / totalmem) * PERCENT_BASE).toFixed(1))
+  };
+}
+
 function formatOutput(info: SystemInfo, detailed?: boolean): string {
-  const lines: string[] = [
+  const lines: string[] = buildSystemInfoLines(info);
+  if (detailed) {
+    lines.push("", "📊 Detailed:", ...buildDetailedInfoLines(info));
+  }
+  return lines.join("\n");
+}
+
+function buildSystemInfoLines(info: SystemInfo): string[] {
+  return [
     "🖥️  System Information",
     "─".repeat(LINE_WIDTH),
     "",
@@ -118,16 +134,14 @@ function formatOutput(info: SystemInfo, detailed?: boolean): string {
     `Node:   ${info.node.version}`,
     `Uptime: ${formatUptime(info.node.uptime)}`
   ];
+}
 
-  if (detailed) {
-    lines.push("");
-    lines.push("📊 Detailed:");
-    lines.push(`  Total memory: ${info.memory.totalMB} MB`);
-    lines.push(`  Free memory:  ${info.memory.freeMB} MB`);
-    lines.push(`  Used memory:  ${info.memory.usedMB} MB`);
-  }
-
-  return lines.join("\n");
+function buildDetailedInfoLines(info: SystemInfo): string[] {
+  return [
+    `  Total memory: ${info.memory.totalMB} MB`,
+    `  Free memory:  ${info.memory.freeMB} MB`,
+    `  Used memory:  ${info.memory.usedMB} MB`
+  ];
 }
 
 function formatUptime(seconds: number): string {
@@ -150,11 +164,11 @@ export function renderResult(result: any, options: any, theme: any): any {
     return new Text(theme.fg("text", result.stdout));
   }
 
-  return new Text(buildSystemInfoLines(data, theme).join("\n"));
+  return new Text(buildSystemInfoLinesTheme(data, theme).join("\n"));
 }
 
-/** Xây dựng các dòng hiển thị system info. */
-function buildSystemInfoLines(data: SystemInfo, theme: any): string[] {
+/** Xây dựng các dòng hiển thị system info (themed). */
+function buildSystemInfoLinesTheme(data: SystemInfo, theme: any): string[] {
   const lines: string[] = [];
   lines.push(theme.fg("accent", "🖥️  System Info").bold());
   lines.push("");

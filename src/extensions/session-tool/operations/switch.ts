@@ -2,6 +2,13 @@ import type { MultiSessionManager } from '../manager.js';
 import { formatSession } from '../utils.js';
 
 export async function operationSwitch(mgr: MultiSessionManager, params: { sessionId?: string }) {
+  const targetId = resolveTargetId(mgr, params);
+  await mgr.switchTo(targetId);
+  const target = mgr.get(targetId)!;
+  return buildSwitchResult(target, mgr);
+}
+
+function resolveTargetId(mgr: MultiSessionManager, params: { sessionId?: string }): string {
   const targetId =
     params.sessionId === 'parent'
       ? mgr.getRoot()?.id
@@ -12,10 +19,13 @@ export async function operationSwitch(mgr: MultiSessionManager, params: { sessio
   if (!targetId) {
     throw new Error('Target session not specified or not found');
   }
+  return targetId;
+}
 
-  await mgr.switchTo(targetId);
-  const target = mgr.get(targetId)!;
-
+function buildSwitchResult(
+  target: import('../registry.js').SessionMetadata,
+  mgr: MultiSessionManager,
+) {
   return {
     content: [{ type: 'text', text: `🔄 Switched to session: ${formatSession(target)}` }],
     details: {

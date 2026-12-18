@@ -1,13 +1,14 @@
 /**
- * The agent-event shapes the team renders and handles. Extracted from
- * team-manager.ts (Cycle 32) so the renderers and the event loop share one
- * description of the event vocabulary instead of an inline structural type.
+ * Team event types.
+ *
+ * Extracted from team-manager.ts to break circular dependency between
+ * team-manager.ts and team-registry.ts (Cycle 35).
  */
 
-/** One event of an agent session, as the team's loop sees it. */
-export type TeamEvent = {
+export interface TeamEvent {
   type: string;
   stopReason?: unknown;
   message?: unknown;
   toolName?: unknown;
-};
+  isStart?: boolean;
+}

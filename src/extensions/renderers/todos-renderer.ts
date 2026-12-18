@@ -82,29 +82,34 @@ function renderPhases(details: TodoDetails, theme: any): string[] {
   return lines;
 }
 
+function renderEmptyTodos(theme: any): Text {
+  return new Text(String(theme.fg("dim", "📋 No todos")));
+}
+
+function renderTodosResultBody(details: TodoDetails, theme: any): Text {
+  const lines: string[] = [theme.fg("accent", "📋 TODO List").bold()];
+  lines.push(...renderProgress(details, theme));
+  if (details.message) {
+    lines.push(`\n${theme.fg("text", details.message)}`);
+  }
+  lines.push(...renderPhases(details, theme));
+  return new Text(lines.join("\n"));
+}
+
+function renderTodosResult(msg: any, _options: any, theme: any): Text {
+  const details = msg.details as TodoDetails | undefined;
+  if (!details) {
+    return new Text("📋 Todo operation completed");
+  }
+  if (!details.phases || details.phases.length === 0) {
+    return renderEmptyTodos(theme);
+  }
+  return renderTodosResultBody(details, theme);
+}
+
 /**
  * Register the todos renderer.
  */
 export function registerTodosRenderer(api: ExtensionAPI): void {
-  registerMessageRenderer(api, "todos_result", (msg: any, _options, theme) => {
-    const details = msg.details as TodoDetails | undefined;
-    if (!details) {
-      return new Text("📋 Todo operation completed");
-    }
-    // An empty list gets its own one-liner: the header plus an empty progress
-    // section and no phases reads as a broken render rather than "nothing to
-    // do".
-    if (!details.phases || details.phases.length === 0) {
-      return new Text(String(theme.fg("dim", "📋 No todos")));
-    }
-
-    const lines: string[] = [theme.fg("accent", "📋 TODO List").bold()];
-    lines.push(...renderProgress(details, theme));
-    if (details.message) {
-      lines.push(`\n${theme.fg("text", details.message)}`);
-    }
-    lines.push(...renderPhases(details, theme));
-
-    return new Text(lines.join("\n"));
-  });
+  registerMessageRenderer(api, "todos_result", renderTodosResult);
 }

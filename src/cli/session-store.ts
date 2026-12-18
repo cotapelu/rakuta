@@ -28,12 +28,15 @@ interface SessionTagEntry {
   data?: { tags?: string[] };
 }
 
+const KB = 1024;
+const HEAD_TAIL_BYTES_MULTIPLIER = 32;
+const HEADER_BYTES_MULTIPLIER = 4;
 /** Bytes read from the beginning of a transcript (header and early metadata). */
-const HEAD_BYTES = 32 * 1024;
+const HEAD_BYTES = HEAD_TAIL_BYTES_MULTIPLIER * KB;
 /** Bytes read from the end of a transcript (latest name and tags). */
-const TAIL_BYTES = 32 * 1024;
+const TAIL_BYTES = HEAD_TAIL_BYTES_MULTIPLIER * KB;
 /** Bytes read when only the session header is required. */
-const HEADER_BYTES = 4 * 1024;
+const HEADER_BYTES = HEADER_BYTES_MULTIPLIER * KB;
 
 function collectSessionFiles(current: string, files: string[]): string[] {
   let entries;

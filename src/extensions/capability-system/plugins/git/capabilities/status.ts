@@ -76,24 +76,27 @@ function buildSummary(files: { staged: string[]; unstaged: string[]; untracked: 
 
 export async function execute(_params: Record<string, never>, ctx: any): Promise<any> {
   try {
-    const result = await runGit(ctx, ["status", "--porcelain", "--branch"]);
-    if (result.code !== 0) return gitFailure("status", result.stderr, result.code);
-
-    const lines = result.stdout.trim().split("\n").filter(Boolean);
-    const files = classifyFiles(fileLines(result.stdout));
-    const branch = parseBranch(lines);
-
-    return gitSuccess(buildSummary(files, branch), {
-      branch,
-      staged: files.staged,
-      unstaged: files.unstaged,
-      untracked: files.untracked,
-      // File count only — the branch header line must not be counted as a file.
-      totalFiles: fileLines(result.stdout).length,
-    });
+    return await runGitStatus(ctx);
   } catch (error: unknown) {
     return gitError(errorMessage(error));
   }
+}
+
+async function runGitStatus(ctx: any): Promise<any> {
+  const result = await runGit(ctx, ["status", "--porcelain", "--branch"]);
+  if (result.code !== 0) return gitFailure("status", result.stderr, result.code);
+
+  const lines = result.stdout.trim().split("\n").filter(Boolean);
+  const files = classifyFiles(fileLines(result.stdout));
+  const branch = parseBranch(lines);
+
+  return gitSuccess(buildSummary(files, branch), {
+    branch,
+    staged: files.staged,
+    unstaged: files.unstaged,
+    untracked: files.untracked,
+    totalFiles: fileLines(result.stdout).length,
+  });
 }
 
 export default { execute, schema };

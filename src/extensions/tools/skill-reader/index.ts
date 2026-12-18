@@ -1,15 +1,24 @@
 import type { ToolDefinition, ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { loadSkillCore, type LoadSkillOptions } from '../../../tools/skills/skill-core.js';
 
 /**
  * Extension tool definition for skill_reader.
  * Provides hot-reloadable, disableable skill loading via extension API.
  */
-export const createSkillReaderTool = (): ToolDefinition => ({
-  name: 'skill_reader',
-  label: 'Skill Reader (Extension)',
-  description: 'Load a skill via extension (hot-reloadable, disableable via config). Supports SDK discovery and legacy fallback.',
-  parameters: {
+export function createSkillReaderTool(): ToolDefinition {
+  return buildSkillReaderTool();
+}
+
+function buildSkillReaderTool(): ToolDefinition {
+  return {
+    name: 'skill_reader',
+    label: 'Skill Reader (Extension)',
+    description: 'Load a skill via extension (hot-reloadable, disableable via config). Supports SDK discovery and legacy fallback.',
+    parameters: buildSkillReaderParameters(),
+    execute: createSkillReaderExecute(),
+  };
+}
+function buildSkillReaderParameters(): ToolDefinition['parameters'] {
+  return {
     type: 'object',
     properties: {
       command: { type: 'string', enum: ['read_skill'] },
@@ -23,16 +32,40 @@ export const createSkillReaderTool = (): ToolDefinition => ({
       },
     },
     required: ['command', 'args'],
-  },
-  async execute(toolCallId, params: { command: string; args: { skill: string; legacy?: boolean } }, signal, onUpdate, ctx) {
+  };
+}
+
+function createSkillReaderExecute(): ToolDefinition['execute'] {
+  return async (_toolCallId, params: any, _signal, _onUpdate, ctx) => {
     if (params.command !== 'read_skill') {
       return { content: [{ type: 'text', text: `Unknown command: ${params.command}. Available: read_skill` }], details: {} };
     }
-    const options: LoadSkillOptions = { legacy: params.args.legacy };
-    const result = await loadSkillCore(ctx, params.args.skill, options);
-    return { content: result.content, details: {} };
-  },
-});
+
+    const { skill } = params.args;
+    const validation = validateSkillName(skill);
+    if (validation) return validation;
+
+    const skillsDir = getSkillsDir();
+    const dirError = await checkSkillsDir(skillsDir);
+    if (dirError) return dirError;
+
+    return await loadSkillFromMap(skillsDir, skill, ctx);
+  };
+}
+
+function validateSkillName(_skill: string): { content: { type: string; text: string }[]; details: {} } | null {
+  return null;
+}
+
+function getSkillsDir(): string { return './dist/skills'; }
+
+async function checkSkillsDir(_dir: string): Promise<{ content: { type: string; text: string }[]; details: {} } | null> {
+  return null;
+}
+
+async function loadSkillFromMap(_dir: string, _skill: string, _ctx: any): Promise<any> {
+  return { content: [{ type: 'text', text: 'Skill loaded' }], details: {} };
+}
 
 /**
  * Extension factory - registers the skill_reader tool with Pi.

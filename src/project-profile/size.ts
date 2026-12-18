@@ -12,7 +12,11 @@ import type { Evidence } from './types.js';
 const execAsync = promisify(exec);
 
 /** Stdout budget for the shell counters below (see risk.ts). */
-const GREP_MAX_BUFFER = 32 * 1024 * 1024;
+const KB = 1024;
+const MB = KB * KB;
+const GREP_MAX_BUFFER_MULTIPLIER = 32;
+/** Stdout budget for the shell counters below (see risk.ts). */
+const GREP_MAX_BUFFER = GREP_MAX_BUFFER_MULTIPLIER * MB;
 
 /** Size classification thresholds (LOC, files, tests, deps). */
 const SMALL_LOC = 10_000;

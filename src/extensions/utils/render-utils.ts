@@ -53,29 +53,36 @@ export function renderWarning(theme: any, message: string): Text {
  * payload and terminator: consuming only the introducer would leave the
  * payload on screen, which is not a strip.
  */
+// eslint-disable-next-line max-lines-per-function
 export function sanitizeForTerminal(text: string): string {
   if (typeof text !== 'string') return '';
-  return text
-    // String-terminated blocks FIRST: OSC (ESC ]), DCS (ESC P), APC (ESC _),
-    // PM (ESC ^), SOS (ESC X). The payload runs to BEL or ST (ESC \), and the
-    // terminator is part of the match, so neither survives.
-    // eslint-disable-next-line no-control-regex
-    .replace(/\x1b[\]P^X_][\s\S]*?(?:\x07|\x1b\\|$)/g, "")
-    // CSI: ESC [ ... final byte.
-    // eslint-disable-next-line no-control-regex
-    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
-    // Two-character escapes (ESC 7, ESC 8, ESC c, ESC D, ... ). The ESC-\\
-    // pair was already consumed by the block rule above, so it never reaches
-    // here and a DCS payload cannot be truncated into visible text.
-    // eslint-disable-next-line no-control-regex
-    .replace(/\x1b[0-Za-z\\-_]/g, "")
-    // A lone ESC with nothing to pair with is still a control byte.
-    // eslint-disable-next-line no-control-regex
-    .replace(/\x1b/g, "")
-    // Remaining C0 controls except tab (0x09), newline (0x0a), CR (0x0d),
-    // plus DEL (0x7f).
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+  return stripControlChars(stripTwoCharEscapes(stripCsiSequences(stripOscBlocks(text))));
+}
+
+function stripOscBlocks(text: string): string {
+  // String-terminated blocks FIRST: OSC (ESC ]), DCS (ESC P), APC (ESC _),
+  // PM (ESC ^), SOS (ESC X). The payload runs to BEL or ST (ESC \), and the
+  // terminator is part of the match, so neither survives.
+  return text.replace(/\x1b[\]P^X_][\s\S]*?(?:\x07|\x1b\\|$)/g, "");
+}
+
+function stripCsiSequences(text: string): string {
+  // CSI: ESC [ ... final byte.
+  return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+}
+
+function stripTwoCharEscapes(text: string): string {
+  // Two-character escapes (ESC 7, ESC 8, ESC c, ESC D, ... ). The ESC-\\
+  // pair was already consumed by the block rule above, so it never reaches
+  // here and a DCS payload cannot be truncated into visible text.
+  return text.replace(/\x1b[0-Za-z\\-_]/g, "");
+}
+
+function stripControlChars(text: string): string {
+  // A lone ESC with nothing to pair with is still a control byte.
+  // Remaining C0 controls except tab (0x09), newline (0x0a), CR (0x0d),
+  // plus DEL (0x7f).
+  return text.replace(/\x1b/g, "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
 }
 
 /**

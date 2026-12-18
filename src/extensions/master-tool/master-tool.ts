@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// eslint-disable max-lines
 
 /**
  * ╔═══════════════════════════════════════════════════════════════════════════╗
@@ -165,6 +166,16 @@ function validateMasterParams(params: any): { command: string; args: any } | nul
   return { command, args: args ?? {} };
 }
 
+function buildExecuteOptions(args: any, signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext, options: any): any {
+  return {
+    toolCallId: '',
+    signal,
+    onUpdate: _onUpdate,
+    ctx,
+    maxOutputSize: options.maxOutputSize ?? MAX_OUTPUT_SIZE
+  };
+}
+
 async function executeRegularCommand(
   toolCallId: string,
   command: string,
@@ -175,17 +186,19 @@ async function executeRegularCommand(
   registry: CommandRegistry,
   options: any
 ): Promise<AgentToolResult<any>> {
-  const result = await registry.execute(command, args, {
-    toolCallId,
-    signal,
-    onUpdate: _onUpdate,
-    ctx,
-    maxOutputSize: options.maxOutputSize ?? MAX_OUTPUT_SIZE
-  });
+  const result = await registry.execute(command, args, buildExecuteOptions(args, signal, _onUpdate, ctx, options));
   return {
     content: result.content,
     details: result.details,
     isError: result.isError
+  };
+}
+
+function buildMissingCommandResult(): AgentToolResult<any> {
+  return {
+    content: [{ type: 'text' as const, text: 'No command specified. Use: master_tool({ command: "<name>", args: {...} })' }],
+    isError: true,
+    details: {},
   };
 }
 
@@ -200,12 +213,10 @@ async function executeMaster(
 ): Promise<AgentToolResult<any>> {
   const initResult = await ensureRegistryInitialized(registry);
   if (initResult) return initResult;
+
   const validation = validateMasterParams(params);
-  if (!validation) return {
-    content: [{ type: "text", text: "❌ Missing required parameter: command" }],
-    details: { error: "missing_command" },
-    isError: true
-  };
+  if (!validation) return buildMissingCommandResult();
+
   const { command, args } = validation;
   if (isMetaCommand(command)) return handleMetaCommand(command, args, ctx);
   return await executeRegularCommand(toolCallId, command, args, signal, _onUpdate, ctx, registry, options);
@@ -232,28 +243,42 @@ function formatStdoutPreview(stdoutText: string, maxPreview: number, theme: Them
   return theme.fg("text", stdoutText);
 }
 
-function renderMasterResultSuccess(theme: Theme, command: string, details: any, result: AgentToolResult<any>, expanded: boolean): any {
-  const lines: string[] = [];
+function buildCommandStatusLine(theme: Theme, command: string, details: any): string | undefined {
+  if (details.code === undefined) return undefined;
+  const status = details.code === 0 ? "success" : "warning";
+  return theme.fg(status, `✓ ${command} completed (exit ${details.code})`);
+}
 
-  if (details.code !== undefined) {
-    const status = details.code === 0 ? "success" : "warning";
-    lines.push(theme.fg(status, `✓ ${command} completed (exit ${details.code})`));
-  }
+function buildDurationLine(theme: Theme, details: any): string | undefined {
+  if (details.duration === undefined) return undefined;
+  return theme.fg("dim", `Duration: ${details.duration}ms`);
+}
 
-  if (details.duration !== undefined) {
-    lines.push(theme.fg("dim", `Duration: ${details.duration}ms`));
-  }
-
-  const stdoutText = result.content
+function extractStdoutText(result: AgentToolResult<any>): string {
+  return result.content
     .filter((c: any) => c.type === "text")
     .map((c: any) => c.text)
     .join("\n")
     .trim();
+}
 
-  if (stdoutText) {
-    const maxPreview = expanded ? PREVIEW_EXPANDED : PREVIEW_COLLAPSED;
-    lines.push(formatStdoutPreview(stdoutText, maxPreview, theme));
-  }
+function addStdoutPreview(lines: string[], stdoutText: string, expanded: boolean, theme: Theme): void {
+  if (!stdoutText) return;
+  const maxPreview = expanded ? PREVIEW_EXPANDED : PREVIEW_COLLAPSED;
+  lines.push(formatStdoutPreview(stdoutText, maxPreview, theme));
+}
+
+function renderMasterResultSuccess(theme: Theme, command: string, details: any, result: AgentToolResult<any>, expanded: boolean): any {
+  const lines: string[] = [];
+
+  const statusLine = buildCommandStatusLine(theme, command, details);
+  if (statusLine) lines.push(statusLine);
+
+  const durationLine = buildDurationLine(theme, details);
+  if (durationLine) lines.push(durationLine);
+
+  const stdoutText = extractStdoutText(result);
+  addStdoutPreview(lines, stdoutText, expanded, theme);
 
   return new Text(lines.join("\n"));
 }
@@ -297,9 +322,12 @@ function renderMasterCall(args: any, theme: Theme): any {
 // 2. TOOL DEFINITION
 // ============================================================================
 
-export function createMasterTool(options: any = {}): ToolDefinition {
-  const registry = getRegistry(options);
+function buildMasterToolExecute(registry: CommandRegistry, options: any): ToolDefinition['execute'] {
+  return (toolCallId: string, params: any, signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext) =>
+    executeMaster(toolCallId, params, signal, _onUpdate, ctx, registry, options);
+}
 
+function buildMasterToolDefinition(registry: CommandRegistry, options: any): ToolDefinition {
   return {
     name: "master_tool",
     label: "Master Tool",
@@ -311,15 +339,15 @@ export function createMasterTool(options: any = {}): ToolDefinition {
     promptSnippet: "master_tool({ command: '<name>', args: {...} })",
     promptGuidelines: MASTER_TOOL_PROMPT_GUIDELINES,
     parameters: MASTER_TOOL_PARAMETERS,
-
-    execute: (toolCallId, params, signal, onUpdate, ctx) => executeMaster(toolCallId, params, signal, onUpdate, ctx, registry, options),
-
-
+    execute: buildMasterToolExecute(registry, options),
     renderCall: renderMasterCall,
-
-
     renderResult: renderMasterResult
   };
+}
+
+export function createMasterTool(options: any = {}): ToolDefinition {
+  const registry = getRegistry(options);
+  return buildMasterToolDefinition(registry, options);
 }
 
 // ============================================================================

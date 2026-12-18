@@ -176,20 +176,26 @@ function generateReturnsSection(schema: any): string[] {
   }
 
   const props = schema.properties as Record<string, any>;
-  
   for (const [key, prop] of Object.entries(props)) {
-    const type = prop.type || "any";
-    const description = prop.description || "";
-    lines.push(`  • \`${key}\` (${type}): ${description}`);
+    lines.push(formatPropertyLine(key, prop));
   }
 
-  lines.push("");
-  lines.push("Standard fields always present:");
-  lines.push("  • `content`: Array of {type, text/url} responses");
-  lines.push("  • `isError`: boolean indicating success/failure");
-  lines.push("  • `details`: Additional context object");
+  return [...lines, "", ...standardFieldsLines()];
+}
 
-  return lines;
+function standardFieldsLines(): string[] {
+  return [
+    "Standard fields always present:",
+    "  • `content`: Array of {type, text/url} responses",
+    "  • `isError`: boolean indicating success/failure",
+    "  • `details`: Additional context object",
+  ];
+}
+
+function formatPropertyLine(key: string, prop: any): string {
+  const type = prop.type || "any";
+  const description = prop.description || "";
+  return `  • \`${key}\` (${type}): ${description}`;
 }
 
 // ============================================================================
@@ -204,18 +210,22 @@ function formatType(type: any): string {
 }
 
 function getExampleValue(prop: any, parentDescription: string = ""): any {
-  // Direct example in prop?
   if (prop.example !== undefined) return prop.example;
-  // Default value?
   if (prop.default !== undefined) return prop.default;
-  const description = prop.description || parentDescription;
+
   const type = prop.type;
-  if (type === "string") return getStringExample(prop, description);
-  if (type === "number") return 0;
-  if (type === "boolean") return getBooleanExample(description);
-  if (type === "array") return getArrayExample(prop, description);
-  if (type === "object" && prop.properties) return getObjectExample(prop, description);
-  return undefined;
+  const description = prop.description || parentDescription;
+
+  const typeHandlers: Record<string, (prop: any, description: string) => any> = {
+    string: (p, d) => getStringExample(p, d),
+    number: () => 0,
+    boolean: (p, d) => getBooleanExample(d),
+    array: (p, d) => getArrayExample(p, d),
+    object: (p, d) => p.properties ? getObjectExample(p, d) : undefined,
+  };
+
+  const handler = typeHandlers[type];
+  return handler ? handler(prop, description) : undefined;
 }
 
 const STRING_EXAMPLE_PATTERNS: Array<{ pattern: RegExp; example: string }> = [

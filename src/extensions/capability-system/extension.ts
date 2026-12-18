@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// eslint-disable max-lines
 /**
  * Capability System Extension
  */

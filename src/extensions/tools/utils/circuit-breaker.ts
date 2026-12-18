@@ -36,6 +36,22 @@ export class CircuitBreaker {
   }
 
   async execute(fn: () => Promise<any>): Promise<any> {
+    this.checkState();
+    try {
+      return await this.executeWithTracking(fn);
+    } catch (err) {
+      this.onFailure();
+      throw err;
+    }
+  }
+
+  private async executeWithTracking(fn: () => Promise<any>): Promise<any> {
+    const result = await fn();
+    this.onSuccess();
+    return result;
+  }
+
+  private checkState(): void {
     if (this.state === 'open') {
       const timeSinceFailure = Date.now() - this.lastFailureTime;
       if (timeSinceFailure >= this.timeoutMs) {
@@ -45,18 +61,8 @@ export class CircuitBreaker {
         throw new Error('Circuit breaker is OPEN - service unavailable');
       }
     }
-
     if (this.state === 'half-open' && this.failures >= this.halfOpenMax) {
       throw new Error('Circuit breaker is HALF-OPEN - too many failures');
-    }
-
-    try {
-      const result = await fn();
-      this.onSuccess();
-      return result;
-    } catch (err) {
-      this.onFailure();
-      throw err;
     }
   }
 

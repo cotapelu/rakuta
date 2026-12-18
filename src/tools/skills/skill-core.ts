@@ -21,6 +21,14 @@ const DEFAULT_LEGACY_PATHS = [
   join(__dirname, '..', '..', '..', 'dist', 'extensions', 'tools', 'skill-reader', 'skills'),
 ];
 
+/** Find a skill by name in the SDK skills list. */
+function findSkillInSdk(skills: Array<{ name: string; filePath: string }>, skillName: string): { name: string; filePath: string } | null {
+  for (const skill of skills) {
+    if (skill.name === skillName) return skill;
+  }
+  return null;
+}
+
 /** Phase 1: SDK discovery — read through the context's own read tool. */
 async function loadFromSdk(
   ctx: any,
@@ -71,29 +79,38 @@ function notFoundResult(skills: Array<{ name: string }>, skillName: string): Ski
  * - Delegate content loading to built-in `read` tool
  * - Returns error as content (never throws)
  */
+async function tryLegacyFallback(
+  skillName: string,
+  options: LoadSkillOptions
+): Promise<SkillLoadResult | null> {
+  if (!options.legacy) return null;
+  const legacy = await loadFromLegacy(skillName, options);
+  if (legacy) return legacy;
+  return null;
+}
+
+async function trySdkDiscovery(ctx: any, skillName: string): Promise<SkillLoadResult | null> {
+  const loader = getCurrentResourceLoader();
+  const { skills } = loader.getSkills();
+  const skill = findSkillInSdk(skills, skillName);
+  if (!skill) return null;
+  return await loadFromSdk(ctx, skill, skillName);
+}
+
 export async function loadSkillCore(
   ctx: any,
   skillName: string,
   options: LoadSkillOptions = {}
 ): Promise<SkillLoadResult> {
   try {
+    const fromSdk = await trySdkDiscovery(ctx, skillName);
+    if (fromSdk) return fromSdk;
+
+    const legacy = await tryLegacyFallback(skillName, options);
+    if (legacy) return legacy;
+
     const loader = getCurrentResourceLoader();
     const { skills } = loader.getSkills();
-
-    // 1. SDK discovery (primary)
-    const skill = skills.find((s: { name: string }) => s.name === skillName);
-    if (skill) {
-      // await inside try: a read-tool rejection must land in the catch below.
-      return await loadFromSdk(ctx, skill, skillName);
-    }
-
-    // 2. Legacy fallback (opt-in)
-    if (options.legacy) {
-      const legacy = await loadFromLegacy(skillName, options);
-      if (legacy) return legacy;
-    }
-
-    // 3. Not found
     return notFoundResult(skills, skillName);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

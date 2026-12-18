@@ -59,32 +59,27 @@ export default async function (pi: any) {
   ])
   pi.registerProvider(KILO_ID, kiloProvider({ models: kilo }))
   pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: opencode }))
+  registerChains(pi, readChains())
+  registerSessionStartHandler(pi)
+  registerBeforeAgentStartHandler(pi)
+  pi.registerCommand('ofm', createOfmCommand({ pi, chains: readChains() }))
+}
 
-  // Load chains and register
-  const chains = readChains()
-  registerChains(pi, chains)
-
-  // The first time these lanes appear on this machine, say what they cost. A
-  // session_start handler rather than the factory: the factory cannot show UI,
-  // and marking the notice seen without showing it would swallow it in print
-  // mode — the next interactive session would stay silent about it.
+function registerSessionStartHandler(pi: any): void {
   pi.on('session_start', (_event: any, ctx: any) => {
     if (ctx?.hasUI !== true || !shouldNotice()) return
     writeAck()
     ctx.ui.notify(noticeText(), 'warning')
   })
+}
 
-  // The prompt families shape how the model *writes*, so they ride the system
-  // prompt itself — the one place every lane and every turn observes. Appending
-  // rather than replacing is what keeps the user's own instructions intact.
+function registerBeforeAgentStartHandler(pi: any): void {
   pi.on('before_agent_start', (event: any) => {
     const saver = readSaver()
     const prompts = activePrompts(saver)
     if (prompts.length === 0) return
     return { systemPrompt: `${event.systemPrompt}\n\n${prompts.map((entry) => entry.text).join('\n\n')}` }
   })
-
-  pi.registerCommand('ofm', createOfmCommand({ pi, chains }))
 }
 
 /** Exported for the chain tests, which drive the same routing decision. */

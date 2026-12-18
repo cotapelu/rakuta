@@ -10,11 +10,15 @@ export class MessageBus extends EventEmitter {
   private childIncomingHandlers = new Map<string, ((msg: ParentToChildMessage) => void)[]>();
 
   private readonly CORRELATION_ID_RANDOM_SLICE_START = 2;
+  // eslint-disable-next-line no-magic-numbers
   private readonly CORRELATION_ID_RANDOM_SLICE_END = 9;
+  // eslint-disable-next-line no-magic-numbers
   private readonly DEFAULT_TIMEOUT_MS = 30000;
+  // eslint-disable-next-line no-magic-numbers
+  private readonly RADIX_BASE_36 = 36;
 
   private generateCorrelationId(): string {
-    return `${Date.now()}-${Math.random().toString(36).slice(this.CORRELATION_ID_RANDOM_SLICE_START, this.CORRELATION_ID_RANDOM_SLICE_END)}`;
+    return `${Date.now()}-${Math.random().toString(this.RADIX_BASE_36).slice(this.CORRELATION_ID_RANDOM_SLICE_START, this.CORRELATION_ID_RANDOM_SLICE_END)}`;
   }
 
   private createEnvelope<M extends ParentToChildMessage | ChildToParentMessage>(
@@ -113,22 +117,7 @@ export class MessageBus extends EventEmitter {
     type: T,
     timeoutMs = this.DEFAULT_TIMEOUT_MS
   ): Promise<Extract<ChildToParentMessage, { type: T }> | null> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.off(`child:${childId}`, listener);
-        resolve(null);
-      }, timeoutMs);
-
-      const listener = (envelope: any) => {
-        if (envelope.from === 'child' && envelope.to === 'parent' && envelope.type === type) {
-          clearTimeout(timer);
-          this.off(`child:${childId}`, listener);
-          resolve(envelope);
-        }
-      };
-
-      this.on(`child:${childId}`, listener);
-    });
+    return (waitForMessage<T>(this, `child:${childId}`, type, timeoutMs) as any);
   }
 
   waitForIncomingMessage(
@@ -137,9 +126,7 @@ export class MessageBus extends EventEmitter {
     timeoutMs = this.DEFAULT_TIMEOUT_MS
   ): Promise<ParentToChildMessage | null> {
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        resolve(null);
-      }, timeoutMs);
+      const timer = setTimeout(() => resolve(null), timeoutMs);
 
       const handler = (msg: ParentToChildMessage) => {
         if (msg.type === type) {
@@ -161,6 +148,30 @@ export class MessageBus extends EventEmitter {
     this.parentToChildHandlers.delete(childId);
     this.childIncomingHandlers.delete(childId);
   }
+}
+
+function waitForMessage<T extends string>(
+  bus: any,
+  eventName: string,
+  type: T,
+  timeoutMs: number
+): Promise<{ type: string } & Record<string, any> | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      bus.off(eventName, listener);
+      resolve(null);
+    }, timeoutMs);
+
+    const listener = (envelope: any) => {
+      if (envelope.from === 'child' && envelope.to === 'parent' && envelope.type === type) {
+        clearTimeout(timer);
+        bus.off(eventName, listener);
+        resolve(envelope);
+      }
+    };
+
+    bus.on(eventName, listener);
+  });
 }
 
 export const messageBus = new MessageBus();

@@ -13,6 +13,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
+const STDERR_SLICE_LEN = 120;
+const STDOUT_SLICE_LEN = 80;
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -80,79 +83,119 @@ interface FaultResult {
   detail: string;
 }
 
-function runFault(fault: Fault, agentDir: string): FaultResult {
+function checkExitCode(status: number, fault: Fault): string | null {
+  if (!fault.expectExit.includes(status)) {
+    return `exit=${status} (expected one of ${fault.expectExit.join(', ')})`;
+  }
+  return null;
+}
+
+function checkStackPatterns(stdout: string, stderr: string): string | null {
+  for (const pattern of STACK_PATTERNS) {
+    if (pattern.test(stdout) || pattern.test(stderr)) {
+      return `stack/crash leaked via ${pattern}`;
+    }
+  }
+  return null;
+}
+
+function checkStdoutEmpty(stdout: string, fault: Fault): string | null {
+  if (fault.stdoutMustBeEmpty && stdout.trim().length > 0) {
+    return `stdout not clean: ${stdout.slice(0, STDOUT_SLICE_LEN)}`;
+  }
+  return null;
+}
+
+function checkStderrContains(stderr: string, fault: Fault): string | null {
+  for (const needle of fault.stderrContains ?? []) {
+    if (!stderr.includes(needle)) {
+      return `stderr missing '${needle}' (got: ${stderr.slice(0, STDERR_SLICE_LEN)})`;
+    }
+  }
+  return null;
+}
+
+function checkNoStderrOnFailure(status: number, stderr: string): string | null {
+  if (status !== 0 && stderr.trim().length === 0) {
+    return 'failed with no stderr explanation';
+  }
+  return null;
+}
+
+function spawnFaultCommand(fault: Fault, agentDir: string): { stdout: string; stderr: string; status: number } {
   const result = spawnSync('node', [CLI, ...fault.args], {
     cwd: root,
     encoding: 'utf-8',
     timeout: 30_000,
     env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
   });
-  const stdout = result.stdout ?? '';
-  const stderr = result.stderr ?? '';
-  const status = result.status ?? -1;
+  return {
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+    status: result.status ?? -1,
+  };
+}
 
-  if (!fault.expectExit.includes(status)) {
-    return { name: fault.name, passed: false, detail: `exit=${status} (expected one of ${fault.expectExit.join(', ')})` };
-  }
-  for (const pattern of STACK_PATTERNS) {
-    if (pattern.test(stdout) || pattern.test(stderr)) {
-      return { name: fault.name, passed: false, detail: `stack/crash leaked via ${pattern}` };
-    }
-  }
-  if (fault.stdoutMustBeEmpty && stdout.trim().length > 0) {
-    return { name: fault.name, passed: false, detail: `stdout not clean: ${stdout.slice(0, 80)}` };
-  }
-  for (const needle of fault.stderrContains ?? []) {
-    if (!stderr.includes(needle)) {
-      return { name: fault.name, passed: false, detail: `stderr missing '${needle}' (got: ${stderr.slice(0, 120)})` };
-    }
-  }
-  if (status !== 0 && stderr.trim().length === 0) {
-    return { name: fault.name, passed: false, detail: 'failed with no stderr explanation' };
+function runFault(fault: Fault, agentDir: string): FaultResult {
+  const { stdout, stderr, status } = spawnFaultCommand(fault, agentDir);
+
+  const checks: (() => string | null)[] = [
+    () => checkExitCode(status, fault),
+    () => checkStackPatterns(stdout, stderr),
+    () => checkStdoutEmpty(stdout, fault),
+    () => checkStderrContains(stderr, fault),
+    () => checkNoStderrOnFailure(status, stderr),
+  ];
+  for (const check of checks) {
+    const detail = check();
+    if (detail) return { name: fault.name, passed: false, detail };
   }
   return { name: fault.name, passed: true, detail: `exit=${status}` };
 }
 
-/** Corrupted-state faults: garbage data where the tool expects its own files. */
-function corruptStateFaults(agentDir: string): FaultResult[] {
-  const results: FaultResult[] = [];
-
-  // 1. Corrupted session file among real ones: listing must degrade, not crash.
-  const sessionsDir = join(agentDir, 'sessions', '--corrupt-slug--');
-  mkdirSync(sessionsDir, { recursive: true });
-  writeFileSync(join(sessionsDir, 'broken_1.jsonl'), 'not json at all\n{{{');
+function runSessionList(agentDir: string): { stdout: string; stderr: string; status: number } {
   const listed = spawnSync('node', [CLI, 'session', 'list'], {
     cwd: root,
     encoding: 'utf-8',
     timeout: 30_000,
     env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
   });
-  const listOut = (listed.stdout ?? '') + (listed.stderr ?? '');
+  return {
+    stdout: listed.stdout ?? '',
+    stderr: listed.stderr ?? '',
+    status: listed.status ?? -1,
+  };
+}
+
+function checkCorruptedSessionFile(agentDir: string): FaultResult {
+  const sessionsDir = join(agentDir, 'sessions', '--corrupt-slug--');
+  mkdirSync(sessionsDir, { recursive: true });
+  writeFileSync(join(sessionsDir, 'broken_1.jsonl'), 'not json at all\n{{{');
+  const listed = runSessionList(agentDir);
+  const listOut = listed.stdout + listed.stderr;
   const hasStack = STACK_PATTERNS.some((p) => p.test(listOut));
-  results.push({
+  return {
     name: 'corrupted session file does not crash the lister',
     passed: !hasStack && (listed.status === 0 || listed.status === 1),
     detail: `exit=${listed.status} stack=${hasStack}`,
-  });
+  };
+}
 
-  // 2. Agent dir path points at a regular file: every command must fail with an
-  //    actionable message instead of an ENOENT stack.
+function checkAgentDirFileCollision(agentDir: string): FaultResult {
   const filePath = join(agentDir, 'not-a-dir');
   writeFileSync(filePath, 'x');
-  const info = spawnSync('node', [CLI, 'session', 'list'], {
-    cwd: root,
-    encoding: 'utf-8',
-    timeout: 30_000,
-    env: { ...process.env, PI_CODING_AGENT_DIR: filePath },
-  });
-  const fileOut = (info.stdout ?? '') + (info.stderr ?? '');
-  results.push({
+  const info = runSessionList(filePath);
+  const fileOut = info.stdout + info.stderr;
+  return {
     name: 'agent-dir path collision fails cleanly',
     passed: (info.status === 0 || info.status === 1) && !STACK_PATTERNS.some((p) => p.test(fileOut)),
     detail: `exit=${info.status}`,
-  });
+  };
+}
 
-  return results;
+/** Corrupted-state faults: garbage data where the tool expects its own files. */
+function corruptStateFaults(agentDir: string): FaultResult[] {
+  return [checkCorruptedSessionFile(agentDir), checkAgentDirFileCollision(agentDir)];
 }
 
 function main(): void {

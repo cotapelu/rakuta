@@ -14,23 +14,22 @@ export function enhancePromptWithCapabilities(
   basePrompt: string,
   options: SystemPromptOptions = {}
 ): string {
-  const registry = getCapabilityRegistry();
-  const capabilitiesSection = registry.getSystemPromptSection(options);
+  const capabilitiesSection = getCapabilitiesSection(options);
+  if (!capabilitiesSection) return basePrompt;
 
-  if (!capabilitiesSection) {
-    return basePrompt;
-  }
-
-  const guidelinesIndex = basePrompt.indexOf("\n\n## Guidelines");
-  const notesIndex = basePrompt.indexOf("\n\n## Notes");
-
-  if (guidelinesIndex !== -1) {
-    return basePrompt.slice(0, guidelinesIndex) + "\n\n" + capabilitiesSection + basePrompt.slice(guidelinesIndex);
-  }
-  if (notesIndex !== -1) {
-    return basePrompt.slice(0, notesIndex) + "\n\n" + capabilitiesSection + basePrompt.slice(notesIndex);
+  const insertIndex = findInsertionIndex(basePrompt);
+  if (insertIndex !== -1) {
+    return basePrompt.slice(0, insertIndex) + "\n\n" + capabilitiesSection + basePrompt.slice(insertIndex);
   }
   return basePrompt + "\n\n" + capabilitiesSection;
+}
+
+function findInsertionIndex(basePrompt: string): number {
+  const guidelinesIndex = basePrompt.indexOf("\n\n## Guidelines");
+  const notesIndex = basePrompt.indexOf("\n\n## Notes");
+  if (guidelinesIndex !== -1) return guidelinesIndex;
+  if (notesIndex !== -1) return notesIndex;
+  return -1;
 }
 
 /**
@@ -48,23 +47,31 @@ export function getCapabilitiesSection(options?: SystemPromptOptions): string {
 export function generateSlashCommands(sortBy: 'plugin' | 'name' = 'plugin'): Array<{ command: string; description: string; capabilityId: string }> {
   const registry = getCapabilityRegistry();
   const capabilities = registry.listAll();
+  const sorted = sortCapabilities(capabilities, sortBy);
+  return sorted.map(mapToSlashCommand);
+}
 
-  const sorted = [...capabilities].sort((a, b) => {
-    if (sortBy === 'plugin') {
-      const pluginCmp = a.pluginId.localeCompare(b.pluginId);
-      if (pluginCmp !== 0) return pluginCmp;
-      const aShort = a.id.split('.').pop() || a.id;
-      const bShort = b.id.split('.').pop() || b.id;
-      return aShort.localeCompare(bShort);
-    }
+function sortCapabilities(capabilities: any[], sortBy: 'plugin' | 'name'): any[] {
+  return [...capabilities].sort((a, b) => {
+    if (sortBy === 'plugin') return comparePlugin(a, b);
     return a.name.localeCompare(b.name);
   });
+}
 
-  return sorted.map(cap => ({
+function comparePlugin(a: any, b: any): number {
+  const pluginCmp = a.pluginId.localeCompare(b.pluginId);
+  if (pluginCmp !== 0) return pluginCmp;
+  const aShort = a.id.split('.').pop() || a.id;
+  const bShort = b.id.split('.').pop() || b.id;
+  return aShort.localeCompare(bShort);
+}
+
+function mapToSlashCommand(cap: any): { command: string; description: string; capabilityId: string } {
+  return {
     command: `/${cap.id.replace(/\./g, '.')}`,
     description: cap.description,
     capabilityId: cap.id
-  }));
+  };
 }
 
 export function parseSlashCommand(input: string): string | null {
@@ -108,7 +115,6 @@ export function createCapabilityDiscoveryCapability(): Capability {
   };
 }
 
-/** Xây dựng response cho capability discovery. */
 function buildDiscoveryResponse(capabilities: Capability[], filterTag: string | undefined): any {
   const list = capabilities.map(cap => ({
     id: cap.id,
@@ -119,7 +125,7 @@ function buildDiscoveryResponse(capabilities: Capability[], filterTag: string | 
   }));
   return {
     content: [{ type: "text", text: JSON.stringify(list, null, 2) }],
-    details: { count: list.length, filter: filterTag },
+    details: { capabilities: list, filterTag },
     isError: false
   };
 }

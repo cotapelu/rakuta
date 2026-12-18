@@ -114,20 +114,24 @@ export class StateManager {
   ): Promise<boolean> {
     const state = this.getOrCreateState(commandName, ctx, StateClass, persistencePath);
 
-    // Try load từ file
     if (state._filePath) {
-      try {
-        const loaded = await state.load(ctx);
-        if (loaded) {
-          state.isDirty = false;
-          return true;
-        }
-      } catch (error) {
-        logger.error(`[StateManager] Failed to load state for ${commandName}:`, error);
+      const loaded = await this.tryLoadState(state, ctx);
+      if (loaded) {
+        state.isDirty = false;
+        return true;
       }
     }
 
-    // Fresh state
+    return false;
+  }
+
+  private async tryLoadState(state: CommandState, ctx: ExtensionContext): Promise<boolean> {
+    try {
+      const loaded = await state.load(ctx as ExtensionContext);
+      if (loaded) return true;
+    } catch (error) {
+      logger.error(`[StateManager] Failed to load state:`, error);
+    }
     return false;
   }
 
@@ -235,30 +239,16 @@ function createGenericState(): CommandState {
 
   return {
     get isDirty() { return _dirty; },
-    set isDirty(val: boolean) { _dirty = val; if (val) { for (const l of _listeners) l(); } },
+    set isDirty(val: boolean) { _dirty = val; if (val) _listeners.forEach(l => l()); },
     listeners: _listeners,
-
-    markDirty() {
-      _dirty = true;
-      for (const l of _listeners) l();
-    },
-
+    markDirty() { _dirty = true; _listeners.forEach(l => l()); },
     subscribe(listener: () => void): () => void {
       _listeners.add(listener);
       return () => _listeners.delete(listener);
     },
-
-    async save(_ctx: ExtensionContext): Promise<void> {
-      // Generic state không persist
-    },
-
-    async load(_ctx: ExtensionContext): Promise<boolean> {
-      return false;
-    },
-
-    getSnapshot() {
-      return { isDirty: _dirty };
-    }
+    async save(_ctx: ExtensionContext): Promise<void> {},
+    async load(_ctx: ExtensionContext): Promise<boolean> { return false; },
+    getSnapshot() { return { isDirty: _dirty }; }
   };
 }
 

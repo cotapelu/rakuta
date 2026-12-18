@@ -80,7 +80,7 @@ function resolveLogFile(pi: ExtensionAPI): string {
 }
 
 /** True when logging is explicitly disabled via empty/"false" flag. */
-function isLoggingDisabled(logFile: string): boolean {
+function isLogFileDisabled(logFile: string): boolean {
   return !logFile || logFile === "false" || logFile === "";
 }
 
@@ -114,15 +114,16 @@ async function writeLogEntry(logFile: string, entry: string): Promise<void> {
   await appendFile(logFile, entry, { mode: 0o600 });
 }
 
-/** Handle a single before_provider_request event. */
-async function handleProviderRequest(pi: ExtensionAPI, event: any): Promise<void> {
-  const logFile = resolveLogFile(pi);
-  if (isLoggingDisabled(logFile)) return;
-
+function prepareLogFile(logFile: string): void {
   ensureLogDir(logFile);
-  const payload = extractPayload(event);
-  const entry = buildLogEntry(payload);
+}
 
+function buildEntryFromEvent(event: any): string {
+  const payload = extractPayload(event);
+  return buildLogEntry(payload);
+}
+
+async function writeEntrySafely(logFile: string, entry: string): Promise<void> {
   try {
     await writeLogEntry(logFile, entry);
   } catch (err) {
@@ -130,8 +131,21 @@ async function handleProviderRequest(pi: ExtensionAPI, event: any): Promise<void
   }
 }
 
-export default function (pi: ExtensionAPI): any {
-  // Register CLI flags for this extension
+async function processProviderEvent(pi: ExtensionAPI, event: any): Promise<void> {
+  const logFile = resolveLogFile(pi);
+  if (isLogFileDisabled(logFile)) return;
+
+  prepareLogFile(logFile);
+  const entry = buildEntryFromEvent(event);
+  await writeEntrySafely(logFile, entry);
+}
+
+/** Handle a single before_provider_request event. */
+async function handleProviderRequest(pi: ExtensionAPI, event: any): Promise<void> {
+  await processProviderEvent(pi, event);
+}
+
+function registerContextLogFlags(pi: ExtensionAPI): void {
   pi.registerFlag("contextLogFile", {
     description: "Path to file where LLM context will be logged (default: .piclaw/context/context.log)",
     type: "string",
@@ -143,12 +157,16 @@ export default function (pi: ExtensionAPI): any {
     type: "boolean",
     default: true,
   });
+}
 
-  // Hook into before_provider_request to capture context
+function hookProviderRequest(pi: ExtensionAPI): void {
   pi.on("before_provider_request", async (event: any) => {
     await handleProviderRequest(pi, event);
   });
+}
 
-  // Return empty object to satisfy extension discovery
+export default function (pi: ExtensionAPI): any {
+  registerContextLogFlags(pi);
+  hookProviderRequest(pi);
   return {};
 }

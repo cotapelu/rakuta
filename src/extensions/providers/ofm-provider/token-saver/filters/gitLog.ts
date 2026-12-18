@@ -29,66 +29,73 @@ function isCommitHeader(stripped: string, raw: string): boolean {
   )
 }
 
-/** Process a line while inside a commit block (excluding subject detection). */
+function isAuthorDateLine(stripped: string): boolean {
+  return /^(Author|Date):/i.test(stripped);
+}
+
+function isStatSummaryLine(stripped: string): boolean {
+  return /^\d+ file\w* changed/.test(stripped);
+}
+
+function isDiffHeaderLine(stripped: string): boolean {
+  return stripped.startsWith('diff --git ');
+}
+
 function processCommitLine(
   stripped: string,
   pushLine: (l: string) => void
 ): boolean {
-  // Author / Date — keep as-is
-  if (/^(Author|Date):/i.test(stripped)) {
-    pushLine(stripped)
-    return true
+  if (isAuthorDateLine(stripped)) {
+    pushLine(stripped);
+    return true;
   }
-  // blank — skip
-  if (stripped === '') return true
-  // stat summary: "N file(s) changed, N insertions(+), N deletions(-)"
-  if (/^\d+ file\w* changed/.test(stripped)) {
-    pushLine('  ' + stripped)
-    return true
+  if (stripped === '') return true;
+  if (isStatSummaryLine(stripped)) {
+    pushLine('  ' + stripped);
+    return true;
   }
-  // embedded diff header — one-line marker
-  if (stripped.startsWith('diff --git ')) {
-    pushLine('  ... diff body omitted')
-    return true
+  if (isDiffHeaderLine(stripped)) {
+    pushLine('  ... diff body omitted');
+    return true;
   }
-  // everything else in commit body — drop
-  return false
+  return false;
 }
 
-/** Process a line in --oneline or --graph mode (not inside a commit block). */
+function isPlainOneline(stripped: string): boolean {
+  return /^[0-9a-f]{7,40}\s+/.test(stripped);
+}
+
+function isPureGraphDecoration(stripped: string): boolean {
+  return /^[*|/\\ ]+$/i.test(stripped) && /[*|/\\]/.test(stripped);
+}
+
 function processOnelineOrGraphLine(
   stripped: string,
   pushLine: (l: string) => void
 ): boolean {
-  // Graph decoration + sha + subject: "*|/\ <sha7> <subject>"
-  const graphMatch = stripped.match(/^[*|/\\ ]+([0-9a-f]{7,40}\s+.+)/i)
+  const graphMatch = tryGraphMatch(stripped);
   if (graphMatch) {
-    pushLine(graphMatch[1])
-    return true
+    pushLine(graphMatch[1]);
+    return true;
   }
 
-  // Plain oneline: "<sha7> <subject>"
-  if (/^[0-9a-f]{7,40}\s+/.test(stripped)) {
-    pushLine(stripped)
-    return true
+  if (isPlainOneline(stripped)) {
+    pushLine(stripped);
+    return true;
   }
 
-  // Pure graph decoration (no sha) — drop
-  if (/^[*|/\\ ]+$/i.test(stripped) && /[*|/\\]/.test(stripped)) {
-    return true
-  }
-
-  return false
+  return isPureGraphDecoration(stripped);
 }
 
-/** Format the final output, applying skipped count and safety guards. */
+function tryGraphMatch(stripped: string): RegExpMatchArray | null {
+  return stripped.match(/^[*|/\\ ]+([0-9a-f]{7,40}\s+.+)/i);
+}
+
 function formatOutput(out: string[], skipped: number, input: string): string {
   if (skipped > 0) out.push(`... (${skipped} more lines)`)
 
   const result = out.join('\n')
 
-  // A filter must never make the request bigger or blank it out; both are
-  // worse than the original, so the original wins.
   if (!result && input) return input
   if (result.length > input.length) return input
   return result
@@ -138,42 +145,58 @@ function handleNonCommitLine(
   return true
 }
 
+function pushBounded(out: string[], maxLines: number, skippedRef: { value: number }): (l: string) => void {
+  return (l: string): void => {
+    if (out.length < maxLines) {
+      out.push(l)
+    } else {
+      skippedRef.value++
+    }
+  }
+}
+
+function processLine(
+  raw: string,
+  state: GitLogState,
+  pushLine: (l: string) => void,
+): void {
+  const { stripped } = parseLine(raw)
+
+  if (isCommitHeader(stripped, raw)) {
+    handleCommitHeader(stripped, raw, state, pushLine)
+    return
+  }
+
+  if (state.inCommit) {
+    handleInCommitLine(stripped, stripped, state, pushLine)
+    return
+  }
+
+  handleNonCommitLine(stripped, pushLine)
+}
+
+function parseLine(raw: string): { line: string; stripped: string } {
+  const line = raw.trimEnd()
+  const strippedNoTrim = stripGraphDecoration(line)
+  const stripped = strippedNoTrim.trim()
+  return { line, stripped }
+}
+
 /** Fold every input line into the output: headers, commit bodies, prose. */
 function accumulateGitLog(
   lines: string[],
   maxLines: number,
 ): { out: string[]; skipped: number } {
   const out: string[] = []
-  let skipped = 0
+  const skippedRef = { value: 0 }
   const state = newGitLogState()
-
-  const pushLine = (l: string): void => {
-    if (out.length < maxLines) {
-      out.push(l)
-    } else {
-      skipped++
-    }
-  }
+  const pushLine = pushBounded(out, maxLines, skippedRef)
 
   for (const raw of lines) {
-    const line = raw.trimEnd()
-    const strippedNoTrim = stripGraphDecoration(line)
-    const stripped = strippedNoTrim.trim()
-
-    if (isCommitHeader(stripped, raw)) {
-      handleCommitHeader(stripped, raw, state, pushLine)
-      continue
-    }
-
-    if (state.inCommit) {
-      handleInCommitLine(stripped, strippedNoTrim, state, pushLine)
-      continue
-    }
-
-    handleNonCommitLine(stripped, pushLine)
+    processLine(raw, state, pushLine)
   }
 
-  return { out, skipped }
+  return { out, skipped: skippedRef.value }
 }
 
 export function gitLog(text: string, maxLines = GIT_LOG_MAX_LINES): string {

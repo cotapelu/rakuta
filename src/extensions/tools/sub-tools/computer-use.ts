@@ -122,21 +122,27 @@ export async function executeFind(
   ctx?: any,
 ) {
   const { pattern, path = cwd, maxDepth } = args as { pattern: string; path?: string; maxDepth?: number };
-  try {
-    // Validate pattern: reject shell metacharacters and path traversal
-    if (!pattern || hasShellMetacharacter(pattern)) {
-      return { content: [{ type: "text", text: `find error: invalid pattern (contains shell metacharacters)` }], details: undefined, isError: true } as const;
-    }
-
-    const result = await ctx!.exec("find", buildFindArgs(path, pattern, maxDepth), { cwd, signal });
-    return {
-      content: [{ type: "text", text: result.stdout || result.stderr }],
-      details: { exitCode: result.code, killed: result.killed, pattern, path },
-      isError: result.code !== 0,
-    } as const;
-  } catch (error: any) {
-    return { content: [{ type: "text", text: `find error: ${error.message}` }], details: undefined, isError: true } as const;
+  if (!pattern || hasShellMetacharacter(pattern)) {
+    return buildFindErrorResult(`invalid pattern (contains shell metacharacters)`);
   }
+  try {
+    const result = await ctx!.exec("find", buildFindArgs(path, pattern, maxDepth), { cwd, signal });
+    return buildFindResult(result, pattern, path);
+  } catch (error: any) {
+    return buildFindErrorResult(`find error: ${error.message}`);
+  }
+}
+
+function buildFindResult(result: { code: number; stdout: string; stderr: string; killed?: boolean }, pattern: string, path: string): { content: [{ type: string; text: string }]; details: { exitCode: number; killed: boolean | undefined; pattern: string; path: string }; isError: boolean } {
+  return {
+    content: [{ type: "text", text: result.stdout || result.stderr }],
+    details: { exitCode: result.code, killed: result.killed, pattern, path },
+    isError: result.code !== 0,
+  } as const;
+}
+
+function buildFindErrorResult(message: string): { content: [{ type: string; text: string }]; details: undefined; isError: true } {
+  return { content: [{ type: "text", text: message }], details: undefined, isError: true } as const;
 }
 
 /** The grep argument list for a search (recursive, with the optional filters). */

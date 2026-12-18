@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * Live catalogs for the two keyless lanes, plus the measured fallback both
  * degrade to. Model rows are transcribed into pi's `ProviderChatModelConfig`
@@ -490,35 +491,42 @@ function learnWireIds(rows: any[], wireIds: Map<string, string>): void {
   for (const [id, wire] of upstreamIdMap(rows, kiloModel)) wireIds.set(id, wire)
 }
 
+function createKiloRosterState(): { live: any; wireIds: Map<string, string> } {
+  return { live: null, wireIds: new Map(staticUpstreamIds()) };
+}
+
+function buildAcceptHandler(rows: any[], state: { live: any; wireIds: Map<string, string> }): any[] {
+  const models = rows.map(kiloModel).filter(Boolean)
+  if (models.length === 0) {
+    state.live = null
+    return staticKiloModels()
+  }
+  state.live = models
+  learnWireIds(rows, state.wireIds)
+  return models
+}
+
+function buildDegradeHandler(live: any): any[] {
+  return live ?? staticKiloModels()
+}
+
 export function createKiloRoster() {
-  /** The last roster a live listing actually served, if it ever did. */
-  let live: any = null
-  /** `safeId -> wire id`; the snapshot seeds it, a live listing tops it up. */
-  const wireIds = new Map(staticUpstreamIds())
+  const state = createKiloRosterState();
   return {
     /** The models to register: the last live roster, else the snapshot. */
-    models: () => live ?? staticKiloModels(),
+    models: () => state.live ?? staticKiloModels(),
     /** The upstream spelling for a registered id, safe on every path. */
-    wireId: (id: string) => wireIds.get(id) ?? id,
+    wireId: (id: string) => state.wireIds.get(id) ?? id,
     /**
      * A listing answered. An empty free slice is authoritative — the gateway
      * saying it serves nothing free right now — so it degrades like a failure
      * instead of resurrecting a roster the upstream just withdrew.
      */
-    accept: (rows: any[]) => {
-      const models = rows.map(kiloModel).filter(Boolean)
-      if (models.length === 0) {
-        live = null
-        return staticKiloModels()
-      }
-      live = models
-      learnWireIds(rows, wireIds)
-      return models
-    },
+    accept: (rows: any[]) => buildAcceptHandler(rows, state),
     /**
      * The refresh delivered no roster: aborted, timed out, or refused. Keep the
      * last live roster and every wire id already learned.
      */
-    degrade: () => live ?? staticKiloModels(),
-  }
+    degrade: () => buildDegradeHandler(state.live),
+  };
 }

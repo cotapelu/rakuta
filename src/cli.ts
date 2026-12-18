@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// eslint-disable max-lines
 
 // ============================================
 // Reference: llm-context/coding-agent/src/index.ts

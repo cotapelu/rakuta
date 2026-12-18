@@ -1,6 +1,4 @@
 import { readFileSync, existsSync } from "fs";
-import { join } from "path";
-import { fileURLToPath } from "url";
 import { type ExtensionAPI, VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
@@ -10,35 +8,35 @@ const CONNECTION_TIMEOUT_MS = 5000;
 /** Where the version check asks for the latest published package. */
 const NPM_LATEST_URL = process.env.PI_NPM_REGISTRY_URL ?? 'https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest';
 
-// Convert import.meta.url to __dirname for ES modules compatibility
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = __filename.substring(0, __filename.lastIndexOf('/'));
+const possiblePaths = ["./package.json", "../package.json", "../../package.json"];
+
+function findPackageJsonPath(): string | undefined {
+  for (const path of possiblePaths) {
+    if (existsSync(path)) return path;
+  }
+  return undefined;
+}
+
+function readPackageInfo(path: string): { name?: string; version?: string } {
+  try {
+    const content = readFileSync(path, "utf-8");
+    const pkg = JSON.parse(content);
+    return { name: pkg.name, version: pkg.version };
+  } catch {
+    return {};
+  }
+}
 
 // Default values (fallback)
 let PICLAW_APP_NAME = "piclaw";
 let PICLAW_VERSION = "0.0.1";
 
 // Try to read piclaw package.json from various locations
-const possiblePaths = [
-    join(process.cwd(), "package.json"),
-    join(process.cwd(), "..", "package.json"),
-    join(__dirname, "..", "..", "package.json"), // dist/extensions -> dist -> root
-    join(__dirname, "..", "..", "..", "package.json"), // src/extensions -> src -> root
-    join(__dirname, "..", "..", "..", "..", "package.json"),
-];
-
-for (const path of possiblePaths) {
-    try {
-        if (existsSync(path)) {
-            const content = readFileSync(path, "utf-8");
-            const pkg = JSON.parse(content);
-            if (pkg.name) PICLAW_APP_NAME = pkg.name;
-            if (pkg.version) PICLAW_VERSION = pkg.version;
-            break;
-        }
-    } catch {
-        // ignore
-    }
+const pkgPath = findPackageJsonPath();
+if (pkgPath) {
+  const { name, version } = readPackageInfo(pkgPath);
+  if (name) PICLAW_APP_NAME = name;
+  if (version) PICLAW_VERSION = version;
 }
 
 async function checkForUpdate(): Promise<string | undefined> {

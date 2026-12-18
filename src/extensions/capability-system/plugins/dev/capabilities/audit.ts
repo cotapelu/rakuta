@@ -15,22 +15,32 @@ export async function execute(params: { fix?: boolean } = {}, ctx: any): Promise
   const cwd = ctx.cwd || process.cwd();
 
   try {
-    const args = ["audit"];
-    if (params.fix) {
-      args.push("--", "fix");
-    }
-
-    const result = await ctx.exec("npm", args, { cwd });
-
-    return {
-      content: [{ type: "text" as const, text: result.stdout || result.stderr || "Audit complete" }],
-      details: { fix: params.fix, exitCode: result.code },
-      isError: result.code !== 0
-    };
+    const result = await runAudit(ctx, cwd, params.fix);
+    return buildAuditResult(result, params.fix);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return { content: [{ type: "text" as const, text: `❌ Error: ${msg}` }], isError: true, details: { error: msg } };
+    return buildAuditError(error);
   }
+}
+
+async function runAudit(ctx: any, cwd: string, fix?: boolean): Promise<any> {
+  const args = ["audit"];
+  if (fix) {
+    args.push("--", "fix");
+  }
+  return await ctx.exec("npm", args, { cwd });
+}
+
+function buildAuditResult(result: any, fix?: boolean): any {
+  return {
+    content: [{ type: "text" as const, text: result.stdout || result.stderr || "Audit complete" }],
+    details: { fix, exitCode: result.code },
+    isError: result.code !== 0
+  };
+}
+
+function buildAuditError(error: unknown): any {
+  const msg = error instanceof Error ? error.message : String(error);
+  return { content: [{ type: "text" as const, text: `❌ Error: ${msg}` }], isError: true, details: { error: msg } };
 }
 
 export default { execute, schema };

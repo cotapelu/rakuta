@@ -55,6 +55,36 @@ function matchSymbol(
   return { name, kind };
 }
 
+function isWalkLimitReached(results: SymbolMatch[], limit: number): boolean {
+  return results.length >= limit;
+}
+
+function buildMatchResult(
+  match: { name: string; kind: string },
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  cwd: string,
+): { file: string; name: string; kind: string; line: number; column: number } {
+  const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getFullStart());
+  return {
+    file: relative(cwd, sourceFile.fileName),
+    name: match.name,
+    kind: match.kind,
+    line: line + 1,
+    column: character + 1,
+  };
+}
+
+function processChildNodes(
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  cwd: string,
+  results: SymbolMatch[],
+  options: { query?: string; kind?: string; limit: number },
+): void {
+  ts.forEachChild(node, child => walk(child, sourceFile, cwd, results, options));
+}
+
 /** Walk AST recursively and collect matches */
 function walk(
   node: ts.Node,
@@ -63,20 +93,13 @@ function walk(
   results: SymbolMatch[],
   options: { query?: string; kind?: string; limit: number }
 ) {
-  if (results.length >= options.limit) return;
+  if (isWalkLimitReached(results, options.limit)) return;
 
   const match = matchSymbol(node, options);
   if (match) {
-    const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getFullStart());
-    results.push({
-      file: relative(cwd, sourceFile.fileName),
-      name: match.name,
-      kind: match.kind,
-      line: line + 1,
-      column: character + 1,
-    });
+    results.push(buildMatchResult(match, node, sourceFile, cwd));
   }
-  ts.forEachChild(node, child => walk(child, sourceFile, cwd, results, options));
+  processChildNodes(node, sourceFile, cwd, results, options);
 }
 
 /** Directories that hold no first-party source and dominate the walk. */

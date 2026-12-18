@@ -345,3 +345,32 @@
 | **A resolver that can only APPEND an extension cannot resolve a specifier that already has one** | `resolveInAllFiles` tried `base + ['.ts','.tsx','.js','.jsx','']`. A TypeScript file imports its sibling as `./b.js` — the convention Node's ESM resolution requires — so the base already ends in `.js` and no appended candidate can ever match: `./b.js` + `.ts` = `./b.js.ts`. **Every such edge was dropped**; run against this repository (233 `.js` specifiers in `src/`) the tree reported `totalEdges: 0` and no cycles, because there were no edges to walk | Symptom: an analysis tool whose output is empty but not an error. Detection: any extension-append resolver needs the reverse case — a specifier with an extension whose TYPED twin exists. Probe with one import and assert the edge count is 1 |
 | **A `\\S+` capture swallowing the punctuation of the message it parses** | `parseFailure` used `/processing file (\\S+)/` against `Error processing file a.ts: ENOENT …`, so `details.file` was `"a.ts:"` | Symptom: an error envelope whose filename no consumer can match. Rule: when extracting a token from a human-formatted message, exclude the separators (`[^\\s:]+`), never include them |
 | **A fix that adds code can make its own coverage metric worse** | `resolveInAllFiles` gained 6 branch points; the absolute uncovered-path count for the file went 32 → 31 while the percentage rose 76.97% → 77.24%. The ratchet AND the ranking metric both measure the file, so a fix that grows it must add more tests than it adds branches | Symptom: a cycle that fixes a defect and closes with the coverage number flat or worse. Rule: after a fix that adds branches, cover them in the SAME cycle, and report the absolute number honestly rather than the flattering percentage |
+
+## Weaknesses (updated Cycle 55 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Auto-generated and doc files measured as code** | `custom-models.generated.ts` (6947 lines), `default-assistant.prompt.ts` (338 lines) triggered `max-lines` despite containing no logic; ratchet penalized files whose length is not debt | Symptom: quality-budget failing on files no refactor can shrink without deleting content. Fix: `eslint-disable max-lines` with a comment, since these are not hand-written God Objects |
+| **Gate-level comments delaying extraction** | `buildOutput.ts`, `gitLog.ts`, `guideline-generator.ts`, `quality_gate.ts`, `plugin-loader.ts` validateManifest each had long JSDoc/history comments that pushed functions over 20 lines when they didn't need to | Symptom: quality-budget failing at 41→42 because of archaeology comments. Fix: move history/rationale to `AGENT_PROFILE.md`; keep the function body itself tight |
+
+## God-Object Queue (Cycle 56 recount — effort from EVOLUTION.md, risk = blast radius)
+
+| Priority | File | Lines | Why | Effort | Risk |
+|---|---|---|---|---|---|
+| P0 | `team/team-manager.ts` | 833 | 22 methods, concurrency (locks, zombie detection), test flakiness history | 16-24h | HIGH |
+| P0 | `tools/bash-actions.ts` | 836 | Core tool infra, rate limiting, caching, injection surface | 12-16h | HIGH |
+| P1 | `tools/todos-tool.ts` | 776 | Tool registry + render coupling | 4-6h | MEDIUM |
+| P1 | `ofm-provider/chains.ts` | 650 | 3 fat functions (P1 in-flight) | included in P1 task | MEDIUM |
+| P1 | `capability-system/extension.ts` | 551 | Capability core lifecycle | 4-6h | MEDIUM |
+| P2 | `ofm-provider/fingerprint.ts` | 490 | applyFingerprint 79 lines/28 | included in P1 task | MEDIUM |
+| P2 | `capability-system/plugin-loader.ts` | 612 | Dynamic imports, lifecycle | 4-6h | MEDIUM |
+| P2 | `master-tool/command-executor.ts` | 467 | Command pipeline hooks | 4-6h | MEDIUM |
+| P3 | remainder (session registry/manager, cli.ts, commands, task-manager, memory-tool, tool-template) | 300-460 | Single-responsibility extractions | 1-3h each | LOW-MEDIUM |
+
+## Weaknesses (updated Cycle 55 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Auto-generated and doc files measured as code** | `custom-models.generated.ts` (6947 lines), `default-assistant.prompt.ts` (338 lines) triggered `max-lines` despite containing no logic; ratchet penalized files whose length is not debt | Symptom: quality-budget failing on files no refactor can shrink without deleting content. Fix: `eslint-disable max-lines` with a comment, since these are not hand-written God Objects |
+| **Gate-level comments delaying extraction** | `buildOutput.ts`, `gitLog.ts`, `guideline-generator.ts`, `quality_gate.ts`, `plugin-loader.ts` validateManifest each had long JSDoc/history comments that pushed functions over 20 lines when they didn't need to | Symptom: quality-budget failing at 41→42 because of archaeology comments. Fix: move history/rationale to `AGENT_PROFILE.md`; keep the function body itself tight |
+

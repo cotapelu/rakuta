@@ -172,22 +172,39 @@ export async function execute(
   ctx?: any
 ): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
   const state = (ctx)?.commandState as CounterState | undefined;
-  if (!state) {
-    return { code: 1, stdout: "", stderr: "State not initialized. This command requires stateful support.", data: { error: "state_missing" } };
-  }
-  if (signal?.aborted) {
-    return { code: 1, stdout: "", stderr: "Cancelled", data: { error: "cancelled" } };
-  }
+  if (!state) return buildStateMissingResult();
+  if (signal?.aborted) return buildCancelledResult();
+
   try {
-    switch (args.action) {
-      case "inc": return await handleInc(state, args);
-      case "get": return await handleGet(state, args);
-      case "reset": return await handleReset(state);
-      default: return { code: 1, stdout: "", stderr: `Unknown action: ${args.action}`, data: { error: "unknown_action" } };
-    }
+    return await dispatchAction(state, args);
   } catch (error: any) {
-    return { code: 1, stdout: "", stderr: `Error: ${error.message}`, data: { error: error.message } };
+    return buildErrorResult(error.message);
   }
+}
+
+function buildStateMissingResult(): { code: number; stdout: string; stderr: string; data: { error: string } } {
+  return { code: 1, stdout: "", stderr: "State not initialized. This command requires stateful support.", data: { error: "state_missing" } };
+}
+
+function buildCancelledResult(): { code: number; stdout: string; stderr: string; data: { error: string } } {
+  return { code: 1, stdout: "", stderr: "Cancelled", data: { error: "cancelled" } };
+}
+
+function buildErrorResult(message: string): { code: number; stdout: string; stderr: string; data: { error: string } } {
+  return { code: 1, stdout: "", stderr: `Error: ${message}`, data: { error: message } };
+}
+
+async function dispatchAction(state: CounterState, args: { action: string; delta?: number }): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
+  switch (args.action) {
+    case "inc": return await handleInc(state, args);
+    case "get": return await handleGet(state, args);
+    case "reset": return await handleReset(state);
+    default: return buildUnknownActionResult(args.action);
+  }
+}
+
+function buildUnknownActionResult(action: string): { code: number; stdout: string; stderr: string; data: { error: string } } {
+  return { code: 1, stdout: "", stderr: `Unknown action: ${action}`, data: { error: "unknown_action" } };
 }
 
 // ============================================================================

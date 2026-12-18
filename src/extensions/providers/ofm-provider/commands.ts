@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * The `/ofm` slash command.
  *

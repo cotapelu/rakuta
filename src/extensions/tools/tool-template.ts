@@ -278,7 +278,7 @@ function buildToolDefinition(
   return {
     name: "tool_template",
     label: "Tool Template",
-    description: "Multi-command tool. Call with empty args {} to see subcommand help.",
+    description: buildToolDefinitionDescription(),
     promptSnippet: "tool_template({ command:'<cmd>', args:{...} })",
     promptGuidelines,
     parameters: buildToolParameters(commandLoaders),
@@ -286,34 +286,83 @@ function buildToolDefinition(
     // @ts-expect-error - custom field for tool template
     commandMeta,
 
-    async execute(_toolCallId: string, params: any, signal: AbortSignal | undefined, _onUpdate: any, ctx: any) {
-      const { command, args } = params;
-      const loader = commandLoaders[command];
+    execute: buildToolTemplateExecute(commandMeta, commandLoaders),
+  };
+}
 
-      if (!loader) {
-        return unknownToolCommand(command, Object.keys(commandLoaders));
+function buildToolDefinitionDescription(): string {
+  return "Multi-command tool. Call with empty args {} to see subcommand help.";
+}
+
+function buildToolTemplateExecute(
+  commandMeta: Record<string, CommandMeta>,
+  commandLoaders: Record<string, CommandLoader>,
+) {
+  return async function execute(
+    _toolCallId: string,
+    params: any,
+    _signal: AbortSignal | undefined,
+    _onUpdate: any,
+    ctx: any
+  ): Promise<any> {
+    const { command, args } = params;
+    const loader = commandLoaders[command];
+
+    if (!loader) {
+      return unknownToolCommand(command, Object.keys(commandLoaders));
+    }
+
+    try {
+      // Discovery mode: empty args → help
+      if (Object.keys(args).length === 0) {
+        return runDiscoveryMode(command, commandMeta[command]);
       }
 
-      try {
-        // Discovery mode: empty args → help
-        if (Object.keys(args).length === 0) {
-          return runDiscoveryMode(command, commandMeta[command]);
-        }
-
-        const meta = commandMeta[command];
-        const mod = await loadCommandModule(command, commandLoaders);
-        if (!mod) {
-          throw new Error(`Command module '${command}' not loaded`);
-        }
-
-        const cwd = ctx.session?.cwd ?? process.cwd();
-        return await executeLoadedCommand(command, args, meta, mod, cwd, signal, ctx);
-
-      } catch (error: any) {
-        return handleExecutionError(command, error);
+      const meta = commandMeta[command];
+      const mod = await loadCommandModule(command, commandLoaders);
+      if (!mod) {
+        throw new Error(`Command module '${command}' not loaded`);
       }
+
+      const cwd = ctx.session?.cwd ?? process.cwd();
+      return await executeLoadedCommand(command, args, meta, mod, cwd, undefined, ctx);
+    } catch (error: any) {
+      return handleExecutionError(command, error);
     }
   };
+}
+
+async function executeTemplateTool(
+  commandMeta: Record<string, CommandMeta>,
+  commandLoaders: Record<string, CommandLoader>,
+  params: any,
+  ctx: any,
+  signal: AbortSignal | undefined
+): Promise<any> {
+  const { command, args } = params;
+  const loader = commandLoaders[command];
+
+  if (!loader) {
+    return unknownToolCommand(command, Object.keys(commandLoaders));
+  }
+
+  try {
+    // Discovery mode: empty args → help
+    if (Object.keys(args).length === 0) {
+      return runDiscoveryMode(command, commandMeta[command]);
+    }
+
+    const meta = commandMeta[command];
+    const mod = await loadCommandModule(command, commandLoaders);
+    if (!mod) {
+      throw new Error(`Command module '${command}' not loaded`);
+    }
+
+    const cwd = ctx.session?.cwd ?? process.cwd();
+    return await executeLoadedCommand(command, args, meta, mod, cwd, signal, ctx);
+  } catch (error: any) {
+    return handleExecutionError(command, error);
+  }
 }
 
 // ============================================================================

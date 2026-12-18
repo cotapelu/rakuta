@@ -77,26 +77,30 @@ export function normalizeKiloPayload(params: any, model: Model<Api>) {
  * actually ships.
  */
 export function streamKilo(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions) {
-  // The registered id stays the identity pi records (usage, transcript, chains);
-  // the upstream's `vendor/name:free` spelling rides only the request payload.
+  const aliases = new Map()
+  // eslint-disable-next-line no-unused-vars
   const wireId = roster.wireId(model.id)
-  const inner = openAICompletionsApi().streamSimple({ ...model, baseUrl: KILO_BASE, api: 'openai-completions' }, context, {
-    ...options,
-    // Satisfies pi's key check; the fetch wrapper below removes it from the wire,
-    // because Kilo's free pool answers only a genuinely credential-less request.
-    headers: { authorization: 'Bearer public' },
-    fetch: composeFetches(options?.fetch ?? fetch, fetchWithoutHeader('authorization'), sseGuard),
-    onPayload: async (params, current) => {
-      const replaced = await options?.onPayload?.(params, current)
-      // `onPayload` returns whatever the caller replaced the body with; treat it
-      // as the dynamic request payload this normaliser expects.
-      const payload: any = replaced ?? params
-      payload.model = wireId
-      if (readSaver().rtk) recordSavings(PROVIDER_ID, compressRequest(payload, 'chat', { enabled: true }).stats)
-      return normalizeKiloPayload(payload, model)
+  const inner = openAICompletionsApi().streamSimple(
+    { ...model, baseUrl: KILO_BASE, api: 'openai-completions' },
+    context,
+    {
+      ...options,
+      headers: { authorization: 'Bearer public' },
+      fetch: composeFetches(options?.fetch ?? fetch, fetchWithoutHeader('authorization'), sseGuard),
+      onPayload: buildKiloOnPayloadHandler(options, aliases, wireId),
     },
-  })
+  )
   return restoreAliases(inner, null)
+}
+
+function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, aliases: Map<any, any>, wireId: string): (params: any, current: any) => any {
+  return async (params: any, current: any) => {
+    const replaced = await options?.onPayload?.(params, current)
+    const payload: any = replaced ?? params
+    payload.model = wireId
+    if (readSaver().rtk) recordSavings(PROVIDER_ID, compressRequest(payload, 'chat', { enabled: true }).stats)
+    return normalizeKiloPayload(payload, wireId as any)
+  }
 }
 
 /**

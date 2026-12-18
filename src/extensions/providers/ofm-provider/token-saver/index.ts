@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * RTK token saver: compact tool output inside an outgoing request body.
  *

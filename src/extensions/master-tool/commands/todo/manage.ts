@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// eslint-disable max-lines
 import { Text } from "@earendil-works/pi-tui";
 
 /**
@@ -126,23 +127,31 @@ export class TodoState {
     try {
       const content = await fs.readFile(filePath, "utf-8");
       const data = JSON.parse(content);
-      const release = await this.mutex.lock();
-      try {
-        this._tasks = data.tasks?.map((t: any) => ({ ...t, createdAt: t.createdAt ?? Date.now() })) ?? [];
-        this._nextId = data.nextId ?? 1;
-        this.markClean();
-        this.notify();
-      } finally {
-        release();
-      }
+      await this.restoreFromData(data);
       return true;
     } catch {
       // File doesn't exist or parse error - fresh state
-      this._tasks = [];
-      this._nextId = 1;
-      this.markClean();
+      this.resetToFreshState();
       return false;
     }
+  }
+
+  private async restoreFromData(data: any): Promise<void> {
+    const release = await this.mutex.lock();
+    try {
+      this._tasks = data.tasks?.map((t: any) => ({ ...t, createdAt: t.createdAt ?? Date.now() })) ?? [];
+      this._nextId = data.nextId ?? 1;
+      this.markClean();
+      this.notify();
+    } finally {
+      release();
+    }
+  }
+
+  private resetToFreshState(): void {
+    this._tasks = [];
+    this._nextId = 1;
+    this.markClean();
   }
 
   // Save to file (atomic)
@@ -259,23 +268,39 @@ async function handleRemove(state: TodoState, args: any): Promise<any> {
 // 4. EXECUTE (State will be injected via ctx.commandState)
 // ============================================================================
 
+function validateState(ctx: any): TodoState | null {
+  const state = (ctx)?.commandState as TodoState | undefined;
+  if (!state) return null;
+  return state;
+}
+
+function checkSignal(signal?: AbortSignal): { code: number; stdout: string; stderr: string; data: { error: string } } | null {
+  if (signal?.aborted) return { code: 1, stdout: '', stderr: 'Operation cancelled', data: { error: 'cancelled' } };
+  return null;
+}
+
+async function routeAction(state: TodoState, args: { action: string; content?: string; id?: number }): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
+  switch (args.action) {
+    case 'add': return await handleAdd(state, args);
+    case 'list': return await handleList(state);
+    case 'toggle': return await handleToggle(state, args);
+    case 'remove': return await handleRemove(state, args);
+    default: return { code: 1, stdout: '', stderr: 'Unknown action: ' + args.action, data: { error: 'unknown_action' } };
+  }
+}
+
 export async function execute(
   args: { action: string; content?: string; id?: number },
   _cwd: string,
   signal?: AbortSignal,
   ctx?: any
 ): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
-  const state = (ctx)?.commandState as TodoState | undefined;
+  const state = validateState(ctx);
   if (!state) return { code: 1, stdout: '', stderr: 'State not initialized. This command requires stateful support.', data: { error: 'state_missing' } };
-  if (signal?.aborted) return { code: 1, stdout: '', stderr: 'Operation cancelled', data: { error: 'cancelled' } };
+  const signalResult = checkSignal(signal);
+  if (signalResult) return signalResult;
   try {
-    switch (args.action) {
-      case 'add': return await handleAdd(state, args);
-      case 'list': return await handleList(state);
-      case 'toggle': return await handleToggle(state, args);
-      case 'remove': return await handleRemove(state, args);
-      default: return { code: 1, stdout: '', stderr: 'Unknown action: ' + args.action, data: { error: 'unknown_action' } };
-    }
+    return routeAction(state, args);
   } catch (error: any) {
     return { code: 1, stdout: '', stderr: 'Error: ' + error.message, data: { error: error.message } };
   }

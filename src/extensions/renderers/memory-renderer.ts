@@ -106,28 +106,36 @@ function renderSingleMemory(details: MemoryDetails, theme: any): string[] {
   ];
 }
 
-function buildMemoryLines(msg: any, details: MemoryDetails, theme: any): string[] {
-  const lines: string[] = [renderMemoryHeader(theme)];
+function addIfNotEmpty(lines: string[], line: string | undefined): void {
+  if (line) lines.push(line);
+}
 
-  const actionLine = renderMemoryAction(details);
-  if (actionLine) lines.push(`\n${actionLine}`);
+function addIfNotEmptyPrefixed(lines: string[], line: string | undefined, prefix: string = "\n"): void {
+  if (line) lines.push(`${prefix}${line}`);
+}
 
-  const totalLine = renderMemoryTotal(details);
-  if (totalLine) lines.push(totalLine);
-
-  const contentLine = renderContentText(msg);
-  if (contentLine) lines.push(`\n${contentLine}`);
-
-  const errorLine = renderMemoryError(details, theme);
-  if (errorLine) lines.push(`\n${errorLine}`);
-
+function renderSearchSection(lines: string[], details: MemoryDetails, theme: any): void {
   if (details.action === "search" && details.resultCount && details.resultCount > 0) {
     lines.push(...renderSearchMatches(details, theme));
   }
+}
 
+function renderGetSection(lines: string[], details: MemoryDetails, theme: any): void {
   if (details.action === "get" && details.target) {
     lines.push(...renderSingleMemory(details, theme));
   }
+}
+
+function buildMemoryLines(msg: any, details: MemoryDetails, theme: any): string[] {
+  const lines: string[] = [renderMemoryHeader(theme)];
+
+  addIfNotEmptyPrefixed(lines, renderMemoryAction(details) as string | undefined);
+  addIfNotEmpty(lines, renderMemoryTotal(details) as string | undefined);
+  addIfNotEmptyPrefixed(lines, renderContentText(msg) as string | undefined);
+  addIfNotEmptyPrefixed(lines, renderMemoryError(details, theme) as string | undefined);
+
+  renderSearchSection(lines, details, theme);
+  renderGetSection(lines, details, theme);
 
   return lines.filter(Boolean);
 }

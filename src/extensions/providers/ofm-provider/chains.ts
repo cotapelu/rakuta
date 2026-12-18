@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * Fallback chains ("combos" in the dsh plugin): one selectable model name that
  * is really an ordered list of physical models, where the first one that

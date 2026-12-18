@@ -86,30 +86,33 @@ function buildCleanupResult(
   keepCount: number,
 ): { content: { type: string; text: string }[]; details: any } {
   const isDryRun = operation === 'dry-run';
-  const verb = isDryRun ? 'would delete' : 'deleted';
-  const emoji = isDryRun ? '🧹' : '✅';
-  const action = isDryRun ? 'Cleanup dry-run' : 'Cleanup complete';
-
+  const { verb, emoji, action } = getCleanupLabels(isDryRun);
   return {
-    content: [
-      {
-        type: 'text',
-        text: `${emoji} ${action}: ${verb} ${filesAffected} session files (older than ${olderThanDays} days, keep most recent ${keepCount}).`,
-      },
-    ],
-    details: {
-      operation: 'cleanup',
-      dryRun: isDryRun,
-      filesConsidered,
-      // Both ternary arms of `filesAffected`/`deletedFiles` used to be the same
-      // expression (Cycle 43): two branches that could never differ, i.e. two
-      // uncovered branches and no decision to defend. The dry-run/complete
-      // distinction that IS observable lives in `verb`/`emoji` above and in the
-      // `filesToDelete`/`filesDeleted` key below.
-      filesAffected,
-      deletedFiles,
-      ...(isDryRun ? { filesToDelete: filesAffected } : { filesDeleted: filesAffected }),
-    },
+    content: [{ type: 'text', text: `${emoji} ${action}: ${verb} ${filesAffected} session files (older than ${olderThanDays} days, keep most recent ${keepCount}).` }],
+    details: buildCleanupDetails(isDryRun, filesConsidered, filesAffected, deletedFiles),
+  };
+}
+
+function getCleanupLabels(isDryRun: boolean): { verb: string; emoji: string; action: string } {
+  if (isDryRun) {
+    return { verb: 'would delete', emoji: '🧹', action: 'Cleanup dry-run' };
+  }
+  return { verb: 'deleted', emoji: '✅', action: 'Cleanup complete' };
+}
+
+function buildCleanupDetails(
+  isDryRun: boolean,
+  filesConsidered: number,
+  filesAffected: number,
+  deletedFiles: string[],
+): any {
+  return {
+    operation: 'cleanup',
+    dryRun: isDryRun,
+    filesConsidered,
+    filesAffected,
+    deletedFiles,
+    ...(isDryRun ? { filesToDelete: filesAffected } : { filesDeleted: filesAffected }),
   };
 }
 
@@ -121,32 +124,41 @@ export async function operationCleanup(
     dryRun?: boolean;
   }
 ) {
-  const runtime = mgr.getRuntime();
-  const services = (runtime as any).services;
-  const sessionManager = services?.sessionManager;
-  if (!sessionManager) {
-    throw new Error('Session manager not available');
-  }
-
-  const sessionDir = getSessionDir(sessionManager);
+  const { sessionDir, olderThanDays, keepCount } = await prepareCleanup(mgr, params);
   const files = await readSessionFiles(sessionDir);
   const fileStats = await getFileStats(files);
-
-  const olderThanDays = params.olderThanDays ?? DEFAULT_OLDER_THAN_DAYS;
-  const keepCount = params.keepCount ?? DEFAULT_KEEP_COUNT;
   const uniqueDelete = selectFilesToDelete(fileStats, olderThanDays, keepCount);
 
   if (params.dryRun) {
-    return buildCleanupResult(
-      'dry-run',
-      fileStats.length,
-      uniqueDelete.length,
-      uniqueDelete.map((f) => path.basename(f)),
-      olderThanDays,
-      keepCount,
-    );
+    return buildDryRunResult(fileStats, uniqueDelete, olderThanDays, keepCount);
   }
 
+  return await performCleanup(mgr, fileStats, uniqueDelete, olderThanDays, keepCount);
+}
+
+function buildDryRunResult(
+  fileStats: { file: string; mtime: Date; size: number }[],
+  uniqueDelete: string[],
+  olderThanDays: number,
+  keepCount: number,
+): any {
+  return buildCleanupResult(
+    'dry-run',
+    fileStats.length,
+    uniqueDelete.length,
+    uniqueDelete.map((f) => path.basename(f)),
+    olderThanDays,
+    keepCount,
+  );
+}
+
+async function performCleanup(
+  mgr: MultiSessionManager,
+  fileStats: { file: string; mtime: Date; size: number }[],
+  uniqueDelete: string[],
+  olderThanDays: number,
+  keepCount: number,
+): Promise<any> {
   await deleteFiles(uniqueDelete);
   recordCleanupStats(mgr, uniqueDelete.length);
 
@@ -158,4 +170,25 @@ export async function operationCleanup(
     olderThanDays,
     keepCount,
   );
+}
+
+async function prepareCleanup(
+  mgr: MultiSessionManager,
+  params: { olderThanDays?: number; keepCount?: number; dryRun?: boolean }
+): Promise<{ sessionDir: string; olderThanDays: number; keepCount: number }> {
+  const sessionManager = await resolveSessionManager(mgr);
+  const sessionDir = getSessionDir(sessionManager);
+  const olderThanDays = params.olderThanDays ?? DEFAULT_OLDER_THAN_DAYS;
+  const keepCount = params.keepCount ?? DEFAULT_KEEP_COUNT;
+  return { sessionDir, olderThanDays, keepCount };
+}
+
+async function resolveSessionManager(mgr: MultiSessionManager): Promise<any> {
+  const runtime = mgr.getRuntime();
+  const services = (runtime as any).services;
+  const sessionManager = services?.sessionManager;
+  if (!sessionManager) {
+    throw new Error('Session manager not available');
+  }
+  return sessionManager;
 }

@@ -5,6 +5,35 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
  *
  * Returns current time in specified timezone.
  */
+
+function formatTime(now: Date, timezone: string): string {
+  const options: Intl.DateTimeFormatOptions = {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  };
+  return now.toLocaleString('en-CA', options).replace(',', '');
+}
+
+function buildTimeResult(timezone: string, formatted: string, now: Date) {
+  return {
+    content: [{ type: 'text' as const, text: `Current time in ${timezone}: ${formatted}` }],
+    details: { timestamp: now.toISOString() },
+  };
+}
+
+function buildErrorResult(err: unknown) {
+  return {
+    content: [{ type: 'text' as const, text: `Error: ${err instanceof Error ? err.message : String(err)}` }],
+    isError: true,
+    details: {},
+  };
+}
+
 export const getTimeTool: ToolDefinition = {
   name: 'get_time',
   label: 'Get Time',
@@ -34,28 +63,10 @@ export const getTimeTool: ToolDefinition = {
     try {
       const now = new Date();
       const timezone = params.timezone || 'UTC';
-      const options: Intl.DateTimeFormatOptions = {
-        timeZone: timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      };
-      const formatted = now.toLocaleString('en-CA', options).replace(',', '');
-      return {
-        content: [{ type: 'text', text: `Current time in ${timezone}: ${formatted}` }],
-        details: { timestamp: now.toISOString() },
-      };
+      const formatted = formatTime(now, timezone);
+      return buildTimeResult(timezone, formatted, now);
     } catch (err) {
-      return {
-        content: [
-          { type: 'text', text: `Error: ${err instanceof Error ? err.message : String(err)}` },
-        ],
-        isError: true,
-        details: {},
-      };
+      return buildErrorResult(err);
     }
   },
 };

@@ -75,24 +75,12 @@ export class AgentMonitor {
   // Detect zombie agents and reclaim their tasks
   reclaimZombieAgents(): void {
     const now = Date.now();
-    const zombies: string[] = [];
-
-    for (const [role, lastSeen] of this.agentLastSeen.entries()) {
-      const status = this.agentStatuses.get(role);
-      if (status && status.status === 'working' && now - lastSeen > this.agentTimeoutMs) {
-        zombies.push(role);
-      }
-    }
+    const zombies = findZombieRoles(this.agentLastSeen, this.agentStatuses, now, this.agentTimeoutMs);
 
     if (zombies.length === 0) return;
 
     for (const role of zombies) {
-      // Reset agent status
-      this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
-      this.agentLastSeen.delete(role);
-
-      // Reclaim tasks from this zombie agent via TaskManager
-      this.taskManager.reclaimZombieTasks(role, now);
+      reclaimZombieAgent(this.taskManager, this.agentStatuses, this.agentLastSeen, role);
     }
   }
 
@@ -117,4 +105,31 @@ export class AgentMonitor {
   getRoles(): string[] {
     return Array.from(this.agentStatuses.keys());
   }
+}
+
+function findZombieRoles(
+  agentLastSeen: Map<string, number>,
+  agentStatuses: Map<string, { currentTaskIndex: number | null; status: string }>,
+  now: number,
+  agentTimeoutMs: number,
+): string[] {
+  const zombies: string[] = [];
+  for (const [role, lastSeen] of agentLastSeen.entries()) {
+    const status = agentStatuses.get(role);
+    if (status && status.status === 'working' && now - lastSeen > agentTimeoutMs) {
+      zombies.push(role);
+    }
+  }
+  return zombies;
+}
+
+function reclaimZombieAgent(
+  taskManager: { reclaimZombieTasks: (role: string, now: number) => void },
+  agentStatuses: Map<string, { currentTaskIndex: number | null; status: string }>,
+  agentLastSeen: Map<string, number>,
+  role: string,
+): void {
+  agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
+  agentLastSeen.delete(role);
+  taskManager.reclaimZombieTasks(role, Date.now());
 }

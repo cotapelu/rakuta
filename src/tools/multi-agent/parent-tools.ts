@@ -48,7 +48,7 @@ export async function spawnChild(params: SpawnChildParams): Promise<{ content: {
     tools: params.tools ?? [],
   });
   return {
-    content: [{ type: 'text', text: `Spawned child ${childId} (${params.type}): ${params.mission}` }],
+    content: [{ type: 'text' as const, text: `Spawned child ${childId} (${params.type}): ${params.mission}` }],
     details: { childId },
   };
 }
@@ -70,7 +70,7 @@ export async function sendMessage(params: SendMessageParams): Promise<{ content:
     throw new Error(`Child not found: ${params.childId}`);
   }
   messageBus.sendToChild(params.childId, params.message);
-  return { content: [{ type: 'text', text: `Message sent to child ${params.childId}` }] };
+  return { content: [{ type: 'text' as const, text: `Message sent to child ${params.childId}` }] };
 }
 
 /**
@@ -83,6 +83,20 @@ export async function sendMessage(params: SendMessageParams): Promise<{ content:
  * @returns Result message if received, or timeout null
  * @throws {Error} If child not found
  */
+function buildTimeoutMessage(childId: string): { content: { type: 'text'; text: string }[]; details: null } {
+  return {
+    content: [{ type: 'text' as const, text: `Timeout waiting for result from child ${childId}` }],
+    details: null,
+  };
+}
+
+function buildResultMessage(childId: string, message: ChildToParentMessage): { content: { type: 'text'; text: string }[]; details: ChildToParentMessage } {
+  return {
+    content: [{ type: 'text' as const, text: `Result received from child ${childId}` }],
+    details: message,
+  };
+}
+
 export async function awaitResult(params: AwaitResultParams): Promise<{ content: { type: 'text'; text: string }[]; details: ChildToParentMessage | null }> {
   const runtime = getRuntime();
   const child = runtime.getChild(params.childId);
@@ -97,16 +111,10 @@ export async function awaitResult(params: AwaitResultParams): Promise<{ content:
   );
 
   if (!message) {
-    return {
-      content: [{ type: 'text', text: `Timeout waiting for result from child ${params.childId}` }],
-      details: null,
-    };
+    return buildTimeoutMessage(params.childId);
   }
 
-  return {
-    content: [{ type: 'text', text: `Result received from child ${params.childId}` }],
-    details: message,
-  };
+  return buildResultMessage(params.childId, message);
 }
 
 /**
@@ -125,7 +133,7 @@ export async function listChildren(params: ListChildrenParams): Promise<{ conten
     : children.map((c) => `${c.id} (${c.type}) [${c.status}]: ${c.mission}`).join('\n');
 
   return {
-    content: [{ type: 'text', text }],
+    content: [{ type: 'text' as const, text }],
     details: children,
   };
 }
@@ -142,7 +150,7 @@ export async function listChildren(params: ListChildrenParams): Promise<{ conten
 export async function terminateChild(params: TerminateChildParams): Promise<{ content: { type: 'text'; text: string }[] }> {
   const runtime = getRuntime();
   await runtime.terminateChild(params.childId, params.force);
-  return { content: [{ type: 'text', text: `Child ${params.childId} terminated` }] };
+  return { content: [{ type: 'text' as const, text: `Child ${params.childId} terminated` }] };
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { compactSession } from './algorithm.js';
+import { compactSession, type CompactionResult } from './algorithm.js';
 
 /** The rejected-call result for a missing/empty messages array. */
 function missingMessagesResult(toolCallId: string): {
@@ -52,27 +52,39 @@ export const compactContextTool: ToolDefinition = {
       },
     },
   },
-  async execute(toolCallId: string, params: { messages?: { role: string; content: string }[]; maxTokens?: number; preserveRecent?: boolean; strategy?: 'sliding-window' | 'hierarchical' }, _signal?: AbortSignal, _onUpdate?: any, _ctx?: any) {
+  execute: async (toolCallId: string, params: { messages?: { role: string; content: string }[]; maxTokens?: number; preserveRecent?: boolean; strategy?: 'sliding-window' | 'hierarchical' }, _signal?: AbortSignal, _onUpdate?: any, _ctx?: any) => {
     try {
       const messages = params.messages;
       if (!messages || !Array.isArray(messages) || messages.length === 0) {
         return missingMessagesResult(toolCallId);
       }
-      const result = await compactSession(messages, {
-        maxTokens: params.maxTokens ?? DEFAULT_MAX_TOKENS,
-        preserveRecent: params.preserveRecent ?? true,
-        strategy: params.strategy ?? 'hierarchical',
-      });
-      return {
-        content: [{ type: 'text', text: buildCompactOutput(result, params.maxTokens ?? DEFAULT_MAX_TOKENS) }],
-        details: { toolCallId, status: 'success', ...result },
-      };
-    } catch (error: any) {
-      return {
-        content: [{ type: 'text', text: `Error: ${error.message}` }],
-        details: { toolCallId, status: 'error', error: error.message },
-        isError: true,
-      };
+      const result = await compactSession(messages, buildCompactionOptions(params));
+      return buildCompactionSuccessResult(toolCallId, result, params.maxTokens ?? DEFAULT_MAX_TOKENS);
+    } catch (error) {
+      return buildCompactionErrorResult(toolCallId, error);
     }
   },
 };
+
+function buildCompactionOptions(params: { maxTokens?: number; preserveRecent?: boolean; strategy?: 'sliding-window' | 'hierarchical' }): { maxTokens: number; preserveRecent: boolean; strategy: 'sliding-window' | 'hierarchical' } {
+  return {
+    maxTokens: params.maxTokens ?? DEFAULT_MAX_TOKENS,
+    preserveRecent: params.preserveRecent ?? true,
+    strategy: params.strategy ?? 'hierarchical',
+  };
+}
+
+function buildCompactionSuccessResult(toolCallId: string, result: CompactionResult, maxTokens: number) {
+  return {
+    content: [{ type: 'text' as const, text: buildCompactOutput(result, maxTokens) }],
+    details: { toolCallId, status: 'success', ...result },
+  };
+}
+
+function buildCompactionErrorResult(toolCallId: string, error: unknown) {
+  return {
+    content: [{ type: 'text' as const, text: `Error: ${error instanceof Error ? error.message : String(error)}` }],
+    details: { toolCallId, status: 'error', error: error instanceof Error ? error.message : String(error) },
+    isError: true,
+  };
+}

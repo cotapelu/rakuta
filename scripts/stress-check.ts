@@ -99,32 +99,59 @@ async function runPool(count: number, poolSize: number, worker: () => Promise<Cr
   return outcomes;
 }
 
+function computeStressStats(
+  outcomes: { status: number; id: string | null }[],
+  TOTAL: number,
+  agentDir: string,
+): { failures: number; duplicates: number; fileCount: number; ids: string[] } {
+  const failures = outcomes.filter((o) => o.status !== 0 || !o.id).length;
+  const ids = outcomes.map((o) => o.id).filter((id): id is string => id !== null);
+  const duplicates = ids.length - new Set(ids).size;
+  const fileCount = countSessionFiles(agentDir);
+  return { failures, duplicates, fileCount, ids };
+}
+
+function buildStressProblems(
+  stats: { failures: number; duplicates: number; fileCount: number; ids: string[] },
+  TOTAL: number,
+  elapsed: number,
+  BUDGET_MS: number,
+): string[] {
+  const problems: string[] = [];
+  if (stats.failures > 0) problems.push(`${stats.failures}/${TOTAL} creates failed (exit=${stats.failures > 0 ? '?' : '-'})`);
+  if (stats.duplicates > 0) problems.push(`${stats.duplicates} duplicate session ids`);
+  if (stats.fileCount !== TOTAL) problems.push(`registry holds ${stats.fileCount} files, expected ${TOTAL} (lost update)`);
+  if (elapsed > BUDGET_MS) problems.push(`budget overrun: ${elapsed}ms > ${BUDGET_MS}ms`);
+  return problems;
+}
+
+function reportStressResults(
+  started: number,
+  outcomes: { status: number; id: string | null }[],
+  TOTAL: number,
+  CONCURRENCY: number,
+  agentDir: string,
+  BUDGET_MS: number,
+): void {
+  const elapsed = Date.now() - started;
+  const stats = computeStressStats(outcomes, TOTAL, agentDir);
+  const problems = buildStressProblems(stats, TOTAL, elapsed, BUDGET_MS);
+
+  console.log(`  ${TOTAL} concurrent creates (pool ${CONCURRENCY}): ${elapsed}ms, ${stats.fileCount} files, ${stats.ids.length} ids`);
+  for (const p of problems) console.error(`❌ ${p}`);
+  if (problems.length > 0) {
+    console.error(`[ERROR] StressSuite - ${problems.length} invariant(s) violated.`);
+    process.exit(1);
+  }
+  console.log('✓ Load stress test passed');
+}
+
 async function main(): Promise<void> {
   const started = Date.now();
   const agentDir = mkdtempSync(join(tmpdir(), 'rakuta-stress-'));
   try {
     const outcomes = await runPool(TOTAL, CONCURRENCY, () => createSession(agentDir));
-    const elapsed = Date.now() - started;
-
-    const failures = outcomes.filter((o) => o.status !== 0 || !o.id);
-    const ids = outcomes.map((o) => o.id).filter((id): id is string => id !== null);
-    const duplicates = ids.length - new Set(ids).size;
-
-    const fileCount = countSessionFiles(agentDir);
-
-    const problems: string[] = [];
-    if (failures.length > 0) problems.push(`${failures.length}/${TOTAL} creates failed (exit=${failures[0]?.status})`);
-    if (duplicates > 0) problems.push(`${duplicates} duplicate session ids`);
-    if (fileCount !== TOTAL) problems.push(`registry holds ${fileCount} files, expected ${TOTAL} (lost update)`);
-    if (elapsed > BUDGET_MS) problems.push(`budget overrun: ${elapsed}ms > ${BUDGET_MS}ms`);
-
-    console.log(`  ${TOTAL} concurrent creates (pool ${CONCURRENCY}): ${elapsed}ms, ${fileCount} files, ${ids.length} ids`);
-    for (const p of problems) console.error(`❌ ${p}`);
-    if (problems.length > 0) {
-      console.error(`[ERROR] StressSuite - ${problems.length} invariant(s) violated.`);
-      process.exit(1);
-    }
-    console.log('✓ Load stress test passed');
+    reportStressResults(started, outcomes, TOTAL, CONCURRENCY, agentDir, BUDGET_MS);
   } finally {
     rmSync(agentDir, { recursive: true, force: true });
   }

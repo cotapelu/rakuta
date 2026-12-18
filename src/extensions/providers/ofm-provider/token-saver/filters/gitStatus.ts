@@ -164,25 +164,28 @@ function formatOutput(state: GitStatusState): string {
   return out.replace(/\n+$/, '')
 }
 
-export function gitStatus(input: string): string {
+function isEmptyInput(input: string): boolean {
   const lines = input.split('\n')
-  if (lines.length === 0 || (lines.length === 1 && !lines[0].trim())) {
-    return 'Clean working tree'
-  }
+  return lines.length === 0 || (lines.length === 1 && !lines[0].trim())
+}
 
-  const state = initState()
-
+function parseLines(lines: string[], state: GitStatusState): void {
   for (const raw of lines) {
     if (!raw.trim()) continue
 
     if (parseBranchLine(raw, state)) continue
     if (parsePorcelainLine(raw, state)) continue
     if (parseLongFormLine(raw, state)) continue
+  }
+}
 
-    // "Untracked files:" section — gather bare paths after this marker
-    // Handled implicitly: plain paths without markers are skipped (safer).
+export function gitStatus(input: string): string {
+  if (isEmptyInput(input)) {
+    return 'Clean working tree'
   }
 
+  const state = initState()
+  parseLines(input.split('\n'), state)
   return formatOutput(state)
 }
 

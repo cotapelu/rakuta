@@ -77,8 +77,36 @@ async function waitAsyncMs(delay: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, delay));
 }
 
+/**
+ * Blocking wait for sync retry (delay between attempts).
+ *
+ * SYNC-ONLY: This is a bounded spin-wait. It must NEVER be called from an
+ * async context (inside an async function or atop a Promise chain) because it
+ * blocks the Node.js event loop for the entire delay duration. Use
+ * `waitAsyncMs` (async, timer-based) whenever the caller is async.
+ */
+function waitSyncMs(delay: number): void {
+  const start = Date.now();
+  while (Date.now() - start < delay) {
+    /* bounded spin-wait for sync retry delay */
+  }
+}
+
 function isRetryable(error: Error, options: RetryOptions): boolean {
   return isRetryableError(error, options.retryableErrors ?? DEFAULT_RETRYABLE_ERRORS);
+}
+
+/**
+ * Decides whether to retry based on attempt count and retryability.
+ */
+function shouldRetryOn(
+  attempt: number,
+  maxAttempts: number,
+  error: Error,
+  options: RetryOptions
+): boolean {
+  const isLast = attempt === maxAttempts - 1;
+  return !isLast && isRetryable(error, options);
 }
 
 /**
@@ -115,64 +143,48 @@ function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-async function retryWithBackoff<T>(
-  fn: () => Promise<T>,
-  options: RetryOptions = {}
-): Promise<T> {
-  const { maxAttempts = DEFAULT_MAX_ATTEMPTS } = options;
+interface RetryLoop<T> {
+  attempt: () => Promise<T>;
+  delay: (ms: number) => Promise<void>;
+  onError: (error: unknown) => Error;
+}
 
+async function runRetryLoop<T>(loop: RetryLoop<T>, maxAttempts: number): Promise<T> {
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      return await fn();
+      return await loop.attempt();
     } catch (error: unknown) {
-      lastError = toError(error);
+      lastError = loop.onError(error);
 
-      const next = attemptOutcome(attempt, maxAttempts, lastError, options);
+      const next = attemptOutcome(attempt, maxAttempts, lastError, { maxAttempts });
       if (next === null) throw lastError;
 
-      await waitAsyncMs(next.delayMs);
+      await loop.delay(next.delayMs);
     }
   }
 
   throw lastError ?? new Error('Retry exhausted without error');
 }
 
-/**
- * Blocking wait for sync retry (delay between attempts).
- *
- * SYNC-ONLY: This is a bounded spin-wait. It must NEVER be called from an
- * async context (inside an async function or atop a Promise chain) because it
- * blocks the Node.js event loop for the entire delay duration. Use
- * `waitAsyncMs` (async, timer-based) whenever the caller is async.
- */
-function waitSyncMs(delay: number): void {
-  const start = Date.now();
-  while (Date.now() - start < delay) {
-    /* bounded spin-wait for sync retry delay */
-  }
-}
-
-function shouldRetryOn(
-  attempt: number,
-  maxAttempts: number,
-  error: Error,
-  options: RetryOptions
-): boolean {
-  const isLast = attempt === maxAttempts - 1;
-  return !isLast && isRetryable(error, options);
-}
-
-/**
- * Retry a sync function with exponential backoff + jitter.
- */
-function retrySyncWithBackoff<T>(
-  fn: () => T,
+async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
   options: RetryOptions = {}
-): T {
+): Promise<T> {
   const { maxAttempts = DEFAULT_MAX_ATTEMPTS } = options;
 
+  return runRetryLoop(
+    {
+      attempt: fn,
+      delay: waitAsyncMs,
+      onError: toError,
+    },
+    maxAttempts
+  );
+}
+
+function runSyncRetryLoop<T>(fn: () => T, maxAttempts: number): T {
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -181,7 +193,7 @@ function retrySyncWithBackoff<T>(
     } catch (error: unknown) {
       lastError = toError(error);
 
-      const next = attemptOutcome(attempt, maxAttempts, lastError, options);
+      const next = attemptOutcome(attempt, maxAttempts, lastError, { maxAttempts });
       if (next === null) throw lastError;
 
       waitSyncMs(next.delayMs);
@@ -189,6 +201,14 @@ function retrySyncWithBackoff<T>(
   }
 
   throw lastError ?? new Error('Retry exhausted without error');
+}
+
+function retrySyncWithBackoff<T>(
+  fn: () => T,
+  options: RetryOptions = {}
+): T {
+  const { maxAttempts = DEFAULT_MAX_ATTEMPTS } = options;
+  return runSyncRetryLoop(fn, maxAttempts);
 }
 
 export { retryWithBackoff, retrySyncWithBackoff, isRetryableError, calculateBackoffDelay };

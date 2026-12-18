@@ -78,10 +78,18 @@ export async function execute(
     const cmdArgs = buildTestCmdArgs(args);
     const result = await runTestCommand(ctx, cwd, signal, cmdArgs);
     const stats = parseTestOutput(result.stdout);
-    return { code: result.code, stdout: result.stdout, stderr: result.stderr, data: stats };
+    return buildTestResult(result, stats);
   } catch (error: any) {
-    return { code: 1, stdout: "", stderr: `Test execution error: ${error.message}`, data: undefined };
+    return buildTestExecutionError(error.message);
   }
+}
+
+function buildTestResult(result: { code: number; stdout: string; stderr: string }, stats: TestResult): { code: number; stdout: string; stderr: string; data: TestResult } {
+  return { code: result.code, stdout: result.stdout, stderr: result.stderr, data: stats };
+}
+
+function buildTestExecutionError(message: string): { code: number; stdout: string; stderr: string; data: undefined } {
+  return { code: 1, stdout: "", stderr: `Test execution error: ${message}`, data: undefined };
 }
 
 /** Xây dựng danh sách arguments cho lệnh test. */
@@ -136,24 +144,39 @@ function buildTestResultLines(data: TestResult, theme: any): string[] {
   const lines: string[] = [];
   lines.push(theme.fg("accent", "🧪 Test Results").bold());
   lines.push("");
-  lines.push(`Passed: ${theme.fg("success", data.passed.toString())}`);
-  lines.push(`Failed: ${theme.fg(data.failed > 0 ? "error" : "text", data.failed.toString())}`);
-  lines.push(`Skipped: ${theme.fg("muted", data.skipped.toString())}`);
+  lines.push(...formatTestCounts(data, theme));
   if (data.duration > 0) {
     lines.push(`Duration: ${theme.fg("text", `${(data.duration / 1000).toFixed(2)}s`)}`);
   }
   if (data.coverage) {
-    lines.push("");
-    lines.push(theme.fg("accent", "Coverage:"));
+    lines.push("", theme.fg("accent", "Coverage:"));
     lines.push(`  Lines: ${data.coverage.lines}%`);
     lines.push(`  Functions: ${data.coverage.functions}%`);
   }
   const total = data.passed + data.failed + data.skipped;
   if (total > 0) {
-    const passRate = ((data.passed / total) * PERCENT_BASE).toFixed(1);
-    lines.push(`\nPass rate: ${passRate}%`);
+    lines.push("", ...formatSummaryLines(data, theme));
   }
   return lines;
+}
+
+function formatSummaryLines(data: TestResult, theme: any): string[] {
+  return [
+    theme.fg("accent", "Summary:"),
+    `  Pass rate: ${theme.fg("text", `${((data.passed / total(data)) * 100).toFixed(1)}%`)}`
+  ];
+}
+
+function total(data: TestResult): number {
+  return data.passed + data.failed + data.skipped;
+}
+
+function formatTestCounts(data: TestResult, theme: any): string[] {
+  return [
+    `Passed: ${theme.fg("success", data.passed.toString())}`,
+    `Failed: ${theme.fg(data.failed > 0 ? "error" : "text", data.failed.toString())}`,
+    `Skipped: ${theme.fg("muted", data.skipped.toString())}`
+  ];
 }
 
 // Optional custom renderer

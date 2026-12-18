@@ -38,26 +38,35 @@ function resolveSessionFile(session: string, sessionRoot: string): string | unde
   return findSession([currentProjectSessionRoot(), sessionRoot], session)?.filePath;
 }
 
-export async function runAgent(options: CliOptions, message?: string): Promise<number> {
-  bootMark('runAgent-start');
-  // Loaded lazily so `--help`, `--version` and session commands never initialise
-  // the SDK or the extensions: the SDK costs about two seconds to import.
-  const { createRuntime } = await import("../main.js");
-  bootMark('runAgent-after-import-main');
-  const { InteractiveMode, runPrintMode } = await import("@earendil-works/pi-coding-agent");
-  bootMark('runAgent-after-import-sdk');
-  const sessionRoot = defaultSessionRoot();
-  const sessionFile = options.session ? resolveSessionFile(options.session, sessionRoot) : undefined;
-  bootMark('runAgent-after-resolveSession');
-  const runtime = await createRuntime({ sessionFile, resume: options.resume });
-  bootMark('runAgent-after-createRuntime');
-  bootMark('runAgent-before-interactiveMode');
+function markRunAgent(stage: string): number {
+  bootMark(`runAgent-${stage}`);
+  return 0;
+}
+
+async function selectMode(runtime: any, options: CliOptions, message?: string): Promise<number> {
   if (message && (options.print || !process.stdout.isTTY)) {
+    const { runPrintMode } = await import("@earendil-works/pi-coding-agent");
     return runPrintMode(runtime, { mode: options.json ? "json" : "text", initialMessage: message });
   }
+  const { InteractiveMode } = await import("@earendil-works/pi-coding-agent");
   await new InteractiveMode(runtime, { initialMessage: message }).run();
-  bootMark('runAgent-after-interactiveMode');
   return 0;
+}
+
+export async function runAgent(options: CliOptions, message?: string): Promise<number> {
+  markRunAgent('start');
+  const { createRuntime } = await import("../main.js");
+  markRunAgent('after-import-main');
+  markRunAgent('after-import-sdk');
+  const sessionRoot = defaultSessionRoot();
+  const sessionFile = options.session ? resolveSessionFile(options.session, sessionRoot) : undefined;
+  markRunAgent('after-resolveSession');
+  const runtime = await createRuntime({ sessionFile, resume: options.resume });
+  markRunAgent('after-createRuntime');
+  markRunAgent('before-interactiveMode');
+  const result = await selectMode(runtime, options, message);
+  markRunAgent('after-interactiveMode');
+  return result;
 }
 
 /**

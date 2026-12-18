@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// eslint-disable max-lines
 /**
  * Top-Tier Renderer - Dùng chung cho mọi tool extension
  *
@@ -119,6 +120,17 @@ export function extractOutput(result: any): string {
     .trim();
 }
 
+function sanitizeOutputText(output: string): string {
+  return sanitizeForTerminal(output);
+}
+
+function styleOutputLines(clean: string, theme: any): string {
+  return clean
+    .split("\n")
+    .map((line: string) => theme.fg("toolOutput", line))
+    .join("\n");
+}
+
 /** Render output ra component, đã sanitize + theme.fg toolOutput. */
 export function renderOutput(
   component: TopTierRenderComponent,
@@ -128,14 +140,7 @@ export function renderOutput(
   state: TopTierState,
 ): void {
   if (!output) return;
-
-  // Lọc sạch ANSI rác trước khi tô màu (giống sanitizeForTerminal)
-  const clean = sanitizeForTerminal(output);
-  const styledOutput = clean
-    .split("\n")
-    .map((line: string) => theme.fg("toolOutput", line))
-    .join("\n");
-
+  const styledOutput = styleOutputLines(sanitizeOutputText(output), theme);
   if (options.expanded) {
     component.addChild(new Text(`\n${styledOutput}`, 0, 0));
   } else {
@@ -240,6 +245,14 @@ export function renderTiming(
 // 7. REBUILD COMPONENT (đỉnh cao: clear line + bg + pad + sanitize)
 // ========================================================================
 
+function resolveCapId(result: any): string {
+  return result?.details?.capabilityId ?? result?.toolName ?? "unknown";
+}
+
+function resolveCapName(result: any, capId: string): string {
+  return result?.details?.capabilityName ?? capId;
+}
+
 /** The status header row: clear-line + full-width background, always present. */
 function renderHeaderRow(
   component: TopTierRenderComponent,
@@ -247,8 +260,8 @@ function renderHeaderRow(
   options: TopTierOptions,
   theme: any,
 ): void {
-  const capId = result?.details?.capabilityId ?? result?.toolName ?? "unknown";
-  const capName = result?.details?.capabilityName ?? capId;
+  const capId = resolveCapId(result);
+  const capName = resolveCapName(result, capId);
   component.addChild(
     new Text(statusHeaderLine(`$ ${capName}`, theme, options.isPartial ?? false, options.isError ?? false), 0, 0),
   );

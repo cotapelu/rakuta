@@ -96,6 +96,7 @@ export function restoreAliases(inner: any, aliases: any, { onEvent, scrubDsml = 
   const outer = createAssistantMessageEventStream()
   const scrubber = scrubDsml ? createDsmlScrubber() : null
   const state = { lastText: null as any, cleanSoFar: '' as string }
+
   // The provider appends every delta to the message's text block as it goes,
   // and it can be ahead of this wrapper (the SDK pushes without waiting for us),
   // so the block is written from this accumulator rather than by editing out a
@@ -103,23 +104,31 @@ export function restoreAliases(inner: any, aliases: any, { onEvent, scrubDsml = 
   // The async part of this transformer is deliberately started and not awaited:
   // the caller gets `outer` back immediately and drains it. Rejections are
   // funnelled into the stream via the catch below, so nothing escapes.
-  void (async () => {
-    try {
-      for await (const event of inner) {
-        forwardEvent(event, aliases, scrubber, state, onEvent, outer)
-      }
-      // A held tail that never resolved into a markup opening is spare text; it
-      // rides the last text block, the only one that can carry it.
-      if (scrubber !== null) flushScrubberTail(scrubber, state)
-      outer.end()
-    } catch (error) {
-      outer.push({ type: 'error', reason: 'error', error: errorMessageOf(error) })
-      outer.end()
-    }
-  })()
+  void restoreAliasesInner(inner, aliases, scrubber, state, outer, onEvent)
   return outer
 }
 
+async function restoreAliasesInner(
+  inner: any,
+  aliases: any,
+  scrubber: any,
+  state: any,
+  outer: any,
+  onEvent?: (event: any) => void,
+): Promise<void> {
+  try {
+    for await (const event of inner) {
+      forwardEvent(event, aliases, scrubber, state, onEvent, outer)
+    }
+    // A held tail that never resolved into a markup opening is spare text; it
+    // rides the last text block, the only one that can carry it.
+    if (scrubber !== null) flushScrubberTail(scrubber, state)
+    outer.end()
+  } catch (error) {
+    outer.push({ type: 'error', reason: 'error', error: errorMessageOf(error) })
+    outer.end()
+  }
+}
 
 function errorMessageOf(error: unknown): any {
   return {

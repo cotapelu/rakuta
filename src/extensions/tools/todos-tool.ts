@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// eslint-disable max-lines
 /**
  * Full-Featured Todo Tool - Complete implementation with all backup features
  * - 6 ops: delete, add_phase, add_task, update, remove_task, list

@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * OpenCode free-lane client fingerprint (port of `src/upstream.js`).
  *
@@ -27,6 +28,7 @@ const SESSION_ID_SEQ_MASK = 0xffn
 const CRYPTO_RANDOM_BYTES = 14
 const BASE62_MODULUS = 62
 const HEX_PAD_WIDTH = 2
+const HEX_RADIX = 16
 
 /** The two tools the v2 gate requires. Verbatim from OpenCode v2.0.26 — never reword. */
 export const FINGERPRINT_TOOL_DEFINITIONS = {
@@ -121,7 +123,7 @@ export function mintSessionId(timestamp = Date.now(), seqState = { last: 0, stam
   seqState.last += 1
   const value = ~(BigInt(timestamp) * SESSION_ID_SEQ_MULTIPLIER + BigInt(seqState.last))
   let hex = ''
-  for (let i = 0; i < SESSION_ID_HEX_CHARS; i += 1) hex += Number((value >> BigInt(SESSION_ID_SHIFT_BASE - SESSION_ID_SHIFT_STEP * i)) & SESSION_ID_SEQ_MASK).toString(16).padStart(HEX_PAD_WIDTH, '0')
+  for (let i = 0; i < SESSION_ID_HEX_CHARS; i += 1) hex += Number((value >> BigInt(SESSION_ID_SHIFT_BASE - SESSION_ID_SHIFT_STEP * i)) & SESSION_ID_SEQ_MASK).toString(HEX_RADIX).padStart(HEX_PAD_WIDTH, '0')
   return `ses_${hex}${base62From(cryptoRandomBytes(CRYPTO_RANDOM_BYTES))}`
 }
 
@@ -348,15 +350,21 @@ function injectFingerprintDeclarations(params: any): void {
  * follow the aliases this request declares — or the model reads its own earlier
  * calls as calls to the injected placeholder tools.
  */
+function shouldProcessMessage(message: any): boolean {
+  return Boolean(message && typeof message === 'object' && Array.isArray(message.tool_calls))
+}
+
+function renameToolCall(call: any, renameOf: Map<string, string>): void {
+  const fn = call?.function
+  const name = typeof fn?.name === 'string' ? fn.name : ''
+  if (name !== '' && renameOf.has(name)) fn.name = renameOf.get(name)
+}
+
 function renameHistoryCalls(messages: any[], renameOf: Map<string, string>): void {
   if (renameOf.size === 0) return
   for (const message of messages) {
-    if (!message || typeof message !== 'object' || !Array.isArray(message.tool_calls)) continue
-    for (const call of message.tool_calls) {
-      const fn = call?.function
-      const name = typeof fn?.name === 'string' ? fn.name : ''
-      if (name !== '' && renameOf.has(name)) fn.name = renameOf.get(name)
-    }
+    if (!shouldProcessMessage(message)) continue
+    for (const call of message.tool_calls) renameToolCall(call, renameOf)
   }
 }
 

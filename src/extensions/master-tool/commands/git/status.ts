@@ -141,16 +141,9 @@ export async function execute(
   ctx?: any
 ): Promise<{ code: number; stdout: string; stderr: string; data?: GitStatusResult }> {
   try {
-    // Use ctx.exec for proper signal handling and cwd
     const result = await runGitStatus(cwd, signal, ctx);
-
-    if (result.code !== 0) {
-      return failedResult(result);
-    }
-
-    const lines = result.stdout.trim().split('\n').filter(Boolean);
-    return successResult(buildStatusData(lines));
-
+    if (result.code !== 0) return failedResult(result);
+    return successResult(buildStatusData(result.stdout.trim().split('\n').filter(Boolean)));
   } catch (error: any) {
     return errorResult(error.message);
   }
@@ -177,15 +170,21 @@ function renderFileSection(
 
 // Optional: Custom renderer
 export function renderResult(result: any, options: any, theme: any): any {
-  if (result.code !== 0) {
-    return new Text(theme.fg("error", `❌ ${result.stderr}`));
-  }
-
+  if (result.code !== 0) return renderResultError(result, theme);
   const data = result.data as GitStatusResult | undefined;
-  if (!data) {
-    return new Text(theme.fg("text", result.stdout));
-  }
+  if (!data) return renderResultNoData(result, theme);
+  return new Text(buildResultLines(theme, data).join("\n"));
+}
 
+function renderResultError(result: any, theme: any): any {
+  return new Text(theme.fg("error", `❌ ${result.stderr}`));
+}
+
+function renderResultNoData(result: any, theme: any): any {
+  return new Text(theme.fg("text", result.stdout));
+}
+
+function buildResultLines(theme: any, data: GitStatusResult): string[] {
   const lines: string[] = [];
   lines.push(theme.fg("accent", `📊 Git Status: ${data.branch}`));
   lines.push("");
@@ -198,7 +197,7 @@ export function renderResult(result: any, options: any, theme: any): any {
     lines.push(theme.fg("success", "✓ Working tree clean"));
   }
 
-  return new Text(lines.join("\n"));
+  return lines;
 }
 
 export default { metadata, schema, execute, renderResult };

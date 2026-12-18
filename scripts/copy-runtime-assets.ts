@@ -77,7 +77,11 @@ async function collectFiles(root: string): Promise<string[]> {
   return files;
 }
 
-/** Split a tree into the files that ship and the files that stay behind. */
+function shouldSkipCopyFile(file: string): Promise<boolean> {
+  return (isSkippable(file) || !isRuntimeAsset(file)) ||
+    (extname(file).toLowerCase() === ".js" && hasTypeScriptSibling(file));
+}
+
 export async function collectRuntimeAssets(
   roots: string[] = SOURCE_ROOTS
 ): Promise<{ copy: string[]; skipped: string[] }> {
@@ -86,15 +90,11 @@ export async function collectRuntimeAssets(
   for (const root of roots) {
     if (!(await pathExists(root))) continue;
     for (const file of await collectFiles(root)) {
-      if (isSkippable(file) || !isRuntimeAsset(file)) {
+      if (await shouldSkipCopyFile(file)) {
         skipped.push(file);
-        continue;
+      } else {
+        copy.push(file);
       }
-      if (extname(file).toLowerCase() === ".js" && (await hasTypeScriptSibling(file))) {
-        skipped.push(file);
-        continue;
-      }
-      copy.push(file);
     }
   }
   return { copy, skipped };

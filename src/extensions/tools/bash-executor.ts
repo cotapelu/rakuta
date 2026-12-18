@@ -107,11 +107,7 @@ export class BashActionExecutor {
     const cacheKey = this.makeCacheKey(actionName, args);
 
     try {
-      const cached = await this.checkCache(cacheKey, startTime, actionName);
-      if (cached) return cached;
-
-      const result = await this.runAction(action, actionName, args, signal, onUpdate);
-      return this.handleResult(action, cacheKey, startTime, result);
+      return await executeOrchestrationAction(this, action, actionName, args, signal, onUpdate, cacheKey, startTime);
     } catch (error: any) {
       this.updateMetrics(actionName, Date.now() - startTime, true, error.message);
       throw error;
@@ -308,4 +304,21 @@ export class BashActionExecutor {
     }
     return buildGeneralHelp(this.listActions(), this.metrics);
   }
+}
+
+async function executeOrchestrationAction(
+  self: any,
+  action: any,
+  actionName: string,
+  args: any,
+  signal?: AbortSignal,
+  onUpdate?: AgentToolUpdateCallback<any>,
+  cacheKey?: string,
+  startTime?: number
+): Promise<BashResult> {
+  const cached = await self.checkCache(cacheKey ?? '', startTime ?? 0, actionName);
+  if (cached) return cached;
+
+  const result = await self.runAction(action, actionName, args, signal, onUpdate);
+  return self.handleResult(action, cacheKey ?? '', startTime ?? 0, result);
 }

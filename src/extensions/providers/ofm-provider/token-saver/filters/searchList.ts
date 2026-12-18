@@ -52,23 +52,30 @@ function renderRemainingDirs(total: number, shown: number): string {
   return total > shown ? `+${total - shown} more dirs\n` : ''
 }
 
+function parseHeaderAndPaths(lines: string[]): { header: string; paths: string[] } {
+  const header = lines[0] || ''
+  const paths = extractPaths(lines.slice(1))
+  return { header, paths }
+}
+
 export function searchList(input: string): string {
   const lines = input.split('\n')
   if (lines.length === 0) return input
 
-  const header = lines[0] || ''
-  const paths = extractPaths(lines.slice(1))
-  // A header with no list is not this shape; rewriting it would only mangle it.
+  const { header, paths } = parseHeaderAndPaths(lines)
   if (paths.length === 0) return input
 
+  return buildSearchResult(lines, header, paths)
+}
+
+function buildSearchResult(lines: string[], header: string, paths: string[]): string {
   const byDir = groupByDir(paths)
   const dirs = Array.from(byDir.keys()).sort()
   let out = `${header}\n${paths.length} files in ${dirs.length} dirs:\n\n`
 
   const shownDirs = dirs.slice(0, SEARCH_LIST_TOTAL_DIR_MAX)
   for (const dir of shownDirs) {
-    const names = byDir.get(dir)!
-    out += renderDirEntry(dir, names)
+    out += renderDirEntry(dir, byDir.get(dir)!)
   }
   out += renderRemainingDirs(dirs.length, shownDirs.length)
 

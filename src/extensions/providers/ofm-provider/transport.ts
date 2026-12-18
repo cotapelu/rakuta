@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * The dependency-free half of the lane transport: body-shape sniffing and
  * folding, the idle watchdog, the DSML scrubber, and the error copy.
@@ -64,15 +65,31 @@ export function sniffBody(text: unknown) {
   return 'unknown'
 }
 
+function resolveFunctionName(call: any): string {
+  return call?.function?.name ?? call?.name ?? ''
+}
+
+function resolveArguments(call: any): any {
+  return call?.function?.arguments ?? call?.arguments ?? {}
+}
+
+function argsToString(args: any): string {
+  return typeof args === 'string' ? args : JSON.stringify(args)
+}
+
+function buildFunctionObject(call: any, name: string): any {
+  const args = resolveArguments(call)
+  return { name, arguments: argsToString(args) }
+}
+
 /** One tool call of a completed message, in the SDK's streaming shape. */
 function toolCallToSdk(call: any, position: number) {
-  const fn = call?.function ?? {}
-  const args = fn?.arguments ?? call?.arguments ?? {}
+  const name = resolveFunctionName(call)
   return {
     index: position,
     id: call?.id,
     type: 'function',
-    function: { name: fn?.name ?? call?.name ?? '', arguments: typeof args === 'string' ? args : JSON.stringify(args) },
+    function: buildFunctionObject(call, name),
   }
 }
 

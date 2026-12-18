@@ -53,19 +53,11 @@ export class CommandValidator {
     const entry = this.getOrInitRateLimitEntry(commandName, now);
 
     if (entry.count >= this.rateLimitPerMinute) {
-      return {
-        allowed: false,
-        remaining: 0,
-        resetIn: Math.ceil((entry.resetTime - now) / 1000)
-      };
+      return buildRateLimitExceeded(entry, now);
     }
 
     entry.count++;
-    return {
-      allowed: true,
-      remaining: this.rateLimitPerMinute - entry.count,
-      resetIn: Math.ceil((entry.resetTime - now) / 1000)
-    };
+    return buildRateLimitAllowed(this.rateLimitPerMinute, entry, now);
   }
 
   /** Lấy hoặc khởi tạo rate limit entry cho command. */
@@ -179,14 +171,7 @@ export class CommandValidator {
       errors.push("Potential command injection pattern detected");
     }
 
-    try {
-      const jsonStr = JSON.stringify(args);
-      if (jsonStr.length > MAX_ARGS_SIZE_BYTES) {
-        errors.push("Arguments too large (max 100KB)");
-      }
-    } catch {
-      errors.push("Cannot serialize arguments");
-    }
+    validateArgsSize(args, errors);
 
     return { valid: errors.length === 0, errors };
   }
@@ -196,6 +181,17 @@ export class CommandValidator {
    */
   clearRateLimits(): void {
     this.rateLimits.clear();
+  }
+}
+
+function validateArgsSize(args: any, errors: string[]): void {
+  try {
+    const jsonStr = JSON.stringify(args);
+    if (jsonStr.length > MAX_ARGS_SIZE_BYTES) {
+      errors.push("Arguments too large (max 100KB)");
+    }
+  } catch {
+    errors.push("Cannot serialize arguments");
   }
 }
 
@@ -211,4 +207,20 @@ export function getValidator(options?: { rateLimitPerMinute?: number }): Command
 
 export function resetValidator(): void {
   globalValidator = null;
+}
+
+function buildRateLimitExceeded(entry: { resetTime: number }, now: number): { allowed: boolean; remaining: number; resetIn: number } {
+  return {
+    allowed: false,
+    remaining: 0,
+    resetIn: Math.ceil((entry.resetTime - now) / 1000)
+  };
+}
+
+function buildRateLimitAllowed(rateLimitPerMinute: number, entry: { count: number; resetTime: number }, now: number): { allowed: boolean; remaining: number; resetIn: number } {
+  return {
+    allowed: true,
+    remaining: rateLimitPerMinute - entry.count,
+    resetIn: Math.ceil((entry.resetTime - now) / 1000)
+  };
 }

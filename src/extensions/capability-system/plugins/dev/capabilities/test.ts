@@ -16,25 +16,35 @@ export async function execute(params: { files?: string[]; watch?: boolean } = {}
   const cwd = ctx.cwd || process.cwd();
 
   try {
-    const args = ["test"];
-    if (params.files?.length) {
-      args.push("--", ...params.files);
-    }
-    if (params.watch) {
-      args.push("--", "--watch");
-    }
-
-    const result = await ctx.exec("npm", args, { cwd });
-
-    return {
-      content: [{ type: "text" as const, text: result.stdout || (result.stderr || "No output") }],
-      details: { files: params.files, watch: params.watch, exitCode: result.code },
-      isError: result.code !== 0
-    };
+    const result = await runTest(ctx, cwd, params);
+    return buildTestResult(result, params);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return { content: [{ type: "text" as const, text: `❌ Error: ${msg}` }], isError: true, details: { error: msg } };
+    return buildTestError(error);
   }
+}
+
+async function runTest(ctx: any, cwd: string, params: { files?: string[]; watch?: boolean }): Promise<any> {
+  const args = ["test"];
+  if (params.files?.length) {
+    args.push("--", ...params.files);
+  }
+  if (params.watch) {
+    args.push("--", "--watch");
+  }
+  return await ctx.exec("npm", args, { cwd });
+}
+
+function buildTestResult(result: any, params: { files?: string[]; watch?: boolean }): any {
+  return {
+    content: [{ type: "text" as const, text: result.stdout || (result.stderr || "No output") }],
+    details: { files: params.files, watch: params.watch, exitCode: result.code },
+    isError: result.code !== 0
+  };
+}
+
+function buildTestError(error: unknown): any {
+  const msg = error instanceof Error ? error.message : String(error);
+  return { content: [{ type: "text" as const, text: `❌ Error: ${msg}` }], isError: true, details: { error: msg } };
 }
 
 export default { execute, schema };

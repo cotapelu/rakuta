@@ -19,33 +19,30 @@ const MAX_PROMPT_ARG_CHARS = 10000;
  * Main extension factory
  */
 export default function(pi: ExtensionAPI) {
-  // stderr, level-gated: `logger.log` is the stdout channel reserved for user-facing
-  // output, and a load notice there pollutes `--mode json`.
   logger.info('Extension loaded');
-
-  // Command: /goal - reads GOAL.md from project root.
-  // Single source of truth: goal-command.ts owns the read + error contract
-  // (ENOENT vs other read error vs non-Error), shared with prompt-hook-extension.ts.
   pi.registerCommand('goal', createGoalCommand(pi));
+  pi.registerCommand('prompt', createPromptCommand(pi));
+}
 
-  // Command: /prompt - execute built-in prompts with argument substitution
+function createPromptCommand(pi: ExtensionAPI) {
   const prompts = getAllBuiltinPrompts();
-
-  pi.registerCommand('prompt', {
+  return {
     description: 'Execute a built-in prompt with optional argument substitution. Usage: /prompt <prompt-name> [args...]',
-    getArgumentCompletions: (prefix: string) => {
-      return prompts
-        .filter(p => p.name.startsWith(prefix))
-        .map(p => ({
-          label: p.name,
-          value: p.name,
-          description: p.description,
-        }));
-    },
+    getArgumentCompletions: (prefix: string) => buildCompletionSuggestions(prompts, prefix),
     handler: async (_argsString: string, ctx: ExtensionContext) => {
       await handlePromptCommand(_argsString, ctx, prompts, pi);
     },
-  });
+  };
+}
+
+function buildCompletionSuggestions(prompts: any[], prefix: string): any[] {
+  return prompts
+    .filter(p => p.name.startsWith(prefix))
+    .map(p => ({
+      label: p.name,
+      value: p.name,
+      description: p.description,
+    }));
 }
 
 // ============================================================================
@@ -153,18 +150,28 @@ async function handlePromptCommand(
 ): Promise<void> {
   const args = parseCommandArgs(argsString);
   if (args.length === 0) {
-    const names = prompts.map(p => p.name).join(', ');
-    ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${names}`, 'info');
-    return;
+    return showPromptUsage(ctx, prompts);
   }
   const promptName = args[0];
   const promptArgs = args.slice(1);
   const prompt = getBuiltinPrompt(promptName);
   if (!prompt) {
-    const names = prompts.map(p => p.name).join(', ');
-    ctx.ui.notify(`Prompt "${promptName}" not found. Available: ${names}`, 'error');
-    return;
+    return showPromptNotFound(ctx, prompts, promptName);
   }
+  await executePromptCommand(prompt, promptArgs, pi, ctx);
+}
+
+function showPromptUsage(ctx: ExtensionContext, prompts: any[]): void {
+  const names = prompts.map(p => p.name).join(', ');
+  ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${names}`, 'info');
+}
+
+function showPromptNotFound(ctx: ExtensionContext, prompts: any[], promptName: string): void {
+  const names = prompts.map(p => p.name).join(', ');
+  ctx.ui.notify(`Prompt "${promptName}" not found. Available: ${names}`, 'error');
+}
+
+async function executePromptCommand(prompt: any, promptArgs: string[], pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
   try {
     const content = substitutePromptArgs(prompt.content, promptArgs);
     pi.sendUserMessage(content);

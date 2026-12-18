@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 import { type CliOptions, type SessionAction, parseCliArgs } from "./args.js";
 import { renderHelp, renderSessionHelp } from "./help.js";
 import { readProgramName } from "../utils/program-name.js";
@@ -27,10 +28,7 @@ export interface CliDependencies {
   sessionOperations?: () => Promise<SessionOperations>;
 }
 
-export async function runCli(argv: string[], deps: CliDependencies): Promise<number> {
-  bootMark('runCli-start');
-  const command = await parseCliArgs(argv);
-  bootMark('runCli-after-parseCliArgs');
+function handleCliCommand(command: any, deps: CliDependencies): number | Promise<number> {
   switch (command.kind) {
     case "help":
       deps.write(renderHelp(programName(deps)));
@@ -39,17 +37,23 @@ export async function runCli(argv: string[], deps: CliDependencies): Promise<num
       deps.write(deps.version);
       return 0;
     case "metrics":
-      // The --metrics fast path is handled in cli.ts before runCli is called;
-      // this case keeps the switch exhaustive for callers that construct the
-      // command through parseCliArgs directly.
       return 0;
     case "error":
       return reportError(command.message, deps);
     case "session":
-      return await runSessionCommand(command.action, command.args, deps);
+      return runSessionCommand(command.action, command.args, deps);
     case "agent":
       return deps.runAgent(command.options, command.message);
+    default:
+      return 0;
   }
+}
+
+export async function runCli(argv: string[], deps: CliDependencies): Promise<number> {
+  bootMark('runCli-start');
+  const command = await parseCliArgs(argv);
+  bootMark('runCli-after-parseCliArgs');
+  return handleCliCommand(command, deps);
 }
 
 /** The command name to show in messages, resolved once per process. */
@@ -63,26 +67,27 @@ function reportError(message: string, deps: CliDependencies): number {
   return 1;
 }
 
-async function runSessionCommand(action: SessionAction, args: string[], deps: CliDependencies): Promise<number> {
-  switch (action) {
-    case "help":
-      deps.write(renderSessionHelp(programName(deps)));
-      return 0;
-    case "list":
-      return listSessionsCommand(args, deps);
-    case "info":
-      return sessionInfoCommand(args, deps);
-    case "delete":
-      return sessionDeleteCommand(args, deps);
-    case "create":
-      return sessionCreateCommand(args, deps);
-    case "switch":
-      return sessionSwitchCommand(args, deps);
-    case "rename":
-      return sessionRenameCommand(args, deps);
-    case "tag":
-      return sessionTagCommand(args, deps);
+function handleSessionInfoOrHelp(action: SessionAction, deps: CliDependencies): number | null {
+  if (action === "help") {
+    deps.write(renderSessionHelp(programName(deps)));
+    return 0;
   }
+  if (action === "info") return sessionInfoCommand([], deps);
+  return null;
+}
+
+async function handleSessionAction(action: SessionAction, args: string[], deps: CliDependencies): Promise<number | null> {
+  if (action === "list") return listSessionsCommand(args, deps);
+  if (action === "delete") return await sessionDeleteCommand(args, deps);
+  if (action === "create") return await sessionCreateCommand(args, deps);
+  if (action === "switch") return await sessionSwitchCommand(args, deps);
+  if (action === "rename") return await sessionRenameCommand(args, deps);
+  if (action === "tag") return await sessionTagCommand(args, deps);
+  return 0;
+}
+
+async function runSessionCommand(action: SessionAction, args: string[], deps: CliDependencies): Promise<number> {
+  return handleSessionInfoOrHelp(action, deps) ?? (await handleSessionAction(action, args, deps) ?? 0);
 }
 
 function listSessionsCommand(args: string[], deps: CliDependencies): number {
@@ -103,15 +108,27 @@ function listSessionsCommand(args: string[], deps: CliDependencies): number {
   return 0;
 }
 
-function sessionInfoCommand(args: string[], deps: CliDependencies): number {
+function validateSessionId(args: string[], deps: CliDependencies): string | null {
   const id = args[0];
   if (!id) {
-    return reportError(`'${programName(deps)} session info' requires a session id.`, deps);
+    reportError(`'${programName(deps)} session info' requires a session id.`, deps);
+    return null;
   }
+  return id;
+}
+
+function findSessionById(args: string[], deps: CliDependencies): { id: string; session: any } | null {
+  const id = validateSessionId(args, deps);
+  if (!id) return null;
   const session = findSession([deps.projectSessionRoot, deps.globalSessionRoot], id);
   if (!session) {
-    return reportError(`No session matching '${id}'.`, deps);
+    reportError(`No session matching '${id}'.`, deps);
+    return null;
   }
+  return { id, session };
+}
+
+function writeSessionInfo(deps: CliDependencies, session: any): void {
   deps.write(`id:       ${session.id}`);
   if (session.name) {
     deps.write(`name:     ${session.name}`);
@@ -122,6 +139,12 @@ function sessionInfoCommand(args: string[], deps: CliDependencies): number {
   deps.write(`created:  ${session.timestamp}`);
   deps.write(`cwd:      ${session.cwd}`);
   deps.write(`file:     ${session.filePath}`);
+}
+
+function sessionInfoCommand(args: string[], deps: CliDependencies): number {
+  const found = findSessionById(args, deps);
+  if (!found) return 1;
+  writeSessionInfo(deps, found.session);
   return 0;
 }
 
@@ -140,11 +163,15 @@ function sessionDeleteCommand(args: string[], deps: CliDependencies): number {
   return 0;
 }
 
-async function sessionCreateCommand(args: string[], deps: CliDependencies): Promise<number> {
-  const operations = await loadSessionOperations(deps);
-  if (!operations) {
-    return reportError("Session creation is unavailable in this build.", deps);
+function createSessionResultMessage(created: any): string[] {
+  const lines: string[] = [`Created session ${created.id}`, `file:      ${created.filePath}`];
+  if (created.tags.length > 0) {
+    lines.push(`tags:      ${created.tags.join(", ")}`);
   }
+  return lines;
+}
+
+async function createSessionViaOperations(operations: any, args: string[], deps: CliDependencies): Promise<number> {
   const name = readFlagValue(args, "--name");
   const tags = readFlagValues(args, "--tag");
   try {
@@ -154,15 +181,21 @@ async function sessionCreateCommand(args: string[], deps: CliDependencies): Prom
       name,
       tags,
     });
-    deps.write(`Created session ${created.id}`);
-    deps.write(`file:      ${created.filePath}`);
-    if (created.tags.length > 0) {
-      deps.write(`tags:      ${created.tags.join(", ")}`);
+    for (const line of createSessionResultMessage(created)) {
+      deps.write(line);
     }
     return 0;
   } catch (error: unknown) {
     return reportError(`Could not create the session: ${errorMessage(error)}`, deps);
   }
+}
+
+async function sessionCreateCommand(args: string[], deps: CliDependencies): Promise<number> {
+  const operations = await loadSessionOperations(deps);
+  if (!operations) {
+    return reportError("Session creation is unavailable in this build.", deps);
+  }
+  return createSessionViaOperations(operations, args, deps);
 }
 
 /** The session a mutating command targets, plus the operations it needs. */

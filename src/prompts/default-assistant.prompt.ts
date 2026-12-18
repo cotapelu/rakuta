@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 import type { PromptTemplate } from '@earendil-works/pi-coding-agent';
 
 /**

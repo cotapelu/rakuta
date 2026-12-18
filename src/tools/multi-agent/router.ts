@@ -3,6 +3,7 @@ import { multiAgentRuntime } from './runtime.js';
 import { setRuntime } from './parent-tools.js';
 import { getCurrentRuntime } from '../../runtime/context.js';
 import { executeOperation, parseOperationParams } from './operations.js';
+import type { ParentConfig } from './types.js';
 import {
 	MULTI_AGENT_TOOL_DESCRIPTION,
 	MULTI_AGENT_TOOL_PROMPT_SNIPPET,
@@ -19,27 +20,33 @@ function toResult<T>(value: { content: { type: string; text: string }[]; details
 	};
 }
 
+function buildParentConfig(runtime: any): ParentConfig | null {
+  const services = runtime.services;
+  const sessionManager = runtime.sessionManager;
+  if (!services && !sessionManager) return null;
+  return {
+    cwd: runtime.cwd,
+    agentDir: runtime.agentDir ?? process.cwd(),
+    model: 'anthropic/claude-sonnet-4-20250514',
+    thinkingLevel: 'medium',
+    tools: [],
+    services: services as ParentConfig['services'],
+    sessionManager: sessionManager as ParentConfig['sessionManager'],
+  };
+}
+
 /** Configure the parent runtime from the current session runtime (best effort). */
 function ensureParentConfig(): void {
-	const existing = (multiAgentRuntime as any).parentConfig;
-	if (existing?.services) return;
-	try {
-		const runtime = getCurrentRuntime();
-		const services = (runtime as any).services;
-		const sessionManager = (runtime as any).sessionManager;
-		if (!services && !sessionManager) return;
-		multiAgentRuntime.setParentConfig({
-			cwd: runtime.cwd,
-			agentDir: (runtime as any).agentDir ?? process.cwd(),
-			model: 'anthropic/claude-sonnet-4-20250514',
-			thinkingLevel: 'medium',
-			tools: [],
-			services,
-			sessionManager,
-		});
-	} catch {
-		// runtime chưa sẵn sàng; spawnChild sẽ ném lỗi rõ ràng
-	}
+  const existing = (multiAgentRuntime as any).parentConfig;
+  if (existing?.services) return;
+  try {
+    const runtime = getCurrentRuntime();
+    const config = buildParentConfig(runtime);
+    if (!config) return;
+    multiAgentRuntime.setParentConfig(config);
+  } catch {
+    // runtime chưa sẵn sàng; spawnChild sẽ ném lỗi rõ ràng
+  }
 }
 
 /** Build the error result for a failed operation. */

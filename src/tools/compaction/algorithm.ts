@@ -130,14 +130,11 @@ function tokensOf(value: unknown): number {
   return estimateTokens(JSON.stringify(value));
 }
 
-export async function compactSession(
-  messages: { role: string; content: string }[],
-  options: CompactionOptions
-): Promise<CompactionResult> {
-  const originalTokens = tokensOf(messages);
-  if (originalTokens <= options.maxTokens) {
-    return { originalTokens, compactedTokens: originalTokens, summary: '', removedMessages: 0 };
-  }
+function isWithinBudget(originalTokens: number, maxTokens: number): boolean {
+  return originalTokens <= maxTokens;
+}
+
+function computeOverBudgetResult(messages: { role: string; content: string }[], options: CompactionOptions): CompactionResult {
   const cutoffIndex = computeCutoffIndex(messages, options);
   const preserved = messages.slice(cutoffIndex);
   const summary = summarizeMessages(messages.slice(0, cutoffIndex));
@@ -145,9 +142,27 @@ export async function compactSession(
     preserved, summary, tokensOf(preserved), estimateTokens(summary), options.maxTokens
   );
   return {
-    originalTokens,
+    originalTokens: tokensOf(messages),
     compactedTokens: totalTokens,
     summary: finalSummary,
     removedMessages: cutoffIndex,
   };
+}
+
+function computeCompactResult(
+  messages: { role: string; content: string }[],
+  options: CompactionOptions,
+  originalTokens: number,
+): CompactionResult {
+  if (isWithinBudget(originalTokens, options.maxTokens)) {
+    return { originalTokens, compactedTokens: originalTokens, summary: '', removedMessages: 0 };
+  }
+  return computeOverBudgetResult(messages, options);
+}
+
+export async function compactSession(
+  messages: { role: string; content: string }[],
+  options: CompactionOptions
+): Promise<CompactionResult> {
+  return computeCompactResult(messages, options, tokensOf(messages));
 }

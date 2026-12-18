@@ -66,62 +66,189 @@ function escapeName(name: string): string {
   return name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
+interface ModelInfo {
+  id: string;
+  name: string;
+  api: any;
+  provider: string;
+  baseUrl: string;
+  reasoning: boolean;
+  input: string[];
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  contextWindow: number;
+  maxTokens: number;
+}
+
+function buildModalityInput(m: ModelsDevModel): string[] {
+  return m.modalities?.input?.includes("image") ? ["text", "image"] : ["text"];
+}
+
+function buildCost(m: ModelsDevModel): { input: number; output: number; cacheRead: number; cacheWrite: number } {
+  return {
+    input: m.cost?.input || 0,
+    output: m.cost?.output || 0,
+    cacheRead: m.cost?.cache_read || 0,
+    cacheWrite: m.cost?.cache_write || 0,
+  };
+}
+
+function buildContextAndTokens(m: ModelsDevModel): { contextWindow: number; maxTokens: number } {
+  return {
+    contextWindow: m.limit?.context || DEFAULT_CONTEXT_WINDOW,
+    maxTokens: m.limit?.output || DEFAULT_MAX_TOKENS,
+  };
+}
+
+function buildModelInfo(modelId: string, m: ModelsDevModel, apiType: string, provider: string, baseUrl: string): ModelInfo | null {
+  if (m.tool_call !== true) return null;
+  return {
+    id: modelId,
+    name: m.name || modelId,
+    api: apiType,
+    provider,
+    baseUrl,
+    reasoning: m.reasoning === true,
+    input: buildModalityInput(m),
+    cost: buildCost(m),
+    ...buildContextAndTokens(m),
+  };
+}
+
+function shouldSkipProvider(apiType: string): boolean {
+  return apiType !== "openai-completions";
+}
+
+function processProviderModels(key: string, provider: ModelsDevProvider): ModelInfo[] {
+  const models: ModelInfo[] = [];
+  if (!provider?.models || !provider.api) {
+    console.log(`  ⚠️  ${key}: Missing provider data or api field in models.dev`);
+function processModelsFromProvider(providerModels: Record<string, ModelsDevModel>, apiType: string, key: string, baseUrl: string): { models: ModelInfo[]; count: number } {
+  const models: ModelInfo[] = [];
+  let modelCount = 0;
+  for (const [modelId, model] of Object.entries(providerModels)) {
+    const m = model as ModelsDevModel;
+    const info = buildModelInfo(modelId, m, apiType, key, baseUrl);
+    if (!info) continue;
+    models.push(info);
+    modelCount++;
+  }
+  return { models, count: modelCount };
+}
+
+function processProviderModels(key: string, provider: ModelsDevProvider): ModelInfo[] {
+  const models: ModelInfo[] = [];
+  if (!provider?.models || !provider.api) {
+    console.log(`  ⚠️  ${key}: Missing provider data or api field in models.dev`);
+    return models;
+  }
+
+  const apiType = getApiTypeFromNpm(provider.npm) as any;
+  if (shouldSkipProvider(apiType)) {
+    console.log(`  ⏭️  ${key}: Skipping (api type: ${apiType}, not openai-completions)`);
+    return models;
+  }
+  const baseUrl = provider.api;
+
+  const { models: providerModels, count: modelCount } = processModelsFromProvider(provider.models, apiType, key, baseUrl);
+  models.push(...providerModels);
+
+  console.log(`  ✅ ${key}: ${modelCount} model(s) (api: ${apiType}, baseUrl: ${baseUrl})`);
+  return models;
+}
+
 async function loadModelsDevData(): Promise<Model<any>[]> {
   console.log("Fetching models from models.dev API...");
   const response = await fetch("https://models.dev/api.json");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  // Shape is a provider-keyed record; the API has no published types, so we
-  // assert once here and use the typed view below.
   const data = (await response.json()) as Record<string, ModelsDevProvider | undefined>;
 
   const models: Model<any>[] = [];
-
   for (const key of CUSTOM_PROVIDER_KEYS) {
     const provider = data[key];
-
-    if (!provider?.models || !provider.api) {
-      console.log(`  ⚠️  ${key}: Missing provider data or api field in models.dev`);
-      continue;
-    }
-
-    const apiType = getApiTypeFromNpm(provider.npm) as any;
-    // Only include OpenAI-compatible providers
-    if (apiType !== "openai-completions") {
-      console.log(`  ⏭️  ${key}: Skipping (api type: ${apiType}, not openai-completions)`);
-      continue;
-    }
-    const baseUrl = provider.api;
-
-    let modelCount = 0;
-    for (const [modelId, model] of Object.entries(provider.models)) {
-      const m = model as ModelsDevModel;
-      if (m.tool_call !== true) continue;
-
-      models.push({
-        id: modelId,
-        name: m.name || modelId,
-        api: apiType,
-        provider: key,
-        baseUrl,
-        reasoning: m.reasoning === true,
-        input: m.modalities?.input?.includes("image") ? ["text", "image"] : ["text"],
-        cost: {
-          input: m.cost?.input || 0,
-          output: m.cost?.output || 0,
-          cacheRead: m.cost?.cache_read || 0,
-          cacheWrite: m.cost?.cache_write || 0,
-        },
-        contextWindow: m.limit?.context || DEFAULT_CONTEXT_WINDOW,
-        maxTokens: m.limit?.output || DEFAULT_MAX_TOKENS,
-      });
-      modelCount++;
-    }
-
-    console.log(`  ✅ ${key}: ${modelCount} model(s) (api: ${apiType}, baseUrl: ${baseUrl})`);
+    const providerModels = processProviderModels(key, provider);
+    models.push(...providerModels);
   }
 
   console.log(`\nTotal loaded: ${models.length} models`);
   return models;
+}
+
+function groupModelsByProvider(models: Model<any>[]): Record<string, Record<string, Model<any>>> {
+  const providers: Record<string, Record<string, Model<any>>> = {};
+  for (const model of models) {
+    if (!providers[model.provider]) {
+      providers[model.provider] = {};
+    }
+    providers[model.provider][model.id] = model;
+  }
+  return providers;
+}
+
+function buildModelEntryLines(modelId: string, model: Model<any>): string[] {
+  const inputArray = model.input.includes("image") ? '["text", "image"]' : '["text"]';
+  const lines: string[] = [];
+  lines.push(`    "${modelId}": {`);
+  lines.push(`      id: "${escapeName(model.id)}",`);
+  lines.push(`      name: "${escapeName(model.name)}",`);
+  lines.push(`      api: "${model.api}",`);
+  lines.push(`      provider: "${model.provider}",`);
+  lines.push(`      baseUrl: "${model.baseUrl}",`);
+  lines.push(`      reasoning: ${model.reasoning},`);
+  lines.push(`      input: ${inputArray},`);
+  lines.push(`      cost: {`);
+  lines.push(`        input: ${model.cost.input},`);
+  lines.push(`        output: ${model.cost.output},`);
+  lines.push(`        cacheRead: ${model.cost.cacheRead},`);
+  lines.push(`        cacheWrite: ${model.cost.cacheWrite},`);
+  lines.push(`      },`);
+  lines.push(`      contextWindow: ${model.contextWindow},`);
+  lines.push(`      maxTokens: ${model.maxTokens},`);
+  lines.push(`    } satisfies Model<"${model.api}">,`);
+  return lines;
+}
+
+function buildModelLines(providerModels: Record<string, Model<any>>): string[] {
+  const lines: string[] = [];
+  const sortedModelIds = Object.keys(providerModels).sort();
+  for (const modelId of sortedModelIds) {
+    const model = providerModels[modelId];
+    lines.push(...buildModelEntryLines(modelId, model));
+  }
+  return lines;
+}
+
+function buildHeaderLines(): string[] {
+  return [
+    "// THIS FILE IS AUTO-GENERATED",
+    "// Source: https://models.dev/api.json",
+    `// Generated: ${new Date().toISOString()}`,
+    "// DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update",
+    "",
+    "import type { Model } from \"@earendil-works/pi-ai\";",
+    "",
+    "export const CUSTOM_MODELS = {",
+  ];
+}
+
+function buildProviderSectionLines(providerName: string, providerModels: Record<string, Model<any>>): string[] {
+  const lines: string[] = [];
+  lines.push(`  "${providerName}": {`);
+  lines.push(...buildModelLines(providerModels));
+  lines.push(`  },`);
+  return lines;
+}
+
+function generateFileLines(providers: Record<string, Record<string, Model<any>>>): string[] {
+  const lines = buildHeaderLines();
+
+  const sortedProviderNames = Object.keys(providers).sort();
+  for (const providerName of sortedProviderNames) {
+    const providerModels = providers[providerName];
+    lines.push(...buildProviderSectionLines(providerName, providerModels));
+  }
+
+  lines.push(`} as const;`);
+  return lines;
 }
 
 async function generate(): Promise<void> {
@@ -129,61 +256,8 @@ async function generate(): Promise<void> {
 
   try {
     const allModels = await loadModelsDevData();
-
-    // Group by provider
-    const providers: Record<string, Record<string, Model<any>>> = {};
-    for (const model of allModels) {
-      if (!providers[model.provider]) {
-        providers[model.provider] = {};
-      }
-      providers[model.provider][model.id] = model;
-    }
-
-    // Generate file content - EXACTLY like pi-ai
-    const lines: string[] = [
-      "// THIS FILE IS AUTO-GENERATED",
-      "// Source: https://models.dev/api.json",
-      `// Generated: ${new Date().toISOString()}`,
-      "// DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update",
-      "",
-      "import type { Model } from \"@earendil-works/pi-ai\";",
-      "",
-      "export const CUSTOM_MODELS = {",
-    ];
-
-    const sortedProviderNames = Object.keys(providers).sort();
-    for (const providerName of sortedProviderNames) {
-      const providerModels = providers[providerName];
-      lines.push(`  "${providerName}": {`);
-
-      const sortedModelIds = Object.keys(providerModels).sort();
-      for (const modelId of sortedModelIds) {
-        const model = providerModels[modelId];
-        const inputArray = model.input.includes("image") ? '["text", "image"]' : '["text"]';
-
-        lines.push(`    "${modelId}": {`);
-        lines.push(`      id: "${escapeName(model.id)}",`);
-        lines.push(`      name: "${escapeName(model.name)}",`);
-        lines.push(`      api: "${model.api}",`);
-        lines.push(`      provider: "${model.provider}",`);
-        lines.push(`      baseUrl: "${model.baseUrl}",`);
-        lines.push(`      reasoning: ${model.reasoning},`);
-        lines.push(`      input: ${inputArray},`);
-        lines.push(`      cost: {`);
-        lines.push(`        input: ${model.cost.input},`);
-        lines.push(`        output: ${model.cost.output},`);
-        lines.push(`        cacheRead: ${model.cost.cacheRead},`);
-        lines.push(`        cacheWrite: ${model.cost.cacheWrite},`);
-        lines.push(`      },`);
-        lines.push(`      contextWindow: ${model.contextWindow},`);
-        lines.push(`      maxTokens: ${model.maxTokens},`);
-        lines.push(`    } satisfies Model<"${model.api}">,`);
-      }
-
-      lines.push(`  },`);
-    }
-
-    lines.push(`} as const;`);
+    const providers = groupModelsByProvider(allModels);
+    const lines = generateFileLines(providers);
 
     mkdirSync(OUTPUT_DIR, { recursive: true });
     writeFileSync(OUTPUT_FILE, lines.join("\n"), "utf-8");

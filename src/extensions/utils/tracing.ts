@@ -126,33 +126,50 @@ function withNoopSpan<T>(
   fn: (span: Span) => Promise<T> | T,
 ): Promise<T> | T {
   const span = noopSpan();
+  const end = makeSpanEnder(span);
+  const result = callWithEnd(span, end, fn);
+  return handleSpanResult(result, end);
+}
+
+function makeSpanEnder(span: Span): () => void {
   let ended = false;
-  const end = () => {
+  return () => {
     if (ended) return;
     ended = true;
     span.end();
   };
-  let result: Promise<T> | T;
+}
+
+function callWithEnd<T>(span: Span, end: () => void, fn: (span: Span) => Promise<T> | T): Promise<T> | T {
   try {
-    result = fn(span);
+    return fn(span);
   } catch (err) {
     end();
     throw err;
   }
-  if (result && typeof (result as Promise<T>).then === "function") {
-    return (result as Promise<T>).then(
-      (value) => {
-        end();
-        return value;
-      },
-      (err: unknown) => {
-        end();
-        throw err;
-      },
-    );
-  }
+}
+
+function handleSpanResult<T>(result: Promise<T> | T, end: () => void): Promise<T> | T {
+  if (isThenable(result)) return handleThenable(result as Promise<T>, end);
   end();
   return result;
+}
+
+function isThenable(value: unknown): value is Promise<unknown> {
+  return (value as any) != null && typeof (value as Promise<unknown>).then === "function";
+}
+
+function handleThenable<T>(promise: Promise<T>, end: () => void): Promise<T> {
+  return promise.then(
+    (value) => {
+      end();
+      return value;
+    },
+    (err: unknown) => {
+      end();
+      throw err;
+    },
+  );
 }
 
 /**

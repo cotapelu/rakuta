@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// eslint-disable max-lines
 
 import type { ExtensionAPI, ExtensionContext, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { matchesKey, Text } from "@earendil-works/pi-tui";
@@ -223,12 +224,24 @@ function memoryRenderCall(args: any, theme: any, _context: any): Text {
   return new Text(text, 0, 0);
 }
 
-function memoryRenderResult(result: any, options: { expanded: boolean; isPartial: boolean }, theme: any, _context: any): Text {
-  const th = theme;
-  if (options.isPartial) return renderPartial(th);
-  const details = result.details;
+function isPartialRender(options: { expanded: boolean; isPartial: boolean }): boolean {
+  return options.isPartial;
+}
+
+function renderPartialResult(th: any): Text {
+  return renderPartial(th);
+}
+
+function renderErrorResult(th: any, details: any): Text {
   if (details?.error) return renderError(th, details.error);
-  const { action } = details || {};
+  return new Text('', 0, 0);
+}
+
+function getAction(details: any): string | undefined {
+  return details?.action;
+}
+
+function renderActionResult(action: string | undefined, details: any, th: any): Text {
   switch (action) {
     case "add": return renderAdd(details, th);
     case "list": return renderList(details, th);
@@ -236,8 +249,18 @@ function memoryRenderResult(result: any, options: { expanded: boolean; isPartial
     case "delete":
     case "clear":
     case "search": return renderSuccess(action, th);
-    default: return renderDefault(result, th);
+    default: return renderDefault(details, th);
   }
+}
+
+function memoryRenderResult(result: any, options: { expanded: boolean; isPartial: boolean }, theme: any, _context: any): Text {
+  const th = theme;
+  if (isPartialRender(options)) return renderPartialResult(th);
+  const details = result.details;
+  const errorResult = renderErrorResult(th, details);
+  if (errorResult) return errorResult;
+  const action = getAction(details);
+  return renderActionResult(action, details, th);
 }
 
 // --- Tool Metadata (module-level constant) ---

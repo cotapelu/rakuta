@@ -42,7 +42,6 @@ interface EditResult {
   error?: string;
   diff?: string;
 }
-
 function computeDiff(original: string, modified: string, file: string): string {
   const origLines = original.split('\n');
   const modLines = modified.split('\n');
@@ -69,7 +68,6 @@ function validateEditOp(op: EditOperation, lineCount: number): void {
     throw new Error(`newCode is required for editType '${op.editType}'`);
   }
 }
-
 function applyEditInMemory(op: EditOperation, content: string): string {
   const lines = content.split('\n');
   validateEditOp(op, lines.length);
@@ -93,7 +91,6 @@ function createExecWithCircuitBreaker(ctx: any, cwd: string) {
     return await breaker.execute(() => ctx.exec(cmd, args, { ...options, cwd }));
   };
 }
-
 async function backupFiles(operations: EditOperation[], cwd: string): Promise<Map<string, string>> {
   const backups = new Map<string, string>();
   for (const op of operations) {
@@ -132,7 +129,6 @@ async function writeFiles(finalContents: Map<string, string>, cwd: string): Prom
     await fs.writeFile(securePath, content, 'utf-8');
   }
 }
-
 function groupOperationsByFile(operations: EditOperation[]): Map<string, EditOperation[]> {
   const map = new Map<string, EditOperation[]>();
   for (const op of operations) {
@@ -144,25 +140,29 @@ function groupOperationsByFile(operations: EditOperation[]): Map<string, EditOpe
 }
 
 async function rollbackAll(backups: Map<string, string>, cwd: string): Promise<void> {
-  // Write all backups atomically: write to temp files first, then rename.
-  // This ensures each file is restored atomically (no partial writes).
-  const tempFiles: Array<{ securePath: string; tempPath: string; backup: string }> = [];
+  const tempFiles = await createTempBackups(backups, cwd);
+  await renameTempFiles(tempFiles);
+}
+async function createTempBackups(backups: Map<string, string>, cwd: string): Promise<Array<{ securePath: string; tempPath: string }>> {
+  const tempFiles: Array<{ securePath: string; tempPath: string }> = [];
   for (const [f, backup] of backups) {
     try {
       const securePath = resolveSecurePath(cwd, f);
       const tempPath = securePath + `.rollback.${Date.now()}.${process.pid}.tmp`;
       await fs.writeFile(tempPath, backup, 'utf-8');
-      tempFiles.push({ securePath, tempPath, backup });
+      tempFiles.push({ securePath, tempPath });
     } catch {
       // Continue with other files even if one fails
     }
   }
-  // Now rename all temp files to their final paths (atomic per-file)
+  return tempFiles;
+}
+
+async function renameTempFiles(tempFiles: Array<{ securePath: string; tempPath: string }>): Promise<void> {
   for (const { securePath, tempPath } of tempFiles) {
     try {
       await fs.rename(tempPath, securePath);
     } catch {
-      // Clean up temp file on failure
       try { await fs.unlink(tempPath); } catch {}
     }
   }
@@ -227,25 +227,30 @@ async function validateAllAndDiff(
   const results: EditResult[] = [];
   const exec = createExecWithCircuitBreaker(ctx, cwd);
   const vctx: ValidationContext = { exec, backups, cwd, format, fixImports };
+  return processAllFiles(finalContents, vctx, results);
+}
 
+async function processAllFiles(
+  finalContents: Map<string, string>,
+  vctx: ValidationContext,
+  results: EditResult[],
+): Promise<EditResult[]> {
   for (const [file] of finalContents) {
     try {
       results.push(await processSingleFile(file, vctx));
     } catch (err) {
-      const handled = await handleValidationError(err, results, backups, cwd);
+      const handled = await handleValidationError(err, results, vctx.backups, vctx.cwd);
       results.push(handled.result!);
       if (handled.shouldStop) break;
     }
   }
   return results;
 }
-
 function validateOperations(operations: EditOperation[], cwd: string): { valid: boolean; file?: string; error?: string } {
   for (const op of operations) {
     if ((op.editType === 'replace' || op.editType === 'insert') && op.newCode === undefined) {
       return { valid: false, file: op.file, error: 'newCode is required for replace/insert' };
     }
-    // Path traversal protection
     try {
       resolveSecurePath(cwd, op.file);
     } catch (err) {
@@ -260,19 +265,36 @@ export async function execute(params: { operations: EditOperation[]; format?: bo
   const format = params.format !== false;
   const fixImports = params.fixImports !== false;
   const { operations } = params;
+
   const inputCheck = validateOperations(operations, cwd);
   if (!inputCheck.valid) {
     return { success: false, results: [{ file: inputCheck.file || '', success: false, error: inputCheck.error || 'Invalid input' }] };
   }
+
   const opsByFile = groupOperationsByFile(operations);
-  let backups: Map<string, string>;
-  try { backups = await backupFiles(operations, cwd); } catch (err) { return { success: false, results: [{ file: operations[0]?.file || '', success: false, error: String(err) }] }; }
-  let finalContents: Map<string, string>;
-  try { finalContents = computeFinalContents(opsByFile, backups); } catch (err) { const file = Array.from(opsByFile.keys())[0] || ''; return { success: false, results: [{ file, success: false, error: String(err) }] }; }
-  await writeFiles(finalContents, cwd);
-  const results = await validateAllAndDiff(finalContents, backups, cwd, format, fixImports, ctx);
-  const allSuccess = results.every(r => r.success);
-  return { success: allSuccess, results };
+  return await runEdits(opsByFile, cwd, format, fixImports, ctx);
 }
 
+async function runEdits(
+  opsByFile: Map<string, EditOperation[]>,
+  cwd: string,
+  format: boolean,
+  fixImports: boolean,
+  ctx: any,
+): Promise<any> {
+  let backups: Map<string, string>;
+  try { backups = await backupFiles(Array.from(opsByFile.values()).flat(), cwd); } catch (err) {
+    return failResult('', String(err));
+  }
+  let finalContents: Map<string, string>;
+  try { finalContents = computeFinalContents(opsByFile, backups); } catch (err) {
+    return failResult(Array.from(opsByFile.keys())[0] || '', String(err));
+  }
+  await writeFiles(finalContents, cwd);
+  const results = await validateAllAndDiff(finalContents, backups, cwd, format, fixImports, ctx);
+  return { success: results.every(r => r.success), results };
+}
+function failResult(file: string, error: string): any {
+  return { success: false, results: [{ file, success: false, error }] };
+}
 export default { execute, schema };

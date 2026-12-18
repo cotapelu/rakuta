@@ -31,6 +31,7 @@ import {
 
 const SUBTOOL_ID_PREFIX = "subtool-";
 const SUBTOOL_RANDOM_SLICE_START = 2;
+const RADIX_BASE_36 = 36;
 const VALID_SUBTOOLS = ["http","ls","find","grep","read"];
 
 // Cache for per-context tool instances
@@ -146,18 +147,42 @@ async function executeSubtool(
   ctx: ExtensionContext
 ): Promise<any> {
   const { subtool, args } = params;
-  const toolCallId = `${SUBTOOL_ID_PREFIX}${subtool}-${Date.now()}-${Math.random().toString(36).slice(SUBTOOL_RANDOM_SLICE_START)}`;
-  if (!subtool) return { isError: true, content: [{ type: "text", text: "Missing required parameter: subtool" }], details: undefined };
-  if (!VALID_SUBTOOLS.includes(subtool)) return { isError: true, content: [{ type: "text", text: `Unknown sub-tool: ${subtool}. Valid: ${VALID_SUBTOOLS.join(", ")}` }], details: undefined };
+  const toolCallId = buildToolCallId(subtool);
+  if (!subtool) return buildMissingSubtoolResult();
+  if (!VALID_SUBTOOLS.includes(subtool)) return buildUnknownSubtoolResult(subtool);
   try {
     const tool = getToolForSubtool(ctx, subtool);
-    return await (subtool === "http"
-      ? handleHttpSubtool(tool, toolCallId, args, signal, onUpdate, ctx)
-      : handleGenericSubtool(tool, toolCallId, args, signal, onUpdate, ctx));
+    return await dispatchSubtool(tool, subtool, toolCallId, args, signal, onUpdate, ctx);
   } catch (error: any) {
     const msg = error instanceof Error ? error.message : String(error);
     return { isError: true, content: [{ type: "text", text: `❌ Error: ${msg}` }], details: { error: msg } };
   }
+}
+
+function buildToolCallId(subtool: string): string {
+  return `${SUBTOOL_ID_PREFIX}${subtool}-${Date.now()}-${Math.random().toString(RADIX_BASE_36).slice(SUBTOOL_RANDOM_SLICE_START)}`;
+}
+
+function buildMissingSubtoolResult(): { isError: true; content: [{ type: string; text: string }]; details: undefined } {
+  return { isError: true, content: [{ type: "text", text: "Missing required parameter: subtool" }], details: undefined };
+}
+
+function buildUnknownSubtoolResult(subtool: string): { isError: true; content: [{ type: string; text: string }]; details: undefined } {
+  return { isError: true, content: [{ type: "text", text: `Unknown sub-tool: ${subtool}. Valid: ${VALID_SUBTOOLS.join(", ")}` }], details: undefined };
+}
+
+async function dispatchSubtool(
+  tool: any,
+  subtool: string,
+  toolCallId: string,
+  args: Record<string, unknown>,
+  signal: AbortSignal | undefined,
+  onUpdate: (data: any) => void,
+  ctx: ExtensionContext
+): Promise<any> {
+  return await (subtool === "http"
+    ? handleHttpSubtool(tool, toolCallId, args, signal, onUpdate, ctx)
+    : handleGenericSubtool(tool, toolCallId, args, signal, onUpdate, ctx));
 }
 
 // ==================== TOOL DEFINITION ====================
@@ -171,37 +196,50 @@ export function createSubLoaderToolDefinition(): ToolDefinition {
   return {
     name: "subtool_loader",
     label: "SubTool Loader",
-    description:
-      "Unified access to file and network operations using SDK tools. " +
-      "Tools: read (file), ls (list), find (search files), grep (text search), http (curl).",
+    description: buildSubLoaderDescription(),
     promptSnippet: "Use `subtool_loader({ subtool, args })` to invoke operations.",
-    promptGuidelines: [
-      "All sub-tools use SDK implementations with proper validation and signal handling.",
-      "",
-      "**read** - Read file",
-      "args: { path: string, maxLines?: number, maxBytes?: number, autoResize?: boolean }",
-      "",
-      "**ls** - List directory",
-      "args: { path?: string, all?: boolean }",
-      "",
-      "**find** - Find files",
-      "args: { pattern: string, path?: string }",
-      "",
-      "**grep** - Search text",
-      "args: { pattern: string, path?: string, limit?: number, glob?: string }",
-      "",
-      "**http** - HTTP request",
-      "args: { url: string, method?: string, headers?: Record<string,string>, body?: string }",
-    ],
-    parameters: {
-      type: "object",
-      properties: {
-        subtool: { type: "string", enum: ["http", "ls", "find", "grep", "read"], description: "Sub-tool name" },
-        args: { type: "object", description: "Arguments for the sub-tool" },
-      },
-      required: ["subtool", "args"],
-    },
+    promptGuidelines: buildPromptGuidelines(),
+    parameters: buildSubLoaderParameters(),
     execute: executeSubtool as any,
+  };
+}
+
+function buildSubLoaderDescription(): string {
+  return [
+    "Unified access to file and network operations using SDK tools.",
+    "Tools: read (file), ls (list), find (search files), grep (text search), http (curl)."
+  ].join(" ");
+}
+
+function buildPromptGuidelines(): string[] {
+  return [
+    "All sub-tools use SDK implementations with proper validation and signal handling.",
+    "",
+    "**read** - Read file",
+    "args: { path: string, maxLines?: number, maxBytes?: number, autoResize?: boolean }",
+    "",
+    "**ls** - List directory",
+    "args: { path?: string, all?: boolean }",
+    "",
+    "**find** - Find files",
+    "args: { pattern: string, path?: string }",
+    "",
+    "**grep** - Search text",
+    "args: { pattern: string, path?: string, limit?: number, glob?: string }",
+    "",
+    "**http** - HTTP request",
+    "args: { url: string, method?: string, headers?: Record<string,string>, body?: string }",
+  ];
+}
+
+function buildSubLoaderParameters(): { type: string; properties: any; required: string[] } {
+  return {
+    type: "object",
+    properties: {
+      subtool: { type: "string", enum: ["http", "ls", "find", "grep", "read"], description: "Sub-tool name" },
+      args: { type: "object", description: "Arguments for the sub-tool" },
+    },
+    required: ["subtool", "args"],
   };
 }
 

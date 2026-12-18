@@ -18,26 +18,37 @@ export const codebaseIndexTool: ToolDefinition = {
     },
     required: ['query']
   },
-  async execute(toolCallId: string, params: any, _signal?: AbortSignal, _onUpdate?: any, ctx?: any) {
+  execute: async function (toolCallId: string, params: any, _signal?: AbortSignal, _onUpdate?: any, ctx?: any) {
     const cwd = ctx?.cwd ?? process.cwd();
     try {
-      const { matches } = await scanCodebase(cwd, {
-        query: params.query,
-        kind: params.kind,
-        limit: params.limit,
-      });
-      const output = matches.length
-        ? matches.map(m => `${m.file}:${m.line}:${m.column}: ${m.kind} ${m.name}`).join('\n')
-        : 'No symbols found';
-      return {
-        content: [{ type: 'text', text: output }],
-        details: { toolCallId, status: 'success', count: matches.length }
-      };
-    } catch (error: any) {
-      return {
-        content: [{ type: 'text', text: `Error: ${error.message}` }],
-        details: { toolCallId, status: 'error', error: error.message }
-      };
+      const { matches } = await scanCodebase(cwd, buildIndexerOptions(params));
+      return buildIndexerSuccessResult(toolCallId, matches);
+    } catch (error) {
+      return buildIndexerErrorResult(toolCallId, error);
     }
-  }
+  },
 };
+
+function buildIndexerOptions(params: any): { query: string; kind?: string; limit?: number } {
+  return { query: params.query, kind: params.kind, limit: params.limit };
+}
+
+function formatMatches(matches: Array<{ file: string; line: number; column: number; kind: string; name: string }>): string {
+  return matches.length
+    ? matches.map(m => `${m.file}:${m.line}:${m.column}: ${m.kind} ${m.name}`).join('\n')
+    : 'No symbols found';
+}
+
+function buildIndexerSuccessResult(toolCallId: string, matches: any[]) {
+  return {
+    content: [{ type: 'text' as const, text: formatMatches(matches) }],
+    details: { toolCallId, status: 'success', count: matches.length }
+  };
+}
+
+function buildIndexerErrorResult(toolCallId: string, error: unknown) {
+  return {
+    content: [{ type: 'text' as const, text: `Error: ${error instanceof Error ? error.message : String(error)}` }],
+    details: { toolCallId, status: 'error', error: error instanceof Error ? error.message : String(error) }
+  };
+}

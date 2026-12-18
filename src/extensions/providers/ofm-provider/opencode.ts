@@ -55,25 +55,22 @@ export function streamOpencode(model: Model<Api>, context: TranscriptContext, op
   const inner = openAICompletionsApi().streamSimple(
     { ...model, baseUrl: model.baseUrl ?? OPENECODE_CHAT_BASE, api: 'openai-completions' },
     context,
-    {
-      ...options,
-      headers,
-      fetch: composeFetches(options?.fetch ?? fetch, sseGuard),
-      onPayload: async (params, current) => {
-        const replaced = await options?.onPayload?.(params, current)
-        const body: any = applyFingerprint(replaced ?? params, { aliases })
-        if (!readSaver().rtk) return body
-        // pi-ai builds an OpenAI Chat body, so the wire is `chat`; tool results
-        // are `{role:'tool'}` messages and nothing else is touched.
-        recordSavings(PROVIDER_ID, compressRequest(body, 'chat', { enabled: true }).stats)
-        return body
-      },
-    },
+    { ...options, headers, fetch: composeFetches(options?.fetch ?? fetch, sseGuard), onPayload: buildOnPayloadHandler(options, aliases) },
   )
   return restoreAliases(inner, aliases, {
     onEvent: (event) => rotateOnQuota(event, seed),
     scrubDsml: DSML_FAMILY.test(String(model.id)),
   })
+}
+
+function buildOnPayloadHandler(options: SimpleStreamOptions | undefined, aliases: Map<any, any>): (params: any, current: any) => any {
+  return async (params: any, current: any) => {
+    const replaced = await options?.onPayload?.(params, current)
+    const body: any = applyFingerprint(replaced ?? params, { aliases })
+    if (!readSaver().rtk) return body
+    recordSavings(PROVIDER_ID, compressRequest(body, 'chat', { enabled: true }).stats)
+    return body
+  }
 }
 
 /** Free models the gateway currently serves, or the offline snapshot on failure. */

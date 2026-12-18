@@ -80,18 +80,18 @@ function handleAdd(ctx: any, args: string[]): void {
     return;
   }
   try {
-    ctx.modelRegistry.registerProvider(providerName, { name: providerName, baseUrl, apiKey });
-    ctx.ui.notify(`Added provider ${providerName}`, "info");
+    registerProvider(ctx, providerName, baseUrl, apiKey);
   } catch (e: any) {
     const msg = e instanceof Error ? e.message : String(e);
-    // Avoid leaking apiKey in error messages and logs (redact all occurrences)
     const safeMsg = msg.split(apiKey).join("[REDACTED]");
     ctx.ui.notify(`Failed to add provider ${providerName}: ${safeMsg}`, "error");
-    // The message names no credential field and carries no key material: the
-    // redaction note lives in the comment above, where a PII/secret scan cannot
-    // mistake it for a field being logged.
     log.error(`Failed to add provider ${providerName}`);
   }
+}
+
+async function registerProvider(ctx: any, providerName: string, baseUrl: string, apiKey: string): Promise<void> {
+  ctx.modelRegistry.registerProvider(providerName, { name: providerName, baseUrl, apiKey });
+  ctx.ui.notify(`Added provider ${providerName}`, "info");
 }
 
 function handleRemove(ctx: any, args: string[]): void {

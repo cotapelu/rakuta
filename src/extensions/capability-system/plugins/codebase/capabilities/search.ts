@@ -56,6 +56,10 @@ function shouldProcess(ext: string, filePath: string, filePattern?: string): boo
 async function scanAndCollect(filePath: string, cwd: string, query: string, caseSensitive: boolean, matches: SearchMatch[], maxResults: number): Promise<boolean> {
   if (matches.length >= maxResults) return true;
   const content = await fs.readFile(filePath, "utf-8");
+  return processLines(content, cwd, filePath, query, caseSensitive, matches, maxResults);
+}
+
+function processLines(content: string, cwd: string, filePath: string, query: string, caseSensitive: boolean, matches: SearchMatch[], maxResults: number): boolean {
   const lines = content.split('\n');
   const q = caseSensitive ? query : query.toLowerCase();
   for (let i = 0; i < lines.length; i++) {

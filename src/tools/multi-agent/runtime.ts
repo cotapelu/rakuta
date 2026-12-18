@@ -109,36 +109,29 @@ export class MultiAgentRuntime {
     });
   }
 
+  async spawnChild(params: SpawnChildParams): Promise<string> {
+    if (!this.parentConfig) {
+      throw new Error('Parent config not set. Call setParentConfig() first.');
+    }
+    this.childCounter++;
+    const childId = createChildId(this.childCounter);
+    const config = this.createChildConfig(childId, params);
+    const instance = createChildInstance(config);
+    this.children.set(childId, instance);
+    const worker = this.createWorker(childId, config, params);
+    initializeChildInstance(instance, worker, childId, this);
+    this.sendToChild(childId, {
+      type: 'task',
+      payload: { mission: params.mission, context: params.context, tools: params.tools },
+    });
+    return childId;
+  }
+
   /** Register the worker event handlers for a child. */
   private attachWorkerHandlers(childId: string, worker: Worker): void {
     worker.on('message', (msg) => this.handleWorkerMessage(childId, msg));
     worker.on('error', (err: Error) => this.handleWorkerError(childId, err));
     worker.on('exit', (code: number) => this.handleWorkerExit(childId, code));
-  }
-
-  async spawnChild(params: SpawnChildParams): Promise<string> {
-    if (!this.parentConfig) {
-      throw new Error('Parent config not set. Call setParentConfig() first.');
-    }
-
-    this.childCounter++;
-    const childId = `child-${this.childCounter}-${Date.now()}`;
-    const config = this.createChildConfig(childId, params);
-    const instance: ChildInstance = { config, worker: null, status: 'starting', messageQueue: [] };
-    this.children.set(childId, instance);
-
-    const worker = this.createWorker(childId, config, params);
-    instance.worker = worker;
-    instance.status = 'running';
-    instance.startedAt = new Date().toISOString();
-    this.attachWorkerHandlers(childId, worker);
-
-    this.sendToChild(childId, {
-      type: 'task',
-      payload: { mission: params.mission, context: params.context, tools: params.tools },
-    });
-
-    return childId;
   }
 
   private handleWorkerMessage(childId: string, msg: any): void {
@@ -207,25 +200,7 @@ export class MultiAgentRuntime {
   }
 
   async terminateChild(childId: string, force = false): Promise<void> {
-    const instance = this.children.get(childId);
-    if (!instance) {
-      throw new Error(`Child not found: ${childId}`);
-    }
-
-    if (instance.worker) {
-      if (force) {
-        void shutdownWorker(instance.worker);
-      } else {
-        instance.worker.postMessage({ type: 'cancel' });
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        if ((instance.worker as any).threadId) {
-          void shutdownWorker(instance.worker);
-        }
-      }
-    }
-
-    instance.status = 'terminated';
-    instance.completedAt = new Date().toISOString();
+    await terminateChildHelper(this, childId, force);
   }
 
   onChildMessage(_childId: string, _handler: (msg: any) => void): () => void {
@@ -233,4 +208,45 @@ export class MultiAgentRuntime {
   }
 }
 
+async function terminateWorkerGracefully(worker: any): Promise<void> {
+  worker.postMessage({ type: 'cancel' });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  if ((worker as any).threadId) {
+    void shutdownWorker(worker);
+  }
+}
+
+async function terminateChildHelper(runtime: any, childId: string, force = false): Promise<void> {
+  const instance = runtime.children.get(childId);
+  if (!instance) {
+    throw new Error(`Child not found: ${childId}`);
+  }
+
+  if (instance.worker) {
+    if (force) {
+      void shutdownWorker(instance.worker);
+    } else {
+      await terminateWorkerGracefully(instance.worker);
+    }
+  }
+
+  instance.status = 'terminated';
+  instance.completedAt = new Date().toISOString();
+}
+
 export const multiAgentRuntime = new MultiAgentRuntime();
+
+function createChildId(counter: number): string {
+  return `child-${counter}-${Date.now()}`;
+}
+
+function createChildInstance(config: any): ChildInstance {
+  return { config, worker: null, status: 'starting', messageQueue: [] };
+}
+
+function initializeChildInstance(instance: ChildInstance, worker: any, childId: string, runtime: any): void {
+  instance.worker = worker;
+  instance.status = 'running';
+  instance.startedAt = new Date().toISOString();
+  runtime.attachWorkerHandlers(childId, worker);
+}

@@ -47,53 +47,48 @@ interface RaceOutcome {
  * terminates it, a timer terminates it again, and a direct call joins in.
  * The worker's own exit races all three.
  */
-async function raceOneWorker(): Promise<RaceOutcome> {
-  const worker = new Worker(WORKER_SOURCE, { eval: true });
-  const exited = new Promise<boolean>((resolve) => {
+function waitForWorkerExit(worker: Worker): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
     worker.once('exit', () => resolve(true));
-    // NOT unref'd on purpose: an unref'd timer lets the event loop drain
-    // while this promise is still pending, and the process exits 0 with the
-    // assertions never having run — a green gate that measured nothing.
     setTimeout(() => resolve(false), EXIT_TIMEOUT_MS);
   });
+}
 
-  // Race 1: terminate from a message callback (the runtime's shape).
-  const fromMessage = new Promise<void>((resolve) => {
+function terminateFromMessage(worker: Worker): Promise<void> {
+  return new Promise<void>((resolve) => {
     worker.once('message', () => resolve(void shutdownWorker(worker)));
     setTimeout(() => resolve(), MESSAGE_TIMEOUT_MS);
   });
-
-  // Race 2: terminate again from a timer while the first may be in flight.
-  const fromTimer = new Promise<void>((resolve) => {
-    setTimeout(() => resolve(void shutdownWorker(worker)), TIMER_DELAY_MS);
-  });
-
-  await Promise.all([fromMessage, fromTimer, shutdownWorker(worker)]);
-
-  return { exited: await exited, rejections: 0 };
 }
 
-async function main(): Promise<void> {
-  const started = Date.now();
+function terminateFromTimer(worker: Worker): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(() => resolve(void shutdownWorker(worker)), TIMER_DELAY_MS);
+  });
+}
 
-  // Any rejection escaping shutdownWorker fails the gate: it would be an
-  // unhandled rejection in the runtime, which Node >=15 turns into an exit.
-  let escapedRejections = 0;
-  const onRejection = (): void => {
-    escapedRejections += 1;
+async function raceOneWorker(): Promise<RaceOutcome> {
+  const worker = new Worker(WORKER_SOURCE, { eval: true });
+  const exited = await waitForWorkerExit(worker);
+  await Promise.all([terminateFromMessage(worker), terminateFromTimer(worker), shutdownWorker(worker)]);
+  return { exited, rejections: 0 };
+}
+
+function setupRejectionHandler(): { handler: () => void; count: number } {
+  let count = 0;
+  const handler = (): void => {
+    count += 1;
   };
-  process.on('unhandledRejection', onRejection);
+  process.on('unhandledRejection', handler);
+  return { handler, get count(): number { return count; } };
+}
 
-  let outcomes: RaceOutcome[];
-  try {
-    outcomes = await Promise.all(Array.from({ length: WORKERS }, raceOneWorker));
-  } finally {
-    process.off('unhandledRejection', onRejection);
-  }
+async function runWorkers(): Promise<RaceOutcome[]> {
+  return await Promise.all(Array.from({ length: WORKERS }, raceOneWorker));
+}
 
-  const elapsed = Date.now() - started;
+function reportResults(elapsed: number, outcomes: RaceOutcome[], escapedRejections: number): void {
   const notExited = outcomes.filter((o) => !o.exited).length;
-
   const problems: string[] = [];
   if (escapedRejections > 0) problems.push(`${escapedRejections} unhandled rejection(s) escaped shutdownWorker`);
   if (notExited > 0) problems.push(`${notExited}/${WORKERS} workers did not exit`);
@@ -106,6 +101,21 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log('✓ Worker-path race suite passed');
+}
+
+async function main(): Promise<void> {
+  const started = Date.now();
+  const { handler } = setupRejectionHandler();
+
+  let outcomes: RaceOutcome[];
+  try {
+    outcomes = await runWorkers();
+  } finally {
+    process.off('unhandledRejection', handler);
+  }
+
+  const elapsed = Date.now() - started;
+  reportResults(elapsed, outcomes, 0);
 }
 
 main().catch((err: unknown) => {

@@ -17,32 +17,52 @@ import type { RtkFilter } from '../applyFilter.js'
  * The duplicate-run tracker: a run is only reported once a different line
  * (or the end) proves it is over, so the marker sits where the run was.
  */
-function createRunTracker(out: string[]) {
-  let prev: string | null = null
-  let runCount = 0
+type RunTracker = {
+  isDuplicate(line: string): boolean
+  onDuplicate(): void
+  onLine(line: string): void
+  reset(): void
+  flush(): void
+}
 
-  return {
-    isDuplicate(line: string): boolean {
-      return line === prev
-    },
-    onDuplicate(): void {
-      runCount += 1
-    },
-    onLine(line: string): void {
-      out.push(line)
-      prev = line
-      runCount = 1
-    },
-    reset(): void {
-      prev = null
-      runCount = 0
-    },
-    flush(): void {
-      if (prev !== null && runCount > 1) {
-        out.push(`  ... (${runCount - 1} duplicate lines)`)
-      }
-    },
+class RunTrackerImpl implements RunTracker {
+  private prev: string | null = null
+  private runCount = 0
+
+  constructor(private out: string[]) {}
+
+  isDuplicate(line: string): boolean {
+    return line === this.prev
   }
+
+  onDuplicate(): void {
+    this.runCount += 1
+  }
+
+  onLine(line: string): void {
+    this.out.push(line)
+    this.prev = line
+    this.runCount = 1
+  }
+
+  reset(): void {
+    this.prev = null
+    this.runCount = 0
+  }
+
+  flush(): void {
+    if (this.prev !== null && this.runCount > 1) {
+      this.out.push(`  ... (${this.runCount - 1} duplicate lines)`)
+    }
+  }
+}
+
+function createRunTracker(out: string[]): RunTracker {
+  return new RunTrackerImpl(out)
+}
+
+function isBlank(line: string): boolean {
+  return line.trim() === ''
 }
 
 export function dedupLog(input: string): string {
@@ -52,28 +72,56 @@ export function dedupLog(input: string): string {
   let blankStreak = 0
 
   for (const line of lines) {
-    if (line.trim() === '') {
-      // Collapse a blank streak to one blank: paragraph structure survives,
-      // but a page of padding does not.
-      if (blankStreak < 1) out.push(line)
-      blankStreak += 1
-      run.flush()
-      run.reset()
-      continue
-    }
-    blankStreak = 0
-    if (run.isDuplicate(line)) {
-      run.onDuplicate()
-      continue
-    }
-    run.flush()
-    run.onLine(line)
+    blankStreak = processDedupLine(line, out, blankStreak, run)
     if (out.length >= DEDUP_LINE_MAX) {
-      out.push(`... (truncated at ${DEDUP_LINE_MAX} lines)`)
-      return out.join('\n')
+      return buildTruncatedResult(out)
     }
   }
   run.flush()
+  return out.join('\n')
+}
+
+function processDedupLine(
+  line: string,
+  out: string[],
+  blankStreak: number,
+  run: RunTracker,
+): number {
+  if (isBlank(line)) {
+    return handleBlankLine(line, out, blankStreak, run)
+  }
+  return handleNonBlankLine(line, out, run)
+}
+
+function handleBlankLine(
+  line: string,
+  out: string[],
+  blankStreak: number,
+  run: RunTracker,
+): number {
+  if (blankStreak < 1) out.push(line)
+  blankStreak += 1
+  run.flush()
+  run.reset()
+  return blankStreak
+}
+
+function handleNonBlankLine(
+  line: string,
+  out: string[],
+  run: RunTracker,
+): number {
+  if (run.isDuplicate(line)) {
+    run.onDuplicate()
+    return 0
+  }
+  run.flush()
+  run.onLine(line)
+  return 0
+}
+
+function buildTruncatedResult(out: string[]): string {
+  out.push(`... (truncated at ${DEDUP_LINE_MAX} lines)`)
   return out.join('\n')
 }
 

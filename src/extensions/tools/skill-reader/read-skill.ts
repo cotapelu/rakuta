@@ -120,30 +120,39 @@ export async function executeLoadSkill(
   _signal?: AbortSignal,
   _ctx?: any
 ): Promise<SkillResult> {
+  const { skill } = args;
+  const validation = validateSkillName(skill);
+  if (validation) return validation;
+
+  const skillsDir = getSkillsDir();
+  const dirError = await checkSkillsDir(skillsDir);
+  if (dirError) return dirError;
+
+  return await loadSkillFromMap(skillsDir, skill, _ctx);
+}
+
+async function loadSkillFromMap(
+  skillsDir: string,
+  skill: string,
+  _ctx: any
+): Promise<SkillResult> {
   try {
-    const { skill } = args;
-
-    const validation = validateSkillName(skill);
-    if (validation) return validation;
-
-    const skillsDir = getSkillsDir();
-    const dirError = await checkSkillsDir(skillsDir);
-    if (dirError) return dirError;
-
     const skillMap = await loadSkillMap(skillsDir);
-
-    if (skillMap.size === 0) {
-      return { stdout: `No skill templates found in ${skillsDir}`, stderr: "", code: 0 };
-    }
-
-    if (!skill) {
-      return listSkills(skillMap, skillsDir);
-    }
+    if (skillMap.size === 0) return emptySkillResult(skillsDir);
+    if (!skill) return listSkills(skillMap, skillsDir);
 
     return resolveSkillContent(skill, skillMap, _ctx);
   } catch (error: any) {
-    return { stdout: "", stderr: `load_skill error: ${error.message}`, code: 1 };
+    return buildLoadSkillError(error.message);
   }
+}
+
+function emptySkillResult(skillsDir: string): SkillResult {
+  return { stdout: `No skill templates found in ${skillsDir}`, stderr: "", code: 0 };
+}
+
+function buildLoadSkillError(message: string): SkillResult {
+  return { stdout: "", stderr: `load_skill error: ${message}`, code: 1 };
 }
 
 export default { schema, executeLoadSkill };

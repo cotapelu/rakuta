@@ -20,7 +20,10 @@ const execAsync = promisify(exec);
  * "no match" check below read it as a real failure and every project fell
  * into the conservative fallback.
  */
-const GREP_MAX_BUFFER = 32 * 1024 * 1024;
+const KB = 1024;
+const MB = KB * KB;
+const GREP_MAX_BUFFER_MULTIPLIER = 32;
+const GREP_MAX_BUFFER = GREP_MAX_BUFFER_MULTIPLIER * MB;
 
 const RISK_KEYWORDS = {
   high: [

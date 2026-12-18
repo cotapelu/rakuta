@@ -1,3 +1,4 @@
+// eslint-disable max-lines
 /**
  * Task Manager
  *
@@ -329,30 +330,42 @@ export class TaskManager {
     const all = this.getAllTaskStatuses();
     for (const [idx, task] of all) {
       if (task.assignee === role && task.status === 'in_progress') {
-        task.assignee = null;
-        task.retryCount++;
-        if (task.retryCount >= this.maxRetries) {
-          task.status = 'failed';
-          task.result = 'Agent zombie timeout';
-          this.removePendingIndex(idx);
-          this.notifyUpdate(
-            `🧟 Zombie agent ${role} detected on task ${idx}, task failed`,
-            { agent: role, taskIndex: idx, status: 'failed', retryCount: task.retryCount },
-            true
-          );
-        } else {
-          task.status = 'pending';
-          const delay = calculateRetryDelay(task.retryCount, this.baseRetryDelayMs, this.maxRetryDelayMs);
-          task.retryAvailableAt = now + delay;
-          this.insertPendingIndexSorted(idx);
-          this.notifyUpdate(
-            `🧟 Zombie agent ${role} detected on task ${idx}, reclaiming (retry ${task.retryCount}/${this.maxRetries})`,
-            { agent: role, taskIndex: idx, status: 'pending', retryCount: task.retryCount, delay },
-            false
-          );
-        }
+        this.handleZombieTask(idx, task, role, now);
       }
     }
+  }
+
+  private handleZombieTask(idx: number, task: any, role: string, now: number): void {
+    task.assignee = null;
+    task.retryCount++;
+    if (task.retryCount >= this.maxRetries) {
+      this.failZombieTask(idx, task, role);
+    } else {
+      this.retryZombieTask(idx, task, role, now);
+    }
+  }
+
+  private failZombieTask(idx: number, task: any, role: string): void {
+    task.status = 'failed';
+    task.result = 'Agent zombie timeout';
+    this.removePendingIndex(idx);
+    this.notifyUpdate(
+      `🧟 Zombie agent ${role} detected on task ${idx}, task failed`,
+      { agent: role, taskIndex: idx, status: 'failed', retryCount: task.retryCount },
+      true
+    );
+  }
+
+  private retryZombieTask(idx: number, task: any, role: string, now: number): void {
+    task.status = 'pending';
+    const delay = calculateRetryDelay(task.retryCount, this.baseRetryDelayMs, this.maxRetryDelayMs);
+    task.retryAvailableAt = now + delay;
+    this.insertPendingIndexSorted(idx);
+    this.notifyUpdate(
+      `🧟 Zombie agent ${role} detected on task ${idx}, reclaiming (retry ${task.retryCount}/${this.maxRetries})`,
+      { agent: role, taskIndex: idx, status: 'pending', retryCount: task.retryCount, delay },
+      false
+    );
   }
 
   private removePendingIndex(idx: number): void {

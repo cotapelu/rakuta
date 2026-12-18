@@ -35,15 +35,28 @@ export interface FunctionMetric {
 
 function functionName(node: ts.Node, sourceFile: ts.SourceFile): string {
   const fn = node as ts.SignatureDeclaration;
+  const simpleName = simpleFunctionName(fn);
+  if (simpleName) return simpleName;
+  const parentName = parentVariableName(node);
+  if (parentName) return parentName;
+  return '<anonymous@' + (sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1) + '>';
+}
+
+function simpleFunctionName(fn: ts.SignatureDeclaration): string | null {
   if (fn.name && ts.isIdentifier(fn.name)) return fn.name.text;
   if (fn.name && ts.isStringLiteralLike(fn.name)) return fn.name.text;
+  return null;
+}
+
+function parentVariableName(node: ts.Node): string | null {
   const parent = node.parent;
-  if (parent && (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)) && ts.isIdentifier(parent.name)) {
-    return parent.name.text;
+  if (!parent) return null;
+  if (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)) {
+    if (ts.isIdentifier(parent.name)) return parent.name.text;
   }
-  if (parent && ts.isPropertyDeclaration(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
-  if (parent && ts.isBinaryExpression(parent) && ts.isIdentifier(parent.left)) return parent.left.text;
-  return '<anonymous@' + (sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1) + '>';
+  if (ts.isPropertyDeclaration(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
+  if (ts.isBinaryExpression(parent) && ts.isIdentifier(parent.left)) return parent.left.text;
+  return null;
 }
 
 function isFunctionLike(node: ts.Node): boolean {
@@ -60,46 +73,41 @@ function isFunctionLike(node: ts.Node): boolean {
 
 /** Decision points that add one to cyclomatic complexity. */
 function decisionPoints(fn: ts.Node): number {
-  let points = 1; // the function itself
+  let points = 1;
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isIfStatement(node) ||
-      ts.isForStatement(node) ||
-      ts.isForInStatement(node) ||
-      ts.isForOfStatement(node) ||
-      ts.isWhileStatement(node) ||
-      ts.isDoStatement(node) ||
-      ts.isCatchClause(node) ||
-      ts.isConditionalExpression(node) ||
-      ts.isCaseClause(node)
-    ) {
-      points += 1;
-    }
-    if (ts.isBinaryExpression(node)) {
-      const kind = node.operatorToken.kind;
-      if (
-        kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-        kind === ts.SyntaxKind.BarBarToken ||
-        kind === ts.SyntaxKind.QuestionQuestionToken
-      ) {
-        points += 1;
-      }
-    }
+    if (isDecisionStatement(node)) points += 1;
+    if (isLogicalBinaryExpression(node)) points += 1;
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(fn, visit);
   return points;
 }
 
-/** Measures every function-like node in one source file. */
-export function analyzeSource(filePath: string, content: string): FunctionMetric[] {
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    content,
-    ts.ScriptTarget.Latest,
-    /* setParentNodes */ true,
-    filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+function isDecisionStatement(node: ts.Node): boolean {
+  return (
+    ts.isIfStatement(node) ||
+    ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node) ||
+    ts.isWhileStatement(node) ||
+    ts.isDoStatement(node) ||
+    ts.isCatchClause(node) ||
+    ts.isConditionalExpression(node) ||
+    ts.isCaseClause(node)
   );
+}
+
+function isLogicalBinaryExpression(node: ts.Node): boolean {
+  if (!ts.isBinaryExpression(node)) return false;
+  const kind = node.operatorToken.kind;
+  return (
+    kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+    kind === ts.SyntaxKind.BarBarToken ||
+    kind === ts.SyntaxKind.QuestionQuestionToken
+  );
+}
+
+function collectMetrics(sourceFile: ts.SourceFile, filePath: string): FunctionMetric[] {
   const metrics: FunctionMetric[] = [];
   const visit = (node: ts.Node): void => {
     if (isFunctionLike(node)) {
@@ -118,6 +126,18 @@ export function analyzeSource(filePath: string, content: string): FunctionMetric
   };
   visit(sourceFile);
   return metrics;
+}
+
+/** Measures every function-like node in one source file. */
+export function analyzeSource(filePath: string, content: string): FunctionMetric[] {
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    content,
+    ts.ScriptTarget.Latest,
+    /* setParentNodes */ true,
+    filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  return collectMetrics(sourceFile, filePath);
 }
 
 /** Measures a set of in-memory files (path -> content). */
