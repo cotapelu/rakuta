@@ -108,7 +108,7 @@ async function runRequest(
   const { requestId } = correlationHeaders(request.headers);
   const startTime = Date.now();
   try {
-    return await runCurlRequest(request, bodyFile, requestId as string, cwd, signal, ctx);
+    return await runCurlRequest(request, bodyFile, requestId, cwd, signal, ctx);
   } catch (error: any) {
     return buildHttpErrorResult(request, bodyFile, requestId, startTime, error.message);
   } finally {

@@ -211,7 +211,7 @@ export class MultiAgentRuntime {
 async function terminateWorkerGracefully(worker: any): Promise<void> {
   worker.postMessage({ type: 'cancel' });
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  if ((worker as any).threadId) {
+  if (worker.threadId) {
     void shutdownWorker(worker);
   }
 }

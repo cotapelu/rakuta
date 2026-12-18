@@ -10,7 +10,6 @@
 import { Type } from "typebox";
 import { Text } from "@earendil-works/pi-tui";
 
-const PERCENT_BASE = 100;
 const STDERR_PREVIEW_LENGTH = 500;
 
 export const metadata = {

@@ -150,13 +150,13 @@ function callWithEnd<T>(span: Span, end: () => void, fn: (span: Span) => Promise
 }
 
 function handleSpanResult<T>(result: Promise<T> | T, end: () => void): Promise<T> | T {
-  if (isThenable(result)) return handleThenable(result as Promise<T>, end);
+  if (isThenable(result)) return handleThenable(result, end);
   end();
   return result;
 }
 
 function isThenable(value: unknown): value is Promise<unknown> {
-  return (value as any) != null && typeof (value as Promise<unknown>).then === "function";
+  return (value as any) !== null && typeof (value as Promise<unknown>).then === "function";
 }
 
 function handleThenable<T>(promise: Promise<T>, end: () => void): Promise<T> {

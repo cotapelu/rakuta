@@ -19,13 +19,15 @@ const PERCENT_BASE = 100;
 export function coveragePercentFromSummary(cwd: string): number | null {
   const summaryPath = join(cwd, "coverage", "coverage-summary.json");
   if (!existsSync(summaryPath)) return null;
-  const summary = JSON.parse(readFileSync(summaryPath, "utf-8")) as AnyJson;
-  const total = ((summary as AnyJson).total as unknown) as AnyJson || summary;
-  const branches = ((total as AnyJson).branches as unknown) as AnyJson || total;
-  const pct = ((branches as AnyJson).pct as number | undefined)
-    || ((branches as AnyJson).percent as number | undefined)
-    || 0;
-  return typeof pct === "number" ? pct : parseFloat(pct) || 0;
+  const summary = JSON.parse(readFileSync(summaryPath, "utf-8"));
+  const total = (summary.total as AnyJson) || summary;
+  const branches = (total.branches as AnyJson) || total;
+  const pctVal = branches.pct ?? branches.percent;
+  return typeof pctVal === "number"
+    ? pctVal
+    : typeof pctVal === "string"
+      ? parseFloat(pctVal) || 0
+      : 0;
 }
 
 /** Percent of branches covered in one file of the final coverage report. */

@@ -13,8 +13,7 @@
  *   registry-operations.ts - register, update, setActive, unregister helpers
  */
 
-import type { SessionMetadata, SessionRegistryOptions, SessionTreeNode, SessionHistoryEntry, SessionOperation } from './registry-types.ts';
-import { SessionState } from './registry-types.ts';
+import { SessionState, type SessionMetadata, type SessionRegistryOptions, type SessionTreeNode, type SessionHistoryEntry, type SessionOperation } from './registry-types.ts';
 import { saveRegistryToFile, loadRegistryFromFile } from './registry-persistence.ts';
 
 export class SessionRegistry {

@@ -175,9 +175,8 @@ function isExported(parent: AnyNode | undefined): boolean {
 
 function isAsyncFunction(node: AnyNode, parent: AnyNode | undefined): boolean {
   return (
-    ((node as AnyNode).async as boolean) === true ||
-    (((parent as { parent?: { async?: boolean } })?.parent as { async?: boolean } | undefined)
-      ?.async === true)
+    (node.async as boolean) === true ||
+    ((parent?.parent as { async?: boolean } | undefined)?.async === true)
   );
 }
 

@@ -79,14 +79,12 @@ function handleAdd(ctx: any, args: string[]): void {
     ctx.ui.notify("Usage: /providers add <name> <baseUrl> <apiKey>", "error");
     return;
   }
-  try {
-    registerProvider(ctx, providerName, baseUrl, apiKey);
-  } catch (e: any) {
+  registerProvider(ctx, providerName, baseUrl, apiKey).catch((e: any) => {
     const msg = e instanceof Error ? e.message : String(e);
     const safeMsg = msg.split(apiKey).join("[REDACTED]");
     ctx.ui.notify(`Failed to add provider ${providerName}: ${safeMsg}`, "error");
     log.error(`Failed to add provider ${providerName}`);
-  }
+  });
 }
 
 async function registerProvider(ctx: any, providerName: string, baseUrl: string, apiKey: string): Promise<void> {

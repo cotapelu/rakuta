@@ -74,7 +74,7 @@ async function handleReleaseTask(team: AgentTeam, sessionId: string): Promise<an
   const agentId = sessionId;
   const currentTask = await team.getMyCurrentTask(agentId);
   if (currentTask === null) return teamOpsResult("No active task to release.", true);
-  const released = await team.releaseTask(agentId, currentTask);
+  const released = team.releaseTask(agentId, currentTask);
   if (released) return teamOpsResult(`Released task ${currentTask}`, false, { taskIndex: currentTask });
   return teamOpsResult(`Failed to release task ${currentTask}`, true);
 }
@@ -84,7 +84,7 @@ async function handleCompleteTask(parsed: TeamOpsParams, team: AgentTeam, sessio
   if (taskIndex === undefined) return teamOpsResult("Missing taskIndex", true);
   const currentTask = await team.getMyCurrentTask(sessionId);
   if (currentTask !== taskIndex) return teamOpsResult(`Task ${taskIndex} is not assigned to you.`, true);
-  await team.completeTask(sessionId, taskIndex, result || "");
+  team.completeTask(sessionId, taskIndex, result || "");
   return teamOpsResult(`Completed task ${taskIndex}`, false, { taskIndex, result });
 }
 
@@ -107,19 +107,19 @@ async function handleWorkspaceWrite(team: AgentTeam, key: string, value: string,
   if (key === undefined || value === undefined) {
     return teamOpsResult("Missing key or value", true, { error: "Missing parameters" });
   }
-  await team.workspaceWrite(key, value, sessionId);
+  team.workspaceWrite(key, value, sessionId);
   return teamOpsResult(`Wrote ${key}`, false, { key });
 }
 
 async function handleSendMessage(team: AgentTeam, channel: string, content: string, sessionId: string): Promise<any> {
   if (!content) return teamOpsResult("Missing content", true, { error: "Missing content" });
   if (!channel) return teamOpsResult("Missing channel", true, { error: "Missing channel" });
-  await team.publishMessage(channel, sessionId, content);
+  team.publishMessage(channel, sessionId, content);
   return teamOpsResult(`Sent message to ${channel}`, false, { channel });
 }
 
 async function handleGetMessages(team: AgentTeam, channel?: string, limit?: number): Promise<any> {
-  const messages = await team.getMessages(channel ?? '', limit);
+  const messages = team.getMessages(channel ?? '', limit);
   if (messages.length === 0) return teamOpsResult("(no messages)", false, { channel, messages: [] });
   return teamOpsResult(JSON.stringify(messages, null, 2), false, { channel, messages, limit });
 }

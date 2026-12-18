@@ -183,7 +183,7 @@ export class MultiSessionManager {
   /** Tear the runtime down too when asked, then log what actually went away. */
   private reportDisposal(targetId: string, disposeRuntime: boolean): void {
     if (disposeRuntime) {
-      this.runtime.dispose();
+      void this.runtime.dispose();
       this.registry.clear();
       logger.info('Runtime and all sessions disposed');
     } else {

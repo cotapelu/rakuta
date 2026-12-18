@@ -73,7 +73,7 @@ export function registerChain(pi: any, chain: any, ctx?: any) {
   })
 }
 
-function routeChain(chain: any, routeCtx: any, members: any[]): { model: any; thinkingLevel: any; state: any } {
+function routeChain(chain: any, routeCtx: any, _members: any[]): { model: any; thinkingLevel: any; state: any } {
   const links = chain.models.map((address: string) => resolveLink(routeCtx, address)).filter(Boolean)
   if (links.length === 0) {
     throw new Error(`the chain "${chain.name}" has no link that exists right now: ${chain.models.join(', ')}`)

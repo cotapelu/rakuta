@@ -77,7 +77,7 @@ async function collectFiles(root: string): Promise<string[]> {
   return files;
 }
 
-function shouldSkipCopyFile(file: string): Promise<boolean> {
+async function shouldSkipCopyFile(file: string): Promise<boolean> {
   return (isSkippable(file) || !isRuntimeAsset(file)) ||
     (extname(file).toLowerCase() === ".js" && hasTypeScriptSibling(file));
 }

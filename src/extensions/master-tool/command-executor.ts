@@ -22,8 +22,6 @@ import { StateManager } from "./state-manager.js";
 import { logger } from "../../logger.js";
 
 const MAX_AUDIT_LOGS = 1000;
-const SUCCESS_RATE_PRECISION = 10;
-const PERCENT_BASE = 100;
 
 export interface ExecutionContext {
   toolCallId: string;
@@ -286,12 +284,12 @@ export class CommandExecutor {
     const errorMap = this.groupErrorsByCommand();
     const commandStatsArray = this.formatCommandStats();
 
-    return this.buildStatsResult(totalExecutions, errorMap as any, commandStatsArray as any);
+    return this.buildStatsResult(totalExecutions, errorMap, commandStatsArray);
   }
 
   private buildStatsResult(
     totalExecutions: number,
-    errorMap: Map<string, { command: string; error: string; count: number }>,
+    errorMap: Map<string, { count: number; lastError: string }>,
     commandStatsArray: Array<{ command: string; count: number; avgDuration: number }>
   ): {
     registeredCommands: number;
@@ -304,10 +302,10 @@ export class CommandExecutor {
     return {
       registeredCommands: this.registry.size,
       cacheStats: this.cache.getStats(),
-      recentErrors: this.formatRecentErrors(errorMap as any),
+      recentErrors: this.formatRecentErrors(errorMap),
       totalExecutions,
       successRate: this.computeSuccessRate(totalExecutions),
-      commandStats: commandStatsArray as any,
+      commandStats: commandStatsArray,
     };
   }
 

@@ -127,7 +127,7 @@ export class StateManager {
 
   private async tryLoadState(state: CommandState, ctx: ExtensionContext): Promise<boolean> {
     try {
-      const loaded = await state.load(ctx as ExtensionContext);
+      const loaded = await state.load(ctx);
       if (loaded) return true;
     } catch (error) {
       logger.error(`[StateManager] Failed to load state:`, error);

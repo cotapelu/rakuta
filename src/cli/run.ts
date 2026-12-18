@@ -78,7 +78,7 @@ function handleSessionInfoOrHelp(action: SessionAction, deps: CliDependencies): 
 
 async function handleSessionAction(action: SessionAction, args: string[], deps: CliDependencies): Promise<number | null> {
   if (action === "list") return listSessionsCommand(args, deps);
-  if (action === "delete") return await sessionDeleteCommand(args, deps);
+  if (action === "delete") return sessionDeleteCommand(args, deps);
   if (action === "create") return await sessionCreateCommand(args, deps);
   if (action === "switch") return await sessionSwitchCommand(args, deps);
   if (action === "rename") return await sessionRenameCommand(args, deps);

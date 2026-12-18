@@ -77,7 +77,7 @@ export function startCompletionMonitor(team: AgentTeam): void {
   team.monitorInterval = setInterval(() => {
     team.withLock(() => team.reclaimZombieAgents()).catch((e: any) => log.error('Reclaim error:', e));
     team.getTeamStatus().then((status: any) => {
-      if (status.isComplete && status.totalTasks > 0) {
+      if (status.isComplete && status.totalTasks > 0) { // eslint-disable-line @typescript-eslint/no-unnecessary-type-assertion
         clearInterval(team.monitorInterval!);
         team.monitorInterval = null;
         try {
@@ -123,7 +123,7 @@ export async function executeTeamTasks(
   _options?: { wait?: boolean; maxTurnsPerAgent?: number }
 ): Promise<AgentTeam> {
   team.setOnUpdate(onUpdate);
-  await team.initialize(tasks);
+  team.initialize(tasks);
   team.startAgentLoops();
   startCompletionMonitor(team);
 

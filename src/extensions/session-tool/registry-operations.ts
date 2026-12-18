@@ -4,8 +4,7 @@
  * Extracted from registry.ts to satisfy quality gate (max-lines: 300).
  */
 
-import type { SessionMetadata } from './registry-types.ts';
-import { SessionState } from './registry-types.ts';
+import { SessionState, type SessionMetadata } from './registry-types.ts';
 import { recordHistory } from './registry-history.ts';
 
 const RANDOM_ID_RANGE = 10000;

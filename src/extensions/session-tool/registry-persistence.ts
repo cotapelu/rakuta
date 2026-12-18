@@ -4,8 +4,7 @@
  * Extracted from registry.ts to satisfy quality gate (max-lines: 300).
  */
 
-import type { SessionMetadata } from './registry-types.ts';
-import { SessionState } from './registry-types.ts';
+import { SessionState, type SessionMetadata } from './registry-types.ts';
 
 /** One persisted row, restored with its defaults. */
 export function toMetadata(s: any): SessionMetadata {

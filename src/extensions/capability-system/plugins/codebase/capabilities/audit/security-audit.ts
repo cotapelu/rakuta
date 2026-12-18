@@ -34,7 +34,7 @@ async function auditFile(cwd: string, relPath: string): Promise<AuditIssue[]> {
   } catch {
     return [];
   }
-  return [...(await runSyncChecks(content, relPath)), ...(await runAsyncChecks(content, relPath))];
+  return [...runSyncChecks(content, relPath), ...(await runAsyncChecks(content, relPath))];
 }
 
 function runSyncChecks(content: string, relPath: string): AuditIssue[] {

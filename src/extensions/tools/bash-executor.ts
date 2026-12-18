@@ -28,6 +28,7 @@ const DEFAULT_CACHE_SIZE = 1000;
 const DEFAULT_CACHE_TTL_MS = 60000;
 const DEFAULT_TIMEOUT_MS = 30000;
 const TOOL_CALL_ID_RANDOM_SLICE_START = 2;
+const BASE_36 = 36;
 
 // ============================================================================
 // BASH ACTION EXECUTOR (Class)
@@ -168,7 +169,7 @@ export class BashActionExecutor {
 
   /** The call id of one command execution. */
   private buildToolCallId(actionName: string): string {
-    return `bash-${actionName}-${Date.now()}-${Math.random().toString(36).slice(TOOL_CALL_ID_RANDOM_SLICE_START)}`;
+    return `bash-${actionName}-${Date.now()}-${Math.random().toString(BASE_36).slice(TOOL_CALL_ID_RANDOM_SLICE_START)}`;
   }
 
   /** The timer that aborts a command that runs too long. */

@@ -122,7 +122,7 @@ function processModelsFromProvider(providerModels: Record<string, ModelsDevModel
   const models: ModelInfo[] = [];
   let modelCount = 0;
   for (const [modelId, model] of Object.entries(providerModels)) {
-    const m = model as ModelsDevModel;
+    const m = model;
     const info = buildModelInfo(modelId, m, apiType, key, baseUrl);
     if (!info) continue;
     models.push(info);

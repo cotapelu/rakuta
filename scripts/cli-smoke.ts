@@ -62,7 +62,6 @@ function check(name: string, condition: boolean, detail: string): CaseResult {
 // Gate 9 — Integration: the built artifact answers its real commands.
 // ---------------------------------------------------------------------------
 
-function integrationSuite(agentDir: string): CaseResult[] {
 function checkCliHelp(help: RunOutcome): CaseResult[] {
   return [
     check('help exits 0', help.status === 0, `exit=${help.status}`),
@@ -129,22 +128,7 @@ function integrationSuite(agentDir: string): CaseResult[] {
 
   return results;
 }
-  const results: CaseResult[] = [];
 
-  // Unknown option: rejected, exit 1, message on stderr — stdout stays clean
-  // for machine consumers.
-  const unknown = runCli(['--definitely-not-an-option'], agentDir);
-  results.push(check('unknown option exits 1', unknown.status === 1, `exit=${unknown.status}`));
-  results.push(check('unknown option reports on stderr', unknown.stderr.trim().length > 0, 'stderr empty'));
-  results.push(check('unknown option keeps stdout clean', unknown.stdout.trim().length === 0, `stdout: ${unknown.stdout.slice(0, STDOUT_SLICE_LENGTH)}`));
-  results.push(check('unknown option has no stack trace', !/at Object\.|at Module\./.test(unknown.stderr + unknown.stdout), 'stack trace leaked'));
-
-  // Missing required argument: rejected with exit 1.
-  const missingArg = runCli(['session', 'info'], agentDir);
-  results.push(check('missing argument exits 1', missingArg.status === 1, `exit=${missingArg.status}`));
-
-  // Unknown subcommand.
-  const unknownSub = runCli(['session', 'bogus-command'], agentDir);
 function checkUnknownOption(unknown: RunOutcome): CaseResult[] {
   return [
     check('unknown option exits 1', unknown.status === 1, `exit=${unknown.status}`),
