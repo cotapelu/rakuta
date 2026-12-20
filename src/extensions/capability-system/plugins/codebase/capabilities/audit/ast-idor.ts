@@ -1,61 +1,99 @@
 /** IDOR (Broken Access Control) detector. */
 
 import { walk } from "./ast-helpers.js";
+import type { AstNode } from "../analyze-ast-handlers.ts";
+
+/** One `parse()` as `@typescript-eslint/parser` exports it. */
+type ParseFn = (code: string, options: Record<string, unknown>) => AstNode;
+
+/** The dynamically imported parser module, in either default or named form. */
+interface ParserModule {
+  parse?: unknown
+  default?: { parse?: unknown }
+}
+
+/** Read the `parse` off the dynamically imported parser module, if it has one. */
+function parserOf(mod: ParserModule): ParseFn | null {
+  const parse = mod.parse ?? mod.default?.parse
+  return typeof parse === "function" ? (parse as ParseFn) : null
+}
+
+/** Read a node's `name`, for the places that narrow on an Identifier. */
+function nameOf(node: AstNode | undefined | null): string | undefined {
+  const value = node?.name
+  return typeof value === "string" ? value : undefined
+}
+
+/** Read a child node off `value`, which AST types leave untyped. */
+function asNode(value: unknown): AstNode | undefined {
+  return value !== null && typeof value === "object" ? (value as AstNode) : undefined
+}
 
 /** True when a member expression reads `req.user` or `req.userId`. */
-function isReqUserMember(object: any, property: any): boolean {
-  if (object?.type !== "Identifier" || object.name !== "req") return false;
+function isReqUserMember(object: AstNode | null | undefined, property: AstNode | null | undefined): boolean {
+  if (object?.type !== "Identifier" || nameOf(object) !== "req") return false;
   if (property?.type !== "Identifier") return false;
-  return property.name === "user" || property.name === "userId";
+  const propName = nameOf(property);
+  return propName === "user" || propName === "userId";
 }
 
 /** True when a member expression reads `req.user.<anything>` (nested). */
-function isReqUserProperty(object: any, property: any): boolean {
+function isReqUserProperty(object: AstNode | null | undefined, property: AstNode | null | undefined): boolean {
   if (object?.type !== "MemberExpression") return false;
-  if (object.object?.type !== "Identifier" || object.object.name !== "req") return false;
-  if (object.property?.type !== "Identifier" || object.property.name !== "user") return false;
+  if (object.object?.type !== "Identifier" || nameOf(object.object) !== "req") return false;
+  if (object.property?.type !== "Identifier" || nameOf(object.property) !== "user") return false;
   return property?.type === "Identifier";
 }
 
-export function isReqUserRef(node: any): boolean {
+export function isReqUserRef(node: AstNode): boolean {
   if (node?.type !== "MemberExpression") return false;
-  const { object, property } = node;
-  return isReqUserMember(object, property) || isReqUserProperty(object, property);
+  return isReqUserMember(node.object, node.property) || isReqUserProperty(node.object, node.property);
 }
 
 /** True when the function body mentions the request object (req, ctx, request). */
-function usesRequestObject(funcNode: any): boolean {
+function usesRequestObject(funcNode: AstNode): boolean {
   let uses = false;
-  walk(funcNode, (n: any) => {
-    if (n.type === "Identifier" && (n.name === "req" || n.name === "ctx" || n.name === "request")) {
+  walk(funcNode, (n) => {
+    const name = nameOf(n);
+    if (n.type === "Identifier" && (name === "req" || name === "ctx" || name === "request")) {
       uses = true;
     }
   });
   return uses;
 }
 
+/** The properties of an object expression, as the property checks read them. */
+function propertiesOf(node: AstNode | undefined): AstNode[] {
+  const properties = node?.properties
+  return Array.isArray(properties) ? (properties as AstNode[]) : []
+}
+
 /** True when `where.userId` inside the options argument is a req.user reference. */
-export function optionsWhereTiesToUser(optionsArg: any): boolean {
+export function optionsWhereTiesToUser(optionsArg: AstNode): boolean {
   if (optionsArg?.type !== "ObjectExpression") return false;
-  for (const prop of optionsArg.properties) {
+  for (const prop of propertiesOf(optionsArg)) {
     if (hasWhereUserIdReqRef(prop)) return true;
   }
   return false;
 }
 
-function hasWhereUserIdReqRef(prop: any): boolean {
+function hasWhereUserIdReqRef(prop: AstNode): boolean {
   if (!isWhereProperty(prop)) return false;
-  if (prop.value?.type !== "ObjectExpression") return false;
-  return hasUserIdReqRef(prop.value.properties);
+  const value = asNode(prop.value);
+  if (value?.type !== "ObjectExpression") return false;
+  return hasUserIdReqRef(propertiesOf(value));
 }
 
-function isWhereProperty(prop: any): boolean {
-  return prop.type === "Property" && prop.key?.name === "where";
+function isWhereProperty(prop: AstNode): boolean {
+  return prop.type === "Property" && nameOf(prop.key) === "where";
 }
 
-function hasUserIdReqRef(properties: any[]): boolean {
+function hasUserIdReqRef(properties: AstNode[]): boolean {
   for (const inner of properties) {
-    if (inner.type === "Property" && inner.key?.name === "userId" && isReqUserRef(inner.value)) return true;
+    if (inner.type === "Property" && nameOf(inner.key) === "userId") {
+      const innerValue = asNode(inner.value);
+      if (innerValue && isReqUserRef(innerValue)) return true;
+    }
   }
   return false;
 }
@@ -64,20 +102,21 @@ function hasUserIdReqRef(properties: any[]): boolean {
  * True when the first argument ties the query to the caller: a `userId` that is
  * a req.user reference, or SQL that already binds the caller's id.
  */
-export function firstArgTiesToUser(firstArg: any): boolean {
+export function firstArgTiesToUser(firstArg: AstNode): boolean {
   if (firstArg?.type === "ObjectExpression") return hasUserIdProp(firstArg);
   if (isUserIdSqlLiteral(firstArg)) return true;
   return false;
 }
 
-function hasUserIdProp(firstArg: any): boolean {
-  for (const prop of firstArg.properties) {
-    if (prop.type === "Property" && prop.key?.name === "userId" && isReqUserRef(prop.value)) return true;
+function hasUserIdProp(firstArg: AstNode): boolean {
+  for (const prop of propertiesOf(firstArg)) {
+    const propValue = asNode(prop.value);
+    if (prop.type === "Property" && nameOf(prop.key) === "userId" && propValue && isReqUserRef(propValue)) return true;
   }
   return false;
 }
 
-function isUserIdSqlLiteral(firstArg: any): boolean {
+function isUserIdSqlLiteral(firstArg: AstNode): boolean {
   if (firstArg?.type !== "Literal" || typeof firstArg.value !== "string") return false;
   return (
     firstArg.value.includes("user_id") &&
@@ -86,31 +125,33 @@ function isUserIdSqlLiteral(firstArg: any): boolean {
 }
 
 /** True when the query call already scopes its result to the requesting user. */
-export function hasUserIdFilter(callNode: any, methodName: string): boolean {
+export function hasUserIdFilter(callNode: AstNode, methodName: string): boolean {
+  const args = Array.isArray(callNode.arguments) ? (callNode.arguments as AstNode[]) : [];
   if (methodName === "findById" || methodName === "findByPrimary") {
-    return callNode.arguments.length >= 2 && optionsWhereTiesToUser(callNode.arguments[1]);
+    return args.length >= 2 && optionsWhereTiesToUser(args[1]!);
   }
-  if (callNode.arguments.length === 0) return false;
-  return firstArgTiesToUser(callNode.arguments[0]);
+  if (args.length === 0) return false;
+  return firstArgTiesToUser(args[0]!);
 }
 
 /** Data-access method names whose result must be scoped to the caller. */
 export const DATA_ACCESS_METHODS = ["findById", "findOne", "find", "query", "select", "findByPrimary"];
 
 /** Method name of a data-access call. */
-export function idorMethodName(node: any): string | null {
-  const callee = node.callee;
-  if (callee.type === "MemberExpression") {
-    return callee.property.type === "Identifier" ? callee.property.name : null;
+export function idorMethodName(node: AstNode): string | null {
+  const callee = node.callee as AstNode | undefined;
+  if (callee?.type === "MemberExpression") {
+    const property = callee.property as AstNode | undefined;
+    return property?.type === "Identifier" ? nameOf(property) ?? null : null;
   }
-  return node.name ?? null;
+  return nameOf(node) ?? null;
 }
 
 /** Every handler-shaped function in the file. */
-export function collectFunctions(ast: any): any[] {
-  const functions: any[] = [];
-  walk(ast, (node: any) => {
-    const isVarFn = node.type === "VariableDeclarator" && node.init?.type === "FunctionExpression";
+export function collectFunctions(ast: AstNode): AstNode[] {
+  const functions: AstNode[] = [];
+  walk(ast, (node) => {
+    const isVarFn = node.type === "VariableDeclarator" && (node.init as AstNode | undefined)?.type === "FunctionExpression";
     if (node.type === "FunctionDeclaration" || isVarFn || node.type === "ArrowFunctionExpression") {
       functions.push(node);
     }
@@ -119,9 +160,9 @@ export function collectFunctions(ast: any): any[] {
 }
 
 /** The first data-access call inside one handler that is not scoped to the caller. */
-function unguardedAccessIn(funcNode: any): any {
-  let localFound: any = null;
-  walk(funcNode, (n: any) => {
+function unguardedAccessIn(funcNode: AstNode): AstNode | null {
+  let localFound: AstNode | null = null;
+  walk(funcNode, (n) => {
     if (localFound || n.type !== "CallExpression") return;
     const methodName = idorMethodName(n);
     if (!methodName || !DATA_ACCESS_METHODS.includes(methodName)) return;
@@ -130,18 +171,25 @@ function unguardedAccessIn(funcNode: any): any {
   return localFound;
 }
 
+/** Find the first unguarded data access in a function, or null. */
+function findUnguardedAccess(func: AstNode): { line: number; column: number } | null {
+  const unguarded = unguardedAccessIn(func);
+  if (!unguarded) return null;
+  const start = unguarded.loc?.start;
+  return { line: start?.line ?? 0, column: start?.column ?? 0 };
+}
+
 // Detect IDOR (Broken Access Control): missing ownership checks on data access
 export async function detectIDOR(content: string): Promise<{ line: number; column: number } | null> {
-  const mod: any = await import("@typescript-eslint/parser");
-  const parse = mod.parse ?? mod.default?.parse;
-  if (typeof parse !== "function") return null;
+  const mod: ParserModule = await import("@typescript-eslint/parser");
+  const parse = parserOf(mod);
+  if (parse === null) return null;
   try {
     const ast = parse(content, { sourceType: "module", ecmaVersion: "latest", ts: true, jsx: true, errorOnUnknownVersion: false });
-    // Report the first handler that reads data without tying it to the caller.
     for (const func of collectFunctions(ast)) {
       if (!usesRequestObject(func)) continue;
-      const unguarded = unguardedAccessIn(func);
-      if (unguarded) return { line: unguarded.loc.start.line, column: unguarded.loc.start.column };
+      const result = findUnguardedAccess(func);
+      if (result) return result;
     }
   } catch {
     // ignore parse errors

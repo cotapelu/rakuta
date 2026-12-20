@@ -50,9 +50,9 @@ const DEFAULT_RETRYABLE_ERRORS = [
  */
 function isRetryableError(error: unknown, retryableErrors: string[]): boolean {
   const errorStr = error instanceof Error ? error.message : String(error);
-  const errorCode = (error as any)?.code || '';
+  const errorCode = (error as Record<string, unknown>)?.["code"] as string | undefined || '';
   return retryableErrors.some((pattern) =>
-    errorStr.includes(pattern) || errorCode === pattern || errorCode.includes(pattern)
+    errorStr.includes(pattern) || errorCode === pattern || (errorCode !== '' && errorCode.includes(pattern))
   );
 }
 

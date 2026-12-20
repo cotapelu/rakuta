@@ -31,11 +31,32 @@
 import { createHash } from 'node:crypto'
 import { toText } from '../../../utils/to-text.js'
 
+/**
+ * How a chain rotates between its links.
+ *
+ * Mirrors `CHAIN_STRATEGIES` below; declared separately so callers can type
+ * their handling instead of comparing bare strings.
+ */
+export type ChainStrategy = 'fallback' | 'round-robin' | 'smart' | 'usage' | 'pace'
+
+/**
+ * A normalized chain: the only shape the rest of this module hands around.
+ * `models` lists the links in priority order, as `provider/model` addresses.
+ */
+export interface Chain {
+  id: string
+  name: string
+  models: string[]
+  strategy: ChainStrategy
+  stickyLimit: number
+  enabled: boolean
+}
+
 /** Prefix for a chain's id, deliberately not a valid provider id. */
 export const CHAIN_PREFIX = 'chain:'
 /** The provider id chains are listed under; no physical model uses it. */
 export const CHAIN_PROVIDER = 'ofm-chain'
-export const CHAIN_STRATEGIES = ['fallback', 'round-robin', 'smart', 'usage', 'pace']
+export const CHAIN_STRATEGIES: readonly ChainStrategy[] = ['fallback', 'round-robin', 'smart', 'usage', 'pace']
 
 /** pi's thinking levels, in the order the picker lists them. */
 const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -65,7 +86,7 @@ const SECONDS_PER_WEEK = 604_800
 const MS_PER_HOUR = 3_600_000
 
 /** Stable, URL-safe id: `My Chain` -> `chain:my-chain`. */
-export function chainId(name: string) {
+export function chainId(name: string): string {
   const normalized = String(name ?? '').trim().toLowerCase()
   if (normalized === '') return ''
   const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, CHAIN_ID_SLUG_MAX)
@@ -79,8 +100,11 @@ function validateLink(link: string): boolean {
   return LINK_FIELD.test(link)
 }
 
-function validateStrategy(strategy: string): boolean {
-  return CHAIN_STRATEGIES.includes(strategy)
+/** Narrow an untrusted value to a strategy, else null. */
+function asStrategy(value: unknown): ChainStrategy | null {
+  return typeof value === 'string' && (CHAIN_STRATEGIES as readonly string[]).includes(value)
+    ? (value as ChainStrategy)
+    : null
 }
 
 function clampStickyLimit(limit: number): number {
@@ -95,62 +119,11 @@ function clampStickyLimit(limit: number): number {
  * than being honoured as a typo, and a link pointing at the chain itself is
  * dropped so a chain can never route to itself.
  */
-export function normalizeChains(raw: any) {
-  const rows = Array.isArray(raw) ? raw : []
-  const seen = new Set<string>()
-  const out = []
-
-  for (const row of rows) {
-    if (!isValidChainRow(row)) continue
-
-    const { id, name, links, strategy, stickyLimit, enabled } = extractChainRow(row, seen)
-    if (id === '' || links.length === 0) continue
-    if (seen.has(id)) continue
-
-    seen.add(id)
-    out.push({ id, name, models: links, strategy, stickyLimit, enabled })
-  }
-  return out
-}
-
-function isValidChainRow(row: any): boolean {
-  return row !== null && typeof row === 'object'
-}
-
-/** The deduplicated, validated links a row declares. */
-function extractChainLinks(row: any, id: string): string[] {
-  const raw: unknown[] = Array.isArray(row.models) ? row.models : []
-  return [...new Set(
-    raw
-      .map((value: unknown) => toText(value).trim())
-      .filter((value: string) => validateLink(value) && value !== id)
-  )]
-}
-
-function extractChainRow(row: any, _seen: Set<string>) {
-  const rawName = String(row.name ?? '').trim()
-  const explicitId = typeof row.id === 'string' && row.id.startsWith(CHAIN_PREFIX) ? row.id : null
-
-  // If name is blank but we have an explicit id, derive name from id
-  const name = rawName !== '' ? rawName : (explicitId ? explicitId.slice(CHAIN_PREFIX.length) : '')
-  const id = explicitId || chainId(name)
-
-  const links = extractChainLinks(row, id)
-
-  const strategy = validateStrategy(row.strategy) ? row.strategy : 'fallback'
-  const stickyLimit = Number.isFinite(Number(row.stickyLimit)) && Number(row.stickyLimit) > 0
-    ? clampStickyLimit(Number(row.stickyLimit))
-    : 1
-  const enabled = row.enabled !== false
-
-  return { id, name, links, strategy, stickyLimit, enabled }
-}
-
 /** Find a chain by its id, its id-from-name, or its display name. */
-export function chainByName(chains: any[], nameOrId: string) {
+export function chainByName(chains: Chain[], nameOrId: string): Chain | undefined {
   const wanted = String(nameOrId ?? '').trim()
   if (wanted === '') return undefined
-  return chains.find((chain: any) => chain.id === wanted || chain.id === chainId(wanted) || chain.name === wanted)
+  return chains.find((chain) => chain.id === wanted || chain.id === chainId(wanted) || chain.name === wanted)
 }
 
 /**
@@ -160,7 +133,7 @@ export function chainByName(chains: any[], nameOrId: string) {
  * @param {string} text
  * @returns {{links:string[], bad?:string}}
  */
-export function parseLinkList(text: string) {
+export function parseLinkList(text: string): { links: string[]; bad?: string } {
   const raw = String(text ?? '')
     .split(/[\n|]/)
     .map((field) => field.trim())
@@ -182,31 +155,40 @@ export function parseLinkList(text: string) {
  * @returns {{chain:object}|{error:string}}
  */
 /** The links an edit carries, as an array or as a pipe-delimited list. */
-function resolveEditLinks(links: any): string[] {
-  return Array.isArray(links) ? links : parseLinkList(links).links
+function resolveEditLinks(links: unknown): string[] {
+  return Array.isArray(links) ? links.map((value: unknown) => toText(value)) : parseLinkList(toText(links)).links
 }
 
-function resolveChainName(name: any, current: any): string {
+function resolveChainName(name: unknown, current: Chain): string {
   if (typeof name === 'string' && name.trim() !== '') return name.trim()
   return current.name
 }
 
-function resolveChainStrategy(strategy: any, current: any): string {
+function resolveChainStrategy(strategy: unknown, current: Chain): ChainStrategy {
   const wanted = String(strategy ?? current.strategy ?? 'fallback').toLowerCase()
-  return validateStrategy(wanted) ? wanted : 'fallback'
+  return asStrategy(wanted) ?? 'fallback'
 }
 
-function resolveChainSticky(stickyLimit: any, current: any): number {
+function resolveChainSticky(stickyLimit: unknown, current: Chain): number {
   const wanted = Number(stickyLimit)
   if (Number.isInteger(wanted) && wanted > 0) return clampStickyLimit(wanted)
   return current.stickyLimit ?? 1
 }
 
-export function buildChainEdit({ current, name, links, strategy, stickyLimit }: any) {
-  if (current === undefined || current === null) return { error: 'no such chain' }
+/** The wizard's answers, before any of them is trusted. */
+interface ChainEditInput {
+  current?: unknown
+  name?: unknown
+  links?: unknown
+  strategy?: unknown
+  stickyLimit?: unknown
+}
+
+export function buildChainEdit({ current, name, links, strategy, stickyLimit }: ChainEditInput): { chain: Chain } | { error: string } {
+  if (!isChain(current)) return { error: 'no such chain' }
 
   const parsedLinks = resolveEditLinks(links)
-  if (!Array.isArray(parsedLinks) || parsedLinks.length === 0) return { error: 'the chain needs at least one link' }
+  if (parsedLinks.length === 0) return { error: 'the chain needs at least one link' }
 
   return {
     chain: {
@@ -219,6 +201,11 @@ export function buildChainEdit({ current, name, links, strategy, stickyLimit }: 
   }
 }
 
+/** Narrow a stored row to a chain the editor can start from. */
+function isChain(value: unknown): value is Chain {
+  return value !== null && typeof value === 'object'
+}
+
 /**
  * Parse one `/ofm chain set <id|name> links <a> | <b>` argument list.
  *
@@ -228,17 +215,17 @@ export function buildChainEdit({ current, name, links, strategy, stickyLimit }: 
  * @param {string} input the text after `set`
  * @returns {{target:string, models:string[]}|{error:string}}
  */
-export function parseChainSetLinks(input: string) {
+export function parseChainSetLinks(input: string): { target: string; models: string[] } | { error: string } {
   const text = String(input ?? '').trim()
   const match = /^(\S+)\s+links\s+(.+)$/i.exec(text)
   if (match === null) {
     return { error: 'usage: /ofm chain set <id|name> links <provider/model> | <provider/model>' }
   }
-  const models = [...new Set(match[2].split('|').map((field) => field.trim()).filter((field) => field !== ''))]
+  const models = [...new Set(match[2]!.split('|').map((field) => field.trim()).filter((field) => field !== ''))]
   const bad = models.find((link) => !validateLink(link))
   if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
   if (models.length === 0) return { error: 'the chain needs at least one link' }
-  return { target: match[1], models }
+  return { target: match[1]!, models }
 }
 
 /**
@@ -255,12 +242,22 @@ export function parseChainSetLinks(input: string) {
  * @param {(address:string) => boolean} resolves
  * @returns {{ok:boolean, live:string[], dead:string[], error?:string}}
  */
-export function evaluateAdd(parsed: any, resolves: (address: string) => boolean) {
-  const models = Array.isArray(parsed?.models) ? parsed.models : []
+export interface AddVerdict {
+  ok: boolean
+  live: string[]
+  dead: string[]
+  error?: string
+}
+
+/** Classify model addresses into live and dead lists using the resolver. */
+function classifyModels(
+  models: unknown[],
+  resolves: (address: string) => boolean,
+): { live: string[]; dead: string[] } {
   const live: string[] = []
   const dead: string[] = []
-
   for (const address of models) {
+    if (typeof address !== 'string') continue
     let ok = false
     try {
       ok = resolves(address) === true
@@ -269,11 +266,39 @@ export function evaluateAdd(parsed: any, resolves: (address: string) => boolean)
     }
     ;(ok ? live : dead).push(address)
   }
+  return { live, dead }
+}
+
+export function evaluateAdd(parsed: { models?: unknown }, resolves: (address: string) => boolean): AddVerdict {
+  const models: unknown[] = Array.isArray(parsed?.models) ? parsed.models : []
+  const { live, dead } = classifyModels(models, resolves)
 
   if (live.length === 0) {
     return { ok: false, live, dead, error: `no link resolves right now: ${dead.join(', ')} — check the provider/model spelling (this extension registers ofm-kilo and ofm-opencode)` }
   }
   return { ok: true, live, dead }
+}
+
+/**
+ * Normalize raw chain data (from JSON storage or user input) into valid Chain[].
+ * Drops entries with invalid models, applies defaults for missing fields.
+ */
+export function normalizeChains(raw: unknown): Chain[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((entry): entry is { id?: unknown; name?: unknown; models?: unknown; strategy?: unknown; stickyLimit?: unknown; enabled?: unknown } => {
+      return entry !== null && typeof entry === 'object' && Array.isArray(entry.models)
+    })
+    .map((entry) => {
+      const name = typeof entry.name === 'string' && entry.name.trim() !== '' ? entry.name.trim() : 'unnamed chain'
+      const id = typeof entry.id === 'string' && entry.id.trim() !== '' ? entry.id.trim() : chainId(name)
+      const models = entry.models.filter((m): m is string => typeof m === 'string' && validateLink(m))
+      const strategy = asStrategy(entry.strategy) ?? 'fallback'
+      const stickyLimit = clampStickyLimit(typeof entry.stickyLimit === 'number' ? entry.stickyLimit : 1)
+      const enabled = entry.enabled !== false
+      return { id, name, models, strategy, stickyLimit, enabled }
+    })
+    .filter((chain) => chain.models.length > 0)
 }
 
 /**
@@ -290,20 +315,20 @@ export function evaluateAdd(parsed: any, resolves: (address: string) => boolean)
  * @returns {{name:string, models:string[], strategy:string, stickyLimit:number}|{error:string}}
  */
 /** Split the trailing strategy field off a `/ofm chain add` argument list. */
-function splitStrategyField(links: string[]): { links: string[]; strategy: string; stickyLimit: number } {
-  const last = links[links.length - 1]
+function splitStrategyField(links: string[]): { links: string[]; strategy: ChainStrategy; stickyLimit: number } {
+  const last = links[links.length - 1]!
   if (links.length < 2 || !STRATEGY_FIELD.test(last)) {
     return { links, strategy: 'fallback', stickyLimit: 1 }
   }
   const matched = STRATEGY_FIELD.exec(last)!
   return {
     links: links.slice(0, -1),
-    strategy: matched[1].toLowerCase(),
-    stickyLimit: matched[2] !== undefined ? clampStickyLimit(Number(matched[2])) : 1,
+    strategy: asStrategy(matched[1]!.toLowerCase()) ?? 'fallback',
+    stickyLimit: matched[2] !== undefined ? clampStickyLimit(Number(matched[2]!)) : 1,
   };
 }
 
-export function parseChainAdd(input: string) {
+export function parseChainAdd(input: string): { name: string; models: string[]; strategy: ChainStrategy; stickyLimit: number } | { error: string } {
   const fields = String(input ?? '').split('|').map((field) => field.trim())
   while (fields.length > 0 && fields[fields.length - 1] === '') fields.pop()
 
@@ -311,14 +336,14 @@ export function parseChainAdd(input: string) {
     return { error: 'usage: /ofm chain add <name> | <provider/model> | <provider/model> [| fallback|round-robin[:sticky]]' }
   }
 
-  const name = fields[0]
+  const name = fields[0]!
   const { links: rawLinks, strategy, stickyLimit } = splitStrategyField(fields.slice(1))
 
   if (name === '') return { error: 'the chain needs a name' }
   if (rawLinks.length === 0) return { error: 'the chain needs at least one link' }
 
   const bad = rawLinks.find((link) => !validateLink(link))
-  if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
+  if (bad !== undefined) return { error: `"${bad!}" is not a provider/model link` }
 
   return { name, models: [...new Set(rawLinks)], strategy, stickyLimit }
 }
@@ -326,6 +351,28 @@ export function parseChainAdd(input: string) {
 // ============================================================
 // Capability intersection
 // ============================================================
+/** Input kinds every member supports. */
+function commonInputs(models: RoutedModel[]): string[] {
+  return ['text', 'image'].filter((kind) =>
+    models.every((model) => (model.input ?? []).includes(kind)),
+  )
+}
+
+/** Thinking levels every member supports. */
+function commonLevels(models: RoutedModel[]): string[] {
+  return PI_LEVELS.filter((level) => models.every((model) => supportsLevel(model, level)))
+}
+
+/** Smallest context window across members. */
+function minContextWindow(models: RoutedModel[]): number {
+  return Math.min(...models.map((model) => model.contextWindow || UNBOUNDED))
+}
+
+/** Smallest maxTokens across members. */
+function minMaxTokens(models: RoutedModel[]): number {
+  return Math.min(...models.map((model) => model.maxTokens ?? UNBOUNDED))
+}
+
 /**
  * The honest capacities of a chain: the intersection, never the union.
  *
@@ -334,24 +381,30 @@ export function parseChainAdd(input: string) {
  * 1M window would overrun a 128K fallback. Only what every link can honour is
  * advertised, and a level any link refuses is not offered.
  */
-export function intersectCapabilities(models: any[]) {
-  const members = models.filter(Boolean)
+export function intersectCapabilities(
+  models: ReadonlyArray<RoutedModel>,
+): {
+  contextWindow?: number
+  maxTokens?: number
+  input?: string[]
+  thinkingLevels?: string[]
+} {
+  const members = models.filter((model): model is RoutedModel => Boolean(model))
+  // No members means no intersection, which is an empty object: the caller
+  // treats a missing dimension as "not advertised" rather than "empty".
   if (members.length === 0) return {}
 
-  const input = ['text', 'image'].filter((kind) => members.every((model: any) => (model.input ?? []).includes(kind)))
-  const levels = PI_LEVELS.filter((level) => members.every((model: any) => supportsLevel(model, level)))
-
   return {
-    contextWindow: Math.min(...members.map((model: any) => model.contextWindow || UNBOUNDED)),
-    maxTokens: Math.min(...members.map((model: any) => model.maxTokens || UNBOUNDED)),
-    input,
-    thinkingLevels: levels.length > 0 ? levels : ['off'],
+    contextWindow: minContextWindow(members),
+    maxTokens: minMaxTokens(members),
+    input: commonInputs(members),
+    thinkingLevels: commonLevels(members).length > 0 ? commonLevels(members) : ['off'],
   }
 }
 
-function supportsLevel(model: any, level: string) {
+function supportsLevel(model: RoutedModel, level: string): boolean {
   const map = model.thinkingLevelMap
-  if (map === undefined) return level === 'off'
+  if (map === undefined || map === null) return level === 'off'
   const mapped = map[level]
   return mapped !== null && mapped !== undefined
 }
@@ -367,36 +420,78 @@ function supportsLevel(model: any, level: string) {
  * `links - 1`), and the round-robin cursor fields.
  */
 
-function address(model: any) {
-  return `${model?.provider}/${model?.id}`
+/**
+ * The provider/model pair the router hands each link as, plus the dimensions a
+ * chain intersects across its links. `resolveLink` returns the host's own model
+ * object, which carries all of these.
+ */
+export interface RoutedModel {
+  provider?: string
+  id?: string
+  input?: unknown[]
+  contextWindow?: number
+  maxTokens?: number
+  thinkingLevelMap?: Record<string, unknown> | null
+  [key: string]: unknown
 }
 
-function wrap(index: number, total: number) {
+function address(model: RoutedModel | undefined | null): string {
+  return `${model?.provider ?? ''}/${model?.id ?? ''}`
+}
+
+/**
+ * The router state a chain carries between turns.
+ *
+ * `index`/`cursor`/`windowTurn`/`turn` drive rotation, `walks` counts failures
+ * since the last success, `failures` tallies them per address, and `lastPick`
+ * records the address most recently dispatched.
+ */
+export interface ChainState {
+  index?: number
+  cursor?: number
+  windowTurn?: number
+  turn?: number
+  walks?: number
+  failures?: Record<string, number>
+  lastPick?: string
+}
+
+export type MutableChainState = ChainState & Record<string, unknown>
+
+function wrap(index: number, total: number): number {
   return ((index % total) + total) % total
 }
 
-function currentIndex(state: any, total: number) {
-  return wrap(Number.isFinite(state.index) ? state.index : 0, total)
+function currentIndex(state: ChainState, total: number): number {
+  return wrap(Number.isFinite(state.index) ? Number(state.index) : 0, total)
 }
 
-function positionOf(members: any[], wanted: string) {
-  return members.findIndex((model: any) => address(model) === wanted)
+function positionOf(members: RoutedModel[], wanted: string): number {
+  return members.findIndex((model) => address(model) === wanted)
 }
 
-function advanceFrom(wanted: string, state: any, members: any[]) {
+function advanceFrom(wanted: string, state: ChainState, members: RoutedModel[]): MutableChainState {
   const position = positionOf(members, wanted)
   const next = wrap((position >= 0 ? position : currentIndex(state, members.length)) + 1, members.length)
   return { ...state, index: next, walks: (state.walks ?? 0) + 1 }
 }
 
-function isWalkLeft(state: any, total: number) {
+function isWalkLeft(state: ChainState, total: number): boolean {
   return (state.walks ?? 0) < Math.max(1, total - 1)
 }
 
-function lastAnswerIn(messages: any[]) {
-  const list = Array.isArray(messages) ? messages : []
+/** One assistant message, as the address reader needs it. */
+interface AssistantMessageLike {
+  role?: string
+  stopReason?: string
+  provider?: unknown
+  model?: unknown
+}
+
+function lastAnswerIn(messages: unknown): string | undefined {
+  const list: unknown[] = Array.isArray(messages) ? messages : []
   for (let index = list.length - 1; index >= 0; index -= 1) {
-    const message = list[index]
+    const message = list[index] as AssistantMessageLike | undefined
     if (message?.role !== 'assistant') continue
     if (message.stopReason === 'error' || message.stopReason === 'aborted') continue
     if (typeof message.provider !== 'string' || typeof message.model !== 'string') continue
@@ -405,7 +500,18 @@ function lastAnswerIn(messages: any[]) {
   return undefined
 }
 
-function getPreviousAddress(request: any) {
+/** One router request, as the chain decision reads it. */
+export interface RouterRequest {
+  previous?: { model?: RoutedModel }
+  failed?: { model?: RoutedModel; message?: unknown }
+  messages?: unknown
+  reason?: string
+  state?: ChainState
+  quota?: Record<string, unknown>
+  usage?: Record<string, unknown>
+}
+
+function getPreviousAddress(request: RouterRequest): string | undefined {
   if (request.previous?.model) {
     return address(request.previous.model)
   }
@@ -413,41 +519,75 @@ function getPreviousAddress(request: any) {
   return fromTranscript
 }
 
-function getFailedAddress(request: any) {
+function getFailedAddress(request: RouterRequest): string | undefined {
   return request.failed?.model ? address(request.failed.model) : undefined
 }
 
-export function isAdvanceable(message: any) {
-  if (!message || typeof message !== 'object') return false
-  if (message.stopReason === 'aborted') return false
-  const text = String(message.errorMessage ?? '')
+export function isAdvanceable(message: unknown): boolean {
+  const candidate = message as { stopReason?: string; errorMessage?: unknown } | undefined | null
+  if (!candidate || typeof candidate !== 'object') return false
+  if (candidate.stopReason === 'aborted') return false
+  const text = String(candidate.errorMessage ?? '')
   if (/context[\s\w]{0,20}(length|window)[\s\w]{0,20}(exceed|overflow)/i.test(text)) return false
   if (/context[\s\w]{0,10}length[\s\w]{0,10}exceeded/i.test(text)) return false
   return true
 }
 
-function getQuotaReadings(row: any, quotaMap: Record<string, any>, now: number) {
-  const addr = address(row)
-  const quota = quotaMap[addr]
-  const checked = Date.parse(quota?.checkedAt ?? '')
-  if (!quota || !['ok', 'available'].includes(quota.status) || !Number.isFinite(checked) || now - checked > QUOTA_STALE_MS || checked > now + QUOTA_FUTURE_TOLERANCE_MS) return []
-  return (quota.windows ?? []).filter((w: any) => typeof w?.remainingPercent === 'number' && w.remainingPercent >= 0 && w.remainingPercent <= 100)
+/** One quota window as the router reports it. */
+interface QuotaWindow {
+  kind?: string
+  windowSeconds?: number
+  remainingPercent?: number
+  resetsAt?: unknown
 }
 
-function getUsage(usageMap: Record<string, any>, row: any) {
+/** One quota reading, either ok+windows or not usable at all. */
+interface QuotaReading {
+  status?: string
+  checkedAt?: unknown
+  windows?: unknown
+}
+
+function getQuotaReadings(row: RoutedModel, quotaMap: Record<string, QuotaReading | undefined>, now: number): QuotaWindow[] {
+  const addr = address(row)
+  const quota = quotaMap[addr]
+  const checked = Date.parse(String(quota?.checkedAt ?? ''))
+  if (!quota || !['ok', 'available'].includes(String(quota.status ?? '')) || !Number.isFinite(checked) || now - checked > QUOTA_STALE_MS || checked > now + QUOTA_FUTURE_TOLERANCE_MS) return []
+  const windows: unknown[] = Array.isArray(quota.windows) ? quota.windows : []
+  return windows.filter((w): w is QuotaWindow => {
+    const window = w as QuotaWindow
+    return typeof window?.remainingPercent === 'number' && window.remainingPercent >= 0 && window.remainingPercent <= 100
+  })
+}
+
+function getUsage(usageMap: Record<string, unknown>, row: RoutedModel): number | null {
   const use = usageMap[address(row)]
   return typeof use === 'number' && Number.isFinite(use) && use >= 0 ? use : null
 }
 
-function buildScored(members: any[], request: any, now: number) {
-  const quotaMap = (request?.quota ?? {}) as Record<string, any>
-  const usageMap = (request?.usage ?? {}) as Record<string, any>
+/** One link's standing, as the strategy comparators rank it. */
+interface ScoredLink {
+  row: RoutedModel
+  index: number
+  exhausted: boolean
+  known: boolean
+  reset: number
+  pace: number | null
+  usage: number | null
+}
+
+function buildScored(members: RoutedModel[], request: RouterRequest, now: number): ScoredLink[] {
+  const quotaMap = (request.quota ?? {}) as Record<string, QuotaReading | undefined>
+  const usageMap = (request.usage ?? {}) as Record<string, unknown>
 
   return members.map((row, index) => {
     const windows = getQuotaReadings(row, quotaMap, now)
-    const exhausted = windows.some((w: any) => w.remainingPercent <= 0)
-    const reset = Math.min(...windows.filter((w: any) => w.remainingPercent > 0).map((w: any) => Date.parse(w.resetsAt ?? '')).filter(Number.isFinite))
-    const weekly = windows.find((w: any) => w.kind === 'weekly' || w.windowSeconds === SECONDS_PER_WEEK)
+    const exhausted = windows.some((w) => (w.remainingPercent ?? 1) <= 0)
+    const live = windows.filter((w) => (w.remainingPercent ?? 0) > 0)
+    const reset = live.length > 0
+      ? Math.min(...live.map((w) => Date.parse(String(w.resetsAt ?? ''))).filter(Number.isFinite))
+      : UNBOUNDED
+    const weekly = windows.find((w) => w.kind === 'weekly' || w.windowSeconds === SECONDS_PER_WEEK)
     const pace = getPace(weekly, now)
     const usage = getUsage(usageMap, row)
     const known = windows.length > 0
@@ -455,23 +595,27 @@ function buildScored(members: any[], request: any, now: number) {
   })
 }
 
-function getPace(weekly: any, now: number) {
-  if (!weekly || !Number.isFinite(Date.parse(weekly.resetsAt ?? ''))) return null
-  const hours = (Date.parse(weekly.resetsAt ?? '') - now) / MS_PER_HOUR
-  return hours > 0 ? weekly.remainingPercent / Math.max(hours, 1 / 60) : null
+function getPace(weekly: QuotaWindow | undefined, now: number): number | null {
+  const resetsAt = weekly === undefined ? '' : String(weekly.resetsAt ?? '')
+  if (!weekly || !Number.isFinite(Date.parse(resetsAt))) return null
+  const hours = (Date.parse(resetsAt) - now) / MS_PER_HOUR
+  const remaining = weekly.remainingPercent ?? 0
+  return hours > 0 ? remaining / Math.max(hours, 1 / 60) : null
 }
 
 /** Compare two readings where one may be unknown; known beats unknown. */
-function compareKnown(left: any, right: any, key: string, descending = false): number {
-  const leftHas = left[key] !== null && left[key] !== undefined
-  const rightHas = right[key] !== null && right[key] !== undefined
+function compareKnown(left: ScoredLink, right: ScoredLink, key: 'pace' | 'usage', descending = false): number {
+  const leftValue = left[key]
+  const rightValue = right[key]
+  const leftHas = leftValue !== null && leftValue !== undefined
+  const rightHas = rightValue !== null && rightValue !== undefined
   if (leftHas !== rightHas) return leftHas ? -1 : 1
-  if (!leftHas || left[key] === right[key]) return 0
-  return descending ? right[key] - left[key] : left[key] - right[key]
+  if (!leftHas || !rightHas || leftValue === rightValue) return 0
+  return descending ? rightValue - leftValue : leftValue - rightValue
 }
 
 /** The strategy's own ordering, before the index tie-break. */
-function strategyComparator(strategy: string): (left: any, right: any) => number {
+function strategyComparator(strategy: ChainStrategy): (left: ScoredLink, right: ScoredLink) => number {
   if (strategy === 'usage') return (left, right) => compareKnown(left, right, 'usage')
   if (strategy === 'pace') return (left, right) => compareKnown(left, right, 'pace', true)
   return (left, right) => {
@@ -480,11 +624,11 @@ function strategyComparator(strategy: string): (left: any, right: any) => number
   };
 }
 
-function sortScored(scored: any[], strategy: string) {
+function sortScored(scored: ScoredLink[], strategy: ChainStrategy): ScoredLink[] {
   const compareStrategy = strategyComparator(strategy)
   return scored
-    .filter(v => !v.exhausted)
-    .sort((left: any, right: any) => {
+    .filter((v) => !v.exhausted)
+    .sort((left, right) => {
       if (left.exhausted !== right.exhausted) return left.exhausted ? 1 : -1
       const byStrategy = compareStrategy(left, right)
       return byStrategy !== 0 ? byStrategy : left.index - right.index
@@ -492,7 +636,7 @@ function sortScored(scored: any[], strategy: string) {
 }
 
 /** Pick the best member index for smart/usage/pace strategies. */
-function pickBestLink(chain: any, members: any[], request: any): number {
+function pickBestLink(chain: Chain, members: RoutedModel[], request: RouterRequest): number {
   const now = Date.now()
   const scored = buildScored(members, request, now)
   const sorted = sortScored(scored, chain.strategy)
@@ -506,17 +650,18 @@ function pickBestLink(chain: any, members: any[], request: any): number {
  * The chain decision for one request, as `{ index, state }`.
  */
 /** The chain's seed state, with any persisted state layered on. */
-function initialState(request: any): any {
-  const bare = { index: 0, cursor: 0, windowTurn: 0, turn: 0, walks: 0, failures: {} as Record<string, number> }
-  return { ...bare, ...request.state }
+function initialState(request: RouterRequest): MutableChainState {
+  const bare: MutableChainState = { index: 0, cursor: 0, windowTurn: 0, turn: 0, walks: 0, failures: {} as Record<string, number> }
+  // A first turn carries no persisted state, so the seed stands alone.
+  return request.state ? { ...bare, ...request.state } : bare
 }
 
 /** The address the chain should move away from, if any. */
 function resolveDeadAddress(
-  state: any,
+  state: ChainState,
   previousAddress: string | undefined,
   failedAddress: string | undefined,
-  request: any,
+  request: RouterRequest,
   total: number,
 ): string | undefined {
   const lastPickDead = typeof state.lastPick === 'string' && state.lastPick !== ''
@@ -528,7 +673,7 @@ function resolveDeadAddress(
 }
 
 /** Clear the failure streak on the address that answered. */
-function clearFailureStreak(state: any, previousAddress: string | undefined): any {
+function clearFailureStreak(state: MutableChainState, previousAddress: string | undefined): MutableChainState {
   if (typeof state.lastPick !== 'string' || state.lastPick === '' || previousAddress !== state.lastPick) return state
   const failures = { ...state.failures }
   if (failures[state.lastPick]) delete failures[state.lastPick]
@@ -543,34 +688,22 @@ function clearFailureStreak(state: any, previousAddress: string | undefined): an
  * pick, or advancing the round-robin cursor — so the reason guard is load
  * bearing, not decoration.
  */
-function continuationPick(
-  members: any[],
-  request: any,
-  previousAddress: string | undefined,
-  state: any,
-): { index: number; state: any } | null {
-  if (request.reason !== 'continuation' || previousAddress === undefined) return null
-  const position = positionOf(members, previousAddress)
-  if (position < 0) return null
-  return { index: position, state: { ...state, index: position, lastPick: previousAddress } }
-}
-
 /** Round-robin: advance the cursor one member per full sticky window. */
-function roundRobinTurn(chain: any, state: any, total: number): any {
-  const cursor = Number.isFinite(state.cursor) ? state.cursor : 0
-  const windowTurn = (Number.isFinite(state.windowTurn) ? state.windowTurn : 0) + 1
+function roundRobinTurn(chain: Chain, state: MutableChainState, total: number): MutableChainState {
+  const cursor = typeof state.cursor === 'number' && Number.isFinite(state.cursor) ? state.cursor : 0
+  const windowTurn = (typeof state.windowTurn === 'number' && Number.isFinite(state.windowTurn) ? state.windowTurn : 0) + 1
   const full = windowTurn >= chain.stickyLimit
   return {
     ...state,
     index: wrap(cursor, total),
     windowTurn: full ? 0 : windowTurn,
     cursor: full ? cursor + 1 : cursor,
-    turn: (Number.isFinite(state.turn) ? state.turn : 0) + 1,
+    turn: (typeof state.turn === 'number' && Number.isFinite(state.turn) ? state.turn : 0) + 1,
   }
 }
 
 /** Fallback: the first member under the failure threshold. */
-function fallbackTurn(state: any, total: number, members: any[]): any {
+function fallbackTurn(state: MutableChainState, total: number, members: RoutedModel[]): MutableChainState {
   const failures = state.failures || {}
   let idx = 0
   for (let i = 0; i < total; i++) {
@@ -581,7 +714,7 @@ function fallbackTurn(state: any, total: number, members: any[]): any {
 }
 
 /** Count a non-retryable failure against the address and move past it. */
-function recordDeadFailure(dead: string, state: any, members: any[]): any {
+function recordDeadFailure(dead: string, state: MutableChainState, members: RoutedModel[]): MutableChainState {
   const failures = { ...state.failures }
   failures[dead] = (failures[dead] || 0) + 1
   return { ...advanceFrom(dead, state, members), turn: 0, failures }
@@ -589,12 +722,12 @@ function recordDeadFailure(dead: string, state: any, members: any[]): any {
 
 /** Where a user turn lands, per the chain's strategy. */
 function userTurnPick(
-  chain: any,
-  members: any[],
-  request: any,
-  state: any,
+  chain: Chain,
+  members: RoutedModel[],
+  request: RouterRequest,
+  state: MutableChainState,
   dead: string | undefined,
-): { state: any } {
+): { state: MutableChainState } {
   const total = members.length
 
   // A failure pi won't retry (quota, region) counts against the address.
@@ -609,12 +742,12 @@ function userTurnPick(
 
 /** Apply the retry and user-turn transitions that follow the continuation check. */
 function applyRequestTransitions(
-  chain: any,
-  members: any[],
-  request: any,
-  state: any,
+  chain: Chain,
+  members: RoutedModel[],
+  request: RouterRequest,
+  state: MutableChainState,
   dead: string | undefined,
-): any {
+): MutableChainState {
   // Retry: advance past the failed link
   if (request.reason === 'retry' && dead !== undefined) state = advanceFrom(dead, state, members)
   // User turn: apply the strategy's own rule
@@ -623,29 +756,52 @@ function applyRequestTransitions(
 }
 
 /** The decision, stamping the chosen address as the chain's last pick. */
-function finalPick(state: any, total: number, members: any[]): { index: number; state: any } {
+function finalPick(state: MutableChainState, total: number, members: RoutedModel[]): { index: number; state: MutableChainState } {
   const index = currentIndex(state, total)
   return { index, state: { ...state, lastPick: address(members[index]) } }
+}
+
+/** Prepare the initial chain state from the request turn. */
+function prepareLinkState(
+  turn: RouterRequest,
+): { state: MutableChainState; previousAddress: string | undefined; failedAddress: string | undefined } {
+  const state = initialState(turn)
+  const previousAddress = getPreviousAddress(turn)
+  const failedAddress = getFailedAddress(turn)
+  return { state, previousAddress, failedAddress }
 }
 
 /**
  * The chain decision for one request, as `{ index, state }`.
  */
-export function decideLink({ chain, members, request }: any) {
-  const total = members.length
-  let state = initialState(request)
-
-  const previousAddress = getPreviousAddress(request)
-  const failedAddress = getFailedAddress(request)
-  const dead = resolveDeadAddress(state, previousAddress, failedAddress, request, total)
-
-  // Chain's own last pick answered — failure streak is over
-  state = clearFailureStreak(state, previousAddress)
-
-  // Continuation: stay on the model that answered
-  const continuation = continuationPick(members, request, previousAddress, state)
+export function decideLink({
+  chain,
+  members,
+  request,
+}: {
+  chain: Chain
+  members: RoutedModel[]
+  /** A first turn may carry no request at all: the chain then seeds and picks. */
+  request?: RouterRequest
+}): { index: number; state: MutableChainState } {
+  const turn: RouterRequest = request ?? {}
+  const { state: initialState, previousAddress, failedAddress } = prepareLinkState(turn)
+  const dead = resolveDeadAddress(initialState, previousAddress, failedAddress, turn, members.length)
+  let state = clearFailureStreak(initialState, previousAddress)
+  const continuation = continuationPick(members, turn, previousAddress, state)
   if (continuation) return continuation
+  state = applyRequestTransitions(chain, members, turn, state, dead)
+  return finalPick(state, members.length, members)
+}
 
-  state = applyRequestTransitions(chain, members, request, state, dead)
-  return finalPick(state, total, members)
+/** Decide continuation when the previous model answered. */
+function continuationPick(
+  members: RoutedModel[],
+  _turn: RouterRequest,
+  previousAddress: string | undefined,
+  state: MutableChainState,
+): { index: number; state: MutableChainState } | null {
+  if (!previousAddress) return null
+  const index = members.findIndex((m) => address(m) === previousAddress)
+  return index >= 0 ? { index, state } : null
 }

@@ -32,7 +32,6 @@ export {
   signsWithHmac,
   declaredAlgorithms,
   declaresAlgorithm,
-  findJwtCall,
 } from "./ast-jwt.js";
 export {
   detectIDOR,

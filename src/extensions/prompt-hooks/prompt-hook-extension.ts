@@ -17,7 +17,7 @@ const logger = createLogger('PromptHook');
 /**
  * Main extension factory
  */
-export default function(pi: ExtensionAPI) {
+export default function(pi: ExtensionAPI): void {
   logger.info('Extension loaded');
 
   const prompts = getAllBuiltinPrompts();

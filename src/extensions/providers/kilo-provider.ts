@@ -18,7 +18,7 @@
  *      roster (new ids added, existing ids updated).
  */
 
-import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ProviderConfig, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { KILO_MODELS_ALL } from "./models/index.js";
 
 export const KILO_BASE_URL = "https://api.kilo.ai/api/gateway";
@@ -31,6 +31,43 @@ const FETCH_TIMEOUT_MS = 20000;
 const KILO_ID = "kilo";
 const LISTING_ERROR_PREVIEW_LENGTH = 200;
 
+/**
+ * One row of the gateway listing. The upstream API is untyped JSON, so only
+ * the fields this mapper reads are named; everything else stays optional.
+ */
+interface KiloGatewayRow {
+  id?: unknown;
+  name?: unknown;
+  isFree?: unknown;
+  pricing?: Record<string, unknown>;
+  architecture?: { input_modalities?: unknown };
+  supported_parameters?: unknown;
+  context_length?: unknown;
+  top_provider?: { context_length?: unknown; max_completion_tokens?: unknown; max_tokens?: unknown };
+}
+
+/**
+ * The mapped model config this provider hands to the model registry.
+ *
+ * `ProviderModelConfig` is a union of chat/image/classifier shapes, so a
+ * mapping that only fills in the chat fields has to narrow: type it as the chat
+ * variant so the extra chat fields stay known instead of collapsing to the
+ * union's common denominator.
+ */
+type ChatModelConfig = Extract<ProviderModelConfig, { type?: string; reasoning: boolean }>;
+
+type KiloModelConfig = Omit<ChatModelConfig, 'input' | 'cost'> & {
+  /** Kilo advertises text and image inputs; the host wants that same union. */
+  input: ("text" | "image")[];
+  /** Per-1M figures, which is the host's cost convention. */
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+};
+
+/** The listing envelope: rows live under `data`. */
+interface KiloListingPayload {
+  data?: unknown;
+}
+
 /** Convert a per-token pricing string (e.g. "0.000004") into a per-1M figure. */
 function perMillion(value: unknown): number {
   const n = Number(value);
@@ -38,46 +75,43 @@ function perMillion(value: unknown): number {
   return n * PER_MILLION;
 }
 
-function getInputModalities(row: any): string[] {
-  return Array.isArray(row?.architecture?.input_modalities)
-    ? row.architecture.input_modalities
-    : [];
+function getInputModalities(row: KiloGatewayRow): string[] {
+  const mods = row?.architecture?.input_modalities;
+  return Array.isArray(mods) ? mods.filter((m): m is string => typeof m === 'string') : [];
 }
 
 function hasVision(inputMods: string[]): boolean {
   return inputMods.includes('image');
 }
 
-function getSupportedParameters(row: any): string[] {
-  return Array.isArray(row?.supported_parameters) ? row.supported_parameters : [];
+function getSupportedParameters(row: KiloGatewayRow): string[] {
+  const params = row?.supported_parameters;
+  return Array.isArray(params) ? params.filter((p): p is string => typeof p === 'string') : [];
 }
 
 function hasReasoning(params: string[]): boolean {
   return params.includes('reasoning') || params.includes('reasoning_effort');
 }
 
-function getContextWindow(row: any): number {
+function getContextWindow(row: KiloGatewayRow): number {
   if (typeof row?.context_length === 'number' && row.context_length) return row.context_length;
-  if (typeof row?.top_provider?.context_length === 'number') return row.top_provider.context_length;
-  return DEFAULT_CONTEXT_WINDOW;
+  const topWindow = row?.top_provider?.context_length;
+  return typeof topWindow === 'number' ? topWindow : DEFAULT_CONTEXT_WINDOW;
 }
 
-function getMaxTokens(row: any): number {
-  if (
-    typeof row?.top_provider?.max_completion_tokens === 'number' &&
-    row.top_provider.max_completion_tokens
-  )
-    return row.top_provider.max_completion_tokens;
-  if (typeof row?.top_provider?.max_tokens === 'number') return row.top_provider.max_tokens;
-  return DEFAULT_MAX_TOKENS;
+function getMaxTokens(row: KiloGatewayRow): number {
+  const completion = row?.top_provider?.max_completion_tokens;
+  if (typeof completion === 'number' && completion) return completion;
+  const plain = row?.top_provider?.max_tokens;
+  return typeof plain === 'number' ? plain : DEFAULT_MAX_TOKENS;
 }
 
-function buildCost(pricing: any): { input: number; output: number; cacheRead: number; cacheWrite: number } {
+function buildCost(pricing: Record<string, unknown> | undefined): { input: number; output: number; cacheRead: number; cacheWrite: number } {
   return {
-    input: perMillion(pricing.prompt),
-    output: perMillion(pricing.completion),
-    cacheRead: perMillion(pricing.input_cache_read),
-    cacheWrite: perMillion(pricing.input_cache_write),
+    input: perMillion(pricing?.prompt),
+    output: perMillion(pricing?.completion),
+    cacheRead: perMillion(pricing?.input_cache_read),
+    cacheWrite: perMillion(pricing?.input_cache_write),
   };
 }
 
@@ -91,15 +125,15 @@ function buildCost(pricing: any): { input: number; output: number; cacheRead: nu
  * documented contract below.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function kiloRowToModel(row: any): any {
+export function kiloRowToModel(row: KiloGatewayRow): KiloModelConfig | null {
   const rowId = row?.id
-  if (!rowId || typeof rowId !== 'string' || rowId.trim() === '') return null
+  if (typeof rowId !== 'string' || rowId.trim() === '') return null
   if (row.isFree === true) return null
 
   return buildKiloRowModel(rowId, row)
 }
 
-function buildKiloRowModel(rowId: string, row: any): any {
+function buildKiloRowModel(rowId: string, row: KiloGatewayRow): KiloModelConfig {
   const props = buildKiloRowProps(row)
 
   return {
@@ -110,11 +144,11 @@ function buildKiloRowModel(rowId: string, row: any): any {
   }
 }
 
-function buildKiloRowProps(row: any): {
+function buildKiloRowProps(row: KiloGatewayRow): {
   name: string;
   reasoning: boolean;
-  input: any;
-  cost: any;
+  input: unknown;
+  cost: unknown;
   contextWindow: number;
   maxTokens: number;
 } {
@@ -125,7 +159,7 @@ function buildKiloRowProps(row: any): {
   const pricing = row?.pricing ?? {};
   const contextWindow = getContextWindow(row);
   const maxTokens = getMaxTokens(row);
-  const name = typeof row.name === 'string' && row.name ? row.name : row.id;
+  const name = typeof row.name === 'string' && row.name ? row.name : String(row.id ?? '');
 
   return buildKiloRowPropsResult(name, reasoning, visionInput(vision), buildCost(pricing), contextWindow, maxTokens);
 }
@@ -133,27 +167,27 @@ function buildKiloRowProps(row: any): {
 function buildKiloRowPropsResult(
   name: string,
   reasoning: boolean,
-  input: any,
-  cost: any,
+  input: unknown,
+  cost: unknown,
   contextWindow: number,
   maxTokens: number,
 ): {
   name: string;
   reasoning: boolean;
-  input: any;
-  cost: any;
+  input: unknown;
+  cost: unknown;
   contextWindow: number;
   maxTokens: number;
 } {
   return { name, reasoning, input, cost, contextWindow, maxTokens };
 }
 
-function visionInput(vision: boolean): any[] {
-  return vision ? (['text', 'image'] as any) : (['text'] as any);
+function visionInput(vision: boolean): string[] {
+  return vision ? ['text', 'image'] : ['text'];
 }
 
 /** Fetch the paid roster live from Kilo's gateway. Throws on failure. */
-export async function fetchKiloModels(signal?: AbortSignal): Promise<any[]> {
+export async function fetchKiloModels(signal?: AbortSignal): Promise<KiloModelConfig[]> {
   const response = await fetch(KILO_MODELS_URL, {
     headers: { accept: "application/json" },
     signal: signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -163,19 +197,18 @@ export async function fetchKiloModels(signal?: AbortSignal): Promise<any[]> {
   // "listing was not JSON" for a 503 throws away the only useful field. The
   // JSON error below is still reachable — for a 200 whose body is not JSON.
   if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`);
-  let payload: any;
+  let payload: KiloListingPayload;
   try {
     payload = JSON.parse(text);
   } catch {
     throw new Error(`listing was not JSON: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`);
   }
-  const rows = Array.isArray(payload?.data) ? payload.data : [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return rows.map(kiloRowToModel).filter(Boolean) as any[];
+  const rows: KiloGatewayRow[] = Array.isArray(payload?.data) ? payload.data : [];
+  return rows.map(kiloRowToModel).filter((model): model is KiloModelConfig => model !== null);
 }
 
 /** Merge build-time roster with live rows: add new ids, update existing ones. */
-function mergeRosters(base: any[], live: any[]): any[] {
+function mergeRosters(base: KiloModelConfig[], live: KiloModelConfig[]): KiloModelConfig[] {
   const merged = base.map((m) => ({ ...m, ...(m.cost ? { cost: { ...m.cost } } : {}) }));
   const byId = new Map(merged.map((m) => [m.id, m]));
   for (const lm of live) {
@@ -190,7 +223,7 @@ function mergeRosters(base: any[], live: any[]): any[] {
   return merged;
 }
 
-function mergeExistingEntry(existing: any, lm: any): void {
+function mergeExistingEntry(existing: KiloModelConfig, lm: KiloModelConfig): void {
   Object.assign(existing, {
     name: lm.name,
     baseUrl: lm.baseUrl || existing.baseUrl,
@@ -207,7 +240,7 @@ export async function registerKiloProvider(api: ExtensionAPI): Promise<void> {
 }
 
 function buildKiloProviderConfig(): ProviderConfig {
-  const baseModels: any[] = (KILO_MODELS_ALL ?? []).map((m: any) => ({
+  const baseModels: KiloModelConfig[] = (KILO_MODELS_ALL ?? []).map((m: KiloModelConfig) => ({
     ...m,
     baseUrl: m.baseUrl || "https://api.kilo.ai/api/gateway",
   }));
@@ -221,7 +254,7 @@ function buildKiloProviderConfig(): ProviderConfig {
   };
 }
 
-function buildKiloRefreshModels(baseModels: any[]): ProviderConfig['refreshModels'] {
+function buildKiloRefreshModels(baseModels: KiloModelConfig[]): ProviderConfig['refreshModels'] {
   return async (context: { signal?: AbortSignal }) => {
     try {
       const liveModels = await fetchKiloModels(context?.signal);

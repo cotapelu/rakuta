@@ -25,7 +25,7 @@ export function registerTeamTool(api: ExtensionAPI): void {
 }
 
 // Batch 12: Extract helpers to reduce team-tool function length
-function parseTeamToolParams(params: any): { parsed?: TeamToolParams; error?: AgentToolResult } {
+function parseTeamToolParams(params: unknown): { parsed?: TeamToolParams; error?: AgentToolResult } {
   if (typeof params === "string") {
     if (params.startsWith('call_')) {
       return { error: { content: [{ type: "text" as const, text: `❌ Error: team_run expects a JSON object with tasks and optional teamSize. Received a call reference string (${params.substring(0, PARAM_PREVIEW_LENGTH)}...). Call references must be resolved before passing to tools.` }], isError: true, details: { error: "Unresolved call reference" } } };
@@ -67,7 +67,7 @@ async function handleTeamQuery(teamId: string): Promise<AgentToolResult> {
 }
 
 /** What a valid team creation needs: the tasks and the runtime to boot from. */
-type TeamCreationInput = { tasks: string[]; parentRuntime: any };
+type TeamCreationInput = { tasks: string[]; parentRuntime: unknown };
 
 /** The validation that must pass before a team can be booted. */
 function validateTeamCreation(
@@ -86,7 +86,7 @@ function validateTeamCreation(
 }
 
 /** The fire-and-forget result handed back once the team is started. */
-function teamStartedResult(team: any, tasks: string[]): AgentToolResult {
+function teamStartedResult(team: { id: string; roles: string[] }, tasks: string[]): AgentToolResult {
   return {
     content: [{ type: "text" as const, text: `✅ Team started: ${team.id}\nAgents: ${team.roles.join(", ")}\nTasks: ${tasks.length}\n\nProgress updates will be shown automatically.\nTo check status, call team_run({teamId: "${team.id}")` }],
     details: { teamId: team.id, agentCount: team.roles.length, totalTasks: tasks.length, status: 'running' },
@@ -129,7 +129,7 @@ async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext
  * @param ctx - Extension context
  * @returns Promise resolving to tool result
  */
-async function executeTeamTool(toolCallId: string, params: any, signal: AbortSignal | undefined, onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext): Promise<AgentToolResult> {
+async function executeTeamTool(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext): Promise<AgentToolResult> {
   const parseResult = parseTeamToolParams(params);
   if (parseResult.error) return parseResult.error;
   const parsed = parseResult.parsed!;

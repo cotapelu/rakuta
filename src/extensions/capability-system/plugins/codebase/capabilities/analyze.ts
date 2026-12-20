@@ -25,7 +25,18 @@ import { schema } from "./analyze-core.js";
 export { schema };
 export type { AnalysisResult, ImportInfo, ExportInfo, SymbolDef } from "./analyze-core.js";
 
-export async function execute(params: { file: string }, ctx: any): Promise<any> {
+interface AnalyzeCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface AnalyzeResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { file: string }, ctx: AnalyzeCtx): Promise<AnalyzeResult> {
   const cwd = ctx.cwd || process.cwd();
   const filePath = join(cwd, params.file);
 
@@ -36,7 +47,7 @@ export async function execute(params: { file: string }, ctx: any): Promise<any> 
   try {
     const { result, summary } = await analyzeFile(filePath, params.file);
     return { content: [{ type: "text" as const, text: summary }], details: result, isError: false };
-  } catch (err: any) {
+  } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return { content: [{ type: "text" as const, text: `❌ Error: ${msg}` }], isError: true, details: { file: params.file, error: msg } };
   }

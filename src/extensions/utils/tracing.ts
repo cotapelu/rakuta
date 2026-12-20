@@ -156,7 +156,7 @@ function handleSpanResult<T>(result: Promise<T> | T, end: () => void): Promise<T
 }
 
 function isThenable(value: unknown): value is Promise<unknown> {
-  return (value as any) !== null && typeof (value as Promise<unknown>).then === "function";
+  return value !== null && typeof (value as Promise<unknown>).then === "function";
 }
 
 function handleThenable<T>(promise: Promise<T>, end: () => void): Promise<T> {
@@ -178,7 +178,7 @@ function handleThenable<T>(promise: Promise<T>, end: () => void): Promise<T> {
  * Returns `fn`'s own value (a sync `fn` returns sync) and rethrows `fn`'s own
  * error. Any failure in the tracing machinery degrades to the no-op path.
  */
-function resolveTracer(otel: any): any {
+function resolveTracer(otel: OtelLike): Tracer | null {
   try {
     return otel.trace.getTracer("piclaw", "1.0.0");
   } catch {
@@ -186,7 +186,7 @@ function resolveTracer(otel: any): any {
   }
 }
 
-function startSpan(tracer: any, name: string, attributes: Record<string, string | number | boolean>): Span | null {
+function startSpan(tracer: Tracer, name: string, attributes: Record<string, string | number | boolean>): Span | null {
   try {
     return tracer.startSpan(name, { attributes });
   } catch {
@@ -194,7 +194,7 @@ function startSpan(tracer: any, name: string, attributes: Record<string, string 
   }
 }
 
-function setSpanOk(span: Span, otel: any): void {
+function setSpanOk(span: Span, otel: OtelLike): void {
   try {
     span.setStatus({ code: otel.SpanStatusCode.OK });
   } catch {
@@ -202,7 +202,7 @@ function setSpanOk(span: Span, otel: any): void {
   }
 }
 
-function setSpanError(span: Span, otel: any, err: unknown): void {
+function setSpanError(span: Span, otel: OtelLike, err: unknown): void {
   try {
     span.setStatus({
       code: otel.SpanStatusCode.ERROR,
@@ -224,7 +224,7 @@ function endSpan(span: Span): void {
 
 async function runInSpan<T>(
   span: Span,
-  otel: any,
+  otel: OtelLike,
   fn: (span: Span) => Promise<T> | T,
 ): Promise<T> {
   try {
@@ -240,7 +240,7 @@ async function runInSpan<T>(
 }
 
 function activateSpan<T>(
-  otel: any,
+  otel: OtelLike,
   span: Span,
   run: () => Promise<T>,
 ): Promise<T> | T {
@@ -268,6 +268,9 @@ export function withSpan<T>(
   }
 
   const tracer = resolveTracer(otel);
+  if (!tracer) {
+    return withNoopSpan(name, attributes, fn);
+  }
   const span = startSpan(tracer, name, attributes);
   if (!span) {
     return withNoopSpan(name, attributes, fn);

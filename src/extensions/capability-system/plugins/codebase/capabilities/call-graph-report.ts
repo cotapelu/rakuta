@@ -10,6 +10,13 @@ import type { CallGraphEdge } from "./call-graph-core.js";
 const DEFAULT_CALL_GRAPH_DEPTH = 1;
 const DEFAULT_CALL_GRAPH_LIMIT = 50;
 
+export interface CallGraphQuery {
+  depth?: number;
+  includeCrossFile?: boolean;
+  name?: string;
+  limit?: number;
+}
+
 export function determineRoots(file: string, entryPoints?: string[]): string[] {
   const roots: string[] = [file];
   if (entryPoints && Array.isArray(entryPoints)) {
@@ -21,7 +28,7 @@ export function determineRoots(file: string, entryPoints?: string[]): string[] {
 }
 
 export function formatSummary(
-  params: { file: string; entryPoints?: string[]; query: any },
+  params: { file: string; entryPoints?: string[]; query: CallGraphQuery },
   result: { stats: { nodeCount: number; edgeCount: number } },
   edges: CallGraphEdge[]
 ): string {

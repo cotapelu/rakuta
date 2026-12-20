@@ -179,7 +179,10 @@ class Histogram {
     const result: Record<string, string> = {};
     const values = key.split('|');
     for (let i = 0; i < this.labelNames.length; i++) {
-      result[this.labelNames[i]] = values[i] ?? 'unknown';
+      const labelName = this.labelNames[i];
+      if (labelName !== undefined) {
+        result[labelName] = values[i] ?? 'unknown';
+      }
     }
     return result;
   }

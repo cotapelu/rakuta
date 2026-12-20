@@ -1,6 +1,10 @@
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type {
+  AgentToolResult,
+  ExtensionAPI,
+  ExtensionToolContext,
+  ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-// import type { Static } from "typebox"; // unused
 import * as fsp from "fs/promises";
 import * as skillsDir from "./skill-reader/skills-dir.js";
 
@@ -10,19 +14,35 @@ const MD_EXTENSION_LENGTH = 3;
 // 1. COMMANDS REGISTRY (Dynamic imports)
 // ============================================================================
 
-const commands: Record<string, () => Promise<any>> = {
-  read_skill: () => import('./skill-reader/read-skill.js') as Promise<any>,
+/** What a dynamically imported command module exports. */
+interface SkillCommandModule {
+  /** The command entry point; some modules spell it `executeLoadSkill`. */
+  execute?: (args: SkillArgs, cwd: string, signal?: AbortSignal, ctx?: ExtensionToolContext) => Promise<unknown>
+  executeLoadSkill?: (args: SkillArgs, cwd: string, signal?: AbortSignal, ctx?: ExtensionToolContext) => Promise<unknown>
+}
+
+/** The `args` a sub-command receives. */
+type SkillArgs = Record<string, unknown>
+
+/** One command's loader: a dynamic import of its module. */
+type CommandLoader = () => Promise<SkillCommandModule>
+
+const commands: Record<string, CommandLoader> = {
+  read_skill: () => import('./skill-reader/read-skill.js'),
 };
 
 // ============================================================================
 // 2. COMMAND METADATA
 // ============================================================================
 
-const commandMeta: Record<string, {
-  description: string;
-  schema: any;
-  examples: string[];
-}> = {
+/** One command's discovery metadata, shown when it is called with no args. */
+interface CommandMeta {
+  description: string
+  schema: unknown
+  examples: string[]
+}
+
+const commandMeta: Record<string, CommandMeta> = {
   read_skill: {
     description: "Retrieve skill template content for LLM inspection (does not register with Pi)",
     schema: Type.Object({
@@ -38,39 +58,45 @@ const commandMeta: Record<string, {
 
 const cm = commandMeta;
 
-async function executeCommand(loader: () => Promise<any>, args: any, cwd: string, signal?: AbortSignal, ctx?: any): Promise<any> {
+async function executeCommand(
+  loader: CommandLoader,
+  args: SkillArgs,
+  cwd: string,
+  signal?: AbortSignal,
+  ctx?: ExtensionToolContext,
+): Promise<unknown> {
   const mod = await loader();
-  const execFn = mod.execute || mod.executeLoadSkill;
-  if (!execFn) throw new Error("Command module missing execute function");
+  const execFn = mod.execute ?? mod.executeLoadSkill;
+  if (typeof execFn !== "function") throw new Error("Command module missing execute function");
   return await execFn(args, cwd, signal, ctx);
 }
 
 // Helper for discovery mode to reduce nesting depth in execute()
-function buildDiscoveryOutput(command: string, meta: any) {
+function buildDiscoveryOutput(command: string, meta: CommandMeta): AgentToolResult<unknown> {
   const lines: string[] = [`=== ${command} ===`, `Description: ${meta.description}`, '', 'Arguments:'];
-  const schema = meta.schema;
+  const schema = meta.schema as { properties?: Record<string, unknown>; required?: string[] } | undefined;
   if (schema?.properties) {
-    const props = schema.properties as Record<string, any>;
-    Object.entries(props).forEach(([key, prop]) => {
-      const required = schema.required?.includes(key);
-      const type = prop?.type || 'any';
-      const desc = prop.description || '';
+    const props = schema.properties as Record<string, { type?: unknown; description?: unknown }>;
+    for (const [key, prop] of Object.entries(props)) {
+      const required = schema.required?.includes(key) ?? false;
+      const type = typeof prop.type === 'string' ? prop.type : 'any';
+      const desc = typeof prop.description === 'string' ? prop.description : '';
       lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
-    });
+    }
   }
-  if (meta.examples?.length > 0) lines.push('', 'Examples:', `  ${meta.examples[0]}`);
+  if (meta.examples.length > 0) lines.push('', 'Examples:', `  ${meta.examples[0]}`);
   return { content: [{ type: 'text' as const, text: lines.join('\n') }], details: { mode: 'discovery', command }, isError: false };
 }
 
 // Additional test-only commands for branch coverage
 if (process.env.COVERAGE_TEST === 'true') {
-  (commands as any)['test_no_meta'] = async () => ({} as any);
+  commands['test_no_meta'] = async () => ({});
   commandMeta['test_no_properties'] = {
     description: 'Test command with no schema properties',
     schema: { type: 'object' },
     examples: ['example use']
   };
-  (commands as any)['test_no_properties'] = async () => ({} as any);
+  commands['test_no_properties'] = async () => ({});
   commandMeta['test_branch_all'] = {
     description: 'Test command for branch coverage',
     schema: {
@@ -84,7 +110,7 @@ if (process.env.COVERAGE_TEST === 'true') {
     },
     examples: []
   };
-  (commands as any)['test_branch_all'] = async () => ({} as any);
+  commands['test_branch_all'] = async () => ({});
 }
 
 // ============================================================================
@@ -144,7 +170,7 @@ function getSkillSnippet(skills: string[]): string {
   return `skill_reader({ command:'read_skill', args:{skill:'<skill-name>'} })  ${skillsConcise}`;
 }
 
-function getSkillParameters(): any {
+function getSkillParameters(): Record<string, unknown> {
   return {
     type: "object",
     properties: {
@@ -162,7 +188,7 @@ function getSkillParameters(): any {
   };
 }
 
-function unknownCommand(command: string, available: string[]) {
+function unknownCommand(command: string, available: string[]): AgentToolResult<unknown> {
   return {
     content: [{ type: 'text', text: `Unknown command: ${command}. Available: ${available.join(', ')}` }],
     details: null,
@@ -170,41 +196,80 @@ function unknownCommand(command: string, available: string[]) {
   };
 }
 
-function commandFailed(command: string, result: any) {
-  const message = result.stderr || result.stdout || `skill_reader ${command} failed`;
+/** What a command module returns: the SDK's tool result plus `code`/`stdout`. */
+interface SkillCommandResult {
+  code?: number
+  stdout?: string
+  stderr?: string
+  [key: string]: unknown
+}
+
+function commandFailed(command: string, result: SkillCommandResult): AgentToolResult<unknown> {
+  const message = result.stderr ?? result.stdout ?? `skill_reader ${command} failed`;
   return { content: [{ type: 'text', text: message }], details: result, isError: true };
 }
 
-function commandError(command: string, error: Error) {
+function commandError(command: string, error: unknown): AgentToolResult<unknown> {
+  const message = error instanceof Error ? error.message : String(error);
   return {
-    content: [{ type: 'text', text: `skill_reader ${command} error: ${error.message}` }],
-    details: { error: error.message, command },
+    content: [{ type: 'text', text: `skill_reader ${command} error: ${message}` }],
+    details: { error: message, command },
     isError: true,
   };
 }
 
-function commandOk(result: any) {
-  return { content: [{ type: 'text', text: result.stdout }], details: result, isError: false };
+function commandOk(result: SkillCommandResult): AgentToolResult<unknown> {
+  return { content: [{ type: 'text' as const, text: result.stdout ?? "" }], details: result, isError: false };
 }
 
-async function skillLoaderExecute(_toolCallId: string, params: any, signal?: AbortSignal, _onUpdate?: any, ctx?: any): Promise<any> {
-  const { command, args } = params;
+async function executeSkillLoader(
+  command: string,
+  args: Record<string, unknown>,
+  ctx: ExtensionToolContext,
+  signal: AbortSignal | undefined,
+): Promise<AgentToolResult<unknown>> {
+  const hasLoader = Object.prototype.hasOwnProperty.call(commands, command);
+  if (!hasLoader) return unknownCommand(command, Object.keys(commands));
   const loader = commands[command];
-  if (!loader) return unknownCommand(command, Object.keys(commands));
+  if (Object.keys(args).length === 0) {
+    return handleDiscovery(command);
+  }
+  return executeCommandWithErrorHandling(loader, command, args, ctx, signal);
+}
+
+function handleDiscovery(command: string): AgentToolResult<unknown> {
+  const hasMeta = Object.prototype.hasOwnProperty.call(cm, command);
+  if (hasMeta) return buildDiscoveryOutput(command, cm[command]);
+  return unknownCommand(command, Object.keys(commands));
+}
+
+async function executeCommandWithErrorHandling(
+  loader: CommandLoader,
+  command: string,
+  args: Record<string, unknown>,
+  ctx: ExtensionToolContext,
+  signal: AbortSignal | undefined,
+): Promise<AgentToolResult<unknown>> {
   try {
-    if (Object.keys(args).length === 0) {
-      const meta = cm[command];
-      if (meta) return buildDiscoveryOutput(command, meta);
-    }
-    const cwd = ctx?.session?.cwd ?? process.cwd();
-    const result = await executeCommand(loader, args, cwd, signal, ctx);
-    if (result.code !== 0) {
-      return commandFailed(command, result);
-    }
+    const sessionCwd = (ctx as { session?: { cwd?: unknown } } | undefined)?.session?.cwd;
+    const cwd = typeof sessionCwd === "string" ? sessionCwd : process.cwd();
+    const result = await executeCommand(loader, args, cwd, signal, ctx) as SkillCommandResult;
+    if (result.code !== 0) return commandFailed(command, result);
     return commandOk(result);
-  } catch (error: any) {
+  } catch (error: unknown) {
     return commandError(command, error);
   }
+}
+
+async function skillLoaderExecute(
+  _toolCallId: string,
+  params: unknown,
+  signal: AbortSignal | undefined,
+  _onUpdate: unknown,
+  ctx: ExtensionToolContext,
+): Promise<AgentToolResult<unknown>> {
+  const { command = "", args = {} } = (params ?? {}) as { command?: string; args?: Record<string, unknown> };
+  return executeSkillLoader(command, args, ctx, signal);
 }
 
 export async function createSkillLoaderTool(): Promise<ToolDefinition> {
@@ -219,7 +284,6 @@ export async function createSkillLoaderTool(): Promise<ToolDefinition> {
     execute: skillLoaderExecute
   };
 }
-export async function registerSkillReaderExtension(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): Promise<void> {
+export async function registerSkillReaderExtension(api: ExtensionAPI): Promise<void> {
   api.registerTool(await createSkillLoaderTool());
 }
-

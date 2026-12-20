@@ -36,7 +36,7 @@ export function buildSummary(params: { file: string }, lines: number, language: 
   ].join("\n");
 }
 
-export async function parseAST(content: string): Promise<any> {
+export async function parseAST(content: string): Promise<unknown> {
   return parseInWorker(content);
 }
 

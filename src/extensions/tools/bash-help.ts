@@ -15,12 +15,14 @@ const ACTION_NAME_WIDTH = 15;
 /** The argument lines of the help of one action. */
 export function buildActionArguments(action: BashAction): string[] {
   if (!action.schema?.properties) return [];
-  const props = action.schema.properties as Record<string, any>;
+  const props = action.schema.properties as Record<string, unknown>;
   const required = action.schema.required || [];
   const lines = ['\nArguments:'];
   for (const [key, prop] of Object.entries(props)) {
     const req = required.includes(key) ? '*' : '';
-    lines.push(`  ${key}${req} (${prop.type || 'any'}): ${prop.description || ''}`);
+    const propType = prop && typeof prop === 'object' && 'type' in prop ? String(prop.type) : 'unknown';
+    const propDesc = prop && typeof prop === 'object' && 'description' in prop ? String(prop.description) : '';
+    lines.push(`  ${key}${req} (${propType}): ${propDesc}`);
   }
   return lines;
 }

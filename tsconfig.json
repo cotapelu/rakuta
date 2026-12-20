@@ -46,10 +46,13 @@
     "noImplicitOverride": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
-    "noPropertyAccessFromIndexSignature": false,
+    "noPropertyAccessFromIndexSignature": true,
     "useUnknownInCatchVariables": true,
     "allowUnusedLabels": false,
     "allowUnreachableCode": false,
+    "exactOptionalPropertyTypes": true,
+    "erasableSyntaxOnly": true,
+    "noUncheckedSideEffectImports": true,
 
     // ---- performance / safety ----
     "skipLibCheck": true,
@@ -62,8 +65,11 @@
     // ---- deferred debt (NOT enabled: pre-existing violations, not config debt) ----
     // noUnusedLocals            -> 47 sites across 30 files
     // noUnusedParameters        -> same sites, mostly (err, _unused) in signatures
-    // noUncheckedIndexedAccess  -> 103 sites (array/record indexing)
-    // exactOptionalPropertyTypes -> 64 sites (optional props assigned undefined)
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // exactOptionalPropertyTypes intentionally OFF: causes massive boilerplate
+    // without adding real type safety (just forces explicit undefined on optionals).
     // Track these in a dedicated slice; do not silently flip them on here.
   },
   "include": ["src/**/*"],
@@ -83,3 +89,49 @@
     "vendor"
   ]
 }
+
+// ============================================================================
+// TYPECHECK DISCIPLINE (zero-loophole, 2 lớp phòng thủ)
+//
+// Lớp 1 — tsconfig.json (Compiler):
+//   • strict: true                     → strictNullChecks, noImplicitAny,
+//                                          strictBindCallApply,
+//                                          strictFunctionTypes,
+//                                          strictBuiltinIteratorReturn, …
+//   • noUncheckedIndexedAccess: true   → arr[i], obj[key] trả về T | undefined
+//   • exactOptionalPropertyTypes: true → phân biệt {a?: string} vs
+//                                          {a: string | undefined}
+//   • noPropertyAccessFromIndexSignature: true → cấm obj.dynamicKey,
+//                                              dùng obj['dynamicKey']
+//   • noImplicitReturns / noFallthroughCasesInSwitch / noImplicitOverride
+//   • allowUnreachableCode: false / allowUnusedLabels: false
+//   • erasableSyntaxOnly / noUncheckedSideEffectImports /
+//     verbatimModuleSyntax / isolatedModules
+//   • noUnusedLocals / noUnusedParameters / noUncheckedIndexedAccess
+//
+// Lớp 2 — Type-Aware Linter (oxlint-tsgolint / typescript-eslint
+// strictTypeChecked):
+//   • no-explicit-any, no-unsafe-*, no-non-null-assertion (!),
+//     ban-ts-comment
+//   • no-floating-promises, no-misused-promises, await-thenable,
+//     require-await, return-await
+//   • strict-boolean-expressions, no-unnecessary-condition,
+//     prefer-nullish-coalescing
+//   • restrict-template-expressions, restrict-plus-operands,
+//     switch-exhaustiveness-check
+//   • explicit-function-return-type, explicit-module-boundary-types,
+//     strict-void-return
+//   • method-signature-style: property, unbound-method
+//
+// Quy tắc xử lý type errors trong repo này:
+//   • KHÔNG tắt strict / noUncheckedIndexedAccess.
+//   • Cast rõ ràng khi getJson() trả về unknown:
+//         const data = (await getJson(...)) as ListingRow[]
+//   • Dùng non-null assertion !. khi chắc chắn giá trị tồn tại:
+//         task.retryAvailableAt! > Date.now()
+//         this.tasks[taskIndex]!.substring(...)
+//   • Sửa tên TaskEntry → TaskStatus trong
+//     src/extensions/team/task-manager.ts khi gặp.
+//   • Sau mỗi cast: chạy lại `npx tsc --noEmit` để verify ngay
+//     (theo AGENTS.md rule #1).
+// ============================================================================

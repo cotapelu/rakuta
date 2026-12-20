@@ -8,12 +8,12 @@
  */
 
 import { toggleTeamWidget, getTeamWidgetEnabled } from "../team/team-widget.js";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 export function registerTeamCommand(api: ExtensionAPI): void {
   api.registerCommand("team", {
     description: "Toggle team status widget (show/hide)",
-    handler: async (_args: string, ctx: any) => {
+    handler: async (_args: string, ctx: ExtensionContext) => {
       getTeamWidgetEnabled(ctx);
       const after = toggleTeamWidget(ctx);
       const status = after ? "shown" : "hidden";

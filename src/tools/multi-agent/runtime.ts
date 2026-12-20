@@ -3,7 +3,7 @@ import { shutdownWorker } from '../../utils/worker-cleanup.js';
 import { firstExistingFile } from '../../utils/asset-path.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ChildConfig, ChildInfo, ChildStatus, ChildType, ParentToChildMessage, ParentConfig } from './types.js';
+import type { ChildConfig, ChildInfo, ChildStatus, ChildType, ChildToParentMessage, ParentToChildMessage, ParentConfig } from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,19 +28,21 @@ type SpawnChildParams = {
 };
 
 /** Apply a worker message to the state of a child instance. */
-function applyWorkerMessage(instance: ChildInstance, msg: any): void {
-  switch (msg?.type) {
+function applyWorkerMessage(instance: ChildInstance, msg: ChildToParentMessage | unknown): void {
+  const message = msg as ChildToParentMessage | undefined;
+  if (!message) return;
+  switch (message.type) {
     case 'question':
       instance.status = 'waiting-input';
       break;
     case 'result':
       instance.status = 'completed';
       instance.completedAt = new Date().toISOString();
-      instance.result = msg.payload?.output;
+      instance.result = message.payload?.output;
       break;
     case 'error':
       instance.status = 'error';
-      instance.error = msg.payload?.message;
+      instance.error = message.payload?.message;
       break;
     default:
       break;
@@ -48,10 +50,10 @@ function applyWorkerMessage(instance: ChildInstance, msg: any): void {
 }
 
 export class MultiAgentRuntime {
-  private children = new Map<string, ChildInstance>();
+  children = new Map<string, ChildInstance>();
   private childCounter = 0;
   private parentAgent: unknown = null;
-  private parentConfig: ParentConfig | null = null;
+  parentConfig: ParentConfig | null = null;
 
   setParentAgent(agent: unknown): void {
     this.parentAgent = agent;
@@ -128,13 +130,13 @@ export class MultiAgentRuntime {
   }
 
   /** Register the worker event handlers for a child. */
-  private attachWorkerHandlers(childId: string, worker: Worker): void {
+  attachWorkerHandlers(childId: string, worker: Worker): void {
     worker.on('message', (msg) => this.handleWorkerMessage(childId, msg));
     worker.on('error', (err: Error) => this.handleWorkerError(childId, err));
     worker.on('exit', (code: number) => this.handleWorkerExit(childId, code));
   }
 
-  private handleWorkerMessage(childId: string, msg: any): void {
+  private handleWorkerMessage(childId: string, msg: ChildToParentMessage | unknown): void {
     const instance = this.children.get(childId);
     if (!instance) return;
     applyWorkerMessage(instance, msg);
@@ -203,12 +205,12 @@ export class MultiAgentRuntime {
     await terminateChildHelper(this, childId, force);
   }
 
-  onChildMessage(_childId: string, _handler: (msg: any) => void): () => void {
+  onChildMessage(_childId: string, _handler: (msg: unknown) => void): () => void {
     return () => {};
   }
 }
 
-async function terminateWorkerGracefully(worker: any): Promise<void> {
+async function terminateWorkerGracefully(worker: Worker): Promise<void> {
   worker.postMessage({ type: 'cancel' });
   await new Promise((resolve) => setTimeout(resolve, 1000));
   if (worker.threadId) {
@@ -216,7 +218,7 @@ async function terminateWorkerGracefully(worker: any): Promise<void> {
   }
 }
 
-async function terminateChildHelper(runtime: any, childId: string, force = false): Promise<void> {
+async function terminateChildHelper(runtime: MultiAgentRuntime, childId: string, force = false): Promise<void> {
   const instance = runtime.children.get(childId);
   if (!instance) {
     throw new Error(`Child not found: ${childId}`);
@@ -240,11 +242,11 @@ function createChildId(counter: number): string {
   return `child-${counter}-${Date.now()}`;
 }
 
-function createChildInstance(config: any): ChildInstance {
+function createChildInstance(config: ChildConfig): ChildInstance {
   return { config, worker: null, status: 'starting', messageQueue: [] };
 }
 
-function initializeChildInstance(instance: ChildInstance, worker: any, childId: string, runtime: any): void {
+function initializeChildInstance(instance: ChildInstance, worker: Worker, childId: string, runtime: MultiAgentRuntime): void {
   instance.worker = worker;
   instance.status = 'running';
   instance.startedAt = new Date().toISOString();

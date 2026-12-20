@@ -1,5 +1,5 @@
 import { messageBus } from './message-bus.js';
-import { MultiAgentRuntime } from './runtime.js';
+import type { MultiAgentRuntime } from './runtime.js';
 import type { SpawnChildParams, SendMessageParams, AwaitResultParams, ListChildrenParams, TerminateChildParams, ChildInfo, ChildToParentMessage } from './types.js';
 
 /**

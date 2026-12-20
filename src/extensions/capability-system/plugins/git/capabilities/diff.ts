@@ -17,7 +17,19 @@ export const schema = Type.Object({
   revision: Type.Optional(Type.String({ description: "Revision to diff against (default: HEAD)" }))
 }, { additionalProperties: false });
 
-export async function execute(params: { revision?: string } = {}, ctx: any): Promise<any> {
+interface GitDiffCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitDiffResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { revision?: string } = {}, ctx: GitDiffCtx): Promise<GitDiffResult> {
   const revision = params.revision || "HEAD";
   try {
     // "--color=never" follows the user value; a revision starting with "-"

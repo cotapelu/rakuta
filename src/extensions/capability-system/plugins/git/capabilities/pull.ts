@@ -27,7 +27,19 @@ function buildPullArgs(remote: string, branch?: string): string[] {
   return args;
 }
 
-export async function execute(params: { remote?: string; branch?: string }, ctx: any): Promise<any> {
+interface GitPullCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitPullResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { remote?: string; branch?: string }, ctx: GitPullCtx): Promise<GitPullResult> {
   const { remote = "origin", branch } = params;
   try {
     const result = await runGit(ctx, buildPullArgs(remote, branch));

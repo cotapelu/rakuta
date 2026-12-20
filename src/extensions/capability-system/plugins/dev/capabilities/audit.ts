@@ -10,35 +10,48 @@ export const schema = Type.Object({
   fix: Type.Optional(Type.Boolean({ description: "Attempt to fix vulnerabilities" }))
 }, { additionalProperties: false });
 
-export async function execute(params: { fix?: boolean } = {}, ctx: any): Promise<any> {
+interface DevAuditCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface DevAuditResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { fix?: boolean } = {}, ctx: DevAuditCtx): Promise<DevAuditResult> {
   validateContext(ctx);
   const cwd = ctx.cwd || process.cwd();
 
   try {
     const result = await runAudit(ctx, cwd, params.fix);
-    return buildAuditResult(result, params.fix);
+    return result;
   } catch (error: unknown) {
     return buildAuditError(error);
   }
 }
 
-async function runAudit(ctx: any, cwd: string, fix?: boolean): Promise<any> {
+async function runAudit(ctx: DevAuditCtx, cwd: string, fix?: boolean): Promise<DevAuditResult> {
   const args = ["audit"];
   if (fix) {
     args.push("--", "fix");
   }
-  return await ctx.exec("npm", args, { cwd });
+  const result = await ctx.exec?.("npm", args, { cwd }) || { code: 1, stdout: '', stderr: 'exec not available' };
+  return buildAuditResult(result, fix);
 }
 
-function buildAuditResult(result: any, fix?: boolean): any {
+function buildAuditResult(result: { code: number; stdout: string; stderr: string }, fix?: boolean): DevAuditResult {
   return {
-    content: [{ type: "text" as const, text: result.stdout || result.stderr || "Audit complete" }],
+    content: [{ type: "text" as const, text: result.stdout || result.stderr || "✅ Audit complete" }],
     details: { fix, exitCode: result.code },
     isError: result.code !== 0
   };
 }
 
-function buildAuditError(error: unknown): any {
+function buildAuditError(error: unknown): DevAuditResult {
   const msg = error instanceof Error ? error.message : String(error);
   return { content: [{ type: "text" as const, text: `❌ Error: ${msg}` }], isError: true, details: { error: msg } };
 }

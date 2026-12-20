@@ -22,6 +22,9 @@ import {
   type ExtensionAPI,
   type ToolDefinition,
   type ExtensionContext,
+  type ExtensionToolContext,
+  type AgentToolUpdateCallback,
+  type AgentToolResult,
   createReadToolDefinition,
   createLsToolDefinition,
   createFindToolDefinition,
@@ -33,6 +36,53 @@ const SUBTOOL_ID_PREFIX = "subtool-";
 const SUBTOOL_RANDOM_SLICE_START = 2;
 const RADIX_BASE_36 = 36;
 const VALID_SUBTOOLS = ["http","ls","find","grep","read"];
+
+/** A sub-tool's `execute`, as this module calls it. */
+type SubToolExecute = {
+  execute(
+    toolCallId: string,
+    args: unknown,
+    signal?: AbortSignal,
+    onUpdate?: AgentToolUpdateCallback<unknown>,
+    ctx?: ExtensionToolContext
+  ): Promise<AgentToolResult<unknown>>;
+};
+
+/** The shape the loader reads off a delegated tool's result. */
+interface SubToolOutcome {
+  isError?: boolean;
+  content?: Array<{ type: string; text?: string }>;
+  details?: Record<string, unknown>;
+  output?: string;
+}
+
+/** One loader result: the host's envelope, normalised. */
+interface SubToolResult {
+  isError: boolean;
+  content: Array<{ type: string; text?: string }>;
+  details?: Record<string, unknown>;
+}
+
+/**
+ * The declared schema of this tool.
+ *
+ * `parameters` is read directly by tests and by the host's parameter display,
+ * so it stays a plain JSON-Schema object rather than a TypeBox node.
+ */
+const SUBTOOL_PARAMETERS = {
+  type: "object",
+  properties: {
+    subtool: {
+      type: "string",
+      enum: ["http", "ls", "find", "grep", "read"],
+      description: "Sub-tool name",
+    },
+    args: { type: "object", description: "Arguments for the sub-tool" },
+  },
+  required: ["subtool", "args"],
+} as const;
+
+type SubToolParamsSchema = typeof SUBTOOL_PARAMETERS;
 
 // Cache for per-context tool instances
 const toolCache = new WeakMap<ExtensionContext, Map<string, ToolDefinition>>();
@@ -101,32 +151,39 @@ function buildLoaderCurlArgs(request: HttpRequest): string[] {
   return curlArgs;
 }
 
-async function handleHttpSubtool(tool: any, toolCallId: string, args: any, signal?: AbortSignal, onUpdate?: any, ctx?: any): Promise<any> {
+async function handleHttpSubtool(tool: SubToolExecute, toolCallId: string, args: unknown, signal?: AbortSignal, onUpdate?: AgentToolUpdateCallback<unknown>, ctx?: ExtensionToolContext): Promise<SubToolResult> {
   let request: HttpRequest;
   try {
     request = parseHttpRequest(args);
-  } catch (error: any) {
-    return { isError: true, content: [{ type: "text", text: error.message }], details: undefined };
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { isError: true, content: [{ type: "text", text: reason }], details: undefined };
   }
   const command = `curl ${buildLoaderCurlArgs(request).map((a) => JSON.stringify(a)).join(" ")}`;
-  const result: any = await tool.execute(toolCallId, { command }, signal, onUpdate, ctx);
+  const result = await tool.execute(toolCallId, { command }, signal, onUpdate, ctx);
+  const outcome = (result ?? {}) as SubToolOutcome;
   return {
-    isError: result?.isError ?? false,
-    content: result?.content ?? [{ type: "text", text: result?.output ?? "No output" }],
-    details: { ...result?.details, url: request.url, method: request.method, headers: request.headers },
+    isError: outcome.isError ?? false,
+    content: outcome.content && outcome.content.length > 0
+      ? outcome.content
+      : [{ type: "text", text: outcome.output ?? "No output" }],
+    details: { ...outcome.details, url: request.url, method: request.method, headers: request.headers },
   };
 }
-async function handleGenericSubtool(tool: any, toolCallId: string, args: any, signal?: AbortSignal, onUpdate?: any, ctx?: any): Promise<any> {
+
+async function handleGenericSubtool(tool: SubToolExecute, toolCallId: string, args: unknown, signal?: AbortSignal, onUpdate?: AgentToolUpdateCallback<unknown>, ctx?: ExtensionToolContext): Promise<SubToolResult> {
   // `await` is load-bearing: without it `result` is a Promise, so `result.content`/
   // `result.isError` are always undefined and every generic sub-tool call would be
   // normalised to "no content, no error" (a silent success for a failed read).
-  const result: any = await tool.execute(toolCallId, args, signal, onUpdate, ctx);
+  const result = await tool.execute(toolCallId, args, signal, onUpdate, ctx);
+  const outcome = (result ?? {}) as SubToolOutcome;
   return {
-    isError: result?.isError ?? false,
-    content: result?.content ?? [],
-    details: result?.details,
+    isError: outcome.isError ?? false,
+    content: outcome.content ?? [],
+    details: outcome.details,
   };
 }
+
 function getToolForSubtool(ctx: ExtensionContext, subtool: string): ToolDefinition {
   return getOrCreateTool(ctx, subtool, (cwd) => {
     switch (subtool) {
@@ -139,23 +196,26 @@ function getToolForSubtool(ctx: ExtensionContext, subtool: string): ToolDefiniti
     }
   });
 }
+
 async function executeSubtool(
   _toolCallId: string,
-  params: { subtool: string; args: Record<string, unknown> },
+  params: unknown,
   signal: AbortSignal | undefined,
-  onUpdate: (data: any) => void,
+  onUpdate: AgentToolUpdateCallback<unknown> | undefined,
   ctx: ExtensionContext
-): Promise<any> {
-  const { subtool, args } = params;
-  const toolCallId = buildToolCallId(subtool);
+): Promise<SubToolResult> {
+  const { subtool, args } = params as { subtool?: string; args?: unknown };
+  const toolCallId = buildToolCallId(subtool ?? "");
   if (!subtool) return buildMissingSubtoolResult();
   if (!VALID_SUBTOOLS.includes(subtool)) return buildUnknownSubtoolResult(subtool);
   try {
-    const tool = getToolForSubtool(ctx, subtool);
-    return await dispatchSubtool(tool, subtool, toolCallId, args, signal, onUpdate, ctx);
-  } catch (error: any) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return { isError: true, content: [{ type: "text", text: `❌ Error: ${msg}` }], details: { error: msg } };
+    const tool = getToolForSubtool(ctx, subtool) as unknown as SubToolExecute;
+    return await dispatchSubtool(tool, subtool, toolCallId, args, signal, onUpdate, ctx as unknown as ExtensionToolContext);
+  } catch (error: unknown) {
+    // A factory that throws while the tool is being resolved must still answer
+    // with the standard envelope, not take the tool call down.
+    const reason = error instanceof Error ? error.message : String(error);
+    return { isError: true, content: [{ type: "text", text: `❌ Error: ${reason}` }], details: { error: reason } };
   }
 }
 
@@ -163,23 +223,23 @@ function buildToolCallId(subtool: string): string {
   return `${SUBTOOL_ID_PREFIX}${subtool}-${Date.now()}-${Math.random().toString(RADIX_BASE_36).slice(SUBTOOL_RANDOM_SLICE_START)}`;
 }
 
-function buildMissingSubtoolResult(): { isError: true; content: [{ type: string; text: string }]; details: undefined } {
+function buildMissingSubtoolResult(): SubToolResult {
   return { isError: true, content: [{ type: "text", text: "Missing required parameter: subtool" }], details: undefined };
 }
 
-function buildUnknownSubtoolResult(subtool: string): { isError: true; content: [{ type: string; text: string }]; details: undefined } {
+function buildUnknownSubtoolResult(subtool: string): SubToolResult {
   return { isError: true, content: [{ type: "text", text: `Unknown sub-tool: ${subtool}. Valid: ${VALID_SUBTOOLS.join(", ")}` }], details: undefined };
 }
 
 async function dispatchSubtool(
-  tool: any,
+  tool: SubToolExecute,
   subtool: string,
   toolCallId: string,
-  args: Record<string, unknown>,
+  args: unknown,
   signal: AbortSignal | undefined,
-  onUpdate: (data: any) => void,
-  ctx: ExtensionContext
-): Promise<any> {
+  onUpdate: AgentToolUpdateCallback<unknown> | undefined,
+  ctx: ExtensionToolContext
+): Promise<SubToolResult> {
   return await (subtool === "http"
     ? handleHttpSubtool(tool, toolCallId, args, signal, onUpdate, ctx)
     : handleGenericSubtool(tool, toolCallId, args, signal, onUpdate, ctx));
@@ -192,15 +252,15 @@ async function dispatchSubtool(
  *
  * Facade to multiple SDK tools with safe parameter validation.
  */
-export function createSubLoaderToolDefinition(): ToolDefinition {
+export function createSubLoaderToolDefinition(): ToolDefinition<SubToolParamsSchema> {
   return {
     name: "subtool_loader",
     label: "SubTool Loader",
     description: buildSubLoaderDescription(),
     promptSnippet: "Use `subtool_loader({ subtool, args })` to invoke operations.",
     promptGuidelines: buildPromptGuidelines(),
-    parameters: buildSubLoaderParameters(),
-    execute: executeSubtool as any,
+    parameters: SUBTOOL_PARAMETERS,
+    execute: executeSubtool as ToolDefinition<SubToolParamsSchema>["execute"],
   };
 }
 
@@ -230,17 +290,6 @@ function buildPromptGuidelines(): string[] {
     "**http** - HTTP request",
     "args: { url: string, method?: string, headers?: Record<string,string>, body?: string }",
   ];
-}
-
-function buildSubLoaderParameters(): { type: string; properties: any; required: string[] } {
-  return {
-    type: "object",
-    properties: {
-      subtool: { type: "string", enum: ["http", "ls", "find", "grep", "read"], description: "Sub-tool name" },
-      args: { type: "object", description: "Arguments for the sub-tool" },
-    },
-    required: ["subtool", "args"],
-  };
 }
 
 /**

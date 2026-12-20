@@ -1,7 +1,8 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata } from '../registry-types.js';
 
 /** The human-readable info block. */
-function formatSessionInfo(meta: any, childCount: number): string {
+function formatSessionInfo(meta: SessionMetadata, childCount: number): string {
   return (
     `📄 Session Info:\n` +
     `ID: ${meta.id}\n` +
@@ -17,7 +18,7 @@ function formatSessionInfo(meta: any, childCount: number): string {
 }
 
 /** The structured payload for programmatic callers. */
-function sessionInfoDetails(meta: any, childCount: number) {
+function sessionInfoDetails(meta: SessionMetadata, childCount: number) {
   return {
     operation: 'info',
     session: {
@@ -34,7 +35,7 @@ function sessionInfoDetails(meta: any, childCount: number) {
   };
 }
 
-export function operationInfo(mgr: MultiSessionManager, params: { sessionId?: string }) {
+export function operationInfo(mgr: MultiSessionManager, params: { sessionId?: string }): { content: { type: string; text: string }[]; details: { operation: string; session: { id: string; name: string; state: string; isActive: boolean; tags: string[]; filePath: string; parentId: string; createdAt: string; childCount: number } } } {
   const sessionId = params.sessionId ?? mgr.getActive()?.id;
   if (!sessionId) {
     throw new Error('No active session and no sessionId provided');

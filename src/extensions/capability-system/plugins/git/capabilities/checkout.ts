@@ -29,7 +29,19 @@ function buildCheckoutArgs(params: { branch: string; create?: boolean }): string
   return args;
 }
 
-export async function execute(params: { branch: string; create?: boolean }, ctx: any): Promise<any> {
+interface GitCheckoutCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitCheckoutResult {
+  content: { type: string; text: string }[];
+  details?: unknown;
+  isError?: boolean;
+}
+
+export async function execute(params: { branch: string; create?: boolean }, ctx: GitCheckoutCtx): Promise<GitCheckoutResult> {
   const { branch, create } = params;
   try {
     const result = await runGit(ctx, buildCheckoutArgs(params));

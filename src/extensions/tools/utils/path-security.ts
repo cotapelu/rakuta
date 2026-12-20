@@ -6,11 +6,11 @@
  */
 
 import { resolve, dirname, basename, sep } from 'path';
-import { realpathSync, existsSync } from 'fs';
+import { promises as fs } from 'fs';
 
 /**
  * Normalizes and validates that a user-provided path resolves within the cwd.
- * 
+ *
  * @param cwd - The current working directory (base allowed path)
  * @param userPath - User-provided file path (relative or absolute)
  * @returns The resolved absolute path (guaranteed within cwd)
@@ -31,23 +31,20 @@ function resolveAbsolutePath(cwd: string, userPath: string): string {
   }
 }
 
-function resolveRealCwd(absoluteCwd: string): string {
+async function resolveRealCwd(absoluteCwd: string): Promise<string> {
   try {
-    return realpathSync(absoluteCwd);
+    return await fs.realpath(absoluteCwd);
   } catch {
     return absoluteCwd;
   }
 }
 
-function resolveRealPath(absolutePath: string): string {
+async function resolveRealPath(absolutePath: string): Promise<string> {
   try {
-    if (existsSync(absolutePath)) {
-      return realpathSync(absolutePath);
-    }
+    await fs.access(absolutePath);
     const parentDir = dirname(absolutePath);
-    if (existsSync(parentDir)) {
-      return resolve(realpathSync(parentDir), basename(absolutePath));
-    }
+    await fs.access(parentDir);
+    return resolve(await fs.realpath(parentDir), basename(absolutePath));
   } catch {}
   return absolutePath;
 }
@@ -73,12 +70,12 @@ function checkParentDirectoryRefs(realPath: string, userPath: string): void {
   }
 }
 
-export function resolveSecurePath(cwd: string, userPath: string): string {
+export async function resolveSecurePath(cwd: string, userPath: string): Promise<string> {
   validateUserPath(userPath);
   const absoluteCwd = resolve(cwd);
   const absolutePath = resolveAbsolutePath(cwd, userPath);
-  const realCwd = resolveRealCwd(absoluteCwd);
-  const realPath = resolveRealPath(absolutePath);
+  const realCwd = await resolveRealCwd(absoluteCwd);
+  const realPath = await resolveRealPath(absolutePath);
   isPathWithinCwd(realPath, realCwd, userPath);
   checkParentDirectoryRefs(realPath, userPath);
   return absolutePath;
@@ -86,11 +83,11 @@ export function resolveSecurePath(cwd: string, userPath: string): string {
 
 /**
  * Validates an array of file paths all within cwd.
- * 
+ *
  * @param cwd - Current working directory
  * @param paths - Array of user-provided paths
  * @returns Array of resolved absolute paths
  */
-export function resolveSecurePaths(cwd: string, paths: string[]): string[] {
-  return paths.map(p => resolveSecurePath(cwd, p));
+export async function resolveSecurePaths(cwd: string, paths: string[]): Promise<string[]> {
+  return Promise.all(paths.map(p => resolveSecurePath(cwd, p)));
 }

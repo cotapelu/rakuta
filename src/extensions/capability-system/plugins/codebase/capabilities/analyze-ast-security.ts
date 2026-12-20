@@ -8,13 +8,19 @@
 import { promises as fs } from "fs";
 import { resolveSecurePath } from "../../../../tools/utils/path-security.js";
 
-export function resolveAnalysisTarget(cwd: string, requested: string): { filePath: string } | { error: any } {
+interface ResolveError {
+  content: Array<{ type: "text"; text: string }>;
+  isError: boolean;
+  details: { file: string; error: string };
+}
+
+export async function resolveAnalysisTarget(cwd: string, requested: string): Promise<{ filePath: string } | { error: ResolveError }> {
   try {
-    return { filePath: resolveSecurePath(cwd, requested) };
+    return { filePath: await resolveSecurePath(cwd, requested) };
   } catch (err) {
     return {
       error: {
-        content: [{ type: "text" as const, text: `Access denied: ${String(err)}` }],
+        content: [{ type: "text", text: `Access denied: ${String(err)}` }],
         isError: true,
         details: { file: requested, error: "path_traversal" },
       },

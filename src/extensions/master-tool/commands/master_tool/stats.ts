@@ -12,6 +12,33 @@ import { getRegistry } from '../../master-tool.js';
 const MS_PER_SECOND = 1000;
 const DURATION_DECIMAL_PLACES = 6;
 
+interface CacheStats {
+  size: number;
+  hits: number;
+  misses: number;
+}
+
+interface CommandStat {
+  command: string;
+  count: number;
+  avgDuration: number;
+}
+
+interface RecentError {
+  command: string;
+  error: string;
+  count: number;
+}
+
+interface Stats {
+  registeredCommands: number;
+  cacheStats: CacheStats;
+  recentErrors: RecentError[];
+  totalExecutions: number;
+  successRate: number;
+  commandStats: CommandStat[];
+}
+
 export const metadata: CommandMetadata = {
   name: 'master_tool.stats',
   category: 'master',
@@ -31,7 +58,7 @@ export const schema = {
   }
 };
 
-function formatPrometheus(stats: any): string[] {
+function formatPrometheus(stats: Stats): string[] {
   const lines: string[] = [];
   lines.push(...formatExecutions(stats));
   lines.push(...formatErrors(stats));
@@ -41,7 +68,7 @@ function formatPrometheus(stats: any): string[] {
   return lines;
 }
 
-function formatExecutions(stats: any): string[] {
+function formatExecutions(stats: Stats): string[] {
   return [
     '# HELP jf_command_executions_total Total number of command executions',
     '# TYPE jf_command_executions_total counter',
@@ -50,7 +77,7 @@ function formatExecutions(stats: any): string[] {
   ];
 }
 
-function formatErrors(stats: any): string[] {
+function formatErrors(stats: Stats): string[] {
   const lines: string[] = [];
   lines.push('# HELP jf_command_errors_total Total number of command errors');
   lines.push('# TYPE jf_command_errors_total counter');
@@ -62,7 +89,7 @@ function formatErrors(stats: any): string[] {
   return lines;
 }
 
-function formatDurations(stats: any): string[] {
+function formatDurations(stats: Stats): string[] {
   const lines: string[] = [];
   lines.push('# HELP jf_command_duration_seconds_total Total duration of command executions in seconds');
   lines.push('# TYPE jf_command_duration_seconds_total counter');
@@ -74,7 +101,7 @@ function formatDurations(stats: any): string[] {
   return lines;
 }
 
-function formatCache(stats: any): string[] {
+function formatCache(stats: Stats): string[] {
   return [
     '# HELP jf_command_cache_hits_total Number of cache hits',
     '# TYPE jf_command_cache_hits_total counter',
@@ -87,7 +114,7 @@ function formatCache(stats: any): string[] {
   ];
 }
 
-function formatRegistered(stats: any): string[] {
+function formatRegistered(stats: Stats): string[] {
   return [
     '# HELP jf_command_registered_total Number of registered commands',
     '# TYPE jf_command_registered_total gauge',
@@ -97,20 +124,20 @@ function formatRegistered(stats: any): string[] {
 }
 
 /** The per command statistics lines. */
-function formatCommandStats(commandStats: any[]): string[] {
-  return commandStats.map((cs: any) =>
+function formatCommandStats(commandStats: CommandStat[]): string[] {
+  return commandStats.map((cs) =>
     `  ${cs.command}: ${cs.count} execs, avg ${cs.avgDuration.toFixed(2)}ms`
   );
 }
 
 /** The recent errors of the report. */
-function formatRecentErrors(recentErrors: any[]): string[] {
+function formatRecentErrors(recentErrors: RecentError[]): string[] {
   if (recentErrors.length === 0) return ['  (none)'];
-  return recentErrors.map((e: any) => `  ${e.command}: ${e.count} errors – ${e.error}`);
+  return recentErrors.map((e) => `  ${e.command}: ${e.count} errors – ${e.error}`);
 }
 
 /** The human readable statistics report. */
-function formatStats(stats: any): string {
+function formatStats(stats: Stats): string {
   const lines = [
     '📊 CommandExecutor Statistics',
     '',
@@ -130,7 +157,7 @@ function formatStats(stats: any): string {
 }
 
 /** The statistics in the requested format. */
-function formatStatsByFormat(stats: any, format: string): string {
+function formatStatsByFormat(stats: Stats, format: string): string {
   if (format === 'json') return JSON.stringify(stats, null, 2);
   if (format === 'prometheus') return formatPrometheus(stats).join('\n');
   return formatStats(stats);
@@ -146,19 +173,19 @@ function unavailableResult(): CommandResult {
   };
 }
 
-export async function execute(args: any, _cwd: string, _signal: any, _ctx: any): Promise<CommandResult> {
+export async function execute(args: { format?: string }, _cwd: string, _signal: AbortSignal | undefined, _ctx: unknown): Promise<CommandResult> {
   try {
-    const registry = getRegistry();
+    const registry = getRegistry() as { getStats: () => Stats } | null;
     if (!registry) {
       return unavailableResult();
     }
-    const stats = registry.getStats();
-    return { code: 0, stdout: formatStatsByFormat(stats, args.format), stderr: '' };
-  } catch (err: any) {
+    const stats: Stats = registry.getStats();
+    return { code: 0, stdout: formatStatsByFormat(stats, args.format ?? 'text'), stderr: '' };
+  } catch (err: unknown) {
     return {
       code: 1,
       stdout: '',
-      stderr: `Error retrieving stats: ${err.message}`,
+      stderr: `Error retrieving stats: ${err instanceof Error ? err.message : String(err)}`,
       data: { error: 'stats_failed' }
     };
   }

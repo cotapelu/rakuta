@@ -15,7 +15,9 @@
  *
  * @module pi-extension/kilo.js
  */
-import { openAICompletionsApi, type Api, type Model, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai/compat'
+import type { LaneChatModelConfig } from "./model-config.ts"
+import { openAICompletionsApi, type Api, type AssistantMessageEventStream, type Model, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai/compat'
+import type { ProviderConfig, ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import { KILO_BASE, createKiloRoster, fetchKiloListing, staticKiloModels } from './catalog.js'
 import { composeFetches, fetchWithoutHeader, restoreAliases, sseGuard } from './lane.js'
 import { compressRequest } from './token-saver/index.js'
@@ -48,25 +50,26 @@ const roster = createKiloRoster()
  * rather than through compat flags, which would apply to a provider pi shares
  * with other lanes.
  */
-export function normalizeKiloPayload(params: any, model: Model<Api>) {
-  const effort = params.reasoning_effort
-  delete params.reasoning_effort
+export function normalizeKiloPayload(params: unknown, model: Model<Api>): unknown {
+  const p = params as Record<string, unknown>
+  const effort = p.reasoning_effort
+  delete p.reasoning_effort
   const supported = model.reasoning === true
   if (effort === 'off' && supported) {
-    params.reasoning = { enabled: false }
-    return params
+    p.reasoning = { enabled: false }
+    return p
   }
   if (supported && typeof effort === 'string' && effort !== '') {
-    params.reasoning = { effort }
-    params.include_reasoning = true
+    p.reasoning = { effort }
+    p.include_reasoning = true
   }
   // The gateway ignores unknown OpenAI fields; drop the ones no row declares so
   // a strict validation on its side can never 400 the turn.
-  delete params.store
-  delete params.stream_options
-  delete params.prompt_cache_key
-  delete params.prompt_cache_retention
-  return params
+  delete p.store
+  delete p.stream_options
+  delete p.prompt_cache_key
+  delete p.prompt_cache_retention
+  return p
 }
 
 /**
@@ -76,9 +79,7 @@ export function normalizeKiloPayload(params: any, model: Model<Api>) {
  * after the wire id is stamped, so the bytes it counts describe the body that
  * actually ships.
  */
-export function streamKilo(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions) {
-  const aliases = new Map()
-  // eslint-disable-next-line no-unused-vars
+export function streamKilo(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions): AssistantMessageEventStream {
   const wireId = roster.wireId(model.id)
   const inner = openAICompletionsApi().streamSimple(
     { ...model, baseUrl: KILO_BASE, api: 'openai-completions' },
@@ -87,13 +88,13 @@ export function streamKilo(model: Model<Api>, context: TranscriptContext, option
       ...options,
       headers: { authorization: 'Bearer public' },
       fetch: composeFetches(options?.fetch ?? fetch, fetchWithoutHeader('authorization'), sseGuard),
-      onPayload: buildKiloOnPayloadHandler(options, aliases, wireId),
+      onPayload: buildKiloOnPayloadHandler(options, wireId),
     },
   )
-  return restoreAliases(inner, null)
+  return restoreAliases(inner, null) as unknown as AssistantMessageEventStream
 }
 
-function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, aliases: Map<any, any>, wireId: string): (params: any, current: any) => any {
+function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, wireId: string): (params: any, current: any) => any {
   return async (params: any, current: any) => {
     const replaced = await options?.onPayload?.(params, current)
     const payload: any = replaced ?? params
@@ -112,10 +113,10 @@ function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, ali
  * gateway never answers "model not found" on a lane that is up. Only a listing
  * that answers with an empty free slice falls back to the offline snapshot.
  */
-export async function kiloModels({ signal }: { signal?: AbortSignal } = {}) {
+export async function kiloModels({ signal }: { signal?: AbortSignal } = {}): Promise<LaneChatModelConfig[]> {
   try {
     const listing = await fetchKiloListing(signal)
-    const rows = Array.isArray(listing?.data) ? listing.data : []
+    const rows = listing ?? []
     return roster.accept(rows)
   } catch {
     return roster.degrade()
@@ -123,14 +124,14 @@ export async function kiloModels({ signal }: { signal?: AbortSignal } = {}) {
 }
 
 /** Registration payload for `pi.registerProvider`. */
-export function kiloProvider({ models }: { models: Model<Api>[] }) {
+export function kiloProvider({ models }: { models: LaneChatModelConfig[] }): ProviderConfig {
   return {
     name: 'Our Free Model · Kilo',
     baseUrl: KILO_BASE,
     api: 'ofm-free-api',
     apiKey: 'public',
-    models,
-    refreshModels: async (context: { signal?: AbortSignal }) => kiloModels({ signal: context?.signal }),
+    models: models as unknown as ProviderModelConfig[],
+    refreshModels: ((_context: { signal?: AbortSignal }) => kiloModels({ signal: _context?.signal })) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
     streamSimple: streamKilo,
   }
 }

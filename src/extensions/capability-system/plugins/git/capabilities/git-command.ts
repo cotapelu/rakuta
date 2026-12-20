@@ -14,6 +14,9 @@ export interface GitCommandResult {
   code: number;
   stdout: string;
   stderr: string;
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: Record<string, unknown>;
 }
 
 /** The message of a thrown value. */
@@ -32,15 +35,31 @@ export function assertGitIdentifier(label: string, value: string): void {
   }
 }
 
+interface GitCommandCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
 /** Run a git command in the working directory of the context. */
-export async function runGit(ctx: any, args: string[]): Promise<GitCommandResult> {
+export async function runGit(ctx: GitCommandCtx, args: string[]): Promise<GitCommandResult> {
   const cwd = ctx.cwd || process.cwd();
-  return await ctx.exec('git', args, { cwd });
+  const execResult = await ctx.exec?.('git', args, { cwd }) || { code: 1, stdout: '', stderr: 'exec not available' };
+  return {
+    code: execResult.code,
+    stdout: execResult.stdout,
+    stderr: execResult.stderr,
+    content: [{ type: 'text' as const, text: execResult.stdout || execResult.stderr }],
+    isError: execResult.code !== 0,
+  };
 }
 
 /** The result of a git command that failed. */
-export function gitFailure(command: string, stderr: string, exitCode: number): any {
+export function gitFailure(command: string, stderr: string, exitCode: number): GitCommandResult {
   return {
+    code: exitCode,
+    stdout: '',
+    stderr,
     content: [{ type: 'text' as const, text: `❌ git ${command} failed:\n${stderr}` }],
     isError: true,
     details: { error: stderr, exitCode },
@@ -48,8 +67,11 @@ export function gitFailure(command: string, stderr: string, exitCode: number): a
 }
 
 /** The result of a git command that could not be run at all. */
-export function gitError(message: string): any {
+export function gitError(message: string): GitCommandResult {
   return {
+    code: 1,
+    stdout: '',
+    stderr: message,
     content: [{ type: 'text' as const, text: `❌ Error: ${message}` }],
     isError: true,
     details: { error: message },
@@ -57,8 +79,11 @@ export function gitError(message: string): any {
 }
 
 /** The result of a git command that succeeded. */
-export function gitSuccess(text: string, details: Record<string, unknown>): any {
+export function gitSuccess(text: string, details: Record<string, unknown>): GitCommandResult {
   return {
+    code: 0,
+    stdout: text,
+    stderr: '',
     content: [{ type: 'text' as const, text }],
     details,
     isError: false,

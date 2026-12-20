@@ -311,9 +311,12 @@ function readFlagValue(args: string[], flag: string): string | undefined {
 function readFlagValues(args: string[], flag: string): string[] {
   const values: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === flag && args[index + 1]) {
-      values.push(args[index + 1]);
-      index += 1;
+    if (args[index] === flag) {
+      const next = args[index + 1];
+      if (next !== undefined) {
+        values.push(next);
+        index += 1;
+      }
     }
   }
   return values;

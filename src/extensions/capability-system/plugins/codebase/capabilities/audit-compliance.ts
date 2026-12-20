@@ -24,12 +24,16 @@ export function computeObservabilityGaps(dimensions: AuditReport['dimensions']):
   const observability: AuditReport['observabilityGaps'] = { missingLogs: [], missingMetrics: [], missingAlerts: [] };
   for (const dim of dimensions) {
     if (dim.name === "Observability & Monitoring") {
-      dim.issues.forEach(issue => {
-        if (issue.location.includes('logs')) observability.missingLogs.push(issue.location);
-        if (issue.location.includes('metrics')) observability.missingMetrics.push(issue.location);
-        if (issue.location.includes('health')) observability.missingAlerts.push(issue.location);
-      });
+      collectObservabilityIssues(dim.issues, observability);
     }
   }
   return observability;
+}
+
+function collectObservabilityIssues(issues: AuditReport['dimensions'][number]['issues'], observability: AuditReport['observabilityGaps']): void {
+  for (const issue of issues) {
+    if (issue.location.includes('logs')) observability.missingLogs.push(issue.location);
+    if (issue.location.includes('metrics')) observability.missingMetrics.push(issue.location);
+    if (issue.location.includes('health')) observability.missingAlerts.push(issue.location);
+  }
 }

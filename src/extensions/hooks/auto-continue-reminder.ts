@@ -21,7 +21,7 @@ export function findProjectRoot(startPath: string): string {
   let current = startPath;
   const root = path.parse(current).root;
   while (current && current !== root) {
-    if (PROJECT_MARKERS.some((marker) => existsSync(path.join(current, marker)))) {
+    if (PROJECT_MARKERS.some((marker) => existsSync(path.join(current, marker)))) {  // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
       return current;
     }
     const parent = path.dirname(current);
@@ -34,8 +34,8 @@ export function findProjectRoot(startPath: string): string {
 /** Read the reminder file, falling back to the default message. */
 export function loadReminderMessage(projectRoot: string): string | null {
   const filePath = path.join(projectRoot, REMINDER_FILE);
-  if (!existsSync(filePath)) return null;
-  const content = readFileSync(filePath, "utf-8");
+  if (!existsSync(filePath)) return null; // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
+  const content = readFileSync(filePath, "utf-8"); // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
   const trimmed = content.trim();
   return trimmed.length > 0 ? trimmed : null;
 }

@@ -7,7 +7,28 @@
 
 import type { FunctionStat } from "./gate-types.js";
 
-type AnyNode = Record<string, unknown>;
+interface AnyNode {
+  type?: string;
+  body?: AnyNode;
+  loc?: { start?: { line: number }; end?: { line: number } };
+  id?: { name?: string };
+  parent?: AnyNode;
+  async?: boolean;
+  operator?: string;
+  cases?: AnyNode[];
+  test?: AnyNode;
+  left?: AnyNode;
+  right?: AnyNode;
+  callee?: AnyNode;
+  arguments?: AnyNode[];
+  source?: { value?: string };
+  member?: { property?: AnyNode };
+  object?: AnyNode;
+  params?: AnyNode[];
+  name?: string;
+  specifier?: AnyNode;
+  [key: string]: unknown;
+}
 
 /** Generic AST walker. */
 export function walk(node: unknown, visitor: (n: unknown, parent?: unknown) => void, _parent?: unknown): void {
@@ -18,7 +39,7 @@ export function walk(node: unknown, visitor: (n: unknown, parent?: unknown) => v
 
 function walkChildren(node: AnyNode, visitor: (n: unknown, parent?: unknown) => void, _parent: unknown): void {
   for (const key in node) {
-    const value = node[key];
+    const value = (node as AnyNode)[key];
     if (value && typeof value === "object") {
       walkChildValue(value, visitor, node);
     }
@@ -37,12 +58,12 @@ function walkChildValue(value: unknown, visitor: (n: unknown, parent?: unknown) 
 const DECISION_HANDLERS: Record<string, (n: AnyNode) => number> = {
   IfStatement: () => 1,
   ConditionalExpression: () => 1,
-  SwitchStatement: (n: AnyNode) => Math.max(0, (n.cases as unknown[] ?? []).length - 1),
+  SwitchStatement: (n: AnyNode) => Math.max(0, ((n as AnyNode).cases ?? []).length - 1),
   ForStatement: () => 1,
   WhileStatement: () => 1,
   DoWhileStatement: () => 1,
   LogicalExpression: (n: AnyNode) => {
-    const op = (n.operator as string) ?? "";
+    const op = (n as AnyNode).operator as string;
     return op === "&&" || op === "||" ? 1 : 0;
   },
   CatchClause: () => 1,
@@ -66,7 +87,7 @@ export function collectFunctionStats(ast: unknown): FunctionStat[] {
     if (!isFunctionNode(type)) return;
     const name = deriveFunctionName(node as AnyNode);
     const loc = getFunctionLoc(node as AnyNode);
-    const body = (node as AnyNode).body;
+    const body = (node as AnyNode).body as AnyNode | undefined;
     const complexity = 1 + countDecisions(body);
     funcs.push({ name, startLine: loc.start, endLine: loc.end, complexity });
   });
@@ -175,7 +196,7 @@ function isExported(parent: AnyNode | undefined): boolean {
 
 function isAsyncFunction(node: AnyNode, parent: AnyNode | undefined): boolean {
   return (
-    (node.async as boolean) === true ||
+    (node as AnyNode).async === true ||
     ((parent?.parent as { async?: boolean } | undefined)?.async === true)
   );
 }
@@ -184,9 +205,7 @@ function isAsyncFunction(node: AnyNode, parent: AnyNode | undefined): boolean {
 export function isParamComparison(node: unknown, params: unknown[]): boolean {
   const test = (node as AnyNode).test;
   if (!test || (test as AnyNode).type !== "BinaryExpression") return false;
-  const left = (test as AnyNode).left as
-    | { name?: string; type?: string }
-    | undefined;
+  const left = (test as AnyNode).left as { name?: string; type?: string } | undefined;
   if (!left || (left.name === undefined && left.type !== "Identifier")) return false;
   const paramName = left.name;
   return (
@@ -201,7 +220,8 @@ export function isSchemaValidationCall(node: unknown): boolean {
   if (!callee) return false;
   const calleeNode = callee as AnyNode;
   const name =
-    calleeNode.name || ((calleeNode.member as AnyNode)?.property as AnyNode)?.name;
+    calleeNode.name ||
+    ((calleeNode["member"] as AnyNode)?.["property"] as AnyNode)?.name;
   if (!name) return false;
   const VALIDATION_CALL_NAMES = ["parse", "validate", "check", "sanitize", "isValid"];
   if (!VALIDATION_CALL_NAMES.includes(name as string)) return false;

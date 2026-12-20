@@ -53,7 +53,7 @@ async function checkForUpdate(): Promise<string | undefined> {
         clearTimeout(connectionTimeoutId);
         if (!response.ok) return undefined;
         const data = await response.json();
-        const latestVersion = (data as any).version;
+        const latestVersion = (data as Record<string, unknown>).version as string | undefined;
         if (latestVersion && latestVersion !== PI_VERSION) {
             return latestVersion;
         }
@@ -63,7 +63,7 @@ async function checkForUpdate(): Promise<string | undefined> {
     return undefined;
 }
 
-export default function (api: ExtensionAPI): any {
+export default function (api: ExtensionAPI): void {
 	api.on("session_start", async (_event, ctx) => {
 		if (ctx.hasUI) {
 			const updateVersion = await checkForUpdate();
@@ -80,6 +80,4 @@ export default function (api: ExtensionAPI): any {
 			});
 		}
 	});
-	// Return empty object to satisfy extension discovery
-	return {};
 }

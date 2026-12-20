@@ -143,7 +143,7 @@ export class TaskManager {
       const idx = this.pendingIndices[i];
       const task = this.taskStatuses.get(idx);
       if (!task || task.status !== 'pending') continue;
-      if (task.retryAvailableAt && task.retryAvailableAt > Date.now()) continue;
+      if (task.retryAvailableAt !== undefined && task.retryAvailableAt! > Date.now()) continue;
       return idx;
     }
     return null;
@@ -161,7 +161,7 @@ export class TaskManager {
     }
     this.notifyUpdate(
       `🔨 Agent ${role} claimed task ${taskIndex}`,
-      { agent: role, taskIndex: taskIndex, taskPreview: this.tasks[taskIndex].substring(0, TASK_PREVIEW_LENGTH), retryCount: task.retryCount }
+      { agent: role, taskIndex: taskIndex, taskPreview: this.tasks[taskIndex]!.substring(0, TASK_PREVIEW_LENGTH), retryCount: task.retryCount }
     );
   }
 
@@ -335,7 +335,7 @@ export class TaskManager {
     }
   }
 
-  private handleZombieTask(idx: number, task: any, role: string, now: number): void {
+  private handleZombieTask(idx: number, task: TaskStatus, role: string, now: number): void {
     task.assignee = null;
     task.retryCount++;
     if (task.retryCount >= this.maxRetries) {
@@ -345,7 +345,7 @@ export class TaskManager {
     }
   }
 
-  private failZombieTask(idx: number, task: any, role: string): void {
+  private failZombieTask(idx: number, task: TaskStatus, role: string): void {
     task.status = 'failed';
     task.result = 'Agent zombie timeout';
     this.removePendingIndex(idx);
@@ -356,7 +356,7 @@ export class TaskManager {
     );
   }
 
-  private retryZombieTask(idx: number, task: any, role: string, now: number): void {
+  private retryZombieTask(idx: number, task: TaskStatus, role: string, now: number): void {
     task.status = 'pending';
     const delay = calculateRetryDelay(task.retryCount, this.baseRetryDelayMs, this.maxRetryDelayMs);
     task.retryAvailableAt = now + delay;

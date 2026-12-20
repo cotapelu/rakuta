@@ -78,7 +78,6 @@ import {
   detectSqlInjection,
   detectCommandInjection,
   detectXSS,
-  findJwtCall,
   detectJwtVerification,
   detectIDOR,
 } from "./audit/ast-detectors.js";
@@ -89,12 +88,22 @@ export {
   detectSqlInjection,
   detectCommandInjection,
   detectXSS,
-  findJwtCall,
   detectJwtVerification,
   detectIDOR,
 };
 
-export async function execute(params: { includeTests?: boolean }, ctx: any): Promise<any> {
+interface AuditCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface AuditResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  report?: unknown;
+}
+
+export async function execute(_params: { includeTests?: boolean }, ctx: AuditCtx): Promise<AuditResult> {
   const cwd = ctx.cwd || process.cwd();
   const startTime = Date.now();
 

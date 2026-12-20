@@ -8,11 +8,8 @@
 import { Type } from "typebox";
 import { promises as fs } from "fs";
 import { join } from "path";
-// import { fileURLToPath } from "url"; // unused
 import { parseInWorker } from "./parser-worker.js";
-
-
-// __filename unused
+import type { AstNode } from "./analyze-ast-handlers.js";
 
 export const schema = Type.Object({
   files: Type.Array(Type.String(), { description: "List of file paths (relative to cwd)" })
@@ -42,31 +39,42 @@ interface Result {
   };
 }
 
-// ParseResult type
 interface ParseSuccess {
   source: string;
-  ast: any; // AST type could be refined later
+  ast: unknown;
 }
 interface ParseFailure {
   error: string;
 }
 type ParseResult = ParseSuccess | ParseFailure;
 
+interface MetricsCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface MetricsResult {
+  content: { type: string; text: string }[];
+  results?: MetricResult[];
+  stats?: Result['stats'];
+  isError?: boolean;
+}
+
 // Generic AST walker
-function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
+function walk(node: AstNode | null, visitor: (n: AstNode, parent?: AstNode) => void, parent?: AstNode): void {
   if (!node || typeof node !== "object") return;
   visitor(node, parent);
   for (const key in node) {
-    const value = node[key];
-    if (value && typeof value === "object") walkChildValue(value, visitor, node);
+    const value = (node as Record<string, unknown>)[key];
+    if (value && typeof value === "object") walkChildValue(value as unknown, visitor, node);
   }
 }
 
-function walkChildValue(value: any, visitor: (n: any, parent?: any) => void, parent: any): void {
+function walkChildValue(value: unknown, visitor: (n: AstNode, parent?: AstNode) => void, parent: AstNode): void {
   if (Array.isArray(value)) {
-    for (const child of value) walk(child, visitor, parent);
+    for (const child of value) walk(child as AstNode, visitor, parent);
   } else {
-    walk(value, visitor, parent);
+    walk(value as AstNode, visitor, parent);
   }
 }
 
@@ -74,12 +82,10 @@ async function parseFile(cwd: string, fileRel: string): Promise<ParseResult> {
   const fileAbs = join(cwd, fileRel);
   try {
     const source = await fs.readFile(fileAbs, "utf8");
-    // Off-thread: a syntax error or a very large file must not stall the event
-    // loop (and the TUI with it) while the parser runs on it.
     const ast = await parseInWorker(source);
     return { source, ast };
-  } catch (e: any) {
-    return { error: e.message };
+  } catch (e: unknown) {
+    return { error: e instanceof Error ? e.message : String(e) };
   }
 }
 
@@ -88,10 +94,10 @@ async function analyzeFile(cwd: string, fileRel: string): Promise<MetricResult> 
   if ('error' in parsed) {
     return { file: fileRel, lines: 0, functions: 0, classes: 0, imports: 0, exports: 0, error: parsed.error };
   }
-  const { source, ast } = parsed; // parsed is ParseSuccess here
+  const { source, ast } = parsed;
   const lines = source.split('\n').length;
   let functions = 0, classes = 0, imports = 0, exports = 0;
-  walk(ast, (node: any) => {
+  walk(ast as AstNode | null, (node: AstNode) => {
     switch (node.type) {
       case 'FunctionDeclaration': functions++; break;
       case 'ClassDeclaration': classes++; break;
@@ -165,11 +171,10 @@ function formatMetricResult(r: MetricResult): string[] {
   ];
 }
 
-export async function execute(params: { files: string[] }, ctx: any): Promise<any> {
+export async function execute(params: { files: string[] }, ctx: MetricsCtx): Promise<MetricsResult> {
   const cwd = ctx.cwd || process.cwd();
   const { results, stats } = await computeMetrics(cwd, params.files);
 
-  // Format as CapabilityResult with text content for UI
   const content = [
     {
       type: "text" as const,

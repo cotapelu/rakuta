@@ -19,7 +19,19 @@ function resolveCount(count?: number): number {
   return Math.min(Math.max(Math.trunc(count), MIN_COMMIT_COUNT), MAX_COMMIT_COUNT);
 }
 
-export async function execute(params: { count?: number } = {}, ctx: any): Promise<any> {
+interface GitLogCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitLogResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { count?: number } = {}, ctx: GitLogCtx): Promise<GitLogResult> {
   try {
     const count = resolveCount(params.count);
     const result = await runGit(ctx, ["log", `-${count}`, "--oneline", "--graph", "--decorate"]);

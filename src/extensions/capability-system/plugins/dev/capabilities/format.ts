@@ -10,7 +10,19 @@ export const schema = Type.Object({
   files: Type.Array(Type.String(), { description: "File paths to format (required)" })
 }, { additionalProperties: false });
 
-export async function execute(params: { files: string[] }, ctx: any): Promise<any> {
+interface FormatCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface FormatResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { files: string[] }, ctx: FormatCtx): Promise<FormatResult> {
   validateContext(ctx);
   const cwd = ctx.cwd || process.cwd();
 
@@ -28,7 +40,7 @@ export async function execute(params: { files: string[] }, ctx: any): Promise<an
 }
 
 /** Xây dựng response lỗi khi files array không hợp lệ. */
-function buildFormatError(message: string): any {
+function buildFormatError(message: string): FormatResult {
   return {
     content: [{ type: "text" as const, text: `❌ ${message}` }],
     isError: true,
@@ -37,7 +49,7 @@ function buildFormatError(message: string): any {
 }
 
 /** Xây dựng response thành công sau khi format. */
-function buildFormatResult(result: { stdout: string; stderr: string; code: number }, files: string[]): any {
+function buildFormatResult(result: { stdout: string; stderr: string; code: number }, files: string[]): FormatResult {
   return {
     content: [{ type: "text" as const, text: result.stdout || result.stderr || "✅ Formatted" }],
     details: { files },

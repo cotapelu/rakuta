@@ -12,7 +12,7 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Mutex } from "./utils/mutex.js";
+import type { Mutex } from "./utils/mutex.js";
 import { logger } from "../../logger.js";
 // import { withFileMutationQueue } from "@earendil-works/pi-coding-agent"; // unused
 // import { join } from "path"; // unused
@@ -40,7 +40,7 @@ export interface CommandState {
   /** Load state from file (nếu có filePath) */
   load(ctx: ExtensionContext): Promise<boolean>;
   /** Get snapshot (clone) */
-  getSnapshot(): any;
+  getSnapshot(): unknown;
 }
 
 /**
@@ -49,9 +49,9 @@ export interface CommandState {
 export class StateManager {
   // Nested WeakMap: ctx → (commandName → state)
   private states = new WeakMap<ExtensionContext, Map<string, CommandState>>();
-  private execCtx: any; // Reference to executor for callbacks
+  private execCtx: unknown; // Reference to executor for callbacks
 
-  constructor(executorCtx?: any) {
+  constructor(executorCtx?: unknown) {
     this.execCtx = executorCtx;
   }
 
@@ -239,9 +239,9 @@ function createGenericState(): CommandState {
 
   return {
     get isDirty() { return _dirty; },
-    set isDirty(val: boolean) { _dirty = val; if (val) _listeners.forEach(l => l()); },
+    set isDirty(val: boolean) { _dirty = val; if (val) { for (const l of _listeners) l(); } },
     listeners: _listeners,
-    markDirty() { _dirty = true; _listeners.forEach(l => l()); },
+    markDirty() { _dirty = true; for (const l of _listeners) l(); },
     subscribe(listener: () => void): () => void {
       _listeners.add(listener);
       return () => _listeners.delete(listener);
@@ -255,7 +255,7 @@ function createGenericState(): CommandState {
 // Singleton per executor instance
 let globalStateManager: StateManager | null = null;
 
-export function getStateManager(executorCtx?: any): StateManager {
+export function getStateManager(executorCtx?: unknown): StateManager {
   if (!globalStateManager) {
     globalStateManager = new StateManager(executorCtx);
   }

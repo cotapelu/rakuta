@@ -6,11 +6,11 @@
  * of the SDK; every renderer has to degrade gracefully when it is missing.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import type { Text } from "@earendil-works/pi-tui";
 
 /** The callback signature the SDK expects for a message renderer. */
-export type MessageRenderCallback = (msg: any, options: any, theme: any) => Text;
+export type MessageRenderCallback = (msg: unknown, options: unknown, theme: Theme) => Text;
 
 /** Register a message renderer when the extension API supports it. */
 export function registerMessageRenderer(

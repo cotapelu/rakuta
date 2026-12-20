@@ -9,15 +9,17 @@
 import { type AuditIssue, type AuditReport, auditBusinessLogicIntegrity, auditE2EFlow, auditConcurrency, auditDatabaseIntegrity, auditCaching, auditIdempotency, auditFailureScenarios, auditSecurity, auditScalability, auditObservability } from "./audit/dimensions.js";
 import { AUDIT_TIMEOUT_MS } from "./audit-core.ts";
 
+export type AuditFn = (cwd: string, files: string[]) => AuditIssue[] | Promise<AuditIssue[]>;
+
 export interface DimensionDef {
   name: string;
-  fn: any;
+  fn: AuditFn;
 }
 
 export function createDimensionAudits(): DimensionDef[] {
   return [
-    { name: "Business Logic Integrity", fn: auditBusinessLogicIntegrity as any },
-    { name: "End-to-End Flow Audit", fn: auditE2EFlow },
+    { name: "Business Logic Integrity", fn: auditBusinessLogicIntegrity },
+    { name: "End-to-End Flow Audit", fn: (_cwd: string, files: string[]) => auditE2EFlow(files) },
     { name: "Concurrency & Race Condition", fn: auditConcurrency },
     { name: "Database & Data Integrity", fn: auditDatabaseIntegrity },
     { name: "Caching & Consistency", fn: auditCaching },

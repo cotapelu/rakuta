@@ -6,7 +6,7 @@
  * Shows phases, tasks with status icons, progress bar.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { registerMessageRenderer } from "./registration.js";
 
@@ -39,7 +39,7 @@ function getStatusIcon(status: string): string {
   }
 }
 
-function getStatusColor(status: string, theme: any): (text: string) => string {
+function getStatusColor(status: string, theme: Theme): (text: string) => string {
   switch (status) {
     case "completed": return (text: string) => theme.fg("success", text);
     case "in_progress": return (text: string) => theme.fg("warning", text);
@@ -49,7 +49,7 @@ function getStatusColor(status: string, theme: any): (text: string) => string {
 }
 
 /** The progress counter and the progress bar. */
-function renderProgress(details: TodoDetails, theme: any): string[] {
+function renderProgress(details: TodoDetails, theme: Theme): string[] {
   if (details.totalTasks === undefined || details.completedTasks === undefined) {
     return [];
   }
@@ -64,7 +64,7 @@ function renderProgress(details: TodoDetails, theme: any): string[] {
 }
 
 /** The phases with their tasks. */
-function renderPhases(details: TodoDetails, theme: any): string[] {
+function renderPhases(details: TodoDetails, theme: Theme): string[] {
   const lines: string[] = [];
   if (!details.phases || details.phases.length === 0) {
     return lines;
@@ -82,11 +82,11 @@ function renderPhases(details: TodoDetails, theme: any): string[] {
   return lines;
 }
 
-function renderEmptyTodos(theme: any): Text {
+function renderEmptyTodos(theme: Theme): Text {
   return new Text(String(theme.fg("dim", "📋 No todos")));
 }
 
-function renderTodosResultBody(details: TodoDetails, theme: any): Text {
+function renderTodosResultBody(details: TodoDetails, theme: Theme): Text {
   const lines: string[] = [theme.fg("accent", "📋 TODO List").bold()];
   lines.push(...renderProgress(details, theme));
   if (details.message) {
@@ -96,7 +96,7 @@ function renderTodosResultBody(details: TodoDetails, theme: any): Text {
   return new Text(lines.join("\n"));
 }
 
-function renderTodosResult(msg: any, _options: any, theme: any): Text {
+function renderTodosResult(msg: unknown, _options: unknown, theme: Theme): Text {
   const details = msg.details as TodoDetails | undefined;
   if (!details) {
     return new Text("📋 Todo operation completed");

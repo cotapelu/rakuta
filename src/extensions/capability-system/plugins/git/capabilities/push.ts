@@ -32,7 +32,19 @@ function buildPushArgs(remote: string, branch?: string, setUpstream?: boolean): 
   return args;
 }
 
-export async function execute(params: { remote?: string; branch?: string; setUpstream?: boolean }, ctx: any): Promise<any> {
+interface GitPushCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitPushResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { remote?: string; branch?: string; setUpstream?: boolean }, ctx: GitPushCtx): Promise<GitPushResult> {
   const { remote = "origin", branch, setUpstream = false } = params;
   try {
     const result = await runGit(ctx, buildPushArgs(remote, branch, setUpstream));

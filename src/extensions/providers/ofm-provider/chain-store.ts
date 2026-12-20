@@ -1,3 +1,4 @@
+/* eslint-disable node/no-sync -- sync fs used for atomic file persistence */
 /**
  * Durable storage for the user's chains, so they survive restarts and `/reload`.
  *
@@ -11,19 +12,19 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { normalizeChains } from './chains.js'
+import { normalizeChains, type Chain } from './chains.js'
 
 const FILE_MODE_OWNER_READ_WRITE = 0o600;
 
 const FILE_NAME = 'chains.json'
 
 /** `~/.our-free-model/chains.json`, overridable for tests. */
-export function chainsPath() {
+export function chainsPath(): string {
   return path.join(process.env.OFM_DATA_DIR ?? path.join(os.homedir(), '.our-free-model'), FILE_NAME)
 }
 
 /** Read the stored chains, or an empty list on a first run or a damaged file. */
-export function readChains() {
+export function readChains(): Chain[] {
   try {
     const parsed = JSON.parse(fs.readFileSync(chainsPath(), 'utf8'))
     return normalizeChains(Array.isArray(parsed?.chains) ? parsed.chains : parsed)
@@ -33,7 +34,7 @@ export function readChains() {
 }
 
 /** Write the chains atomically; returns what was stored, normalized. */
-export function writeChains(chains: any[]) {
+export function writeChains(chains: Chain[]): Chain[] {
   const normalized = normalizeChains(chains)
   const file = chainsPath()
   const directory = path.dirname(file)

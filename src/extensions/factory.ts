@@ -17,6 +17,7 @@ import { registerTeamTool } from "./team/index.js";
 import { registerSubToolLoaderExtension } from "./tools/subtool-loader.js";
 import { registerToolTemplate } from "./tools/tool-template.js";
 import capabilitySystemExtension from "./capability-system/extension.js";
+import type { CapabilityExtensionAPI } from "./capability-system/types.js";
 import { registerSkillReaderExtension } from "./tools/skill-reader.js";
 import autoContinueExtension from "./hooks/auto-continue.js";
 import autoCompact85Extension from "./hooks/auto-compact-85.js";
@@ -85,7 +86,7 @@ interface RegistrationStep {
  * here as well produced two identical `multi-agent` tools.
  */
 const REGISTRATION_STEPS: readonly RegistrationStep[] = [
-  { label: 'capability-system', register: capabilitySystemExtension, mark: 'after-capability-system' },
+  { label: 'capability-system', register: (api) => capabilitySystemExtension(api as CapabilityExtensionAPI), mark: 'after-capability-system' },
   { label: 'kilo-provider', register: registerKiloProvider, mark: 'after-kilo-provider' },
   { label: 'ofm-provider', register: registerOfmProvider, mark: 'after-ofm-provider' },
   { label: 'nvidia-provider', register: registerNvidiaProvider, mark: 'after-nvidia-provider' },

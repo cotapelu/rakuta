@@ -39,7 +39,7 @@ export function createSessionTool(): ToolDefinition {
 }
 
 // Extension wrapper
-export default function sessionToolExtension(api: ExtensionAPI) {
+export default function sessionToolExtension(api: ExtensionAPI): void {
   api.on("session_start", async (_event: unknown, _ctx: unknown) => {
     // The handler is async, so a throw here would surface as an UNHANDLED
     // REJECTION and the session tool would silently never be registered — the

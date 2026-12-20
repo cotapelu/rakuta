@@ -21,7 +21,19 @@ function buildCommitArgs(params: { message: string; all?: boolean; amend?: boole
   return args;
 }
 
-export async function execute(params: { message: string; all?: boolean; amend?: boolean }, ctx: any): Promise<any> {
+interface GitCommitCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitCommitResult {
+  content: { type: string; text: string }[];
+  details?: unknown;
+  isError?: boolean;
+}
+
+export async function execute(params: { message: string; all?: boolean; amend?: boolean }, ctx: GitCommitCtx): Promise<GitCommitResult> {
   try {
     const result = await runGit(ctx, buildCommitArgs(params));
     if (result.code !== 0) return gitFailure("commit", result.stderr, result.code);

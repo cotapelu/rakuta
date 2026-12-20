@@ -1,7 +1,8 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata, SessionTreeNode } from '../registry.js';
 import { renderTree, countNodes } from '../utils.js';
 
-export function operationTree(mgr: MultiSessionManager) {
+export function operationTree(mgr: MultiSessionManager): { content: { type: string; text: string }[]; details: { operation: string; rootId: string | null; totalNodes: number } } {
   const tree = mgr.getTree();
   const rootInfo = mgr.getRoot();
   const lines = renderTree(tree.roots);
@@ -13,7 +14,7 @@ export function operationTree(mgr: MultiSessionManager) {
 }
 
 function buildTreeText(
-  rootInfo: import('../registry.js').SessionMetadata | null,
+  rootInfo: SessionMetadata | null,
   lines: string[],
 ): string {
   return (
@@ -24,9 +25,9 @@ function buildTreeText(
 }
 
 function buildTreeDetails(
-  rootInfo: import('../registry.js').SessionMetadata | null,
-  tree: { roots: import('../registry.js').SessionTreeNode[] },
-) {
+  rootInfo: SessionMetadata | null,
+  tree: { roots: SessionTreeNode[] },
+): { operation: string; rootId: string | null; totalNodes: number } {
   return {
     operation: 'tree',
     rootId: rootInfo?.id,

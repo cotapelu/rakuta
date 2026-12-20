@@ -59,7 +59,7 @@ function checkNonAtomicIncrements(content: string, relPath: string): AuditIssue 
 
 function findCheckThenActLine(lines: string[]): number {
   for (let i = 0; i < lines.length - 1; i++) {
-    const guard = lines[i].includes("if (") && lines[i].match(/find|exists/);
+    const guard = lines[i]!.includes("if (") && lines[i]!.match(/find|exists/);
     if (guard && lines[i + 1]?.includes("create")) return i + 1;
   }
   return 0;

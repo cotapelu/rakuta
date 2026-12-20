@@ -5,6 +5,8 @@
  */
 
 import { resolveParentId, checkSessionLimit, createChildSession, registerChildMetadata } from './manager-helpers.ts';
+import type { AgentSessionRuntime } from '@earendil-works/pi-coding-agent';
+import type { SessionRegistry, SessionMetadata } from './registry.js';
 
 export interface SessionCreationOptions {
   name?: string;
@@ -13,13 +15,13 @@ export interface SessionCreationOptions {
 }
 
 export async function registerNewChild(
-  runtime: any,
-  registry: any,
+  runtime: AgentSessionRuntime,
+  registry: SessionRegistry,
   rootSessionId: string | null,
   options: SessionCreationOptions,
   persistRegistry: () => Promise<void>,
   maxSessions: number,
-): Promise<import('./registry.js').SessionMetadata> {
+): Promise<SessionMetadata> {
   const parentId = resolveParent(options, registry, rootSessionId);
   const metadata = await createAndRegisterChild(runtime, registry, options, parentId, maxSessions);
   await persistRegistry();
@@ -28,7 +30,7 @@ export async function registerNewChild(
 
 function resolveParent(
   options: SessionCreationOptions,
-  registry: any,
+  registry: SessionRegistry,
   rootSessionId: string | null,
 ): string {
   const parentId = resolveParentId(options, registry, rootSessionId);
@@ -39,12 +41,12 @@ function resolveParent(
 }
 
 async function createAndRegisterChild(
-  runtime: any,
-  registry: any,
+  runtime: AgentSessionRuntime,
+  registry: SessionRegistry,
   options: SessionCreationOptions,
   parentId: string,
   maxSessions: number,
-): Promise<import('./registry.js').SessionMetadata> {
+): Promise<SessionMetadata> {
   checkSessionLimit(maxSessions, registry.count);
   const parentMeta = registry.get(parentId);
   const childSession = await createChildSession(runtime, parentMeta?.filePath ?? undefined);
@@ -58,7 +60,7 @@ async function createAndRegisterChild(
 }
 
 export async function switchActiveSession(
-  registry: any,
+  registry: SessionRegistry,
   rootSessionId: string | null,
   sessionId: string,
   switchSession: (filePath: string) => Promise<void>,
@@ -68,7 +70,7 @@ export async function switchActiveSession(
   await performSwitch(registry, rootSessionId, sessionId, switchSession, persistRegistry);
 }
 
-function validateSwitchTarget(registry: any, sessionId: string): void {
+function validateSwitchTarget(registry: SessionRegistry, sessionId: string): void {
   if (!registry.has(sessionId)) {
     throw new Error(`Session not found: ${sessionId}`);
   }
@@ -78,7 +80,7 @@ function validateSwitchTarget(registry: any, sessionId: string): void {
 }
 
 async function performSwitch(
-  registry: any,
+  registry: SessionRegistry,
   rootSessionId: string | null,
   sessionId: string,
   switchSession: (filePath: string) => Promise<void>,
@@ -90,12 +92,17 @@ async function performSwitch(
   if (!succeeded) {
     throw new Error(`Failed to activate session: ${sessionId}`);
   }
+  // `validateSwitchTarget` already proved the id exists, so the rollback path
+  // only ever runs with a real target; the guard keeps that provable to types.
+  if (!targetMeta) {
+    throw new Error(`Session not found: ${sessionId}`);
+  }
   await switchWithRollback(registry, targetMeta, switchSession, persistRegistry, previousActiveId);
 }
 
 async function switchWithRollback(
-  registry: any,
-  targetMeta: any,
+  registry: SessionRegistry,
+  targetMeta: SessionMetadata,
   switchSession: (filePath: string) => Promise<void>,
   persistRegistry: () => Promise<void>,
   previousActiveId: string | null,
@@ -110,7 +117,7 @@ async function switchWithRollback(
 }
 
 export async function deactivateActiveSession(
-  registry: any,
+  registry: SessionRegistry,
   rootSessionId: string | null,
   switchSession: (filePath: string) => Promise<void>,
   targetId: string,
@@ -120,7 +127,7 @@ export async function deactivateActiveSession(
     registry.setActive(parentMeta.id);
     await switchSession(parentMeta.filePath);
   } else {
-    const alternatives = registry.list().filter((entry: import('./registry.js').SessionMetadata) => entry.id !== targetId);
+    const alternatives = registry.list().filter((entry: SessionMetadata) => entry.id !== targetId);
     if (alternatives.length > 0) {
       registry.setActive(alternatives[0].id);
       await switchSession(alternatives[0].filePath);

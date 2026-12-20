@@ -102,15 +102,16 @@ async function runRequest(
   request: HttpRequest,
   cwd: string,
   signal: AbortSignal | undefined,
-  ctx: any,
+  ctx: unknown,
 ): Promise<HttpToolResult> {
   const bodyFile = (await writeBodyFile(request)) as string;
   const { requestId } = correlationHeaders(request.headers);
   const startTime = Date.now();
   try {
     return await runCurlRequest(request, bodyFile, requestId, cwd, signal, ctx);
-  } catch (error: any) {
-    return buildHttpErrorResult(request, bodyFile, requestId, startTime, error.message);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return buildHttpErrorResult(request, bodyFile, requestId, startTime, message);
   } finally {
     await removeBodyFile(bodyFile);
   }
@@ -122,7 +123,7 @@ async function runCurlRequest(
   requestId: string,
   cwd: string,
   signal: AbortSignal | undefined,
-  ctx: any,
+  ctx: unknown,
 ): Promise<HttpToolResult> {
   const startTime = Date.now();
   const curlArgs = buildCurlArgs(request, bodyFile, requestId);
@@ -173,22 +174,17 @@ function buildHttpErrorResult(
 }
 
 export async function executeHttp(
-  args: any,
+  args: unknown,
   cwd: string,
   signal?: AbortSignal,
-  ctx?: any,
+  ctx?: unknown,
 ): Promise<HttpToolResult> {
   let request: HttpRequest;
   try {
-    request = parseHttpRequest(args);
-  } catch (error: any) {
-    return errorResult(`HTTP error: ${error.message}`);
-  }
-  try {
+    request = parseHttpRequest(request);
     return await runRequest(request, cwd, signal, ctx);
-  } catch (error: any) {
-    // The rethrow carries the request ID, so the outer wrapper keeps it in
-    // the user-facing message instead of dropping it on the floor.
-    return errorResult(`HTTP error: ${error.message}`);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return errorResult(`HTTP error: ${message}`);
   }
 }

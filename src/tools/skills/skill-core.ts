@@ -31,7 +31,7 @@ function findSkillInSdk(skills: Array<{ name: string; filePath: string }>, skill
 
 /** Phase 1: SDK discovery — read through the context's own read tool. */
 async function loadFromSdk(
-  ctx: any,
+  ctx: unknown,
   skill: { name: string; filePath: string },
   skillName: string
 ): Promise<SkillLoadResult> {
@@ -89,7 +89,7 @@ async function tryLegacyFallback(
   return null;
 }
 
-async function trySdkDiscovery(ctx: any, skillName: string): Promise<SkillLoadResult | null> {
+async function trySdkDiscovery(ctx: unknown, skillName: string): Promise<SkillLoadResult | null> {
   const loader = getCurrentResourceLoader();
   const { skills } = loader.getSkills();
   const skill = findSkillInSdk(skills, skillName);
@@ -98,7 +98,7 @@ async function trySdkDiscovery(ctx: any, skillName: string): Promise<SkillLoadRe
 }
 
 export async function loadSkillCore(
-  ctx: any,
+  ctx: unknown,
   skillName: string,
   options: LoadSkillOptions = {}
 ): Promise<SkillLoadResult> {

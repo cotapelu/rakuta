@@ -5,75 +5,107 @@
  */
 
 import { walk, nameMatches, type Match } from "./ast-query-core.ts";
+import type { AstNode } from "./analyze-ast-handlers.ts";
 
 const DEFAULT_MAX_RESULTS = 100;
 
-export function matchFunction(node: any): { name?: string; kind: string } | null {
-  if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression') {
-    return { name: node.id?.name || '<anonymous>', kind: 'function' };
+/**
+ * What matched, as the query layer reports it: a display kind plus the name it
+ * binds. Shared by every matcher below so a new kind is one more union arm.
+ */
+interface MatchInfo {
+  name?: string
+  kind: string
+}
+
+/** A name read off a node, for the matchers that key on one. */
+function nodeName(node: AstNode | null | undefined): string | undefined {
+  const value = node?.name
+  return typeof value === "string" ? value : undefined
+}
+
+export function matchFunction(node: AstNode): MatchInfo | null {
+  if (node.type === "FunctionDeclaration" || node.type === "FunctionExpression") {
+    return { name: nodeName(node.id) ?? "<anonymous>", kind: "function" };
   }
-  if (node.type === 'ArrowFunctionExpression') {
-    return { name: '<arrow>', kind: 'function' };
+  if (node.type === "ArrowFunctionExpression") {
+    return { name: "<arrow>", kind: "function" };
   }
   return null;
 }
 
-export function matchClass(node: any): { name?: string; kind: string } | null {
-  if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
-    return { name: node.id?.name || '<anonymous>', kind: 'class' };
+export function matchClass(node: AstNode): MatchInfo | null {
+  if (node.type === "ClassDeclaration" || node.type === "ClassExpression") {
+    return { name: nodeName(node.id) ?? "<anonymous>", kind: "class" };
   }
   return null;
 }
 
-export function matchMethod(node: any): { name?: string; kind: string } | null {
-  if (node.type === 'MethodDefinition') {
-    return { name: node.key?.name || node.key?.value, kind: 'function' };
+export function matchMethod(node: AstNode): MatchInfo | null {
+  if (node.type === "MethodDefinition") {
+    const key = node.key as { name?: unknown; value?: unknown } | undefined;
+    const named = typeof key?.name === "string" ? key.name : key?.value;
+    const matchInfo: MatchInfo = { kind: "function" };
+    if (typeof named === "string") matchInfo.name = named;
+    return matchInfo;
   }
   return null;
 }
 
-export function matchCall(node: any): { name?: string; kind: string } | null {
-  if (node.type !== 'CallExpression') return null;
-  const callee = node.callee;
+export function matchCall(node: AstNode): MatchInfo | null {
+  if (node.type !== "CallExpression") return null;
+  const callee = node.callee as AstNode | undefined;
   let name: string | undefined;
-  if (callee.type === 'Identifier') {
-    name = callee.name;
-  } else if (callee.type === 'MemberExpression') {
-    name = callee.property?.name;
+  if (callee?.type === "Identifier") {
+    name = nodeName(callee);
+  } else if (callee?.type === "MemberExpression") {
+    name = nodeName(callee.property as AstNode | undefined);
   }
-  if (name) return { name, kind: 'call' };
+  if (name) return { name, kind: "call" };
   return null;
 }
 
-export function matchVariable(node: any): { name?: string; kind: string } | null {
-  if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier') {
-    return { name: node.id.name, kind: 'variable' };
-  }
-  return null;
-}
-
-export function matchTypeAlias(node: any): { name?: string; kind: string } | null {
-  if (node.type === 'TSTypeAliasDeclaration' && node.id) {
-    return { name: node.id.name, kind: 'type' };
+export function matchVariable(node: AstNode): MatchInfo | null {
+  if (node.type === "VariableDeclarator" && node.id?.type === "Identifier") {
+    const matchInfo: MatchInfo = { kind: "variable" };
+    const name = nodeName(node.id);
+    if (name !== undefined) matchInfo.name = name;
+    return matchInfo;
   }
   return null;
 }
 
-export function matchInterface(node: any): { name?: string; kind: string } | null {
-  if (node.type === 'TSInterfaceDeclaration' && node.id) {
-    return { name: node.id.name, kind: 'interface' };
+export function matchTypeAlias(node: AstNode): MatchInfo | null {
+  if (node.type === "TSTypeAliasDeclaration" && node.id) {
+    const matchInfo: MatchInfo = { kind: "type" };
+    const name = nodeName(node.id);
+    if (name !== undefined) matchInfo.name = name;
+    return matchInfo;
   }
   return null;
 }
 
-export function matchEnum(node: any): { name?: string; kind: string } | null {
-  if (node.type === 'TSEnumDeclaration' && node.id) {
-    return { name: node.id.name, kind: 'enum' };
+export function matchInterface(node: AstNode): MatchInfo | null {
+  if (node.type === "TSInterfaceDeclaration" && node.id) {
+    const matchInfo: MatchInfo = { kind: "interface" };
+    const name = nodeName(node.id);
+    if (name !== undefined) matchInfo.name = name;
+    return matchInfo;
   }
   return null;
 }
 
-export function getMatchInfo(node: any): { name?: string; kind: string } | null {
+export function matchEnum(node: AstNode): MatchInfo | null {
+  if (node.type === "TSEnumDeclaration" && node.id) {
+    const matchInfo: MatchInfo = { kind: "enum" };
+    const name = nodeName(node.id);
+    if (name !== undefined) matchInfo.name = name;
+    return matchInfo;
+  }
+  return null;
+}
+
+export function getMatchInfo(node: AstNode): MatchInfo | null {
   return (
     matchFunction(node) ||
     matchClass(node) ||
@@ -87,19 +119,25 @@ export function getMatchInfo(node: any): { name?: string; kind: string } | null 
   );
 }
 
-export function getParentContainer(node: any, directParent: any): any {
-  return directParent?.id?.name;
+/** The name of the enclosing declaration, when there is one. */
+function containerName(parent: AstNode | undefined): string | undefined {
+  const value = parent?.id?.name
+  return typeof value === "string" ? value : undefined
 }
 
-function parentMatches(container: any, parentName: string): boolean {
-  return Boolean(container && container?.id?.name === parentName);
+export function getParentContainer(_node: AstNode, directParent: AstNode | undefined): string | undefined {
+  return containerName(directParent);
+}
+
+function parentMatches(parent: AstNode | undefined, parentName: string): boolean {
+  return containerName(parent) === parentName;
 }
 
 export function recordMatch(
-  node: any,
+  node: AstNode,
   query: { kind: string; name?: string; parent?: string },
-  directParent: any,
-  matches: any[],
+  directParent: AstNode | undefined,
+  matches: Match[],
 ): void {
   if (isMethodBodyExpression(node, directParent)) return;
 
@@ -108,25 +146,24 @@ export function recordMatch(
 
   const container = getParentContainer(node, directParent);
 
-  if (query.parent && !parentMatches(container, query.parent)) return;
+  if (query.parent && !parentMatches(directParent, query.parent)) return;
 
   if (matchInfo.name && query.name && !nameMatches(matchInfo.name, query.name)) return;
 
   matches.push(toMatch(node, matchInfo.kind, matchInfo.name, container));
 }
 
-function isMethodBodyExpression(node: any, directParent: any): boolean {
-  return node.type === 'FunctionExpression' && directParent?.type === 'MethodDefinition';
+function isMethodBodyExpression(node: AstNode, directParent: AstNode | undefined): boolean {
+  return node.type === "FunctionExpression" && directParent?.type === "MethodDefinition";
 }
 
-export function toMatch(node: any, nodeKind: string, nodeName: string | undefined, container: any): Match {
-  return {
-    kind: nodeKind,
-    name: nodeName,
-    line: node.loc?.start?.line ?? 0,
-    column: node.loc?.start?.column,
-    parent: container?.id?.name,
-  };
+export function toMatch(node: AstNode, nodeKind: string, nodeName: string | undefined, container: string | undefined): Match {
+  const start = node.loc?.start;
+  const match: Match = { kind: nodeKind, line: start?.line ?? 0 };
+  if (nodeName !== undefined) match.name = nodeName;
+  if (start?.column !== undefined) match.column = start.column;
+  if (container !== undefined) match.parent = container;
+  return match;
 }
 
 export function createCollectMatchesVisitor(
@@ -136,23 +173,34 @@ export function createCollectMatchesVisitor(
   parentName: string | undefined,
   maxResults: number,
   abortRef: { value: boolean },
-): (node: any, directParent?: any) => void {
-  return (node: any, directParent?: any) => {
+): (node: AstNode, directParent?: AstNode) => void {
+  return (node: AstNode, directParent?: AstNode) => {
     if (abortRef.value) return;
 
-    recordMatch(node, { kind, name, parent: parentName }, directParent, matches);
+    const record: { kind: string; name?: string; parent?: string } = { kind };
+    if (name !== undefined) record.name = name;
+    if (parentName !== undefined) record.parent = parentName;
+    recordMatch(node, record, directParent, matches);
 
     if (matches.length >= maxResults) abortRef.value = true;
   };
 }
 
-export function collectMatches(ast: any, query: any): Match[] {
+/** A parsed ast_query: which kind/name/parent to match, and how many to return. */
+export interface AstQuery {
+  kind: string
+  name?: string
+  parent?: string
+  limit?: number
+}
+
+export function collectMatches(ast: unknown, query: AstQuery): Match[] {
   const { kind, name, parent: parentName, limit } = query;
   const maxResults = limit || DEFAULT_MAX_RESULTS;
   const matches: Match[] = [];
   const abortRef = { value: false };
 
   const visitor = createCollectMatchesVisitor(matches, kind, name, parentName, maxResults, abortRef);
-  walk(ast, visitor);
+  walk(ast as AstNode | null, visitor);
   return matches;
 }

@@ -1,3 +1,4 @@
+/* eslint-disable node/no-sync -- sync fs used for atomic file persistence */
 /**
  * Durable storage for the user's token-saver switches.
  *
@@ -42,7 +43,7 @@ export const SAVER_DEFAULTS: Readonly<SaverSettings> = Object.freeze({
 })
 
 /** `<dataDir or $OFM_DATA_DIR or ~/.our-free-model>/saver.json`. */
-export function saverPath() {
+export function saverPath(): string {
   return path.join(process.env.OFM_DATA_DIR ?? path.join(os.homedir(), '.our-free-model'), FILE_NAME)
 }
 
@@ -52,7 +53,7 @@ function levelOf(value: unknown, levels: readonly string[]): string {
 }
 
 /** Coerce a stored value into the settings shape, field by field. */
-export function normalizeSaver(raw: any): SaverSettings {
+export function normalizeSaver(raw: unknown): SaverSettings {
   const section = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   return {
     rtk: typeof section.rtk === 'boolean' ? section.rtk : SAVER_DEFAULTS.rtk,

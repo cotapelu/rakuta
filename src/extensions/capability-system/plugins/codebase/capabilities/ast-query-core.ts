@@ -5,6 +5,7 @@
  */
 
 import { Type } from "typebox";
+import type { AstNode } from "./analyze-ast-handlers.js";
 
 export const DEFAULT_MAX_RESULTS = 50;
 
@@ -27,20 +28,24 @@ export interface Match {
 }
 
 // --- AST walking utility with parent pointer ---
-export function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
+export function walk(node: AstNode | null, visitor: (n: AstNode, parent?: AstNode) => void, parent?: AstNode): void {
   if (!node || typeof node !== 'object') return;
-  node._parent = parent;
-  visitor(node, parent);
+  (node as AstNode)["_parent"] = parent;
+  visitor(node as AstNode, parent);
   for (const key in node) {
     if (key === '_parent') continue;
-    const child = node[key];
+    const child = (node as Record<string, unknown>)[key];
     if (child && typeof child === 'object') {
-      if (Array.isArray(child)) {
-        child.forEach((c: any) => walk(c, visitor, node));
-      } else {
-        walk(child, visitor, node);
-      }
+      walkAstOrArray(child, visitor, node as AstNode);
     }
+  }
+}
+
+function walkAstOrArray(child: unknown, visitor: (n: AstNode, parent?: AstNode) => void, current: AstNode): void {
+  if (Array.isArray(child)) {
+    for (const c of child) walk(c as AstNode, visitor, current);
+  } else {
+    walk(child as AstNode, visitor, current);
   }
 }
 

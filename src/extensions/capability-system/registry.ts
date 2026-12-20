@@ -6,7 +6,7 @@
  * Provides registration, lookup, search, and system prompt generation.
  */
 
-import type { Capability, CapabilityRegistry } from "./types.js";
+import type { Capability, CapabilityRegistry, SystemPromptOptions } from "./types.js";
 // Type import removed - unused
 
 function renderCapabilityGuidelines(cap: Capability): string[] {
@@ -19,13 +19,13 @@ function renderCapabilityGuidelines(cap: Capability): string[] {
   return lines;
 }
 
-function renderCapabilityParameters(cap: Capability, summarizeParameters: (p: any) => string | undefined): string[] {
+function renderCapabilityParameters(cap: Capability, summarizeParameters: (p: unknown) => string | undefined): string[] {
   const paramSummary = summarizeParameters(cap.parameters);
   if (!paramSummary) return [];
   return [`**Parameters:** \`${paramSummary}\``, ""];
 }
 
-function renderCapabilityBlock(cap: Capability, summarizeParameters: (p: any) => string | undefined): string[] {
+function renderCapabilityBlock(cap: Capability, summarizeParameters: (p: unknown) => string | undefined): string[] {
   const lines: string[] = [
     `### ${cap.name}`,
     `ID: \`${cap.id}\``,
@@ -136,8 +136,8 @@ class RegistryImpl implements CapabilityRegistry {
   // SYSTEM PROMPT GENERATION
   // ============================================================================
 
-  public getSystemPromptSection(options: any = {}): string {
-    const capabilities = this.applyFilter(this.listAll(), options);
+  public getSystemPromptSection(options: unknown = {}): string {
+    const capabilities = this.applyFilter(this.listAll(), options as SystemPromptOptions | undefined);
 
     if (capabilities.length === 0) {
       return "";
@@ -151,7 +151,8 @@ class RegistryImpl implements CapabilityRegistry {
     return lines.join('\n');
   }
 
-  private applyFilter(capabilities: Capability[], options: any): Capability[] {
+  private applyFilter(capabilities: Capability[], options: SystemPromptOptions | undefined): Capability[] {
+    if (!options) return capabilities;
     let result = capabilities;
     result = filterByTags(result, options.filterTags);
     result = excludeByTags(result, options.excludeTags);
@@ -160,18 +161,19 @@ class RegistryImpl implements CapabilityRegistry {
     return result;
   }
 
-  private summarizeParameters(schema: any): string {
+  private summarizeParameters(schema: unknown): string {
     // Extract top-level properties for quick summary
-    if (!schema || !schema.properties) {
+    const s = schema as { properties?: Record<string, { type?: string; [key: string]: unknown }>; required?: string[] } | undefined;
+    if (!s || !s.properties) {
       return "{}";
     }
 
-    const props = schema.properties as Record<string, any>;
+    const props = s.properties;
     const summaries: string[] = [];
 
     for (const [key, prop] of Object.entries(props)) {
       const type = prop.type || 'any';
-      const required = schema.required?.includes(key);
+      const required = s.required?.includes(key);
       summaries.push(`${key}: ${type}${required ? '*' : ''}`);
     }
 

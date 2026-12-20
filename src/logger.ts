@@ -46,7 +46,7 @@ const SILENT_LEVELS = new Set(["off", "none", "silent", "disabled"]);
 
 /** Resolve the configured minimum severity, or `null` when logging is disabled. */
 function configuredLevel(): LogLevel | null {
-  const raw = (process.env.PI_LOG_LEVEL ?? "").trim().toLowerCase();
+  const raw = (process.env["PI_LOG_LEVEL"] ?? "").trim().toLowerCase();
   if (!raw) return DEFAULT_LEVEL;
   if (SILENT_LEVELS.has(raw)) return null;
   return raw in SEVERITY ? (raw as LogLevel) : DEFAULT_LEVEL;
@@ -59,7 +59,7 @@ function isEnabled(level: LogLevel): boolean {
 }
 
 function isJsonFormat(): boolean {
-  return (process.env.PI_LOG_FORMAT ?? "").trim().toLowerCase() === "json";
+  return (process.env["PI_LOG_FORMAT"] ?? "").trim().toLowerCase() === "json";
 }
 
 /**
@@ -78,9 +78,9 @@ function renderErrorValue(value: Error): Record<string, unknown> {
     message: value.message,
   };
   if (value.stack) rendered.stack = value.stack;
-  const code = (value as NodeJS.ErrnoException).code;
+  const code = (value as NodeJS.ErrnoException)["code"];
   if (code !== undefined) rendered.code = code;
-  const cause = (value as { cause?: unknown }).cause;
+  const cause = (value as { cause?: unknown })["cause"];
   if (cause !== undefined) rendered.cause = toJsonValue(cause);
   return rendered;
 }
@@ -119,7 +119,7 @@ let cachedRunId: string | null = null;
  */
 export function getRunId(): string {
   if (cachedRunId === null) {
-    const injected = (process.env.PI_RUN_ID ?? "").trim();
+    const injected = (process.env["PI_RUN_ID"] ?? "").trim();
     cachedRunId = injected.length > 0 ? injected : randomUUID();
   }
   return cachedRunId;
@@ -134,8 +134,8 @@ function buildJsonEntry(level: LogLevel, tag: string | undefined, args: unknown[
     message,
     runId: getRunId(),
   };
-  if (tag) entry.tag = tag;
-  if (rest.length > 0) entry.meta = rest.map(toJsonValue);
+  if (tag) entry["tag"] = tag;
+  if (rest.length > 0) entry["meta"] = rest.map(toJsonValue);
   return JSON.stringify(entry);
 }
 

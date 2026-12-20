@@ -23,6 +23,8 @@ export interface ChildInfo {
   result?: unknown;
 }
 
+import type { AgentSessionServices, SessionManager } from '@earendil-works/pi-coding-agent';
+
 export interface ParentConfig {
   cwd: string;
   agentDir: string;
@@ -30,8 +32,8 @@ export interface ParentConfig {
   thinkingLevel: string;
   authStoragePath?: string;
   tools: string[];
-  services?: import('@earendil-works/pi-coding-agent').AgentSessionServices;
-  sessionManager?: import('@earendil-works/pi-coding-agent').SessionManager;
+  services?: AgentSessionServices;
+  sessionManager?: SessionManager;
 }
 
 export interface ChildWorkerData {

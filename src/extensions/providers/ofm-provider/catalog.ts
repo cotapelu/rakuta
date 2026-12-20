@@ -14,14 +14,21 @@
  *
  * @module pi-extension/catalog.js
  */
+import type {
+  GatewayRow as ListingRow,
+  LaneCapabilities as ModelCaps,
+  LaneLimit as ModelLimit,
+  LaneChatModelConfig as ChatModelConfig,
+} from "./model-config.ts"
+
 import { gatewayHeaders, sessionFor } from './fingerprint.js'
 
-export const OPENECODE_BASE = (process.env.OFM_OPENECODE_BASE ?? 'https://opencode.ai').replace(/\/+$/, '')
+export const OPENECODE_BASE = (process.env['OFM_OPENECODE_BASE'] ?? 'https://opencode.ai').replace(/\/+$/, '')
 export const OPENECODE_LISTING = `${OPENECODE_BASE}/inference/v1/models`
 /** The chat base the free lane's rows declare in their own `api` block. */
-export const OPENECODE_CHAT_BASE = (process.env.OFM_OPENECODE_CHAT_BASE ?? 'https://opencode.ai/inference/openai/v1').replace(/\/+$/, '')
+export const OPENECODE_CHAT_BASE = (process.env['OFM_OPENECODE_CHAT_BASE'] ?? 'https://opencode.ai/inference/openai/v1').replace(/\/+$/, '')
 
-export const KILO_BASE = (process.env.OFM_KILO_BASE ?? 'https://api.kilo.ai/api/gateway').replace(/\/+$/, '')
+export const KILO_BASE = (process.env['OFM_KILO_BASE'] ?? 'https://api.kilo.ai/api/gateway').replace(/\/+$/, '')
 export const KILO_LISTING = `${KILO_BASE}/models`
 
 const LISTING_TIMEOUT_MS = 20000
@@ -121,7 +128,7 @@ function mapOffRung(set: Set<string>): string | null {
   return set.has('none') || set.has('disabled') ? OPENECODE_OFF : null
 }
 
-export function effortMap(declared: string[]) {
+export function effortMap(declared: string[]): Record<string, string | null> {
   const set = new Set(declared ?? [])
   const map: Record<string, string | null> = {}
   for (const level of PI_LEVELS) {
@@ -137,7 +144,7 @@ export function effortMap(declared: string[]) {
  * is what rides `reasoning_effort` on pi's wire, and `kilo.js` translates it —
  * pi itself needs a value, not an absence.
  */
-export function kiloEffortMap(row: any) {
+export function kiloEffortMap(row: ListingRow): Record<string, string | null> | undefined {
   const params = new Set(Array.isArray(row?.supported_parameters) ? row.supported_parameters : [])
   const id = String(row?.id ?? '')
   if (!params.has('reasoning')) return undefined
@@ -154,11 +161,11 @@ export function kiloEffortMap(row: any) {
 }
 
 /** `/` and `:` are pi's provider separator and nothing else; ids stay wire-safe. */
-export function safeId(id: string) {
+export function safeId(id: string): string | null {
   return String(id).replace(/[:/]/g, '-')
 }
 
-async function getJson(url: string, { headers = {}, signal }: { headers?: Record<string, string>; signal?: AbortSignal } = {}) {
+async function getJson(url: string, { headers = {}, signal }: { headers?: Record<string, string>; signal?: AbortSignal | undefined } = {}) {
   const response = await fetch(url, {
     headers,
     redirect: 'error',
@@ -183,7 +190,7 @@ const LISTING_CACHE_TTL_MS = 30_000
 const LISTING_ERROR_PREVIEW_LENGTH = 200
 const DEFAULT_CONTEXT_WINDOW = 200000
 const DEFAULT_MAX_TOKENS = 32000
-const listingCache = new Map<string, { data: any; expires: number }>()
+const listingCache = new Map<string, { data: unknown; expires: number }>()
 
 function getCachedListing(url: string): unknown {
   const entry = listingCache.get(url)
@@ -192,7 +199,7 @@ function getCachedListing(url: string): unknown {
   return null
 }
 
-function setCachedListing(url: string, data: any): void {
+function setCachedListing(url: string, data: unknown): void {
   listingCache.set(url, { data, expires: Date.now() + LISTING_CACHE_TTL_MS })
 }
 
@@ -209,32 +216,32 @@ export function resetListingCache(): void {
 }
 
 /** Fetch the OpenCode free lane's listing, wearing the client fingerprint. */
-export async function fetchOpencodeListing(signal?: AbortSignal) {
+export async function fetchOpencodeListing(signal?: AbortSignal): Promise<ListingRow[] | null> {
   const cached = getCachedListing(OPENECODE_LISTING)
   if (cached) return cached
   const data = await getJson(OPENECODE_LISTING, { headers: gatewayHeaders({ session: sessionFor('listing'), accept: 'application/json' }), signal })
   setCachedListing(OPENECODE_LISTING, data)
-  return data
+  return data as ListingRow[] | null
 }
 
 /** Fetch Kilo's public listing. No credential at all: the free pool is anonymous. */
-export async function fetchKiloListing(signal?: AbortSignal) {
+export async function fetchKiloListing(signal?: AbortSignal): Promise<ListingRow[] | null> {
   const cached = getCachedListing(KILO_LISTING)
   if (cached) return cached
   const data = await getJson(KILO_LISTING, { headers: { accept: 'application/json' }, signal })
   setCachedListing(KILO_LISTING, data)
-  return data
+  return data as ListingRow[] | null
 }
 
 /** Is this id on the keyless pool? The listing mixes paid and free ids. */
-export function isOpencodeFreeId(id: string) {
+export function isOpencodeFreeId(id: string): boolean {
   const base = String(id)
   return ALWAYS_FREE.has(base) || /(^|[-_])free($|[-_.])/.test(base)
 }
 
 /** The free-lane capabilities for one base id: per-id override, family, default. */
-function freeCapabilitiesFor(base: string) {
-  const override = (FREE_ID_OVERRIDES as any)[base]
+function freeCapabilitiesFor(base: string): ModelCaps {
+  const override = (FREE_ID_OVERRIDES as Record<string, ModelCaps>)[base]
   if (override !== undefined) return override
   for (const entry of FREE_CAPABILITIES) {
     if (entry.match.test(base)) {
@@ -254,55 +261,63 @@ function freeCapabilitiesFor(base: string) {
  * `union-alpha` on `/messages`, or an Anthropic/Google `base_url`) are skipped:
  * this extension speaks one wire, and an id on the wrong one fails every turn.
  */
-function isValidOpencodeRow(row: any): boolean {
+function isValidOpencodeRow(row: unknown): row is ListingRow {
   return typeof row.id === 'string' && isOpencodeFreeId(row.id)
 }
 
-function getChatApi(row: any): any {
-  const api = row.api ?? {}
-  return api['chat-completions']
+/** The `chat-completions` endpoint a row declares under `api`, if any. */
+function getChatApi(row: ListingRow): { base_url?: unknown } | undefined {
+  const api = row.api as { 'chat-completions'?: unknown } | undefined
+  const chat = api?.['chat-completions']
+  return chat !== null && typeof chat === 'object' ? (chat as { base_url?: unknown }) : undefined
 }
 
-function getDeclaredEfforts(caps: any, row: any): string[] | undefined {
-  if (Array.isArray(caps.efforts)) return caps.efforts
-  return row.capabilities?.reasoning?.effort
+function getDeclaredEfforts(caps: ModelCaps, row: ListingRow): string[] | undefined {
+  if (Array.isArray(caps.efforts)) return caps.efforts.filter((e): e is string => typeof e === 'string')
+  const capsBlock = row.capabilities as { reasoning?: { effort?: unknown } } | undefined
+  const effort = capsBlock?.reasoning?.effort
+  return Array.isArray(effort) ? effort.filter((e): e is string => typeof e === 'string') : undefined
 }
 
-function getVision(caps: any, row: any): boolean {
+function getVision(caps: ModelCaps, row: ListingRow): boolean {
   if (caps.vision === true) return true
-  return (row.modalities?.input ?? []).some((m: string) => String(m).startsWith('image/'))
+  const modalities = row.modalities as { input?: unknown } | undefined
+  const input = modalities?.input
+  return Array.isArray(input) ? input.some((m: unknown) => String(m).startsWith('image/')) : false
 }
 
-function getContextWindow(caps: any, limit: any): number {
-  return caps.contextWindow ?? limit?.context ?? DEFAULT_CONTEXT_WINDOW
+function getContextWindow(caps: ModelCaps, limit: ModelLimit): number {
+  if (typeof caps.contextWindow === 'number') return caps.contextWindow
+  return typeof limit?.context === 'number' ? limit.context : DEFAULT_CONTEXT_WINDOW
 }
 
-function getMaxTokens(caps: any, limit: any): number {
-  return caps.maxOutput ?? limit?.output ?? DEFAULT_MAX_TOKENS
+function getMaxTokens(caps: ModelCaps, limit: ModelLimit): number {
+  if (typeof caps.maxOutput === 'number') return caps.maxOutput
+  return typeof limit?.output === 'number' ? limit.output : DEFAULT_MAX_TOKENS
 }
 
-function buildBaseModel(row: any, vision: boolean, reasoning: boolean): any {
+function buildBaseModel(row: ListingRow, vision: boolean, reasoning: boolean): ChatModelConfig {
   return {
-    id: safeId(row.id),
-    name: typeof row.name === 'string' && row.name ? row.name : row.id,
+    id: safeId(String(row.id ?? '')),
+    name: typeof row.name === 'string' && row.name ? row.name : String(row.id ?? ''),
     reasoning,
     input: vision ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   }
 }
 
-function addDimensions(model: any, caps: any, limit: any): void {
+function addDimensions(model: ChatModelConfig, caps: ModelCaps, limit: ModelLimit): void {
   model.contextWindow = getContextWindow(caps, limit)
   model.maxTokens = getMaxTokens(caps, limit)
 }
 
-function addThinkingLevelMap(model: any, declared: string[] | undefined, reasoning: boolean): void {
+function addThinkingLevelMap(model: ChatModelConfig, declared: string[] | undefined, reasoning: boolean): void {
   if (reasoning && declared) model.thinkingLevelMap = effortMap(declared)
 }
 
 function buildOpencodeModel(
-  row: any,
-  caps: any,
+  row: ListingRow,
+  caps: ModelCaps,
   vision: boolean,
   declared: string[] | undefined,
   reasoning: boolean,
@@ -314,7 +329,7 @@ function buildOpencodeModel(
   return model
 }
 
-export function opencodeModel(row: any) {
+export function opencodeModel(row: unknown): ChatModelConfig | null {
   if (!row || !isValidOpencodeRow(row)) return null
   const chat = getChatApi(row)
   if (chat === undefined || chat === null) return null
@@ -328,23 +343,27 @@ export function opencodeModel(row: any) {
 }
 
 /** One Kilo listing row -> pi chat model config, `null` when the row is not free. */
-function isValidKiloRow(row: any): boolean {
+function isValidKiloRow(row: ListingRow): boolean {
   return !!row && row.isFree === true && typeof row.id === 'string' && row.id.trim() !== ''
 }
 
-function getKiloVision(row: any): boolean {
-  return (row.architecture?.input_modalities ?? []).includes('image')
+function getKiloVision(row: ListingRow): boolean {
+  const architecture = row.architecture as { input_modalities?: unknown } | undefined
+  const modalities = architecture?.input_modalities
+  return Array.isArray(modalities) ? modalities.includes('image') : false
 }
 
-function buildKiloModel(row: any, map: any, vision: boolean): any {
+function buildKiloModel(row: ListingRow, map: Record<string, string | null> | undefined, vision: boolean): ChatModelConfig {
   return {
-    id: safeId(row.id),
-    name: typeof row.name === 'string' && row.name ? row.name : row.id,
+    id: safeId(String(row.id ?? '')),
+    name: typeof row.name === 'string' && row.name ? row.name : String(row.id ?? ''),
     reasoning: map !== undefined,
     input: vision ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: row.context_length ?? DEFAULT_CONTEXT_WINDOW,
-    maxTokens: row.top_provider?.max_completion_tokens ?? DEFAULT_MAX_TOKENS,
+    contextWindow: typeof row.context_length === 'number' ? row.context_length : DEFAULT_CONTEXT_WINDOW,
+    maxTokens: typeof (row.top_provider as { max_completion_tokens?: unknown } | undefined)?.max_completion_tokens === 'number'
+      ? ((row.top_provider as { max_completion_tokens: number }).max_completion_tokens)
+      : DEFAULT_MAX_TOKENS,
     // The gateway is OpenAI-shaped but rejects the fields a strict OpenAI
     // endpoint accepts: `store` is in no listing row's parameters, and most free
     // rows only take `max_tokens`.
@@ -352,7 +371,7 @@ function buildKiloModel(row: any, map: any, vision: boolean): any {
   }
 }
 
-export function kiloModel(row: any) {
+export function kiloModel(row: ListingRow): ChatModelConfig | null {
   if (!isValidKiloRow(row)) return null
   const map = kiloEffortMap(row)
   const vision = getKiloVision(row)
@@ -411,8 +430,8 @@ export const STATIC_KILO_MODELS = [
  * model still carries the upstream's own spelling on the wire. The live listing
  * path builds the same map from `upstreamIdMap`.
  */
-export function staticUpstreamIds() {
-  const map = new Map()
+export function staticUpstreamIds(): Map<string, string> {
+  const map = new Map<string, string>()
   for (const row of STATIC_KILO_MODELS) map.set(row.id, row.wire)
   return map
 }
@@ -422,9 +441,9 @@ function baseCost() {
 }
 
 /** Offline model configs, in the same shape the live mapping emits. */
-export function staticOpencodeModels() {
+export function staticOpencodeModels(): ChatModelConfig[] {
   return STATIC_OPENECODE_MODELS.map((row) => {
-    const model: any = {
+    const model: ChatModelConfig = {
       id: row.id,
       name: row.name,
       reasoning: Array.isArray(row.efforts) && row.efforts.length > 0,
@@ -441,9 +460,9 @@ export function staticOpencodeModels() {
 /** Kilo's menu with the off rung the auto-routers and mandatory-thinking families lack. */
 const KILO_DEFAULT_MAP = { off: 'off', minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: null, max: null }
 
-export function staticKiloModels() {
+export function staticKiloModels(): ChatModelConfig[] {
   return STATIC_KILO_MODELS.map((row) => {
-    const model: any = {
+    const model: ChatModelConfig = {
       id: row.id,
       name: row.name,
       reasoning: true,
@@ -453,18 +472,17 @@ export function staticKiloModels() {
       maxTokens: row.maxTokens,
       compat: { supportsStore: false, maxTokensField: 'max_tokens' },
     }
-    if (row.canDisable !== false) model.thinkingLevelMap = { ...KILO_DEFAULT_MAP }
-    else model.thinkingLevelMap = { ...KILO_DEFAULT_MAP, off: null }
+    model.thinkingLevelMap = row.canDisable !== false ? { ...KILO_DEFAULT_MAP } : { ...KILO_DEFAULT_MAP, off: null }
     return model
   })
 }
 
 /** `safeId -> wire id`, for the lanes whose upstream ids carry `/` and `:`. */
-export function upstreamIdMap(rows: any[], mapper: (row: any) => any) {
-  const map = new Map()
+export function upstreamIdMap(rows: ListingRow[], mapper: (row: ListingRow) => ChatModelConfig | null): Map<string, string> {
+  const map = new Map<string, string>()
   for (const row of rows) {
     const model = mapper(row)
-    if (model) map.set(model.id, row.id)
+    if (model) map.set(model.id, String(row.id ?? ''))
   }
   return map
 }
@@ -487,16 +505,18 @@ export function upstreamIdMap(rows: any[], mapper: (row: any) => any) {
  * roster and everything already learned.
  */
 /** A live listing's rows top up the learned `safeId -> wire id` map. */
-function learnWireIds(rows: any[], wireIds: Map<string, string>): void {
+function learnWireIds(rows: ListingRow[], wireIds: Map<string, string>): void {
   for (const [id, wire] of upstreamIdMap(rows, kiloModel)) wireIds.set(id, wire)
 }
 
-function createKiloRosterState(): { live: any; wireIds: Map<string, string> } {
+function createKiloRosterState(): { live: ChatModelConfig[] | null; wireIds: Map<string, string> } {
   return { live: null, wireIds: new Map(staticUpstreamIds()) };
 }
 
-function buildAcceptHandler(rows: any[], state: { live: any; wireIds: Map<string, string> }): any[] {
-  const models = rows.map(kiloModel).filter(Boolean)
+const isModel = (model: ChatModelConfig | null): model is ChatModelConfig => model !== null
+
+function buildAcceptHandler(rows: ListingRow[], state: { live: ChatModelConfig[] | null; wireIds: Map<string, string> }): ChatModelConfig[] {
+  const models = rows.map(kiloModel).filter(isModel)
   if (models.length === 0) {
     state.live = null
     return staticKiloModels()
@@ -506,11 +526,11 @@ function buildAcceptHandler(rows: any[], state: { live: any; wireIds: Map<string
   return models
 }
 
-function buildDegradeHandler(live: any): any[] {
+function buildDegradeHandler(live: ChatModelConfig[] | null): ChatModelConfig[] {
   return live ?? staticKiloModels()
 }
 
-export function createKiloRoster() {
+export function createKiloRoster(): { models: () => ChatModelConfig[]; wireId: (id: string) => string; accept: (rows: ListingRow[]) => ChatModelConfig[]; degrade: () => ChatModelConfig[]; } {
   const state = createKiloRosterState();
   return {
     /** The models to register: the last live roster, else the snapshot. */

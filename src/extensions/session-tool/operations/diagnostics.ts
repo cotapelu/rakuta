@@ -3,8 +3,33 @@ import type { MultiSessionManager } from '../manager.js';
 const KIB = 1024;
 const BYTES_PER_MB = KIB * KIB;
 
-export function operationDiagnostics(mgr: MultiSessionManager) {
-  const diag = mgr.getDiagnostics();
+interface DiagnosticsResult {
+  totalSessions: number;
+  activeSessionId: string | null;
+  rootSessionId: string | null;
+  childCount: number;
+  disposedCount: number;
+  historySize: number;
+  cleanup?: { lastCleanup: string; operations: number; totalCleaned: number };
+}
+
+interface DiagnosticsOutput {
+  content: { type: string; text: string }[];
+  details: {
+    operation: string;
+    totalSessions: number;
+    activeSessionId: string | null;
+    rootSessionId: string | null;
+    childCount: number;
+    disposedCount: number;
+    historySize: number;
+    system: { memory: NodeJS.MemoryUsage; uptime: number; nodeVersion: string; platform: string };
+    registryExport: unknown;
+  };
+}
+
+export function operationDiagnostics(mgr: MultiSessionManager): DiagnosticsOutput {
+  const diag = mgr.getDiagnostics() as DiagnosticsResult;
   const registryExport = mgr.exportMetadata();
   const system = collectSystemInfo();
 
@@ -24,7 +49,7 @@ function collectSystemInfo() {
 }
 
 function buildDiagnosticsText(
-  diag: ReturnType<MultiSessionManager['getDiagnostics']>,
+  diag: DiagnosticsResult,
   system: { memory: NodeJS.MemoryUsage; uptime: number; nodeVersion: string; platform: string },
   registryExport: unknown,
 ): string {
@@ -44,7 +69,7 @@ function buildDiagnosticsText(
 }
 
 function buildDiagnosticsDetails(
-  diag: ReturnType<MultiSessionManager['getDiagnostics']>,
+  diag: DiagnosticsResult,
   system: { memory: NodeJS.MemoryUsage; uptime: number; nodeVersion: string; platform: string },
   registryExport: unknown,
 ) {

@@ -6,9 +6,10 @@
  * Extracted from plugin-loader.ts (Cycle: God Object burn-down).
  */
 
-import { existsSync, watch } from "fs";
+import { watch } from "fs";
+import { access } from "fs/promises";
 import { join } from "path";
-import { PluginLoader } from "./plugin-loader-core.js";
+import type { PluginLoader } from "./plugin-loader-core.js";
 import { MANIFEST_FILENAME } from "./types.js";
 import { createLogger } from '../utils/logger.js';
 
@@ -25,20 +26,20 @@ const BACKOFF_BASE_MS = 200;
  * visible before the manifest lands, and a single check would report a plugin
  * that is in fact on its way.
  */
-function attemptPluginLoad(
+async function attemptPluginLoad(
   loader: PluginLoader,
   pluginFolder: string,
   manifestPath: string,
   retries: number,
   maxRetries: number,
   backoffBaseMs: number,
-): void {
-  if (existsSync(manifestPath)) {
+): Promise<void> {
+  if (await access(manifestPath).then(() => true).catch(() => false)) {
     loader.loadPlugin(pluginFolder).catch(err => {
       log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
     });
   } else if (retries < maxRetries) {
-    setTimeout(() => attemptPluginLoad(loader, pluginFolder, manifestPath, retries + 1, maxRetries, backoffBaseMs * 2), backoffBaseMs);
+    setTimeout(() => attemptPluginLoad(loader, pluginFolder, manifestPath, retries + 1, maxRetries, backoffBaseMs * 2).catch(() => {}), backoffBaseMs);
   } else {
     log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
   }
@@ -46,11 +47,11 @@ function attemptPluginLoad(
 
 function loadNewPluginWithRetry(
   loader: PluginLoader,
-  pluginsDir: string,
+  _pluginsDir: string,
   pluginFolder: string,
   manifestPath: string
 ): void {
-  attemptPluginLoad(loader, pluginFolder, manifestPath, 0, MAX_LOAD_RETRIES, BACKOFF_BASE_MS);
+  attemptPluginLoad(loader, pluginFolder, manifestPath, 0, MAX_LOAD_RETRIES, BACKOFF_BASE_MS).catch(() => {});
 }
 
 function scheduleNewPluginLoad(
@@ -75,33 +76,32 @@ function scheduleNewPluginLoad(
 }
 
 function watchSinglePlugin(
-  loader: PluginLoader,
+  _loader: PluginLoader,
   watchHandles: Map<string, { close: () => void }>,
   pluginPath: string,
   pluginId: string
 ): void {
-  const watcher = watch(pluginPath, { recursive: true }, (event: string, filename: string | null) => {
+  const watcher = watch(pluginPath, { recursive: true }, (_event: string, filename: string | null) => {
     if (!filename) return;
     if (filename.includes('node_modules') || filename.includes('.git')) return;
 
     // Clear module cache for this plugin before reload to ensure fresh imports
     // (resolved via loader method)
     // Debounce reload to avoid flooding on rapid changes
-    scheduleReload(loader, watchHandles as Map<string, any>, pluginId);
+    scheduleReload(watchHandles, pluginId);
   });
 
   watchHandles.set(pluginId, { close: () => watcher.close() });
 }
 
 function scheduleReload(
-  loader: PluginLoader,
-  reloadTimers: Map<string, NodeJS.Timeout>,
+  reloadTimers: Map<string, unknown>,
   pluginId: string
 ): void {
   // Clear any pending reload
   const existing = reloadTimers.get(pluginId);
   if (existing) {
-    clearTimeout(existing);
+    clearTimeout(existing as unknown as NodeJS.Timeout);
   }
 
   const timer = setTimeout(() => {

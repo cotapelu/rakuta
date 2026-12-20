@@ -8,10 +8,11 @@
 import { promises as fs } from "fs";
 import { resolve, dirname } from "path";
 import { parseInWorker } from "./parser-worker.js";
+import type { AnyNode } from "./call-graph-core.js";
 import { collectFuncs, collectImports, collectCalls, importCandidates, type ParsedFile } from "./call-graph-core.js";
 
 /** Read and parse one file, or null when it cannot be read or parsed. */
-async function parseSource(fileAbs: string): Promise<any> {
+async function parseSource(fileAbs: string): Promise<AnyNode | null> {
   let content: string;
   try {
     content = await fs.readFile(fileAbs, "utf-8");
@@ -19,7 +20,7 @@ async function parseSource(fileAbs: string): Promise<any> {
     return null;
   }
   try {
-    return await parseInWorker(content);
+    return (await parseInWorker(content)) as AnyNode;
   } catch {
     return null;
   }

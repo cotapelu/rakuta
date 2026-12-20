@@ -16,7 +16,7 @@
 
 import { createLogger } from "../utils/logger.js";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { AutoContinueController } from "./auto-continue-controller.js";
+import { AutoContinueController, type AutoContinueContext } from "./auto-continue-controller.js";
 import { resolveIdleMessage } from "./auto-continue-reminder.js";
 
 // Create logger for this hook
@@ -53,8 +53,8 @@ function createController(pi: ExtensionAPI): AutoContinueController {
 function registerGnpiCommand(pi: ExtensionAPI, controller: AutoContinueController): void {
 	pi.registerCommand('gnpi', {
 		description: 'Toggle auto-continue: /gnpi [on|off|seconds]',
-		handler: async (args: string, ctx: any) => {
-			controller.applyCommand(args, ctx);
+		handler: async (args: string, ctx: unknown) => {
+			controller.applyCommand(args, ctx as AutoContinueContext);
 		},
 	});
 }
@@ -69,12 +69,9 @@ function registerLifecycleEvents(pi: ExtensionAPI, controller: AutoContinueContr
 	pi.on('session_compact', () => controller.handleIdleSignal());
 }
 
-export default function (pi: ExtensionAPI): any {
+export default function (pi: ExtensionAPI): void {
 	logger.info('Extension loaded - registering gnpi command');
 	const controller = createController(pi);
 	registerGnpiCommand(pi, controller);
 	registerLifecycleEvents(pi, controller);
-
-	// Return empty object to satisfy extension discovery
-	return {};
 }

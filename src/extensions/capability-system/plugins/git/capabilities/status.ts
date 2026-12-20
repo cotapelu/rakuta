@@ -35,7 +35,7 @@ function fileLines(stdout: string): string[] {
 /** The branch of the porcelain output. */
 function parseBranch(lines: string[]): string {
   const branchLine = lines.find((line) => line.startsWith(BRANCH_PREFIX));
-  return branchLine ? branchLine.slice(BRANCH_PREFIX.length).split("...")[0] : "(unknown)";
+  return branchLine ? (branchLine.slice(BRANCH_PREFIX.length).split("...")[0] ?? "(unknown)") : "(unknown)";
 }
 
 /** The staged, unstaged and untracked files of the porcelain output. */
@@ -74,7 +74,19 @@ function buildSummary(files: { staged: string[]; unstaged: string[]; untracked: 
     .join("\n");
 }
 
-export async function execute(_params: Record<string, never>, ctx: any): Promise<any> {
+interface GitStatusCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitStatusResult {
+  content: { type: string; text: string }[];
+  details?: unknown;
+  isError?: boolean;
+}
+
+export async function execute(_params: Record<string, never>, ctx: GitStatusCtx): Promise<GitStatusResult> {
   try {
     return await runGitStatus(ctx);
   } catch (error: unknown) {
@@ -82,7 +94,7 @@ export async function execute(_params: Record<string, never>, ctx: any): Promise
   }
 }
 
-async function runGitStatus(ctx: any): Promise<any> {
+async function runGitStatus(ctx: GitStatusCtx): Promise<GitStatusResult> {
   const result = await runGit(ctx, ["status", "--porcelain", "--branch"]);
   if (result.code !== 0) return gitFailure("status", result.stderr, result.code);
 

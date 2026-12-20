@@ -39,7 +39,19 @@ function buildBranchArgs(action: string, name?: string): string[] {
   return ["branch", "-a"];
 }
 
-export async function execute(params: { action: string; name?: string }, ctx: any): Promise<any> {
+interface GitBranchCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitBranchResult {
+  content: { type: string; text: string }[];
+  details?: unknown;
+  isError?: boolean;
+}
+
+export async function execute(params: { action: string; name?: string }, ctx: GitBranchCtx): Promise<GitBranchResult> {
   const { action, name } = params;
   try {
     const result = await runGit(ctx, buildBranchArgs(action, name));

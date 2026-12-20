@@ -1,4 +1,5 @@
 // ============================================================================
+import type { PromptTemplate } from "@earendil-works/pi-coding-agent"
 // 1. IMPORTS
 // ============================================================================
 
@@ -24,7 +25,7 @@ import { codeReviewPrompt } from './code-review.prompt.js';
  */
 
 // Prompt Template Registry (private)
-const PROMPT_REGISTRY = new Map<string, import('@earendil-works/pi-coding-agent').PromptTemplate>();
+const PROMPT_REGISTRY = new Map<string, PromptTemplate>();
 
 // Register built-in prompts (module initialization)
 PROMPT_REGISTRY.set(defaultAssistantPrompt.name, defaultAssistantPrompt);
@@ -34,14 +35,14 @@ PROMPT_REGISTRY.set(codeReviewPrompt.name, codeReviewPrompt);
 /**
  * Get all registered prompts as array
  */
-export function getAllBuiltinPrompts(): import('@earendil-works/pi-coding-agent').PromptTemplate[] {
+export function getAllBuiltinPrompts(): PromptTemplate[] {
   return Array.from(PROMPT_REGISTRY.values());
 }
 
 /**
  * Get prompt by name
  */
-export function getBuiltinPrompt(name: string): import('@earendil-works/pi-coding-agent').PromptTemplate | undefined {
+export function getBuiltinPrompt(name: string): PromptTemplate | undefined {
   return PROMPT_REGISTRY.get(name);
 }
 
@@ -49,7 +50,7 @@ export function getBuiltinPrompt(name: string): import('@earendil-works/pi-codin
  * Register a new built-in prompt at runtime
  * Useful for dynamic prompt loading or testing
  */
-export function registerBuiltinPrompt(prompt: import('@earendil-works/pi-coding-agent').PromptTemplate): void {
+export function registerBuiltinPrompt(prompt: PromptTemplate): void {
   PROMPT_REGISTRY.set(prompt.name, prompt);
 }
 

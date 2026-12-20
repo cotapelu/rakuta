@@ -33,7 +33,7 @@ interface ModelsDevProvider {
   api: string; // base URL
   name: string;
   doc?: string;
-  models: Record<string, any>;
+  models: Record<string, unknown>;
 }
 
 interface ModelsDevModel {
@@ -69,7 +69,7 @@ function escapeName(name: string): string {
 interface ModelInfo {
   id: string;
   name: string;
-  api: any;
+  api: unknown;
   provider: string;
   baseUrl: string;
   reasoning: boolean;
@@ -138,7 +138,7 @@ function processProviderModels(key: string, provider: ModelsDevProvider): ModelI
     return models;
   }
 
-  const apiType = getApiTypeFromNpm(provider.npm) as any;
+  const apiType = getApiTypeFromNpm(provider.npm);
   if (shouldSkipProvider(apiType)) {
     console.log(`  ⏭️  ${key}: Skipping (api type: ${apiType}, not openai-completions)`);
     return models;
@@ -152,26 +152,26 @@ function processProviderModels(key: string, provider: ModelsDevProvider): ModelI
   return models;
 }
 
-async function loadModelsDevData(): Promise<Model<any>[]> {
+async function loadModelsDevData(): Promise<Model<unknown>[]> {
   console.log("Fetching models from models.dev API...");
   const response = await fetch("https://models.dev/api.json");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = (await response.json()) as Record<string, ModelsDevProvider | undefined>;
 
-  const models: Model<any>[] = [];
+  const models: Model<unknown>[] = [];
   for (const key of CUSTOM_PROVIDER_KEYS) {
     const provider = data[key];
     if (!provider) continue;
     const providerModels = processProviderModels(key, provider);
-    models.push(...(providerModels as Model<any>[]));
+    models.push(...providerModels);
   }
 
   console.log(`\nTotal loaded: ${models.length} models`);
   return models;
 }
 
-function groupModelsByProvider(models: Model<any>[]): Record<string, Record<string, Model<any>>> {
-  const providers: Record<string, Record<string, Model<any>>> = {};
+function groupModelsByProvider(models: Model<unknown>[]): Record<string, Record<string, Model<unknown>>> {
+  const providers: Record<string, Record<string, Model<unknown>>> = {};
   for (const model of models) {
     if (!providers[model.provider]) {
       providers[model.provider] = {};
@@ -181,7 +181,7 @@ function groupModelsByProvider(models: Model<any>[]): Record<string, Record<stri
   return providers;
 }
 
-function buildModelEntryLines(modelId: string, model: Model<any>): string[] {
+function buildModelEntryLines(modelId: string, model: Model<unknown>): string[] {
   const inputArray = model.input.includes("image") ? '["text", "image"]' : '["text"]';
   const lines: string[] = [];
   lines.push(`    "${modelId}": {`);
@@ -204,7 +204,7 @@ function buildModelEntryLines(modelId: string, model: Model<any>): string[] {
   return lines;
 }
 
-function buildModelLines(providerModels: Record<string, Model<any>>): string[] {
+function buildModelLines(providerModels: Record<string, Model<unknown>>): string[] {
   const lines: string[] = [];
   const sortedModelIds = Object.keys(providerModels).sort();
   for (const modelId of sortedModelIds) {
@@ -227,7 +227,7 @@ function buildHeaderLines(): string[] {
   ];
 }
 
-function buildProviderSectionLines(providerName: string, providerModels: Record<string, Model<any>>): string[] {
+function buildProviderSectionLines(providerName: string, providerModels: Record<string, Model<unknown>>): string[] {
   const lines: string[] = [];
   lines.push(`  "${providerName}": {`);
   lines.push(...buildModelLines(providerModels));
@@ -235,7 +235,7 @@ function buildProviderSectionLines(providerName: string, providerModels: Record<
   return lines;
 }
 
-function generateFileLines(providers: Record<string, Record<string, Model<any>>>): string[] {
+function generateFileLines(providers: Record<string, Record<string, Model<unknown>>>): string[] {
   const lines = buildHeaderLines();
 
   const sortedProviderNames = Object.keys(providers).sort();

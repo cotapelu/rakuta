@@ -1,9 +1,10 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata } from '../registry.js';
 
 export function operationExport(
   mgr: MultiSessionManager,
   params: { sessionId?: string; exportFormat?: 'json' | 'html'; exportPath?: string }
-) {
+): { content: { type: string; text: string }[]; details: { operation: string; sessionId: string; format: string; path: string } } {
   const sessionId = resolveExportSession(mgr, params);
   const meta = getSessionMeta(mgr, sessionId);
   const format = params.exportFormat ?? 'json';
@@ -22,7 +23,7 @@ function resolveExportSession(
   return sessionId;
 }
 
-function getSessionMeta(mgr: MultiSessionManager, sessionId: string): import('../registry.js').SessionMetadata {
+function getSessionMeta(mgr: MultiSessionManager, sessionId: string): SessionMetadata {
   const meta = mgr.get(sessionId);
   if (!meta) {
     throw new Error(`Session not found: ${sessionId}`);
@@ -32,7 +33,7 @@ function getSessionMeta(mgr: MultiSessionManager, sessionId: string): import('..
 
 function resolveExportPath(
   params: { exportFormat?: 'json' | 'html'; exportPath?: string },
-  meta: import('../registry.js').SessionMetadata,
+  meta: SessionMetadata,
 ): string {
   if (params.exportPath) return params.exportPath;
   const safeName = meta.name ? meta.name.toLowerCase().replace(/[^a-z0-9]/g, '_') : meta.id;
@@ -40,7 +41,7 @@ function resolveExportPath(
 }
 
 function buildExportResult(
-  meta: import('../registry.js').SessionMetadata,
+  meta: SessionMetadata,
   format: string,
   exportPath: string,
 ) {

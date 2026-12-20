@@ -4,7 +4,12 @@ export const schema = Type.Object({
   input: Type.String({ description: "Đường dẫn file đầu vào" })
 });
 
-export async function execute(args: Static<typeof schema>, _cwd: string, _signal?: AbortSignal, _ctx?: any) {
+interface ExampleCommandCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+export async function execute(args: Static<typeof schema>, _cwd: string, _signal?: AbortSignal, _ctx?: ExampleCommandCtx): Promise<{ stdout: string; stderr: string; code: number }> {
   // Simple echo for example
   return {
     stdout: `Example command executed with input: ${args.input}`,

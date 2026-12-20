@@ -30,7 +30,7 @@ export class MessageBus extends EventEmitter {
       from,
       to,
       type: message.type,
-      payload: 'payload' in message ? message.payload : undefined as any,
+      payload: 'payload' in message ? message.payload : undefined,
       timestamp: new Date().toISOString(),
       correlationId: this.generateCorrelationId(),
     };
@@ -59,7 +59,7 @@ export class MessageBus extends EventEmitter {
     }
   }
 
-  onChildMessage(childId: string, handler: (msg: ParentToChildMessage, envelope: any) => void): () => void {
+  onChildMessage(childId: string, handler: (msg: ParentToChildMessage, envelope: MessageEnvelope<ParentToChildMessage>) => void): () => void {
     const handlers = this.parentToChildHandlers.get(childId) ?? [];
     handlers.push(handler);
     this.parentToChildHandlers.set(childId, handlers);
@@ -117,7 +117,7 @@ export class MessageBus extends EventEmitter {
     type: T,
     timeoutMs = this.DEFAULT_TIMEOUT_MS
   ): Promise<Extract<ChildToParentMessage, { type: T }> | null> {
-    return (waitForMessage<T>(this, `child:${childId}`, type, timeoutMs) as any);
+    return waitForMessage<T>(this, `child:${childId}`, type, timeoutMs) as Promise<Extract<ChildToParentMessage, { type: T }> | null>;
   }
 
   waitForIncomingMessage(
@@ -151,18 +151,18 @@ export class MessageBus extends EventEmitter {
 }
 
 function waitForMessage<T extends string>(
-  bus: any,
+  bus: MessageBus,
   eventName: string,
   type: T,
   timeoutMs: number
-): Promise<{ type: string } & Record<string, any> | null> {
+): Promise<{ type: string } & Record<string, unknown> | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       bus.off(eventName, listener);
       resolve(null);
     }, timeoutMs);
 
-    const listener = (envelope: any) => {
+    const listener = (envelope: MessageEnvelope<ParentToChildMessage | ChildToParentMessage>) => {
       if (envelope.from === 'child' && envelope.to === 'parent' && envelope.type === type) {
         clearTimeout(timer);
         bus.off(eventName, listener);

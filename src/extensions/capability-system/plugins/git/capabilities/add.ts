@@ -37,7 +37,19 @@ function buildGitAddArgs(params: { files?: string[]; all?: boolean }): string[] 
   throw new Error("Must specify either 'files' array or 'all: true'");
 }
 
-export async function execute(params: { files?: string[]; all?: boolean }, ctx: any): Promise<any> {
+interface GitAddCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface GitAddResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { files?: string[]; all?: boolean }, ctx: GitAddCtx): Promise<GitAddResult> {
   try {
     const result = await runGit(ctx, buildGitAddArgs(params));
     if (result.code !== 0) return gitFailure("add", result.stderr, result.code);

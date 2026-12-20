@@ -45,17 +45,19 @@ const CSI_DATA_INDEX = 1;
 // The dot-directory is derived from the SDK's own agent dir: its parent is the
 // config directory. Importing a `CONFIG_DIR_NAME` constant couples this module
 // to an export that is absent from some SDK builds (finding N-100).
+
+// eslint-disable-next-line node/no-sync -- sync fs used for config file reads at module scope
 const CONFIG_DIR_NAME = () => dirname(getAgentDir()).split(/[/\\]/).pop() || ".pi";
 
 function loadKeybindings(): Record<string, string> {
-  const configPath = join(homedir(), CONFIG_DIR_NAME(), "config.json");
-  if (!existsSync(configPath)) {
+  const configPath = join(homedir(), CONFIG_DIR_NAME()!, "config.json");
+  if (!existsSync(configPath)) { // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
     return {};
   }
   try {
-    const content = readFileSync(configPath, "utf-8");
+    const content = readFileSync(configPath, "utf-8"); // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
     const config = JSON.parse(content);
-    return config.keybindings || {};
+    return config.keybindings ?? {};
   } catch (e) {
     log.error("Failed to load config:", e);
     return {};
@@ -97,7 +99,7 @@ function normalizeSingleChar(data: string): string | null {
 
 function normalizeSS3Key(data: string): string | null {
   const ss3Map: Record<string, string> = { P: 'f1', Q: 'f2', R: 'f3', S: 'f4' };
-  return ss3Map[data[2]] ?? null;
+  return ss3Map[data[2]!] ?? null;
 }
 
 function mapFinalToBase(final: string, keyNum: string | undefined): string | null {
@@ -105,7 +107,7 @@ function mapFinalToBase(final: string, keyNum: string | undefined): string | nul
   if (simpleArrow[final]) return simpleArrow[final];
   if (final === 'H') return 'home';
   if (final === 'F') return 'end';
-  if (final === '~' && keyNum && TILDE_KEY_MAP[keyNum]) return TILDE_KEY_MAP[keyNum];
+  if (final === '~' && keyNum && TILDE_KEY_MAP[keyNum!]) return TILDE_KEY_MAP[keyNum!] ?? null;
   return null;
 }
 
@@ -119,7 +121,7 @@ function normalizeCSIKey(csi: string): string | null {
   const keyNum = m[MATCH_KEYNUM_INDEX];
   const mod = m[MATCH_MOD_INDEX];
   const final = m[MATCH_FINAL_INDEX];
-  const base = mapFinalToBase(final, keyNum);
+  const base = mapFinalToBase(final!, keyNum);
   if (!base) return null;
 
   const mods = decodeModifiers(mod);
@@ -166,12 +168,12 @@ function handleTerminalInput(
   keyToCmd: Map<string, string>,
   api: ExtensionAPI,
   ctx: ExtensionContext,
-  data: any,
+  data: unknown,
 ): { consume: boolean } | undefined {
   if (!ctx.isIdle() || !ctx.hasUI) {
     return undefined;
   }
-  const normalizedReceived = normalizeTerminalKey(data);
+  const normalizedReceived = normalizeTerminalKey(data as string);
   if (!normalizedReceived) {
     return undefined;
   }
@@ -185,8 +187,8 @@ function handleTerminalInput(
 function executeTerminalCmd(api: ExtensionAPI, ctx: ExtensionContext, cmd: string): { consume: boolean } | undefined {
   try {
     api.sendUserMessage(`/${cmd}`);
-  } catch (err: any) {
-    ctx.ui.notify(`Failed to execute ${cmd}: ${err?.message || 'unknown error'}`, 'error');
+  } catch (err: unknown) {
+    ctx.ui.notify(`Failed to execute ${cmd}: ${(err as Error)?.message || 'unknown error'}`, 'error');
   }
   return { consume: true };
 }

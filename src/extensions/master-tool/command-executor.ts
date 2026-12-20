@@ -16,18 +16,26 @@ import {
   DEFAULT_MASTER_TOOL_OPTIONS,
 } from "./types/command-module.js";
 import { CommandCache } from "./utils/command-cache.js";
-import { CommandValidator, getValidator } from "./utils/command-validator.js";
+import { getValidator, type CommandValidator } from "./utils/command-validator.js";
 // import { Text } from "@earendil-works/pi-tui"; // unused
-import { StateManager } from "./state-manager.js";
+import { StateManager, type CommandState } from "./state-manager.js";
 import { logger } from "../../logger.js";
+import type { ExtensionContext, AgentToolUpdateCallback } from "@earendil-works/pi-coding-agent";
+import type { TSchema } from "typebox";
 
 const MAX_AUDIT_LOGS = 1000;
+
+/** JSON-object arguments accepted by a command. */
+type CommandArgs = Record<string, unknown>;
+
+/** Context passed to command hooks and execute functions. */
+type CommandContext = ExtensionContext & { commandState?: CommandState };
 
 export interface ExecutionContext {
   toolCallId: string;
   signal: AbortSignal | undefined;
-  onUpdate: ((update: any) => void) | undefined;
-  ctx: any; // ExtensionContext
+  onUpdate: AgentToolUpdateCallback<unknown> | undefined;
+  ctx: ExtensionContext;
   maxOutputSize: number;
 }
 
@@ -59,10 +67,10 @@ export class CommandExecutor {
   constructor(options: MasterToolOptions = {}) {
     this.options = { ...DEFAULT_MASTER_TOOL_OPTIONS, ...options };
     this.cache = new CommandCache({
-      ttl: this.options.cacheTTL,
+      ttl: this.options.cacheTTL ?? 0,
       maxSize: 200
     });
-    this.validator = getValidator({ rateLimitPerMinute: this.options.rateLimitPerMinute });
+    this.validator = getValidator({ rateLimitPerMinute: this.options.rateLimitPerMinute ?? 0 });
     this.enableAudit = this.options.enableAudit ?? false;
     this.stateManager = new StateManager();
     this.commandStats = new Map();
@@ -130,7 +138,7 @@ export class CommandExecutor {
   /**
    * Get schema for a command
    */
-  getSchema(name: string): any {
+  getSchema(name: string): TSchema | undefined {
     return this.registry.get(name)?.schema;
   }
 
@@ -139,7 +147,7 @@ export class CommandExecutor {
    */
   async execute(
     commandName: string,
-    args: any,
+    args: CommandArgs,
     execCtx: ExecutionContext
   ): Promise<CommandResult> {
     const entry = this.registry.get(commandName);
@@ -159,7 +167,7 @@ export class CommandExecutor {
   /** Execute the main command flow: load, validate, run with state. */
   private async executeCommandFlow(
     commandName: string,
-    args: any,
+    args: CommandArgs,
     execCtx: ExecutionContext,
     entry: CommandRegistryEntry,
     startTime: number
@@ -206,8 +214,8 @@ export class CommandExecutor {
 
   private updateRegistryEntry(entry: CommandRegistryEntry, mod: CommandModule): void {
     entry.module = mod;
-    entry.StateClass = mod.StateClass;
-    entry.getPersistencePath = mod.getPersistencePath;
+    if (mod.StateClass) entry.StateClass = mod.StateClass;
+    if (mod.getPersistencePath) entry.getPersistencePath = mod.getPersistencePath;
     entry.lastLoaded = Date.now();
     entry.metadata = mod.metadata;
   }
@@ -219,7 +227,7 @@ export class CommandExecutor {
       const mod = await this.loadAndCache(commandName, entry);
       this.updateRegistryEntry(entry, mod);
       return mod;
-    } catch (error: any) {
+    } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to load command '${commandName}': ${msg}`);
     }
@@ -231,7 +239,7 @@ export class CommandExecutor {
   private makeErrorResult(
     message: string,
     errorCode: string,
-    extra?: any
+    extra?: Record<string, unknown>
   ): CommandResult {
     return {
       code: 1,
@@ -274,7 +282,7 @@ export class CommandExecutor {
    */
   getStats(): {
     registeredCommands: number;
-    cacheStats: any;
+    cacheStats: Record<string, unknown>;
     recentErrors: Array<{ command: string; error: string; count: number }>;
     totalExecutions: number;
     successRate: number;
@@ -293,7 +301,7 @@ export class CommandExecutor {
     commandStatsArray: Array<{ command: string; count: number; avgDuration: number }>
   ): {
     registeredCommands: number;
-    cacheStats: any;
+    cacheStats: Record<string, unknown>;
     recentErrors: Array<{ command: string; error: string; count: number }>;
     totalExecutions: number;
     successRate: number;
@@ -364,7 +372,7 @@ export class CommandExecutor {
   }
 
   // --- Refactored helpers for execute ---
-  private validateAll(commandName: string, args: any, module: CommandModule): CommandResult | null {
+  private validateAll(commandName: string, args: CommandArgs, module: CommandModule): CommandResult | null {
     const rate = this.validator.checkRateLimit(commandName);
     if (!rate.allowed) return this.makeErrorResult(`Rate limit exceeded. Reset in ${rate.resetIn}s`, "rate_limit_exceeded");
     const schema = this.validator.validateWithSchema(args, module.schema, commandName);
@@ -377,14 +385,14 @@ export class CommandExecutor {
     return null;
   }
 
-  private async ensureStatePrepared(module: CommandModule, execCtx: ExecutionContext): Promise<{state: any, releaseMutex: (()=>void) | null}> {
-    let state: any = null;
+  private async ensureStatePrepared(module: CommandModule, execCtx: ExecutionContext): Promise<{state: CommandState | null, releaseMutex: (()=>void) | null}> {
+    let state: CommandState | null = null;
     let releaseMutex: (()=>void) | null = null;
     if (module.StateClass) {
       const cmdName = module.metadata.name;
-      state = this.stateManager.getOrCreateState(cmdName, execCtx.ctx, module.StateClass, module.getPersistencePath);
+      state = this.stateManager.getOrCreateState(cmdName, execCtx.ctx, module.StateClass as new () => CommandState, module.getPersistencePath);
       if (!this.stateManager.hasState(cmdName, execCtx.ctx)) {
-        await this.stateManager.restoreState(cmdName, execCtx.ctx, module.StateClass, module.getPersistencePath);
+        await this.stateManager.restoreState(cmdName, execCtx.ctx, module.StateClass as new () => CommandState, module.getPersistencePath);
       }
       if (state.mutex) {
         releaseMutex = await state.mutex.lock();
@@ -393,7 +401,7 @@ export class CommandExecutor {
     return { state, releaseMutex };
   }
 
-  private async runCommandPhases(module: CommandModule, args: any, execCtx: ExecutionContext, state: any, startTime: number): Promise<CommandResult> {
+  private async runCommandPhases(module: CommandModule, args: CommandArgs, execCtx: ExecutionContext, state: CommandState | null, startTime: number): Promise<CommandResult> {
     const ctx = this.prepareContext(state, execCtx);
     await this.runBefore(module, args, ctx);
     const result = await this.invokeExecute(module, args, execCtx, ctx);
@@ -402,15 +410,15 @@ export class CommandExecutor {
     return result;
   }
 
-  private prepareContext(state: any, execCtx: ExecutionContext): any {
+  private prepareContext(state: CommandState | null, execCtx: ExecutionContext): CommandContext {
     return state ? { ...execCtx.ctx, commandState: state } : execCtx.ctx;
   }
 
-  private async runBefore(module: CommandModule, args: any, ctx: any): Promise<void> {
+  private async runBefore(module: CommandModule, args: CommandArgs, ctx: CommandContext): Promise<void> {
     if (module.beforeExecute) await module.beforeExecute(args, ctx);
   }
 
-  private async invokeExecute(module: CommandModule, args: any, execCtx: ExecutionContext, ctx: any): Promise<CommandResult> {
+  private async invokeExecute(module: CommandModule, args: CommandArgs, execCtx: ExecutionContext, ctx: CommandContext): Promise<CommandResult> {
     try {
       return await module.execute(args, execCtx.ctx.cwd ?? process.cwd(), execCtx.signal, ctx);
     } catch (err) {
@@ -418,13 +426,13 @@ export class CommandExecutor {
     }
   }
 
-  private async runAfter(module: CommandModule, result: CommandResult, ctx: any): Promise<void> {
+  private async runAfter(module: CommandModule, result: CommandResult, ctx: CommandContext): Promise<void> {
     if (module.afterExecute) {
       try { await module.afterExecute(result, ctx); } catch (e) { logger.error(`afterExecute hook failed for ${module.metadata.name}:`, e); }
     }
   }
 
-  private postExecuteActions(module: CommandModule, args: any, state: any, execCtx: ExecutionContext, result: CommandResult, startTime: number): void {
+  private postExecuteActions(module: CommandModule, args: CommandArgs, state: CommandState | null, execCtx: ExecutionContext, result: CommandResult, startTime: number): void {
     if (state && state.isDirty && module.StateClass) {
       this.stateManager
         .saveStateIfDirty(module.metadata.name, execCtx.ctx)
@@ -438,7 +446,7 @@ export class CommandExecutor {
         command: module.metadata.name,
         success: result.code === 0,
         durationMs: Date.now() - startTime,
-        error: result.code !== 0 ? result.stderr : undefined,
+        error: result.code !== 0 ? result.stderr : "",
         argsSize: JSON.stringify(args).length,
         outputSize: (result.stdout?.length ?? 0) + (result.stderr?.length ?? 0)
       });
@@ -454,7 +462,7 @@ export class CommandExecutor {
     }
   }
 
-  private handleLoadError(error: any, entry: CommandRegistryEntry, commandName: string): CommandResult {
+  private handleLoadError(error: unknown, entry: CommandRegistryEntry, commandName: string): CommandResult {
     const msg = error instanceof Error ? error.message : String(error);
     entry.errorCount++;
     entry.lastError = msg;
@@ -462,7 +470,7 @@ export class CommandExecutor {
     return this.makeErrorResult(msg, "execution_error", { stack: error instanceof Error ? error.stack : undefined });
   }
 
-  private handleExecutionError(error: any, entry: CommandRegistryEntry, commandName: string, execCtx: ExecutionContext, startTime: number): Promise<CommandResult> {
+  private handleExecutionError(error: unknown, _entry: CommandRegistryEntry, commandName: string, execCtx: ExecutionContext, startTime: number): Promise<CommandResult> {
     const msg = error instanceof Error ? error.message : String(error);
     if (this.enableAudit) {
       this.logAudit({

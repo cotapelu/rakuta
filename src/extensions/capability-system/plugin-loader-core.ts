@@ -6,7 +6,7 @@
  * Extracted from plugin-loader.ts (Cycle: God Object burn-down).
  */
 
-import { existsSync, readFileSync, readdirSync } from "fs";
+import { access, readFile, readdir } from "fs/promises";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import {
@@ -80,8 +80,9 @@ export class PluginLoader {
   private async performLoadAll(): Promise<PluginLoaderStats> {
     const errors: Array<{ pluginId: string; error: string }> = [];
     const pluginsDir = resolve(this.options.pluginsDir);
-    if (!existsSync(pluginsDir)) return makeEmptyStats();
-    const pluginFolders = readdirSync(pluginsDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
+    if (!(await access(pluginsDir).then(() => true).catch(() => false))) return makeEmptyStats();
+    const entries = await readdir(pluginsDir, { withFileTypes: true });
+    const pluginFolders = entries.filter(d => d.isDirectory()).map(d => d.name);
     await this.loadPlugins(pluginFolders, errors);
     return assembleStats(this.loadedPlugins.size, 0, errors);
   }
@@ -102,8 +103,9 @@ export class PluginLoader {
   async loadPlugin(pluginFolder: string): Promise<LoadedPlugin> {
     const pluginPath = join(this.options.pluginsDir, pluginFolder);
     const manifestPath = join(pluginPath, MANIFEST_FILENAME);
-    if (!existsSync(manifestPath)) throw new Error(`Missing ${MANIFEST_FILENAME}`);
-    const manifest: PluginManifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+    if (!(await access(manifestPath).then(() => true).catch(() => false))) throw new Error(`Missing ${MANIFEST_FILENAME}`);
+    const manifestContent = await readFile(manifestPath, "utf-8");
+    const manifest: PluginManifest = JSON.parse(manifestContent);
     validateManifest(manifest);
     if (this.loadedPlugins.has(manifest.id)) this.unloadPlugin(manifest.id);
     const capabilities = await this.loadCapabilities(pluginFolder, pluginPath, manifest);
@@ -123,7 +125,7 @@ export class PluginLoader {
     for (const cap of capabilities) this.registry.register(cap);
   }
 
-  private finalizePlugin(pluginFolder: string, pluginPath: string, manifest: PluginManifest, capabilities: Capability[]): LoadedPlugin {
+  private finalizePlugin(pluginFolder: string, _pluginPath: string, manifest: PluginManifest, capabilities: Capability[]): LoadedPlugin {
     const loaded: LoadedPlugin = { manifest, capabilities,
       reload: async () => { this.unloadPlugin(manifest.id); return this.loadPlugin(pluginFolder); },
       unload: () => this.unloadPlugin(manifest.id)
@@ -135,7 +137,7 @@ export class PluginLoader {
   }
 
   private async loadCapabilityModules(pluginPath: string, capMan: CapabilityManifest): Promise<{ executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>; renderResultFn: Capability["renderResult"] | undefined }> {
-    const { executePath, rendererPath } = resolveCapabilityPaths(pluginPath, capMan);
+    const { executePath, rendererPath } = await resolveCapabilityPaths(pluginPath, capMan);
     const { executeFn } = await this.loadExecuteModule(executePath);
     const renderResultFn = rendererPath ? await this.loadRendererModule(rendererPath) : undefined;
     return { executeFn, renderResultFn };
@@ -150,7 +152,7 @@ export class PluginLoader {
 
   private async loadExecuteModule(executePath: string): Promise<{ executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>> }> {
     const executeModule = await this.dynamicImport(executePath);
-    const rawExecuteFn = (executeModule as any).execute || (executeModule as any).default;
+    const rawExecuteFn = (executeModule as Record<string, unknown>)["execute"] || (executeModule as Record<string, unknown>)["default"];
     if (typeof rawExecuteFn !== "function") throw new Error("Missing execute function");
     return { executeFn: rawExecuteFn as (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>> };
   }
@@ -173,7 +175,7 @@ export class PluginLoader {
   }
 
   private createExecuteHandler(capabilityId: string, executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>): Capability["execute"] {
-    return async (toolCallId: string, params: Record<string, unknown>, _signal: AbortSignal | null | undefined, onUpdate: ((data: unknown) => void) | null | undefined, ctx: ExtensionContext): Promise<AgentToolResult<unknown>> => {
+    return async (_toolCallId: string, params: Record<string, unknown>, _signal: AbortSignal | null | undefined, _onUpdate: ((data: unknown) => void) | null | undefined, ctx: ExtensionContext): Promise<AgentToolResult<unknown>> => {
       try {
         const result = await executeFn(params, ctx);
         return { ...result, details: tagCapabilityDetails(result, capabilityId) };
@@ -186,15 +188,6 @@ export class PluginLoader {
     const module = await import(fileUrl);
     this.resolveCache.set(filePath, { module, timestamp: Date.now() });
     return module;
-  }
-
-  private async clearModuleCache(fileUrl: string): Promise<void> {
-    if (this.resolveCache.has(fileUrl)) this.resolveCache.delete(fileUrl);
-    try {
-      const mod = await import('module');
-      const esmCache = (mod as any)._cache;
-      if (esmCache && esmCache[fileUrl]) delete esmCache[fileUrl];
-    } catch { /* ignore */ }
   }
 
   private unloadAllPlugins(): void {

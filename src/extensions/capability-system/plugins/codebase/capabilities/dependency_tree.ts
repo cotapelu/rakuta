@@ -22,7 +22,18 @@ export const schema = Type.Object({
   entryPoints: Type.Array(Type.String(), { description: "Optional subset of files to treat as entry points. If omitted, files with no incoming imports are considered entries.", optional: true }),
 });
 
-export async function execute(params: { files: string[]; entryPoints?: string[] }, ctx: any): Promise<any> {
+interface DepTreeCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface DepTreeResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { files: string[]; entryPoints?: string[] }, ctx: DepTreeCtx): Promise<DepTreeResult> {
   const cwd = ctx.cwd || process.cwd();
 
   if (!params.files || params.files.length === 0) {

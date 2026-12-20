@@ -38,7 +38,7 @@ function parseModel(modelStr: string): { provider: string; id: string } {
   return { provider: 'anthropic', id: modelStr };
 }
 
-async function handleMessage(port: any, raw: unknown, session: any, mission: string, context: Record<string, unknown>, config: ChildConfig, messageBus: any): Promise<void> {
+async function handleMessage(port: MessagePort, raw: unknown, session: WorkerSession, mission: string, context: Record<string, unknown>, config: ChildConfig, messageBus: MessageBus): Promise<void> {
   const msg = raw as { type: string; payload?: unknown };
   if (msg.type === 'task') {
     try {
@@ -54,14 +54,14 @@ async function handleMessage(port: any, raw: unknown, session: any, mission: str
     port.postMessage({ type: 'error', payload: { message: 'Cancelled', recoverable: false } });
     process.exit(1);
   } else if (msg.type === 'input') {
-    messageBus.sendToChild(config.id, msg as any);
+        messageBus.sendToChild(config.id, msg as unknown as WorkerMessage);
   }
 }
 
 async function main() {
   try {
     const { provider, id } = parseModel(model);
-    const resolvedModel = (services as any).modelRegistry.find(provider, id);
+    const resolvedModel = (services as WorkerServices).modelRegistry.find(provider, id);
     if (!resolvedModel) throw new Error(`Model not found: ${model}`);
     const { session } = await createAgentSessionFromServices({
       services,
@@ -78,7 +78,7 @@ async function main() {
   }
 }
 
-function handleError(port: any, err: any): void {
+function handleError(port: MessagePort, err: Error): void {
   port.postMessage({
     type: 'error',
     payload: { message: err instanceof Error ? err.message : String(err), recoverable: false },

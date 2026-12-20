@@ -1,3 +1,4 @@
+/* eslint-disable node/no-sync -- sync fs used for atomic file persistence */
 /**
  * The one-time notice the free lanes owe the user.
  *
@@ -18,7 +19,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const FILE_MODE_OWNER_READ_WRITE = 0o600;
+const FILE_MODE_OWNER_READ_WRITE = 0o600
 
 /** Bump to re-show the notice after the copy or the lanes change. */
 export const NOTICE_VERSION = 1
@@ -26,13 +27,13 @@ export const NOTICE_VERSION = 1
 const FILE_NAME = 'notice-ack.json'
 
 /** `<dataDir or $OFM_DATA_DIR or ~/.our-free-model>/notice-ack.json`. */
-export function ackPath(dataDir?: string) {
+export function ackPath(dataDir?: string): string {
   const root = dataDir ?? process.env.OFM_DATA_DIR ?? path.join(os.homedir(), '.our-free-model')
   return path.join(root, FILE_NAME)
 }
 
 /** The stored acknowledgement's version, or 0 when there is none. */
-export function readAck(dataDir?: string) {
+export function readAck(dataDir?: string): number {
   try {
     const parsed = JSON.parse(fs.readFileSync(ackPath(dataDir), 'utf8'))
     return Number.isFinite(parsed?.version) ? parsed.version : 0
@@ -42,12 +43,12 @@ export function readAck(dataDir?: string) {
 }
 
 /** Whether this machine has not yet seen the current notice. */
-export function shouldNotice(dataDir?: string) {
+export function shouldNotice(dataDir?: string): boolean {
   return readAck(dataDir) < NOTICE_VERSION
 }
 
 /** Record that the notice was shown, so it does not come back every session. */
-export function writeAck(dataDir?: string) {
+export function writeAck(dataDir?: string): number {
   const file = ackPath(dataDir)
   const directory = path.dirname(file)
   const temp = `${file}.tmp`
@@ -66,12 +67,12 @@ export function writeAck(dataDir?: string) {
  * The notice itself — short on purpose, and factual: what is free, what it
  * costs, and what not to send.
  */
-export function noticeText() {
+export function noticeText(): string {
   return [
     'Our Free Model: free models from two third-party lanes.',
     'ofm-kilo — the upstream states free-pool prompts may be logged and used to improve its services.',
     'ofm-opencode — free tier metered per session/IP, so a shared network can spend it.',
     'Do not send passwords, keys, personal data or anything you would not hand to a third party.',
-    'Each lane\'s terms are yours to follow. Details: pi-extension/README.md',
+    `Each lane's terms are yours to follow. Details: pi-extension/README.md`,
   ].join('\n')
 }

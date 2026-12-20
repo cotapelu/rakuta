@@ -1,10 +1,11 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata } from '../registry.js';
 import { buildHandoffBusPaths } from '../handoff.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-function ensureDir(dir: string): Promise<void> {
-  return fs.mkdir(dir, { recursive: true }) as Promise<void>;
+async function ensureDir(dir: string): Promise<void> {
+  await fs.mkdir(dir, { recursive: true });
 }
 
 function nowISO(): string {
@@ -15,7 +16,21 @@ function formatList(items: string[], emptyText: string): string {
   return items.length > 0 ? items.map((i) => `- ${i}`).join('\n') : emptyText;
 }
 
-function buildContractSections(contract: any): string[] {
+interface ChildContract {
+  mission: string;
+  allowedFiles?: string[];
+  outputPath?: string;
+  doneCriteria?: string[];
+}
+
+interface ChildContractParams {
+  name?: string;
+  sessionId: string;
+  created: string;
+  contract: ChildContract;
+}
+
+function buildContractSections(contract: ChildContract): string[] {
   return [
     `## Allowed Files`,
     formatList(contract.allowedFiles ?? [], '(none)'),
@@ -29,9 +44,7 @@ function buildContractSections(contract: any): string[] {
   ];
 }
 
-function buildContractContentShort(
-  params: { name?: string; sessionId: string; created: string; contract: any },
-): string {
+function buildContractContentShort(params: ChildContractParams): string {
   const { name, sessionId, created, contract } = params;
   const sections = buildContractSections(contract);
   return [
@@ -46,11 +59,7 @@ function buildContractContentShort(
   ].join('\n');
 }
 
-function buildStatusContent(
-  contract: any,
-  outputPath: string,
-  created: string,
-): string {
+function buildStatusContent(contract: ChildContract, outputPath: string, created: string): string {
   return JSON.stringify(
     { status: 'pending', createdAt: created, mission: contract.mission, outputPath },
     null,
@@ -60,8 +69,8 @@ function buildStatusContent(
 
 export async function operationPrepareChild(
   mgr: MultiSessionManager,
-  params: { name?: string; tags?: string[]; contract: { mission: string; allowedFiles?: string[]; outputPath?: string; doneCriteria?: string[]; } },
-) {
+  params: { name?: string; tags?: string[]; contract: ChildContract },
+): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const contract = params.contract;
   validateContract(contract);
   const meta = await createChildWithTags(mgr, params);
@@ -70,10 +79,10 @@ export async function operationPrepareChild(
 
 async function prepareChildBus(
   mgr: MultiSessionManager,
-  meta: import('../registry.js').SessionMetadata,
-  params: { name?: string; tags?: string[]; contract: any },
-  contract: any,
-): Promise<any> {
+  meta: SessionMetadata,
+  params: { name?: string; tags?: string[]; contract: ChildContract },
+  contract: ChildContract,
+): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const busPaths = buildHandoffBusPaths(meta.id);
   await ensureDir(path.dirname(busPaths.busFile));
 
@@ -81,12 +90,12 @@ async function prepareChildBus(
 }
 
 async function writeChildContract(
-  meta: import('../registry.js').SessionMetadata,
+  meta: SessionMetadata,
   busPaths: { busFile: string; outputFile: string; statusFile: string },
-  params: { name?: string; tags?: string[]; contract: any },
-  contract: any,
+  params: { name?: string; tags?: string[]; contract: ChildContract },
+  contract: ChildContract,
   created: string,
-): Promise<any> {
+): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const outputPath = contract.outputPath ?? busPaths.outputFile;
   const contractContent = buildContractContentShort({
     name: params.name,
@@ -100,10 +109,10 @@ async function writeChildContract(
 }
 
 function buildPrepareChildResult(
-  meta: import('../registry.js').SessionMetadata,
+  meta: SessionMetadata,
   busPaths: { busFile: string; outputFile: string; statusFile: string },
   outputPath: string,
-): any {
+): { content: Array<{ type: string; text: string }>; details: Record<string, unknown> } {
   return {
     content: [{ type: 'text', text: `Prepared child ${meta.id} (${meta.name}). Contract written to ${busPaths.busFile}` }],
     details: {
@@ -117,14 +126,20 @@ function buildPrepareChildResult(
   };
 }
 
-function validateContract(contract: any): void {
-  if (!contract?.mission) throw new Error('contract.mission is required for prepare_child');
+function validateContract(contract: unknown): void {
+  if (contract === null || contract === undefined || typeof contract !== 'object') {
+    throw new Error('contract.mission is required for prepare_child');
+  }
+  const contractObj = contract as Record<string, unknown>;
+  if (contractObj.mission === undefined || typeof contractObj.mission !== 'string') {
+    throw new Error('contract.mission is required for prepare_child');
+  }
 }
 
 async function createChildWithTags(
   mgr: MultiSessionManager,
-  params: { name?: string; tags?: string[]; contract: any },
-): Promise<import('../registry.js').SessionMetadata> {
+  params: { name?: string; tags?: string[]; contract: ChildContract },
+): Promise<SessionMetadata> {
   return await mgr.createChild({
     name: params.name,
     tags: ['child', 'handoff', ...(params.tags ?? [])],
@@ -134,7 +149,7 @@ async function createChildWithTags(
 async function writeContractFiles(
   busPaths: { busFile: string; outputFile: string; statusFile: string },
   contractContent: string,
-  contract: any,
+  contract: ChildContract,
   outputPath: string,
   created: string,
 ): Promise<void> {
@@ -142,7 +157,7 @@ async function writeContractFiles(
   await fs.writeFile(busPaths.statusFile, buildStatusContent(contract, outputPath, created), 'utf8');
 }
 
-export async function operationChildRead(mgr: MultiSessionManager, params: { sessionId?: string }): Promise<any> {
+export async function operationChildRead(mgr: MultiSessionManager, params: { sessionId?: string }): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const active = mgr.getActive();
   if (!active) throw new Error('No active session');
   const sessionId = params.sessionId ?? active.id;
@@ -159,11 +174,11 @@ export async function operationChildRead(mgr: MultiSessionManager, params: { ses
 export async function operationChildWrite(
   mgr: MultiSessionManager,
   params: { sessionId?: string; content: string; checkpoint?: string; },
-): Promise<any> {
+): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const active = mgr.getActive();
   if (!active) throw new Error('No active session - child_write must be called from within child session');
   const sessionId = params.sessionId ?? active.id;
-  if (!params.content) throw new Error('content is required for child_write');
+  if (params.content.length === 0) throw new Error('content is required for child_write');
   const busPaths = buildHandoffBusPaths(sessionId);
   await ensureDir(path.dirname(busPaths.outputFile));
   await fs.writeFile(busPaths.outputFile, params.content, 'utf8');
@@ -173,7 +188,7 @@ export async function operationChildWrite(
   return { content: [{ type: 'text', text: `Output written to ${busPaths.outputFile}. Status updated.` }], details: { operation: 'child_write', sessionId, outputPath: busPaths.outputFile, statusPath: busPaths.statusFile } };
 }
 
-export async function operationParentRead(mgr: MultiSessionManager, params: { sessionId: string }): Promise<any> {
+export async function operationParentRead(mgr: MultiSessionManager, params: { sessionId: string }): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   if (!params.sessionId) throw new Error('sessionId is required for parent_read');
   const meta = mgr.get(params.sessionId);
   if (!meta) throw new Error(`Session not found: ${params.sessionId}`);
@@ -188,10 +203,10 @@ export async function operationParentRead(mgr: MultiSessionManager, params: { se
   return { content: [{ type: 'text', text: `Output from ${params.sessionId}:\n${output}\n\nStatus:\n${status}` }], details: { operation: 'parent_read', sessionId: params.sessionId, output, status: JSON.parse(status), outputPath: busPaths.outputFile, statusPath: busPaths.statusFile } };
 }
 
-export async function operationCompleteChild(mgr: MultiSessionManager, params: { sessionId?: string }): Promise<any> {
+export async function operationCompleteChild(mgr: MultiSessionManager, params: { sessionId?: string }): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const active = mgr.getActive();
   const sessionId = params.sessionId ?? active?.id;
-  if (!sessionId) throw new Error('No session specified');
+  if (sessionId === undefined || sessionId === null || sessionId === '') throw new Error('No session specified');
   const busPaths = buildHandoffBusPaths(sessionId);
   const statusContent = JSON.stringify({ status: 'completed', completedAt: nowISO(), outputPath: busPaths.outputFile }, null, 2);
   await fs.writeFile(busPaths.statusFile, statusContent, 'utf8');

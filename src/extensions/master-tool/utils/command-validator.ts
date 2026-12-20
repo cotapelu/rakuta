@@ -28,7 +28,7 @@ export interface ValidationResult {
   errors?: Array<{
     path: string[];
     message: string;
-    schema?: any;
+    schema?: unknown;
   }>;
 }
 
@@ -79,22 +79,22 @@ export class CommandValidator {
   /**
    * Validate args against TypeBox schema
    */
-  validateWithSchema(args: any, schema: TSchema, _commandName?: string): ValidationResult {
+  validateWithSchema(args: unknown, schema: TSchema, _commandName?: string): ValidationResult {
     try {
       const validator = Compile(schema);
       const ok = validator.Check(args);
       if (ok) {
         return { valid: true };
       }
-      const errors = validator.Errors(args) as any[];
+      const errors = validator.Errors(args) as { path?: string[]; message?: string; schema?: unknown }[];
       const formatted = errors.map(e => ({
         path: e.path || [],
         message: e.message,
         schema: e.schema
       }));
       return { valid: false, errors: formatted };
-    } catch (error: any) {
-      return { valid: false, errors: [{ path: [], message: error?.message || "Validation error" }] };
+    } catch (error: unknown) {
+      return { valid: false, errors: [{ path: [], message: (error as Error)?.message || "Validation error" }] };
     }
   }
 
@@ -115,12 +115,12 @@ export class CommandValidator {
   /**
    * Detect prototype pollution patterns
    */
-  private hasPrototypePollution(obj: any): boolean {
-    const visited = new WeakSet();
-    const check = (o: any): boolean => {
+  private hasPrototypePollution(obj: unknown): boolean {
+    const visited = new WeakSet<object>();
+    const check = (o: unknown): boolean => {
       if (typeof o !== 'object' || o === null) return false;
-      if (visited.has(o)) return false;
-      visited.add(o);
+      if (visited.has(o as object)) return false;
+      visited.add(o as object);
       if (Object.prototype.hasOwnProperty.call(o, '__proto__')) return true;
       if (Object.prototype.hasOwnProperty.call(o, 'constructor')) return true;
       if (Object.prototype.hasOwnProperty.call(o, 'prototype')) return true;
@@ -137,9 +137,9 @@ export class CommandValidator {
    * Looks for shell metacharacters that could be used to chain commands.
    * This is a heuristic and may produce false positives; use with caution.
    */
-  private hasCommandInjection(value: any): boolean {
-    const visited = new WeakSet();
-    const check = (v: any): boolean => {
+  private hasCommandInjection(value: unknown): boolean {
+    const visited = new WeakSet<object>();
+    const check = (v: unknown): boolean => {
       if (typeof v === 'string') {
         // Dangerous shell metacharacters: semicolon, &&, ||, pipe, backticks, $(, newline
         return /[;&|`$()\n]/.test(v);
@@ -160,7 +160,7 @@ export class CommandValidator {
   /**
    * Validate args security
    */
-  validateSecurity(args: any, _metadata: CommandMetadata): { valid: boolean; errors: string[] } {
+  validateSecurity(args: unknown, _metadata: CommandMetadata): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
 
     if (this.hasPrototypePollution(args)) {
@@ -184,7 +184,7 @@ export class CommandValidator {
   }
 }
 
-function validateArgsSize(args: any, errors: string[]): void {
+function validateArgsSize(args: unknown, errors: string[]): void {
   try {
     const jsonStr = JSON.stringify(args);
     if (jsonStr.length > MAX_ARGS_SIZE_BYTES) {

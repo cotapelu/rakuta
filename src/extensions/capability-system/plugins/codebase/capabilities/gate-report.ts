@@ -38,8 +38,11 @@ export function reportCategoryLines(scores: Record<string, CategoryScore>): stri
   const lines: string[] = [];
   for (const key of Object.keys(scores)) {
     const score = scores[key];
-    const status = score.score === score.max ? "✅" : score.score > 0 ? "⚠️" : "❌";
-    lines.push(`${status} ${CATEGORY_LABELS[key]}: ${score.score}/${score.max} — ${score.details}`);
+    if (!score) continue;
+    const s = score.score ?? 0;
+    const m = score.max ?? 0;
+    const status = s === m ? "✅" : s > 0 ? "⚠️" : "❌";
+    lines.push(`${status} ${CATEGORY_LABELS[key]}: ${s}/${m} — ${score.details}`);
   }
   return lines;
 }
@@ -64,9 +67,11 @@ export function reportRecommendations(
 function gapLines(scores: Record<string, CategoryScore>): string[] {
   const lines: string[] = [];
   for (const [key, score] of Object.entries(scores)) {
-    if (score.score < score.max) {
+    const s = score.score ?? 0;
+    const m = score.max ?? 0;
+    if (s < m) {
       lines.push(
-        `   - Improve ${CATEGORY_LABELS[key]}: current ${score.score}/${score.max} (gap ${score.max - score.score}). ${score.details}`,
+        `   - Improve ${CATEGORY_LABELS[key]}: current ${s}/${m} (gap ${m - s}). ${score.details}`,
       );
     }
   }

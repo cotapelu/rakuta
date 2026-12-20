@@ -22,7 +22,7 @@ import { Type } from 'typebox';
 
 const MAX_SERIALIZATION_DEPTH = 4;
 import { BashActionExecutor } from './bash-executor.js';
-import type { BashAction } from './bash-action-types.js';
+import type { BashAction, BashResult } from './bash-action-types.js';
 
 // Prompts and parameters as constants
 const BASH_TOOL_PROMPT_GUIDELINES: string[] = [
@@ -69,7 +69,7 @@ const BASH_TOOL_PROMPT_GUIDELINES: string[] = [
   "NEVER run shell commands from untrusted sources. Design for rate limit!"
 ];
 
-const BASH_TOOL_PARAMETERS: any = {
+const BASH_TOOL_PARAMETERS: Record<string, unknown> = {
   type: 'object',
   properties: {
     action: { type: 'string', description: "Action name: 'shell', 'glob', 'list', 'stats'." },
@@ -121,7 +121,7 @@ export function serializeAction(action: BashAction): Record<string, unknown> {
 }
 
 /** The result of the `list` meta command. */
-function listActionsResult(executor: BashActionExecutor): AgentToolResult<any> {
+function listActionsResult(executor: BashActionExecutor): AgentToolResult<unknown> {
   return {
     content: [{ type: 'text', text: executor.getHelp() }],
     details: { actions: executor.listActions().map(serializeAction) },
@@ -130,7 +130,7 @@ function listActionsResult(executor: BashActionExecutor): AgentToolResult<any> {
 }
 
 /** The result of the `stats` meta command. */
-function statsResult(executor: BashActionExecutor): AgentToolResult<any> {
+function statsResult(executor: BashActionExecutor): AgentToolResult<unknown> {
   const stats = executor.getStats();
   const text = [
     `Bash Action Stats`,
@@ -142,7 +142,7 @@ function statsResult(executor: BashActionExecutor): AgentToolResult<any> {
 }
 
 /** The result of the help meta command. */
-function helpResult(executor: BashActionExecutor, action: string): AgentToolResult<any> {
+function helpResult(executor: BashActionExecutor, action: string): AgentToolResult<unknown> {
   return {
     content: [{ type: 'text', text: executor.getHelp(action) }],
     details: { action },
@@ -153,8 +153,8 @@ function helpResult(executor: BashActionExecutor, action: string): AgentToolResu
 function handleBashMetaCommands(
   executor: BashActionExecutor,
   action: string,
-  args: any
-): AgentToolResult<any> | null {
+  args: Record<string, unknown>
+): AgentToolResult<unknown> | null {
   if (action === 'list') return listActionsResult(executor);
   if (action === 'stats') return statsResult(executor);
   if (Object.keys(args).length === 0 && executor.getAction(action)) {
@@ -164,19 +164,18 @@ function handleBashMetaCommands(
 }
 
 /** Assert every tool result crossing the worker boundary is structuredClone-safe. */
-function assertCloneSafe(result: AgentToolResult<any> | null, label: string): void {
+function assertCloneSafe(result: AgentToolResult<unknown> | null, label: string): void {
   if (!result) return;
   try {
     structuredClone(result);
-  } catch (error: any) {
-    throw new Error(
-      `[ERROR] bash_action ${label} - Tool result not cloneable - ${error.message}`
-    );
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`[ERROR] bash_action ${label} - Tool result not cloneable - ${reason}`);
   }
 }
 
 /** The result of a finished bash action. */
-function bashActionResult(action: string, result: any): AgentToolResult<any> {
+function bashActionResult(action: string, result: BashResult): AgentToolResult<unknown> {
   return {
     content: [{ type: 'text', text: result.stdout }],
     details: {
@@ -191,10 +190,11 @@ function bashActionResult(action: string, result: any): AgentToolResult<any> {
 }
 
 /** The result of a failed bash action. */
-function bashActionError(action: string, error: any): AgentToolResult<any> {
+function bashActionError(action: string, error: unknown): AgentToolResult<unknown> {
+  const message = error instanceof Error ? error.message : String(error);
   return {
-    content: [{ type: 'text', text: `❌ ${error.message}` }],
-    details: { action, error: error.message },
+    content: [{ type: 'text', text: `❌ ${message}` }],
+    details: { action, error: message },
     isError: true,
   };
 }
@@ -203,8 +203,8 @@ function bashActionError(action: string, error: any): AgentToolResult<any> {
 function runMetaCommand(
   executor: BashActionExecutor,
   action: string,
-  args: any
-): AgentToolResult<any> | null {
+  args: Record<string, unknown>
+): AgentToolResult<unknown> | null {
   const metaResult = handleBashMetaCommands(executor, action, args);
   if (metaResult) assertCloneSafe(metaResult, `meta:${action}`);
   return metaResult;
@@ -212,11 +212,11 @@ function runMetaCommand(
 
 async function executeBashAction(
   toolCallId: string,
-  params: { action: string; args: Record<string, any> },
+  params: { action: string; args: Record<string, unknown> },
   signal: AbortSignal | undefined,
-  onUpdate: AgentToolUpdateCallback<any> | undefined,
+  onUpdate: AgentToolUpdateCallback<unknown> | undefined,
   ctx: ExtensionContext
-): Promise<AgentToolResult<any>> {
+): Promise<AgentToolResult<unknown>> {
   const { action, args } = params;
   const executor = ensureExecutor(ctx);
   const metaResult = runMetaCommand(executor, action, args);
@@ -224,31 +224,43 @@ async function executeBashAction(
   try {
     const result = await executor.execute(action, args, signal, onUpdate);
     return bashActionResult(action, result);
-  } catch (error: any) {
+  } catch (error: unknown) {
     return bashActionError(action, error);
   }
 }
 
 /** The header lines of a rendered bash result. */
-function renderBashHeader(result: any, theme: Theme): string[] {
-  const details = result.details || {};
+/** The details a rendered bash result carries. */
+interface BashResultDetails {
+  cached?: unknown
+  duration?: unknown
+  action?: unknown
+  stderr?: unknown
+  code?: unknown
+  error?: unknown
+}
+
+function renderBashHeader(result: AgentToolResult<unknown>, theme: Theme): string[] {
+  const details = (result.details || {}) as BashResultDetails;
   const lines: string[] = [];
   if (details.cached) lines.push(theme.fg('dim', '[CACHED]'));
-  if (details.duration) lines.push(theme.fg('dim', `${details.duration}ms`));
+  if (details.duration !== undefined) lines.push(theme.fg('dim', `${String(details.duration)}ms`));
   return lines;
 }
 
 function renderBashResult(
-  result: any,
+  result: AgentToolResult<unknown>,
   options: { expanded: boolean; isPartial: boolean },
   theme: Theme,
-  _context?: any
-): any {
-  const details = result.details || {};
-  if (options.isPartial) return new Text(`Executing ${details.action || '...'}`);
-  if (result.isError) return new Text(`❌ ${details.action || 'Error'}: ${details.error || ''}`);
+  _context?: unknown
+): Text {
+  const details = (result.details || {}) as BashResultDetails;
+  const action = typeof details.action === 'string' ? details.action : '';
+  if (options.isPartial) return new Text(`Executing ${action || '...'}`);
+  if (result.isError) return new Text(`❌ ${action || 'Error'}: ${String(details.error ?? '')}`);
   const lines = renderBashHeader(result, theme);
-  if (result.content?.[0]?.text) lines.push(result.content[0].text);
+  const first = result.content[0];
+  if (first && first.type === 'text' && first.text) lines.push(first.text);
   return new Text(lines.join('\n'));
 }
 

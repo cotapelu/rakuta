@@ -7,7 +7,7 @@
  * Shows branch point, summary, and branch tree structure.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
 const SECTION_DIVIDER_LENGTH = 40;
@@ -15,24 +15,24 @@ const SECTION_DIVIDER_LENGTH = 40;
 interface BranchSummaryDetails {
   fromId: string;
   summary: string;
-  details?: any;
+  details?: unknown;
 }
 
 /** The summary block, when the entry carries one. */
-function pushSummary(lines: string[], details: BranchSummaryDetails, theme: any): void {
+function pushSummary(lines: string[], details: BranchSummaryDetails, theme: Theme): void {
   if (!details.summary) return;
   lines.push("");
   lines.push(theme.fg("text", details.summary));
 }
 
 /** The "From entry" line, when the entry names its parent. */
-function pushFromId(lines: string[], details: BranchSummaryDetails, theme: any): void {
+function pushFromId(lines: string[], details: BranchSummaryDetails, theme: Theme): void {
   if (!details.fromId) return;
   lines.push(`\nFrom entry: ${theme.fg("accent", details.fromId)}`);
 }
 
 /** The extra context block, stringified when it is not already a string. */
-function pushDetails(lines: string[], details: BranchSummaryDetails, theme: any): void {
+function pushDetails(lines: string[], details: BranchSummaryDetails, theme: Theme): void {
   if (!details.details) return;
   lines.push("\nAdditional context:");
   const detailStr = typeof details.details === 'string'
@@ -42,7 +42,7 @@ function pushDetails(lines: string[], details: BranchSummaryDetails, theme: any)
 }
 
 /** The rendered text for one branch_summary message. */
-function renderBranchSummary(details: BranchSummaryDetails, theme: any): Text {
+function renderBranchSummary(details: BranchSummaryDetails, theme: Theme): Text {
   const lines: string[] = [];
 
   lines.push(theme.fg("accent", "🌿 Branch Summary").bold());
@@ -64,8 +64,8 @@ export function registerBranchSummaryRenderer(api: ExtensionAPI): void {
     return;
   }
 
-  api.registerMessageRenderer("branch_summary", (msg: any, _options, theme) => {
-    const details = msg.details as BranchSummaryDetails | undefined;
+  api.registerMessageRenderer("branch_summary", (msg: unknown, _options: unknown, theme: Theme) => {
+    const details = msg as BranchSummaryDetails | undefined;
     if (!details) {
       return new Text("🌿 Branch point");
     }

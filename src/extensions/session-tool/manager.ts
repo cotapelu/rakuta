@@ -10,7 +10,7 @@
  */
 
 import type { AgentSessionRuntime } from '@earendil-works/pi-coding-agent';
-import { SessionRegistry } from './registry.js';
+import { SessionRegistry, type SessionMetadata, type SessionTreeNode, type SessionHistoryEntry } from './registry.js';
 import { logger } from '../../logger.js';
 import { Mutex } from './concurrency.js';
 import { registerNewChild, switchActiveSession, deactivateActiveSession, type SessionCreationOptions } from './manager-session.ts';
@@ -85,7 +85,7 @@ export class MultiSessionManager {
     }
   }
 
-  async createChild(options: SessionCreationOptions = {}): Promise<import('./registry.js').SessionMetadata> {
+  async createChild(options: SessionCreationOptions = {}): Promise<SessionMetadata> {
     return this.sessionMutex.run(() => registerNewChild(
       this.runtime, this.registry, this.rootSessionId, options,
       () => this.persistRegistry(),
@@ -148,7 +148,7 @@ export class MultiSessionManager {
     return targetId;
   }
 
-  private validateDisposeTarget(targetId: string): import('./registry.js').SessionMetadata {
+  private validateDisposeTarget(targetId: string): SessionMetadata {
     const meta = this.registry.get(targetId);
     if (!meta) {
       throw new Error(`Session not found: ${targetId}`);
@@ -157,7 +157,7 @@ export class MultiSessionManager {
   }
 
   private async deactivateIfNeeded(
-    meta: import('./registry.js').SessionMetadata,
+    meta: SessionMetadata,
     targetId: string,
     disposeRuntime: boolean,
   ): Promise<void> {
@@ -171,7 +171,7 @@ export class MultiSessionManager {
   }
 
   private checkParentDisposeConstraint(
-    meta: import('./registry.js').SessionMetadata,
+    meta: SessionMetadata,
     targetId: string,
     disposeRuntime: boolean,
   ): void {
@@ -191,56 +191,56 @@ export class MultiSessionManager {
     }
   }
 
-  rename(sessionId: string, name: string): import('./registry.js').SessionMetadata | null {
+  rename(sessionId: string, name: string): SessionMetadata | null {
     return this.registry.update(sessionId, { name });
   }
 
-  addTags(sessionId: string, ...tags: string[]): import('./registry.js').SessionMetadata | null {
+  addTags(sessionId: string, ...tags: string[]): SessionMetadata | null {
     const meta = this.registry.get(sessionId);
     if (!meta) return null;
     const updatedTags = [...new Set([...meta.tags, ...tags])];
     return this.registry.update(sessionId, { tags: updatedTags });
   }
 
-  removeTags(sessionId: string, ...tags: string[]): import('./registry.js').SessionMetadata | null {
+  removeTags(sessionId: string, ...tags: string[]): SessionMetadata | null {
     const meta = this.registry.get(sessionId);
     if (!meta) return null;
     return this.registry.update(sessionId, { tags: meta.tags.filter((tag) => !tags.includes(tag)) });
   }
 
-  get(sessionId: string): import('./registry.js').SessionMetadata | null {
+  get(sessionId: string): SessionMetadata | null {
     return this.registry.get(sessionId);
   }
 
-  list(options?: { includeDisposed?: boolean }): import('./registry.js').SessionMetadata[] {
+  list(options?: { includeDisposed?: boolean }): SessionMetadata[] {
     return this.registry.list(options);
   }
 
-  getActive(): import('./registry.js').SessionMetadata | null {
+  getActive(): SessionMetadata | null {
     return this.registry.getActive();
   }
 
-  getRoot(): import('./registry.js').SessionMetadata | null {
+  getRoot(): SessionMetadata | null {
     return this.rootSessionId ? this.registry.get(this.rootSessionId) : null;
   }
 
-  getChildren(): import('./registry.js').SessionMetadata[] {
+  getChildren(): SessionMetadata[] {
     return this.rootSessionId ? this.registry.getChildren(this.rootSessionId) : [];
   }
 
-  getTree(): { roots: import('./registry.js').SessionTreeNode[] } {
+  getTree(): { roots: SessionTreeNode[] } {
     return this.registry.getTree();
   }
 
-  findByFilePath(filePath: string): import('./registry.js').SessionMetadata | null {
+  findByFilePath(filePath: string): SessionMetadata | null {
     return this.registry.findByFilePath(filePath);
   }
 
-  getHistory(limit?: number): import('./registry.js').SessionHistoryEntry[] {
+  getHistory(limit?: number): SessionHistoryEntry[] {
     return this.registry.getHistory(limit);
   }
 
-  getDiagnostics() {
+  getDiagnostics(): unknown {
     return buildDiagnostics(this.registry, this.rootSessionId, this.cleanupStats);
   }
 
@@ -255,7 +255,7 @@ export class MultiSessionManager {
     }
   }
 
-  private resolveChildIndex(children: import('./registry.js').SessionMetadata[], index: number): string {
+  private resolveChildIndex(children: SessionMetadata[], index: number): string {
     const sorted = this.mostRecentFirst(children);
     if (index < 0 || index >= sorted.length) {
       throw new Error(`Child index out of range: ${index}`);
@@ -263,11 +263,11 @@ export class MultiSessionManager {
     return sorted[index].id;
   }
 
-  private mostRecentFirst(children: import('./registry.js').SessionMetadata[]): import('./registry.js').SessionMetadata[] {
+  private mostRecentFirst(children: SessionMetadata[]): SessionMetadata[] {
     return [...children].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
-  private mostRecentChild(children: import('./registry.js').SessionMetadata[]): import('./registry.js').SessionMetadata {
+  private mostRecentChild(children: SessionMetadata[]): SessionMetadata {
     return this.mostRecentFirst(children)[0];
   }
 }

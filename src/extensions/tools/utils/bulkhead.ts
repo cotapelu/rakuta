@@ -42,7 +42,7 @@ export interface BulkheadStats {
 
 type QueuedTask<T> = {
   fn: () => Promise<T>;
-  resolve: (value: T) => void;
+  resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   timeoutId: NodeJS.Timeout;
 };
@@ -53,7 +53,7 @@ type QueuedTask<T> = {
 export class Bulkhead {
   private options: Required<BulkheadOptions>;
   private semaphore: number;
-  private queue: QueuedTask<any>[];
+  private queue: QueuedTask<unknown>[];
   private stats: BulkheadStats;
 
   constructor(options: BulkheadOptions = {}) {

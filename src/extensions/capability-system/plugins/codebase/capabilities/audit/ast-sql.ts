@@ -1,5 +1,6 @@
 /** SQL injection detector. */
 
+import type { AstNode } from "../analyze-ast-handlers.js";
 import { calleeMethodName, detectFirst, isDynamicString, isStringLiteral } from "./ast-helpers.js";
 
 /** Query methods whose first argument is the SQL that must never be built. */
@@ -26,7 +27,8 @@ export async function detectSqlInjection(content: string): Promise<{ line: numbe
     if (node.type !== "CallExpression") return false;
     const methodName = calleeMethodName(node);
     if (!methodName || !QUERY_METHODS.includes(methodName)) return false;
-    const firstArg = node.arguments[0];
+    const args = node.arguments as AstNode[] | undefined;
+    const firstArg = args?.[0];
     if (!firstArg) return false;
     if (isStringLiteral(firstArg)) return false; // Safe: static string literal
     return isDynamicString(firstArg); // Unsafe: interpolation or concatenation

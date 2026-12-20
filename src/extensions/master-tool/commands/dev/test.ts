@@ -7,6 +7,8 @@
  * Category: dev
  */
 
+import type { ExtensionToolContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { CapabilityContext } from "../../../capability-system/types.js";
 import { Type } from "typebox";
 import { Text } from "@earendil-works/pi-tui";
 
@@ -71,15 +73,15 @@ export async function execute(
   },
   cwd: string,
   signal?: AbortSignal,
-  ctx?: any
+  ctx?: ExtensionToolContext
 ): Promise<{ code: number; stdout: string; stderr: string; data?: TestResult }> {
   try {
     const cmdArgs = buildTestCmdArgs(args);
-    const result = await runTestCommand(ctx, cwd, signal, cmdArgs);
+    const result = await runTestCommand(ctx as unknown as CapabilityContext, cwd, signal, cmdArgs);
     const stats = parseTestOutput(result.stdout);
     return buildTestResult(result, stats);
-  } catch (error: any) {
-    return buildTestExecutionError(error.message);
+  } catch (error: unknown) {
+    return buildTestExecutionError(error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -112,7 +114,7 @@ function buildTestCmdArgs(args: {
 }
 
 /** Chạy lệnh test qua npm exec. */
-async function runTestCommand(ctx: any, cwd: string, signal: AbortSignal | undefined, cmdArgs: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+async function runTestCommand(ctx: CapabilityContext, cwd: string, signal: AbortSignal | undefined, cmdArgs: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   return await ctx?.exec?.('npm', cmdArgs, { cwd, signal }) ?? { code: 0, stdout: "", stderr: "" };
 }
 
@@ -139,7 +141,7 @@ function extractDuration(stdout: string): number {
   const value = parseInt(durationMatch[1], 10);
   return durationMatch[2] === 's' ? value * 1000 : value;
 }
-function buildTestResultLines(data: TestResult, theme: any): string[] {
+function buildTestResultLines(data: TestResult, theme: Theme): string[] {
   const lines: string[] = [];
   lines.push(theme.fg("accent", "🧪 Test Results").bold());
   lines.push("");
@@ -159,7 +161,7 @@ function buildTestResultLines(data: TestResult, theme: any): string[] {
   return lines;
 }
 
-function formatSummaryLines(data: TestResult, theme: any): string[] {
+function formatSummaryLines(data: TestResult, theme: Theme): string[] {
   return [
     theme.fg("accent", "Summary:"),
     `  Pass rate: ${theme.fg("text", `${((data.passed / total(data)) * 100).toFixed(1)}%`)}`
@@ -170,7 +172,7 @@ function total(data: TestResult): number {
   return data.passed + data.failed + data.skipped;
 }
 
-function formatTestCounts(data: TestResult, theme: any): string[] {
+function formatTestCounts(data: TestResult, theme: Theme): string[] {
   return [
     `Passed: ${theme.fg("success", data.passed.toString())}`,
     `Failed: ${theme.fg(data.failed > 0 ? "error" : "text", data.failed.toString())}`,
@@ -179,7 +181,7 @@ function formatTestCounts(data: TestResult, theme: any): string[] {
 }
 
 // Optional custom renderer
-export function renderResult(result: any, options: any, theme: any): any {
+export function renderResult(result: { code: number; stderr: string; data?: TestResult }, options: unknown, theme: Theme): TestResult {
   if (result.code !== 0) {
     return new Text(theme.fg("error", `❌ Tests failed\n\n${result.stderr?.slice(0, STDERR_PREVIEW_LENGTH) || ''}`));
   }

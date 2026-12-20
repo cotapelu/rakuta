@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // eslint-disable max-lines
 
-import type { ExtensionAPI, ExtensionContext, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, Theme, ToolDefinition, AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { matchesKey, Text } from "@earendil-works/pi-tui";
+import { Type } from "typebox";
 
 // Simple async mutex to prevent race conditions
 class Mutex {
@@ -25,6 +26,24 @@ const MEMORY_TEXT_CALL_PREVIEW_LENGTH = 30;
 const DEFAULT_MAX_SHOW = 50;
 const MEM_TEXT_PREVIEW_MAX = 60;
 
+/** The tool's declared `details`: the list plus the bookkeeping the renderer reads. */
+interface MemoryDetails {
+  action: string;
+  memories: Memory[];
+  nextId: number;
+  error?: string;
+  targetId?: number;
+}
+
+/** Arguments as the model sends them, before validation. */
+interface MemoryParams {
+  action?: unknown;
+  text?: unknown;
+  tags?: unknown;
+  id?: unknown;
+  query?: unknown;
+}
+
 export interface Memory {
   id: number;
   text: string;
@@ -41,7 +60,25 @@ class MemoryState {
 
 // --- Error Builder ---
 
-function buildError(state: MemoryState, action: string, error: string, extra: Record<string, any> = {}): any {
+/** One memory result envelope. */
+type MemoryResult = AgentToolResult<MemoryDetails>;
+
+/** Read an unvalidated parameter as a string. */
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** Read an unvalidated parameter as a number. */
+function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** Read an unvalidated parameter as a string array. */
+function asStringArray(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : undefined;
+}
+
+function buildError(state: MemoryState, action: string, error: string, extra: Partial<MemoryDetails> = {}): MemoryResult {
   return {
     content: [{ type: "text" as const, text: `Error: ${error}` }],
     details: { action, memories: [...state.memories], nextId: state.nextId, error, ...extra },
@@ -51,32 +88,32 @@ function buildError(state: MemoryState, action: string, error: string, extra: Re
 
 // --- Action Handlers (≤20 lines each) ---
 
-function executeAdd(state: MemoryState, api: ExtensionAPI, params: any): any {
-  const text = params.text as string | undefined;
+function executeAdd(state: MemoryState, api: ExtensionAPI, params: MemoryParams): MemoryResult {
+  const text = asString(params.text);
   if (!text) return buildError(state, "add", "text required");
-  const mem: Memory = { id: state.nextId++, text, tags: params.tags as string[] | undefined, created: Date.now() };
+  const mem: Memory = { id: state.nextId++, text, tags: asStringArray(params.tags), created: Date.now() };
   state.memories.push(mem);
   api.appendEntry("memory", mem);
   return { content: [{ type: "text", text: `Stored memory #${mem.id}` }], details: { action: "add", memories: [...state.memories], nextId: state.nextId }, isError: false };
 }
 
-function executeList(state: MemoryState): any {
+function executeList(state: MemoryState): MemoryResult {
   const details = { action: "list", memories: [...state.memories], nextId: state.nextId };
   if (state.memories.length === 0) return { content: [{ type: "text", text: "No memories stored." }], details, isError: false };
   const lines = state.memories.map(m => `#${m.id}: ${m.text.length > MEMORY_TEXT_PREVIEW_LENGTH ? m.text.substring(0, MEMORY_TEXT_PREVIEW_LENGTH) + "..." : m.text}${m.tags ? ` [${m.tags.join(", ")}]` : ""}`);
   return { content: [{ type: "text", text: lines.join("\n") }], details, isError: false };
 }
 
-function executeGet(state: MemoryState, api: ExtensionAPI, params: any): any {
-  const id = params.id as number | undefined;
+function executeGet(state: MemoryState, api: ExtensionAPI, params: MemoryParams): MemoryResult {
+  const id = asNumber(params.id);
   if (id === undefined) return buildError(state, "get", "id required");
   const mem = state.memories.find(m => m.id === id);
   if (!mem) return { content: [{ type: "text", text: `Memory #${id} not found` }], details: { action: "get", memories: [...state.memories], nextId: state.nextId, targetId: id, error: `#${id} not found` }, isError: false };
   return { content: [{ type: "text", text: mem.text }], details: { action: "get", memories: [...state.memories], nextId: state.nextId, targetId: id }, isError: false };
 }
 
-function executeDelete(state: MemoryState, api: ExtensionAPI, params: any): any {
-  const id = params.id as number | undefined;
+function executeDelete(state: MemoryState, api: ExtensionAPI, params: MemoryParams): MemoryResult {
+  const id = asNumber(params.id);
   if (id === undefined) return buildError(state, "delete", "id required");
   const index = state.memories.findIndex(m => m.id === id);
   if (index === -1) return { content: [{ type: "text", text: `Memory #${id} not found` }], details: { action: "delete", memories: [...state.memories], nextId: state.nextId, targetId: id, error: `#${id} not found` }, isError: false };
@@ -85,7 +122,7 @@ function executeDelete(state: MemoryState, api: ExtensionAPI, params: any): any 
   return { content: [{ type: "text", text: `Deleted memory #${id}` }], details: { action: "delete", memories: [...state.memories], nextId: state.nextId, targetId: id }, isError: false };
 }
 
-function executeClear(state: MemoryState, api: ExtensionAPI): any {
+function executeClear(state: MemoryState, api: ExtensionAPI): MemoryResult {
   const count = state.memories.length;
   for (const mem of state.memories) api.appendEntry("memory", { ...mem, _deleted: true });
   state.memories = [];
@@ -93,8 +130,8 @@ function executeClear(state: MemoryState, api: ExtensionAPI): any {
   return { content: [{ type: "text", text: `Cleared ${count} memories` }], details: { action: "clear", memories: [], nextId: state.nextId }, isError: false };
 }
 
-function executeSearch(state: MemoryState, params: any): any {
-  const query = params.query as string | undefined;
+function executeSearch(state: MemoryState, params: MemoryParams): MemoryResult {
+  const query = asString(params.query);
   if (!query) return buildError(state, "search", "query required");
   const q = query.toLowerCase();
   const results = state.memories.filter(m => m.text.toLowerCase().includes(q) || (m.tags?.some(t => t.toLowerCase().includes(q))));
@@ -198,12 +235,15 @@ function renderMemoryList(memories: Memory[], theme: Theme, maxShow: number): st
 
 function renderPartial(theme: Theme): Text { return new Text(theme.fg("warning", "Processing..."), 0, 0); }
 function renderError(theme: Theme, error: string): Text { return new Text(theme.fg("error", `Error: ${error}`), 0, 0); }
-function renderDefault(result: any, theme: Theme): Text { return new Text(theme.fg("muted", result.content?.[0]?.text || ""), 0, 0); }
-function renderAdd(details: any, theme: Theme): Text {
-  const added = details.memories && details.memories[details.memories.length - 1];
-  return new Text(theme.fg("success", "✓ Stored ") + theme.fg("accent", `#${added?.id}`), 0, 0);
+function renderDefault(result: MemoryResult, theme: Theme): Text {
+  const first = result.content[0];
+  return new Text(theme.fg("muted", first && first.type === "text" ? first.text ?? "" : ""), 0, 0);
 }
-function renderList(details: any, theme: Theme): Text {
+function renderAdd(details: MemoryDetails, theme: Theme): Text {
+  const added = details.memories && details.memories[details.memories.length - 1];
+  return new Text(theme.fg("success", "✓ Stored ") + theme.fg("accent", `#${added?.id ?? "?"}`), 0, 0);
+}
+function renderList(details: MemoryDetails, theme: Theme): Text {
   const count = details.memories?.length || 0;
   if (count === 0) return new Text(theme.fg("dim", "No memories"), 0, 0);
   return new Text(theme.fg("success", `✓ ${count} memories`), 0, 0);
@@ -212,15 +252,19 @@ function renderSuccess(action: string, theme: Theme): Text {
   return new Text(theme.fg("success", `✓ ${action}`), 0, 0);
 }
 
-function memoryRenderCall(args: any, theme: any, _context: any): Text {
+function memoryRenderCall(args: MemoryParams, theme: Theme): Text {
   const th = theme;
-  let text = th.fg("toolTitle", th.bold("memory ")) + th.fg("muted", args.action);
-  if (args.text) {
-    const preview = args.text.substring(0, MEMORY_TEXT_CALL_PREVIEW_LENGTH) + (args.text.length > MEMORY_TEXT_CALL_PREVIEW_LENGTH ? "..." : "");
+  const action = asString(args.action) ?? "";
+  let text = th.fg("toolTitle", th.bold("memory ")) + th.fg("muted", action);
+  const previewSource = asString(args.text);
+  if (previewSource) {
+    const preview = previewSource.substring(0, MEMORY_TEXT_CALL_PREVIEW_LENGTH) + (previewSource.length > MEMORY_TEXT_CALL_PREVIEW_LENGTH ? "..." : "");
     text += " " + th.fg("dim", '"' + preview + '"');
   }
-  if (args.id !== undefined) text += " " + th.fg("accent", "#" + args.id);
-  if (args.tags) text += " " + th.fg("warning", "[" + args.tags.length + " tags]");
+  const id = asNumber(args.id);
+  if (id !== undefined) text += " " + th.fg("accent", "#" + id);
+  const tags = asStringArray(args.tags);
+  if (tags && tags.length > 0) text += " " + th.fg("warning", `[${tags.length} tags]`);
   return new Text(text, 0, 0);
 }
 
@@ -228,20 +272,20 @@ function isPartialRender(options: { expanded: boolean; isPartial: boolean }): bo
   return options.isPartial;
 }
 
-function renderPartialResult(th: any): Text {
+function renderPartialResult(th: Theme): Text {
   return renderPartial(th);
 }
 
-function renderErrorResult(th: any, details: any): Text {
+function renderErrorResult(th: Theme, details?: MemoryDetails): Text | null {
   if (details?.error) return renderError(th, details.error);
-  return new Text('', 0, 0);
+  return null;
 }
 
-function getAction(details: any): string | undefined {
+function getAction(details?: MemoryDetails): string | undefined {
   return details?.action;
 }
 
-function renderActionResult(action: string | undefined, details: any, th: any): Text {
+function renderActionResult(action: string | undefined, details: MemoryDetails, th: Theme): Text {
   switch (action) {
     case "add": return renderAdd(details, th);
     case "list": return renderList(details, th);
@@ -249,14 +293,14 @@ function renderActionResult(action: string | undefined, details: any, th: any): 
     case "delete":
     case "clear":
     case "search": return renderSuccess(action, th);
-    default: return renderDefault(details, th);
+    default: return renderDefault({ content: [{ type: "text", text: "" }], details, isError: false }, th);
   }
 }
 
-function memoryRenderResult(result: any, options: { expanded: boolean; isPartial: boolean }, theme: any, _context: any): Text {
+function memoryRenderResult(result: MemoryResult, options: { expanded: boolean; isPartial: boolean }, theme: Theme): Text {
   const th = theme;
   if (isPartialRender(options)) return renderPartialResult(th);
-  const details = result.details;
+  const details = result.details ?? { action: "", memories: [], nextId: 0 };
   const errorResult = renderErrorResult(th, details);
   if (errorResult) return errorResult;
   const action = getAction(details);
@@ -264,6 +308,26 @@ function memoryRenderResult(result: any, options: { expanded: boolean; isPartial
 }
 
 // --- Tool Metadata (module-level constant) ---
+
+const MEMORY_PARAMETERS = Type.Object({
+  action: Type.Union([
+    Type.Literal("add"),
+    Type.Literal("list"),
+    Type.Literal("get"),
+    Type.Literal("delete"),
+    Type.Literal("clear"),
+    Type.Literal("search"),
+  ], { description: "Action to perform" }),
+  text: Type.Optional(Type.String({ description: "Text to store (required for add)" })),
+  tags: Type.Optional(Type.Array(Type.String(), { description: "Optional tags" })),
+  id: Type.Optional(Type.Integer({ description: "Memory ID (for get/delete)" })),
+  query: Type.Optional(Type.String({ description: "Search query (for search)" })),
+});
+
+type MemoryParamsSchema = typeof MEMORY_PARAMETERS;
+
+/** The tool definition shape, with its schema and details pinned down. */
+type MemoryToolDefinition = ToolDefinition<MemoryParamsSchema, MemoryDetails>;
 
 const MEMORY_TOOL_METADATA = {
   name: "memory" as const,
@@ -284,29 +348,23 @@ const MEMORY_TOOL_METADATA = {
     "Prefer storing concise, factual statements rather than long conversational exchanges.",
     "When uncertain if something should be remembered, ask the user: 'Should I save this to memory?'",
   ],
-  parameters: {
-    type: "object",
-    properties: {
-      action: { type: "string", enum: ["add","list","get","delete","clear","search"], description: "Action to perform" },
-      text: { type: "string", description: "Text to store (required for add)" },
-      tags: { type: "array", items: { type: "string" }, description: "Optional tags" },
-      id: { type: "number", description: "Memory ID (for get/delete)" },
-      query: { type: "string", description: "Search query (for search)" }
-    },
-    required: ["action"] as const
-  }
+  parameters: MEMORY_PARAMETERS
 };
 
 // --- Execute Handler Factory ---
 
-function parseParams(params: any): { data: any } | { error: string } {
+type ParsedParams = { data: MemoryParams } | { error: string };
+
+function parseParams(params: MemoryParams | string): ParsedParams {
   if (typeof params === "string") {
-    try { return { data: JSON.parse(params) }; } catch (e: any) { return { error: e.message }; }
+    try { return { data: JSON.parse(params) as MemoryParams }; } catch (e: unknown) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
   }
   return { data: params };
 }
 
-function dispatchAction(state: MemoryState, api: ExtensionAPI, action: string, params: any) {
+function dispatchAction(state: MemoryState, api: ExtensionAPI, action: string, params: MemoryParams) {
   switch (action) {
     case "add": return executeAdd(state, api, params);
     case "list": return executeList(state);
@@ -318,14 +376,14 @@ function dispatchAction(state: MemoryState, api: ExtensionAPI, action: string, p
   }
 }
 
-function createExecuteHandler(state: MemoryState, api: ExtensionAPI, mutex: Mutex) {
-  return async (_toolCallId: string, params: any, _signal: AbortSignal | undefined, _onUpdate: any, _ctx: ExtensionContext) => {
+function createExecuteHandler(state: MemoryState, api: ExtensionAPI, mutex: Mutex): MemoryToolDefinition['execute'] {
+  return async (_toolCallId: unknown, params: unknown, _signal: unknown, _onUpdate: unknown, _ctx: ExtensionContext) => {
     const release = await mutex.lock();
     try {
-      const parsed = parseParams(params);
+      const parsed = parseParams(params as MemoryParams | string);
       if ('error' in parsed) return buildError(state, "invalid_json", parsed.error);
-      const action = parsed.data.action as string;
-      return await dispatchAction(state, api, action, parsed.data);
+      const action = asString(parsed.data.action) ?? "";
+      return dispatchAction(state, api, action, parsed.data);
     } finally { release(); }
   };
 }
@@ -339,7 +397,7 @@ export function registerMemoryTool(api: ExtensionAPI): void {
   api.on("session_start", async (_event, ctx) => { await reconstructState(state, api, ctx); });
   api.on("session_tree", async (_event, ctx) => { await reconstructState(state, api, ctx); });
 
-  const tool: ToolDefinition = {
+  const tool: MemoryToolDefinition = {
     ...MEMORY_TOOL_METADATA,
     execute: createExecuteHandler(state, api, stateMutex),
     renderCall: memoryRenderCall,

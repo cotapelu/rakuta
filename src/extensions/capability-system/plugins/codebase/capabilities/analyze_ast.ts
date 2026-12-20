@@ -21,12 +21,23 @@ import { schema } from "./analyze-ast-core.js";
 export { schema };
 export type { AnalysisResult, ImportInfo, ExportInfo, SymbolDef } from "./analyze-ast-core.js";
 
-export async function execute(params: { file: string }, ctx: any): Promise<any> {
+interface AstCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface AstResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { file: string }, ctx: AstCtx): Promise<AstResult> {
   const cwd = ctx.cwd || process.cwd();
 
   // Path traversal protection
-  const target = resolveAnalysisTarget(cwd, params.file);
-  if ("error" in target) return target.error;
+  const target = await resolveAnalysisTarget(cwd, params.file);
+  if ("error" in target) return target.error as AstResult;
   if (!(await targetExists(target.filePath))) {
     return { content: [{ type: "text" as const, text: `File not found: ${params.file}` }], isError: true, details: { file: params.file, exists: false } };
   }
@@ -37,8 +48,8 @@ export async function execute(params: { file: string }, ctx: any): Promise<any> 
   try {
     const { result, summary } = await executeInternal(target.filePath, params.file, language);
     return { content: [{ type: "text" as const, text: summary }], details: result, isError: false };
-  } catch (err: any) {
-    return { content: [{ type: "text" as const, text: `Parse error: ${err.message}` }], isError: true, details: { file: params.file, error: err.message } };
+  } catch (err: unknown) {
+    return { content: [{ type: "text" as const, text: `Parse error: ${(err as Error).message}` }], isError: true, details: { file: params.file, error: (err as Error).message } };
   }
 }
 

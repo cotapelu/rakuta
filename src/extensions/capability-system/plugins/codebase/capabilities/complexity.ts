@@ -12,24 +12,35 @@
  */
 
 import { parseInWorker } from "./parser-worker.js";
-import { loadAnalysisInput, analyzeComplexity, formatOutput } from "./complexity-metrics.js";
+import { loadAnalysisInput, analyzeComplexity, formatOutput, type AnyNode } from "./complexity-metrics.js";
 
-async function parseAST(content: string): Promise<any> {
+interface ComplexityCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface ComplexityResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+async function parseAST(content: string): Promise<unknown> {
   return parseInWorker(content);
 }
 
-export async function execute(params: { file: string }, ctx: any): Promise<any> {
+export async function execute(params: { file: string }, ctx: ComplexityCtx): Promise<ComplexityResult> {
   const input = await loadAnalysisInput(ctx.cwd || process.cwd(), params.file);
-  if ("error" in input) return input.error;
+  if ("error" in input) return input.error as ComplexityResult;
 
-  let ast;
+  let ast: unknown;
   try {
     ast = await parseAST(input.content);
-  } catch (err: any) {
-    return { content: [{ type: "text" as const, text: `Parse error: ${err.message}` }], isError: true, details: { file: params.file, error: err.message } };
+  } catch (err: unknown) {
+    return { content: [{ type: "text" as const, text: `Parse error: ${(err as Error).message}` }], isError: true, details: { file: params.file, error: (err as Error).message } };
   }
 
-  const result = analyzeComplexity(params.file, input.language, input.lines, ast);
+  const result = analyzeComplexity(params.file, input.language, input.lines, ast as AnyNode);
   return { content: [{ type: "text" as const, text: formatOutput(result) }], isError: false, details: result };
 }
 

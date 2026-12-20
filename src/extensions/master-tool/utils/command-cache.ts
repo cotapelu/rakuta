@@ -135,7 +135,7 @@ export class CommandCache {
 }
 
 /** Xây dựng entry thống kê cho một cache item. */
-function buildStatsEntry(key: string, entry: any, now: number) {
+function buildStatsEntry(key: string, entry: { metadata: { name: string; category: string }; loadCount: number }, now: number) {
   return {
     key,
     name: entry.metadata.name,

@@ -42,23 +42,33 @@ export interface AnalysisResult {
   error?: string;
 }
 
+/** Simple AST node type for walking. */
+interface AstNode {
+  type: string;
+  [key: string]: unknown;
+}
+
 /** Simple AST walker. */
-export function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
-  if (!node || typeof node !== "object") return;
-  visitor(node, parent);
-  for (const key in node) {
-    if (node[key] && typeof node[key] === "object") {
-      if (Array.isArray(node[key])) {
-        node[key].forEach((child: any) => walk(child, visitor, node));
-      } else {
-        walk(node[key], visitor, node);
+export function walk(node: unknown, visitor: (n: AstNode, parent?: AstNode) => void, parent?: AstNode): void {
+  if (node === null || typeof node !== "object") return;
+  visitor(node as AstNode, parent);
+  walkChildren(node as Record<string, unknown>, visitor);
+}
+
+function walkChildren(obj: Record<string, unknown>, visitor: (n: AstNode, parent?: AstNode) => void): void {
+  for (const key of Object.keys(obj)) {
+    const child = obj[key];
+    if (child !== null && typeof child === "object") {
+      const entries = Array.isArray(child) ? child : [child];
+      for (const entry of entries) {
+        walk(entry as AstNode, visitor, obj as AstNode);
       }
     }
   }
 }
 
 /** Helper: add symbol if not duplicate. */
-export function addSymbol(result: AnalysisResult, symbol: SymbolDef) {
+export function addSymbol(result: AnalysisResult, symbol: SymbolDef): void {
   const exists = result.symbols.some(s => s.name === symbol.name && s.kind === symbol.kind && s.line === symbol.line);
   if (!exists) result.symbols.push(symbol);
 }

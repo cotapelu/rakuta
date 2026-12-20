@@ -52,7 +52,7 @@ async function liveOrStatic(live: () => Promise<any[]>, fallback: () => any[]): 
  * offline snapshot covers a machine with no route upstream), then the chains
  * are registered against them.
  */
-export default async function (pi: any) {
+export default async function (pi: ExtensionAPI): Promise<void> {
   const [kilo, opencode] = await Promise.all([
     liveOrStatic(kiloModels, staticKiloModels),
     liveOrStatic(opencodeModels, staticOpencodeModels),

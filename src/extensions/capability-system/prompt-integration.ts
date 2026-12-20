@@ -4,7 +4,7 @@
  */
 
 import { getCapabilityRegistry } from "./registry.js";
-import type { SystemPromptOptions, Capability } from "./types.js";
+import type { SystemPromptOptions, Capability, CapabilityExecute, CapabilityResult } from "./types.js";
 import { Type } from "typebox";
 
 /**
@@ -51,22 +51,22 @@ export function generateSlashCommands(sortBy: 'plugin' | 'name' = 'plugin'): Arr
   return sorted.map(mapToSlashCommand);
 }
 
-function sortCapabilities(capabilities: any[], sortBy: 'plugin' | 'name'): any[] {
+function sortCapabilities(capabilities: Capability[], sortBy: 'plugin' | 'name'): Capability[] {
   return [...capabilities].sort((a, b) => {
     if (sortBy === 'plugin') return comparePlugin(a, b);
     return a.name.localeCompare(b.name);
   });
 }
 
-function comparePlugin(a: any, b: any): number {
+function comparePlugin(a: Capability, b: Capability): number {
   const pluginCmp = a.pluginId.localeCompare(b.pluginId);
   if (pluginCmp !== 0) return pluginCmp;
-  const aShort = a.id.split('.').pop() || a.id;
-  const bShort = b.id.split('.').pop() || b.id;
+  const aShort = a.id.split('.').pop() ?? a.id;
+  const bShort = b.id.split('.').pop() ?? b.id;
   return aShort.localeCompare(bShort);
 }
 
-function mapToSlashCommand(cap: any): { command: string; description: string; capabilityId: string } {
+function mapToSlashCommand(cap: Capability): { command: string; description: string; capabilityId: string } {
   return {
     command: `/${cap.id.replace(/\./g, '.')}`,
     description: cap.description,
@@ -77,7 +77,7 @@ function mapToSlashCommand(cap: any): { command: string; description: string; ca
 export function parseSlashCommand(input: string): string | null {
   if (!input.startsWith('/')) return null;
   const cmd = input.slice(1).trim();
-  if (!cmd) return null;
+  if (cmd === '') return null;
   const capabilityId = cmd.replace(/\s/g, '.');
   // Validate capability ID against safe pattern (alphanumeric, dots, hyphens, underscores)
   if (!/^[a-zA-Z0-9._-]+$/.test(capabilityId)) return null;
@@ -110,14 +110,14 @@ export function createCapabilityDiscoveryCapability(): Capability {
   };
 }
 
-async function executeCapabilityDiscovery(toolCallId: string, params: Record<string, any>, _signal: AbortSignal | null | undefined, _onUpdate: any, _ctx: any): Promise<any> {
+const executeCapabilityDiscovery: CapabilityExecute = async (_toolCallId, params, _signal, _onUpdate, _ctx): Promise<CapabilityResult> => {
   const registry = getCapabilityRegistry();
-  const filterTag = params.tag as string | undefined;
-  const capabilities = filterTag ? registry.listByTag(filterTag) : registry.listAll();
+  const filterTag = params["tag"] as string | undefined;
+  const capabilities = filterTag !== undefined ? registry.listByTag(filterTag) : registry.listAll();
   return buildDiscoveryResponse(capabilities, filterTag);
-}
+};
 
-function buildDiscoveryResponse(capabilities: Capability[], filterTag: string | undefined): any {
+function buildDiscoveryResponse(capabilities: Capability[], filterTag: string | undefined): CapabilityResult {
   const list = capabilities.map(cap => ({
     id: cap.id,
     name: cap.name,

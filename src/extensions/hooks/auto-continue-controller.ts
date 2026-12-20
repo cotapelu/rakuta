@@ -67,11 +67,13 @@ export class AutoContinueController {
   private idleTimeoutMs: number;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly getMessage: () => string;
+  private readonly host: AutoContinueHost;
 
   constructor(
-    private readonly host: AutoContinueHost,
+    host: AutoContinueHost,
     options: AutoContinueControllerOptions = {},
   ) {
+    this.host = host;
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
     this.getMessage = options.getMessage ?? (() => "");
   }

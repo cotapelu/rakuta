@@ -7,13 +7,11 @@
  * Supports atomic multi-file and multi-operation edits.
  * Includes path traversal protection and circuit breaker for external commands.
  */
-
 import { Type } from "typebox";
 import { promises as fs } from "fs";
 import { resolveSecurePath } from "../../../../tools/utils/path-security.js";
 import { CircuitBreaker } from "../../../../tools/utils/circuit-breaker.js";
 // import { fileURLToPath } from "url"; // removed unused
-
 export const schema = Type.Object({
   operations: Type.Array(Type.Object({
     file: Type.String({ description: "File path to edit" }),
@@ -27,14 +25,12 @@ export const schema = Type.Object({
   format: Type.Optional(Type.Boolean({ description: "Run Prettier after edit (default true)" })),
   fixImports: Type.Optional(Type.Boolean({ description: "Attempt to fix imports automatically (default true)" }))
 }, { additionalProperties: false });
-
 export interface EditOperation {
   file: string;
   editType: "replace" | "insert" | "delete";
   range: { start: number; end: number };
   newCode?: string;
 }
-
 interface EditResult {
   file: string;
   success: boolean;
@@ -59,7 +55,6 @@ function computeDiff(original: string, modified: string, file: string): string {
   }
   return diff;
 }
-
 function validateEditOp(op: EditOperation, lineCount: number): void {
   if (op.range.start < 0 || op.range.end < op.range.start || op.range.end > lineCount) {
     throw new Error(`Invalid range ${JSON.stringify(op.range)} for file with ${lineCount} lines`);
@@ -84,11 +79,10 @@ function applyEditInMemory(op: EditOperation, content: string): string {
   }
   return edited.join('\n');
 }
-
-function createExecWithCircuitBreaker(ctx: any, cwd: string) {
+function createExecWithCircuitBreaker(ctx: SafeEditCtx, cwd: string) {
   const breaker = new CircuitBreaker({ failureThreshold: 5, timeoutMs: 60_000 });
-  return async (cmd: string, args: string[], options?: any) => {
-    return await breaker.execute(() => ctx.exec(cmd, args, { ...options, cwd }));
+  return async (cmd: string, args: string[], options?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }): Promise<{ code: number; stdout: string; stderr: string }> => {
+    return await breaker.execute(() => ctx.exec?.(cmd, args, { ...options, cwd }) as Promise<{ code: number; stdout: string; stderr: string }>);
   };
 }
 async function backupFiles(operations: EditOperation[], cwd: string): Promise<Map<string, string>> {
@@ -96,7 +90,7 @@ async function backupFiles(operations: EditOperation[], cwd: string): Promise<Ma
   for (const op of operations) {
     if (!backups.has(op.file)) {
       try {
-        const securePath = resolveSecurePath(cwd, op.file);
+        const securePath = await resolveSecurePath(cwd, op.file);
         backups.set(op.file, await fs.readFile(securePath, 'utf-8'));
       } catch (err) {
         throw new Error(`Cannot read file ${op.file}: ${err instanceof Error ? err.message : String(err)}`);
@@ -105,7 +99,6 @@ async function backupFiles(operations: EditOperation[], cwd: string): Promise<Ma
   }
   return backups;
 }
-
 function computeFinalContents(opsByFile: Map<string, EditOperation[]>, backups: Map<string, string>): Map<string, string> {
   const finalContents = new Map<string, string>();
   for (const [file, fileOps] of opsByFile) {
@@ -122,10 +115,9 @@ function computeFinalContents(opsByFile: Map<string, EditOperation[]>, backups: 
   }
   return finalContents;
 }
-
 async function writeFiles(finalContents: Map<string, string>, cwd: string): Promise<void> {
   for (const [file, content] of finalContents) {
-    const securePath = resolveSecurePath(cwd, file);
+    const securePath = await resolveSecurePath(cwd, file);
     await fs.writeFile(securePath, content, 'utf-8');
   }
 }
@@ -138,7 +130,6 @@ function groupOperationsByFile(operations: EditOperation[]): Map<string, EditOpe
   }
   return map;
 }
-
 async function rollbackAll(backups: Map<string, string>, cwd: string): Promise<void> {
   const tempFiles = await createTempBackups(backups, cwd);
   await renameTempFiles(tempFiles);
@@ -147,7 +138,7 @@ async function createTempBackups(backups: Map<string, string>, cwd: string): Pro
   const tempFiles: Array<{ securePath: string; tempPath: string }> = [];
   for (const [f, backup] of backups) {
     try {
-      const securePath = resolveSecurePath(cwd, f);
+      const securePath = await resolveSecurePath(cwd, f);
       const tempPath = securePath + `.rollback.${Date.now()}.${process.pid}.tmp`;
       await fs.writeFile(tempPath, backup, 'utf-8');
       tempFiles.push({ securePath, tempPath });
@@ -157,7 +148,6 @@ async function createTempBackups(backups: Map<string, string>, cwd: string): Pro
   }
   return tempFiles;
 }
-
 async function renameTempFiles(tempFiles: Array<{ securePath: string; tempPath: string }>): Promise<void> {
   for (const { securePath, tempPath } of tempFiles) {
     try {
@@ -167,43 +157,38 @@ async function renameTempFiles(tempFiles: Array<{ securePath: string; tempPath: 
     }
   }
 }
-
+type SafeEditExec = (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
 type ValidationContext = {
-  exec: any
+  exec: SafeEditExec
   backups: Map<string, string>
   cwd: string
   format: boolean
   fixImports: boolean
 }
-
-async function typeCheckFile(exec: any, securePath: string): Promise<void> {
-  const tsc: any = await exec('npx', ['tsc', '--noEmit', securePath]);
+async function typeCheckFile(exec: SafeEditExec, securePath: string): Promise<void> {
+  const tsc = await exec('npx', ['tsc', '--noEmit', securePath]);
   if (tsc.code !== 0 && tsc.code !== 2) {
     throw new Error(`TypeScript check failed: exit code ${tsc.code}, stderr: ${tsc.stderr || 'none'}`);
   }
 }
-
-async function fixFileImports(exec: any, securePath: string): Promise<void> {
+async function fixFileImports(exec: SafeEditExec, securePath: string): Promise<void> {
   try { await exec('npx', ['eslint', '--fix', securePath]); } catch {}
 }
-
-async function formatFile(exec: any, securePath: string): Promise<void> {
-  const fmt: any = await exec('npx', ['prettier', '--write', securePath]);
+async function formatFile(exec: SafeEditExec, securePath: string): Promise<void> {
+  const fmt = await exec('npx', ['prettier', '--write', securePath]);
   if (fmt.code !== 0) throw new Error(`Prettier formatting failed: exit ${fmt.code}, stderr: ${fmt.stderr || 'none'}`);
 }
-
 async function processSingleFile(
   file: string,
   ctx: ValidationContext,
 ): Promise<EditResult> {
-  const securePath = resolveSecurePath(ctx.cwd, file);
+  const securePath = await resolveSecurePath(ctx.cwd, file);
   await typeCheckFile(ctx.exec, securePath);
   if (ctx.fixImports) await fixFileImports(ctx.exec, securePath);
   if (ctx.format) await formatFile(ctx.exec, securePath);
   const final = await fs.readFile(securePath, 'utf-8');
   return { file, success: true, diff: computeDiff(ctx.backups.get(file)!, final, file) };
 }
-
 async function handleValidationError(
   err: unknown,
   results: EditResult[],
@@ -215,21 +200,19 @@ async function handleValidationError(
   const result: EditResult = { file: '', success: false, error: String(err), backupRestored: true };
   return { shouldStop: true, result };
 }
-
 async function validateAllAndDiff(
   finalContents: Map<string, string>,
   backups: Map<string, string>,
   cwd: string,
   format: boolean,
   fixImports: boolean,
-  ctx: any
+  ctx: { exec: SafeEditExec; cwd?: string; [key: string]: unknown }
 ): Promise<EditResult[]> {
   const results: EditResult[] = [];
   const exec = createExecWithCircuitBreaker(ctx, cwd);
   const vctx: ValidationContext = { exec, backups, cwd, format, fixImports };
   return processAllFiles(finalContents, vctx, results);
 }
-
 async function processAllFiles(
   finalContents: Map<string, string>,
   vctx: ValidationContext,
@@ -246,55 +229,60 @@ async function processAllFiles(
   }
   return results;
 }
-function validateOperations(operations: EditOperation[], cwd: string): { valid: boolean; file?: string; error?: string } {
+async function validateOperations(operations: EditOperation[], cwd: string): Promise<{ valid: boolean; file?: string; error?: string }> {
   for (const op of operations) {
     if ((op.editType === 'replace' || op.editType === 'insert') && op.newCode === undefined) {
       return { valid: false, file: op.file, error: 'newCode is required for replace/insert' };
     }
     try {
-      resolveSecurePath(cwd, op.file);
+      await resolveSecurePath(cwd, op.file);
     } catch (err) {
       return { valid: false, file: op.file, error: `Access denied: ${String(err)}` };
     }
   }
   return { valid: true };
 }
-
-export async function execute(params: { operations: EditOperation[]; format?: boolean; fixImports?: boolean }, ctx: any): Promise<any> {
+interface SafeEditCtx {
+  cwd?: string;
+  exec?: SafeEditExec;
+  [key: string]: unknown;
+}
+interface SafeEditExecuteResult {
+  success: boolean;
+  results: EditResult[];
+}
+export async function execute(params: { operations: EditOperation[]; format?: boolean; fixImports?: boolean }, ctx: SafeEditCtx): Promise<SafeEditExecuteResult> {
   const cwd = ctx.cwd || process.cwd();
   const format = params.format !== false;
   const fixImports = params.fixImports !== false;
   const { operations } = params;
-
-  const inputCheck = validateOperations(operations, cwd);
+  const inputCheck = await validateOperations(operations, cwd);
   if (!inputCheck.valid) {
     return { success: false, results: [{ file: inputCheck.file || '', success: false, error: inputCheck.error || 'Invalid input' }] };
   }
-
   const opsByFile = groupOperationsByFile(operations);
   return await runEdits(opsByFile, cwd, format, fixImports, ctx);
 }
-
 async function runEdits(
   opsByFile: Map<string, EditOperation[]>,
   cwd: string,
   format: boolean,
   fixImports: boolean,
-  ctx: any,
-): Promise<any> {
+  ctx: SafeEditCtx,
+): Promise<SafeEditExecuteResult> {
   let backups: Map<string, string>;
-  try { backups = await backupFiles(Array.from(opsByFile.values()).flat(), cwd); } catch (err) {
+  try { backups = await backupFiles(Array.from(opsByFile.values()).flat(), cwd); } catch (err: unknown) {
     return failResult('', String(err));
   }
   let finalContents: Map<string, string>;
-  try { finalContents = computeFinalContents(opsByFile, backups); } catch (err) {
+  try { finalContents = computeFinalContents(opsByFile, backups); } catch (err: unknown) {
     return failResult(Array.from(opsByFile.keys())[0] || '', String(err));
   }
   await writeFiles(finalContents, cwd);
-  const results = await validateAllAndDiff(finalContents, backups, cwd, format, fixImports, ctx);
+  const results = await validateAllAndDiff(finalContents, backups, cwd, format, fixImports, ctx as { exec: SafeEditExec; cwd?: string; [key: string]: unknown });
   return { success: results.every(r => r.success), results };
 }
-function failResult(file: string, error: string): any {
+function failResult(file: string, error: string): SafeEditExecuteResult {
   return { success: false, results: [{ file, success: false, error }] };
 }
 export default { execute, schema };

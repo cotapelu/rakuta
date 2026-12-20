@@ -1,10 +1,11 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata } from '../registry.js';
 import { formatSession } from '../utils.js';
 
 export async function operationCreate(
   mgr: MultiSessionManager,
   params: { name?: string; tags?: string[] }
-) {
+): Promise<{ content: { type: string; text: string }[]; details: { operation: string; sessionId: string; name: string; tags: string[]; filePath: string } }> {
   const meta = await createChildSession(mgr, params);
   return buildCreateResult(meta);
 }
@@ -12,14 +13,14 @@ export async function operationCreate(
 async function createChildSession(
   mgr: MultiSessionManager,
   params: { name?: string; tags?: string[] }
-) {
+): Promise<SessionMetadata> {
   return await mgr.createChild({
     name: params.name,
     tags: params.tags,
   });
 }
 
-function buildCreateResult(meta: import('../registry.js').SessionMetadata) {
+function buildCreateResult(meta: SessionMetadata) {
   return {
     content: [{ type: 'text', text: `✅ Created new child session: ${formatSession(meta)}` }],
     details: {

@@ -7,34 +7,54 @@
 
 import { join } from "path";
 import * as fs from "fs/promises";
-import { type ComplexityResult, type AnalysisLanguage, COMPLEXITY_LOW, COMPLEXITY_MODERATE, COMPLEXITY_HIGH, MI_EXCELLENT, MI_GOOD, MI_FAIR, BUGS_DECIMAL_PLACES } from "./complexity-core.js";
+import { COMPLEXITY_LOW, COMPLEXITY_MODERATE, COMPLEXITY_HIGH, MI_EXCELLENT, MI_GOOD, MI_FAIR, BUGS_DECIMAL_PLACES, type ComplexityResult, type AnalysisLanguage } from "./complexity-core.js";
 import { countDecisions } from "./complexity-walker.js";
 import { collectHalstead, computeHalstead, computeMaintainabilityIndex } from "./complexity-halstead.js";
 
-export function countFunctionsAndCyclomatic(ast: any): { functions: number; cyclomatic: number } {
+type AnyNode = {
+  type?: string;
+  body?: AnyNode;
+  [key: string]: unknown;
+};
+
+export type { AnyNode };
+
+type NodeVisitor = (n: AnyNode) => void;
+
+export function countFunctionsAndCyclomatic(ast: AnyNode): { functions: number; cyclomatic: number } {
   let functions = 0;
   let cyclomatic = 0;
-  walkAst(ast, (node: any) => {
-    if (isFunctionNode(node.type)) {
+  walkAst(ast, (node: AnyNode) => {
+    const type = node.type;
+    if (typeof type === "string" && isFunctionNode(type)) {
       functions++;
       cyclomatic++;
-      if (node.body) cyclomatic += countDecisions(node.body);
+      if (node.body) cyclomatic += countDecisions(node.body as AnyNode);
     }
   });
   return { functions, cyclomatic };
 }
 
-function walkAst(n: any, visitor: (n: any, parent?: any) => void, parent?: any) {
+function walkAst(n: AnyNode, visitor: NodeVisitor): void {
   if (!n || typeof n !== "object") return;
-  visitor(n, parent);
-  for (const key in n) {
-    if (n[key] && typeof n[key] === "object") {
-      if (Array.isArray(n[key])) {
-        n[key].forEach((child: any) => walkAst(child, visitor, n));
-      } else {
-        walkAst(n[key], visitor, n);
-      }
+  visitor(n);
+  walkChildren(n, visitor);
+}
+
+function walkChildren(obj: Record<string, unknown>, visitor: NodeVisitor): void {
+  for (const key of Object.keys(obj)) {
+    const child = obj[key];
+    if (child && typeof child === "object") {
+      walkArrayOrObject(child, visitor);
     }
+  }
+}
+
+function walkArrayOrObject(child: unknown, visitor: (n: AnyNode) => void): void {
+  if (Array.isArray(child)) {
+    for (const entry of child) walkAst(entry as AnyNode, visitor);
+  } else {
+    walkAst(child as AnyNode, visitor);
   }
 }
 
@@ -42,14 +62,14 @@ function isFunctionNode(type: string): boolean {
   return type === "FunctionDeclaration" || type === "FunctionExpression" || type === "ArrowFunctionExpression";
 }
 
-export function reportHalstead(h: { volume: number; difficulty: number; effort: number; bugs: number }) {
+export function reportHalstead(h: ReturnType<typeof computeHalstead>): { volume: number; difficulty: number; effort: number; bugs: number } {
   return { volume: h.volume, difficulty: h.difficulty, effort: h.effort, bugs: h.bugs };
 }
 
-export function analyzeComplexity(file: string, language: AnalysisLanguage, lines: number, ast: any): ComplexityResult {
+export function analyzeComplexity(file: string, language: AnalysisLanguage, lines: number, ast: AnyNode): ComplexityResult {
   const { functions, cyclomatic } = countFunctionsAndCyclomatic(ast);
   const halsteadCounts: { operators: Map<string, number>; operands: Map<string, number> } = { operators: new Map(), operands: new Map() };
-  collectHalstead(ast, halsteadCounts);
+  collectHalstead(ast as AnyNode, halsteadCounts);
   const halstead = computeHalstead(halsteadCounts);
   const maintainability = computeMaintainabilityIndex(halstead.volume, cyclomatic, lines);
   return {
@@ -64,9 +84,11 @@ export function analyzeComplexity(file: string, language: AnalysisLanguage, line
   };
 }
 
-export async function loadAnalysisInput(cwd: string, requested: string): Promise<{ content: string; lines: number; language: AnalysisLanguage } | { error: any }> {
+export async function loadAnalysisInput(cwd: string, requested: string): Promise<{ content: string; lines: number; language: AnalysisLanguage } | { error: unknown }> {
   const filePath = join(cwd, requested);
-  try { await fs.access(filePath); } catch {
+  try {
+    await fs.access(filePath);
+  } catch {
     return {
       error: {
         content: [{ type: "text" as const, text: `File not found: ${requested}` }],

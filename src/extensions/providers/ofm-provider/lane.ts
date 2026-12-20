@@ -24,59 +24,116 @@ const LANE_ERROR_PREVIEW_LENGTH = 200;
 /** How long a stream may go without a `data:`-bearing chunk. 0 disables. */
 const IDLE_MS = Number(process.env.OFM_STREAM_IDLE_MS ?? DEFAULT_IDLE_MS)
 
-function renameAliasedBlock(block: any, aliases: Map<string, string>): void {
-  if (block && aliases.has(block.name)) block.name = aliases.get(block.name)
+/**
+ * One assistant-stream event, as the wrapper rewrites it.
+ *
+ * The events come from the SDK's event stream and carry a `partial` message
+ * whose content blocks are rewritten in place, so the block fields the wrapper
+ * touches (`name`, `type`, `text`) are typed rather than reached for.
+ */
+interface StreamContentBlock {
+  type?: string
+  name?: string
+  text?: string
 }
 
-function renameAliasedToolCall(event: any, aliases: Map<string, string>): void {
-  if (event.toolCall?.name && aliases.has(event.toolCall.name)) event.toolCall.name = aliases.get(event.toolCall.name)
+export interface StreamEvent {
+  type?: string
+  delta?: string
+  contentIndex?: number
+  toolCall?: { name?: string }
+  partial?: { content?: unknown }
+  [key: string]: unknown
 }
 
-function isAliasedToolcallEvent(event: any, aliases: Map<string, string>): boolean {
-  return aliases && aliases.size > 0 && typeof event?.type === 'string' && event.type.startsWith('toolcall')
+/** The scrubber that folds DSML markup out of a text stream. */
+interface DsmlScrubber {
+  push(text: string): string
+  flush(): string
 }
 
-function handleToolcallEvent(event: any, aliases: Map<string, string>): void {
-  const block = event.partial?.content?.[event.contentIndex]
+/** The shape the wrapper pushes into: the SDK's assistant event stream. */
+interface OuterStream {
+  push(event: StreamEvent): void
+  end(): void
+}
+
+/** The running text a scrub has produced, plus the event that carried it. */
+interface ScrubState {
+  lastText: StreamEvent | null
+  cleanSoFar: string
+}
+
+/** Minimal HeadBuffer shape matching what transport.readHead returns. */
+interface HeadBufferLike {
+  reader: ReadableStreamDefaultReader<Uint8Array>
+  chunks: Uint8Array[]
+  done: boolean
+  text: string
+  decoder: TextDecoder
+}
+
+function renameAliasedBlock(block: StreamContentBlock | undefined, aliases: Map<string, string>): void {
+  const name = block?.name
+  if (block !== undefined && name !== undefined && aliases.has(name)) block.name = aliases.get(name)
+}
+
+function renameAliasedToolCall(event: StreamEvent, aliases: Map<string, string>): void {
+  const call = event.toolCall
+  const name = call?.name
+  if (call !== undefined && name !== undefined && aliases.has(name)) call.name = aliases.get(name)
+}
+
+function isAliasedToolcallEvent(event: StreamEvent, aliases: Map<string, string> | null): boolean {
+  return aliases !== null && aliases.size > 0 && typeof event?.type === "string" && event.type.startsWith("toolcall")
+}
+
+function handleToolcallEvent(event: StreamEvent, aliases: Map<string, string> | null): void {
+  if (aliases === null) return
+  const content = event.partial?.content
+  const block = Array.isArray(content) ? (content[event.contentIndex ?? -1] as StreamContentBlock | undefined) : undefined
   renameAliasedBlock(block, aliases)
   renameAliasedToolCall(event, aliases)
 }
 
-function scrubTextDelta(event: any, scrubber: any, state: { lastText: any; cleanSoFar: string }): void {
-  const raw = event.delta
+function scrubTextDelta(event: StreamEvent, scrubber: DsmlScrubber, state: ScrubState): void {
+  const raw = typeof event.delta === "string" ? event.delta : ""
   const scrubbed = scrubber.push(raw)
   state.cleanSoFar += scrubbed
   event.delta = scrubbed
-  const block = event.partial?.content?.[event.contentIndex]
-  if (block?.type === 'text') block.text = state.cleanSoFar
+  const content = event.partial?.content
+  const block = Array.isArray(content) ? (content[event.contentIndex ?? -1] as StreamContentBlock | undefined) : undefined
+  if (block !== undefined && block.type === "text") block.text = state.cleanSoFar
   state.lastText = event
 }
 
-function isTextDeltaEvent(event: any): boolean {
-  return event?.type === 'text_delta' && typeof event.delta === 'string'
+function isTextDeltaEvent(event: StreamEvent): boolean {
+  return event?.type === "text_delta" && typeof event.delta === "string"
 }
 
-function flushScrubberTail(scrubber: any, state: { lastText: any; cleanSoFar: string }): void {
+function flushScrubberTail(scrubber: DsmlScrubber, state: ScrubState): void {
   const tail = scrubber.flush()
   if (tail !== '') {
     state.cleanSoFar += tail
     const lastText = state.lastText
     if (lastText !== null) {
-      lastText.delta = `${lastText.delta ?? ''}${tail}`
-      const block = lastText.partial?.content?.[lastText.contentIndex]
-      if (block?.type === 'text') block.text = state.cleanSoFar
+      const prior = typeof lastText.delta === "string" ? lastText.delta : ""
+      lastText.delta = `${prior}${tail}`
+      const content = lastText.partial?.content
+      const block = Array.isArray(content) ? (content[lastText.contentIndex ?? -1] as StreamContentBlock | undefined) : undefined
+      if (block !== undefined && block.type === "text") block.text = state.cleanSoFar
     }
   }
 }
 
 /** One event: alias-restore, optional DSML scrub, then forward. */
 function forwardEvent(
-  event: any,
-  aliases: any,
-  scrubber: any,
-  state: { lastText: any; cleanSoFar: string },
-  onEvent: ((event: any) => void) | undefined,
-  outer: any,
+  event: StreamEvent,
+  aliases: Map<string, string> | null,
+  scrubber: DsmlScrubber | null,
+  state: ScrubState,
+  onEvent: ((event: StreamEvent) => void) | undefined,
+  outer: OuterStream,
 ): void {
   if (isAliasedToolcallEvent(event, aliases)) handleToolcallEvent(event, aliases)
   if (scrubber !== null && isTextDeltaEvent(event)) scrubTextDelta(event, scrubber, state)
@@ -92,10 +149,15 @@ function forwardEvent(
  * the user all speak the original name. The `partial` message is the object pi
  * finalises, so both the event and its block are rewritten.
  */
-export function restoreAliases(inner: any, aliases: any, { onEvent, scrubDsml = false }: { onEvent?: (event: any) => void; scrubDsml?: boolean } = {}) {
-  const outer = createAssistantMessageEventStream()
+export function restoreAliases(
+  inner: AsyncIterable<StreamEvent>,
+  /** The alias map to undo, or `null` when this lane registers no aliases. */
+  aliases: Map<string, string> | null,
+  { onEvent, scrubDsml = false }: { onEvent?: (event: StreamEvent) => void; scrubDsml?: boolean } = {},
+): OuterStream {
+  const outer = createAssistantMessageEventStream() as unknown as OuterStream
   const scrubber = scrubDsml ? createDsmlScrubber() : null
-  const state = { lastText: null as any, cleanSoFar: '' as string }
+  const state: ScrubState = { lastText: null, cleanSoFar: "" }
 
   // The provider appends every delta to the message's text block as it goes,
   // and it can be ahead of this wrapper (the SDK pushes without waiting for us),
@@ -109,12 +171,12 @@ export function restoreAliases(inner: any, aliases: any, { onEvent, scrubDsml = 
 }
 
 async function restoreAliasesInner(
-  inner: any,
-  aliases: any,
-  scrubber: any,
-  state: any,
-  outer: any,
-  onEvent?: (event: any) => void,
+  inner: AsyncIterable<StreamEvent>,
+  aliases: Map<string, string> | null,
+  scrubber: DsmlScrubber | null,
+  state: ScrubState,
+  outer: OuterStream,
+  onEvent?: (event: StreamEvent) => void,
 ): Promise<void> {
   try {
     for await (const event of inner) {
@@ -130,7 +192,8 @@ async function restoreAliasesInner(
   }
 }
 
-function errorMessageOf(error: unknown): any {
+function errorMessageOf(error: unknown): Record<string, unknown> {
+  const message = error instanceof Error ? error.message : String(error)
   return {
     role: 'assistant',
     content: [],
@@ -138,7 +201,7 @@ function errorMessageOf(error: unknown): any {
     stopReason: 'error',
     // A transport failure reads "fetch failed" with no reason; walk the cause
     // chain so the socket fact (ENOTFOUND, ECONNRESET, TLS) reaches the user.
-    errorMessage: `${error instanceof Error ? error.message : String(error)}${transportCause(error)}`,
+    errorMessage: `${message}${transportCause(error)}`,
     timestamp: Date.now(),
   }
 }
@@ -149,18 +212,22 @@ function errorMessageOf(error: unknown): any {
  * already stringified that body into `errorMessage`; a bare `HTTP 403` tells the
  * user nothing.
  */
-export function translateError(event: any) {
-  if (event?.type !== 'error') return event
-  const message = String(event.error?.errorMessage ?? '')
+export function translateError(event: StreamEvent): StreamEvent {
+  if (event.type !== 'error') return event
+  const errorObj = event.error as Record<string, unknown> | undefined
+  const message = String(errorObj?.errorMessage ?? '')
   const rewritten = friendlyMessage(message)
-  if (rewritten !== null && event.error) event.error.errorMessage = rewritten
+  if (rewritten !== null && errorObj) errorObj.errorMessage = rewritten
   return event
 }
 
-
 /** True when the stream ended on the free lane's quota error. */
-export function isQuotaExhausted(event: any) {
-  return event?.type === 'error' && /FreeUsageLimitError|429|usage limit/i.test(String(event.error?.errorMessage ?? ''))
+export function isQuotaExhausted(event: StreamEvent | null | undefined): boolean {
+  if (event === null || event === undefined) return false
+  if (event.type !== 'error') return false
+  const errorObj = event.error as Record<string, unknown> | undefined
+  const message = String(errorObj?.errorMessage ?? '')
+  return /FreeUsageLimitError|429|usage limit/i.test(message)
 }
 
 /**
@@ -169,7 +236,10 @@ export function isQuotaExhausted(event: any) {
  * has the shape `next => (input, init)` and returns the innermost `fetch` when
  * no wrapper is given.
  */
-export function composeFetches(base: typeof fetch = fetch, ...wrappers: any[]) {
+/** A fetch wrapper: one fetch around another. */
+type FetchWrapper = (next: typeof fetch) => typeof fetch
+
+export function composeFetches(base: typeof fetch = fetch, ...wrappers: FetchWrapper[]): typeof fetch {
   const list = wrappers.filter((wrap) => typeof wrap === 'function').reverse()
   let next = typeof base === 'function' ? base : fetch
   for (const wrap of list) next = wrap(next)
@@ -183,18 +253,24 @@ export function composeFetches(base: typeof fetch = fetch, ...wrappers: any[]) {
  * placeholder token is a `401 INVALID_TOKEN` there, so the SDK's Authorization
  * header is dropped on the way out and everything else is left untouched.
  */
-export function fetchWithoutHeader(header: string, _baseFetch: typeof fetch = fetch) {
+function makeFetchWithoutHeader(header: string): (next: typeof fetch) => (input: string | Request | URL, init?: RequestInit) => Promise<Response> {
   const name = header.toLowerCase()
-  return (next: typeof fetch) => (input: any, init?: any) => {
-    if (typeof input === 'string') {
+  return (next: typeof fetch): ((input: string | Request | URL, init?: RequestInit) => Promise<Response>) => {
+    return async (input: string | Request | URL, init?: RequestInit): Promise<Response> => {
+      if (input instanceof Request) {
+        const headers = new Headers(input.headers)
+        headers.delete(name)
+        return next(new Request(input, { headers }))
+      }
       const headers = new Headers(init?.headers)
       headers.delete(name)
       return next(input, { ...init, headers })
     }
-    const headers = new Headers(input.headers)
-    headers.delete(name)
-    return next(new Request(input, { headers }))
   }
+}
+
+export function fetchWithoutHeader(header: string, _baseFetch: typeof fetch = fetch): (next: typeof fetch) => (input: string | Request | URL, init?: RequestInit) => Promise<Response> {
+  return makeFetchWithoutHeader(header)
 }
 
 function isSseContentType(response: Response): boolean {
@@ -202,23 +278,31 @@ function isSseContentType(response: Response): boolean {
   return type.includes('text/event-stream')
 }
 
-function applyIdleGuard(stream: any, response: Response, idleMs: number): Response {
+function applyIdleGuard(stream: ReadableStream<Uint8Array>, response: Response, idleMs: number): Response {
   const body = withIdleTimeout(stream, idleMs)
-  return body === stream
+  return body === null || body === undefined
     ? response
     : new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
 }
 
-function handleSseBody(head: any, response: Response): Response {
-  return sseResponse(replayStream(head), response.status, response.headers)
+function handleSseBody(head: HeadBufferLike, response: Response): Response {
+  return sseResponse(replayStream(head), response.status, headersToRecord(response.headers))
 }
 
 function handleJsonBody(text: string, response: Response): Response {
-  return sseResponse(foldToSse(text), response.status, response.headers)
+  return sseResponse(foldToSse(text), response.status, headersToRecord(response.headers))
 }
 
-function readBodyHead(response: Response, sniffBytes: number, init: any, idleMs: number): Promise<any> {
-  return readHead(response.body as any, sniffBytes, { signal: init?.signal, timeoutMs: idleMs })
+function readBodyHead(response: Response, sniffBytes: number, init: RequestInit | undefined, idleMs: number): Promise<HeadBufferLike> {
+  return readHead(response.body as ReadableStream<Uint8Array>, sniffBytes, { signal: init?.signal ?? undefined, timeoutMs: idleMs })
+}
+
+function headersToRecord(headers: Headers): Record<string, string> {
+  const record: Record<string, string> = {}
+  for (const [key, value] of headers.entries()) {
+    record[key] = value
+  }
+  return record
 }
 
 /**
@@ -234,8 +318,8 @@ function readBodyHead(response: Response, sniffBytes: number, init: any, idleMs:
  *   - markup or an empty body becomes a typed error instead of a silent empty
  *     turn.
  */
-export function sseGuard(next: typeof fetch) {
-  return async (input: any, init?: any) => {
+export function sseGuard(next: typeof fetch): (input: string | Request | URL, init?: RequestInit) => Promise<Response> {
+  return async (input: string | Request | URL, init?: RequestInit): Promise<Response> => {
     const response = await next(input, init)
     if (!response.ok || response.body === null) return response
 
@@ -250,7 +334,9 @@ export function sseGuard(next: typeof fetch) {
     const text = head.done ? head.text : await readRemainder(head)
     if (shape === 'json') return handleJsonBody(text, response)
     if (shape === 'empty') throw new Error('the gateway answered 200 with an empty body; the request produced no stream')
-    throw new Error(friendlyMessage(text) ?? `the gateway answered 200 with a non-stream body: ${text.slice(0, LANE_ERROR_PREVIEW_LENGTH)}`)
+    const textStr = typeof text === 'string' ? text : String(text)
+    const preview = textStr.slice(0, LANE_ERROR_PREVIEW_LENGTH)
+    throw new Error(friendlyMessage(textStr) ?? `the gateway answered 200 with a non-stream body: ${preview}`)
   }
 }
 
@@ -259,7 +345,7 @@ export function sseGuard(next: typeof fetch) {
  * (the JSON fold) is emitted as one chunk, a `ReadableStream` (the replayed
  * mislabelled SSE) is passed through so its later bytes keep streaming.
  */
-function sseResponse(source: string | ReadableStream<Uint8Array>, status: number, headers: any) {
+function sseResponse(source: string | ReadableStream<Uint8Array>, status: number, headers: Record<string, string>): Response {
   const stream = typeof source === 'string'
     ? new ReadableStream({
       start(controller) {
@@ -275,19 +361,6 @@ function sseResponse(source: string | ReadableStream<Uint8Array>, status: number
 }
 
 /**
- * Fold one complete Chat-Completion document into the SSE frame sequence the
- * OpenAI SDK can read.
- *
- * A gateway that answers a *stream* request with the whole document at once is
- * not speaking the dialect the SDK's decoder expects: it reads `choices[].delta`
- * frames, and the document carries `choices[].message`. Re-emitting it as
- * role/content/finish/usage chunks keeps the turn — and its usage accounting —
- * instead of silently dropping the body as "no SSE lines".
- */
-
-/** Classify the beginning of a body by shape (ported from src/http.js). */
-
-/**
  * Idle watchdog for a response body: each chunk that carries a `data:` line
  * resets the deadline; keepalive comments do not, exactly as dsh's reader does —
  * otherwise a gateway that pings every 15s keeps a wedged, token-less turn alive
@@ -295,12 +368,12 @@ function sseResponse(source: string | ReadableStream<Uint8Array>, status: number
  */
 
 /** The session seed for one turn: pi's session id when it has one. */
-export function sessionSeedOf(options?: { sessionId?: string }) {
+export function sessionSeedOf(options?: { sessionId?: string }): string {
   const id = options?.sessionId
   return typeof id === 'string' && id.trim() ? id.trim() : 'global'
 }
 
 /** Rotate the mapped upstream session after a spent session. */
-export function rotateOnQuota(event: any, seed: string) {
+export function rotateOnQuota(event: StreamEvent | null | undefined, seed: string): void {
   if (isQuotaExhausted(event)) rotateSession(seed)
 }

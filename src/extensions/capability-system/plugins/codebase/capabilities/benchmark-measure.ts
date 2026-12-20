@@ -1,20 +1,16 @@
 /**
  * benchmark.performance measurement helpers (warmup, iterations, timing).
  *
- * Extracted from benchmark.ts to satisfy quality gate (max-lines: 300).
+ * Extracted from benchmark.ts to satisfy quality gate
+ * (max-lines: 300).
  */
 
 import { performance } from "perf_hooks";
 import { resolveSecurePath } from "../../../../tools/utils/path-security.js";
 import { BYTES_PER_MB } from "./benchmark-core.ts";
 
-/**
- * Resolve a project-relative `customFile` to an absolute path inside `cwd`.
- *
- * Rejects traversal (`../`) and absolute paths that escape the workspace: the
- * capability is a code-analysis tool and must never read outside the project.
- */
-export function resolveCustomFile(cwd: string, customFile: string | undefined): string | undefined {
+/** Resolve a project-relative `customFile` to an absolute path inside `cwd`. */
+export async function resolveCustomFile(cwd: string, customFile: string | undefined): Promise<string | undefined> {
   if (!customFile) return undefined;
   return resolveSecurePath(cwd, customFile);
 }
@@ -29,13 +25,24 @@ export function assertNoCustomCode(customCode: unknown): void {
   }
 }
 
+export interface BenchCtx {
+  exec?: (command: string, args: string[], options?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => Promise<{ code: number; stdout: string; stderr: string; killed?: boolean }>;
+}
+
+export interface RunCtx {
+  scenario: string;
+  cwd: string;
+  customFile: string | undefined;
+  ctx: BenchCtx;
+}
+
 export async function runWarmup(
   warmup: number,
-  runOne: (scenario: string, cwd: string, customFile: string | undefined, ctx: any) => Promise<void>,
+  runOne: (scenario: string, cwd: string, customFile: string | undefined, ctx: BenchCtx) => Promise<void>,
   scenario: string,
   cwd: string,
   customFile: string | undefined,
-  ctx: any,
+  ctx: BenchCtx,
 ): Promise<void> {
   for (let i = 0; i < warmup; i++) {
     await runOne(scenario, cwd, customFile, ctx);
@@ -45,11 +52,11 @@ export async function runWarmup(
 
 export async function runMeasuredLoop(
   iterations: number,
-  runOne: (scenario: string, cwd: string, customFile: string | undefined, ctx: any) => Promise<void>,
+  runOne: (scenario: string, cwd: string, customFile: string | undefined, ctx: BenchCtx) => Promise<void>,
   scenario: string,
   cwd: string,
   customFile: string | undefined,
-  ctx: any,
+  ctx: BenchCtx,
 ): Promise<{ times: number[]; peakMem: number }> {
   const times: number[] = [];
   let peakMem = process.memoryUsage().heapUsed / BYTES_PER_MB;
@@ -73,10 +80,10 @@ export async function measureScenario(
   scenario: string,
   iterations: number,
   warmup: number,
-  runOne: (scenario: string, cwd: string, customFile: string | undefined, ctx: any) => Promise<void>,
+  runOne: (scenario: string, cwd: string, customFile: string | undefined, ctx: BenchCtx) => Promise<void>,
   cwd: string,
   customFile: string | undefined,
-  ctx: any,
+  ctx: BenchCtx,
 ): Promise<{ times: number[]; total: number; peakMem: number }> {
   await runWarmup(warmup, runOne, scenario, cwd, customFile, ctx);
   const start = performance.now();

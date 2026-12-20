@@ -28,7 +28,7 @@ export function operationList(
     sortBy?: 'created' | 'name' | 'id';
     limit?: number;
   }
-) {
+): { sessions: SessionMetadata[] } {
   const includeDisposed = params.filterState === 'all';
   let sessions = filterByState(mgr.list({ includeDisposed }), params.filterState);
 

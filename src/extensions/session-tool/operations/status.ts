@@ -1,6 +1,7 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata } from '../registry.js';
 
-export function operationStatus(mgr: MultiSessionManager) {
+export function operationStatus(mgr: MultiSessionManager): { content: { type: string; text: string }[]; details: { operation: string; diagnostics: unknown; activeSession: { id: string; name: string; filePath: string } | null; rootSession: { id: string; name: string; filePath: string } | null; children: { id: string; name: string }[] } } {
   const active = mgr.getActive();
   const root = mgr.getRoot();
   const children = mgr.getChildren();
@@ -13,9 +14,9 @@ export function operationStatus(mgr: MultiSessionManager) {
 }
 
 function buildStatusText(
-  active: import('../registry.js').SessionMetadata | null,
-  root: import('../registry.js').SessionMetadata | null,
-  children: import('../registry.js').SessionMetadata[],
+  active: SessionMetadata | null,
+  root: SessionMetadata | null,
+  children: SessionMetadata[],
   diagnostics: ReturnType<MultiSessionManager['getDiagnostics']>,
 ): string {
   return (
@@ -30,9 +31,9 @@ function buildStatusText(
 }
 
 function buildStatusDetails(
-  active: import('../registry.js').SessionMetadata | null,
-  root: import('../registry.js').SessionMetadata | null,
-  children: import('../registry.js').SessionMetadata[],
+  active: SessionMetadata | null,
+  root: SessionMetadata | null,
+  children: SessionMetadata[],
   diagnostics: ReturnType<MultiSessionManager['getDiagnostics']>,
 ) {
   return {

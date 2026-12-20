@@ -6,11 +6,11 @@ export interface CliOptions {
   /** Resume the most recent session for the working directory. */
   resume: boolean;
   /** Session identifier or path to resume. */
-  session?: string;
+  session?: string | undefined;
   /** Model identifier override. */
-  model?: string;
+  model?: string | undefined;
   /** Provider identifier override. */
-  provider?: string;
+  provider?: string | undefined;
   /** Emit machine-readable JSON events instead of text. */
   json: boolean;
   /** Force non-interactive execution. */
@@ -82,7 +82,9 @@ const FAST_COMMANDS: Record<string, CliCommand> = {
  */
 function parseFastCommand(argv: string[]): CliCommand | undefined {
   if (argv.length !== 1) return undefined;
-  return FAST_COMMANDS[argv[0]];
+  const cmd = FAST_COMMANDS[argv[0] ?? ""];
+  if (!cmd) return undefined;
+  return cmd;
 }
 
 function parseSessionCommand(argv: string[]): CliCommand | undefined {

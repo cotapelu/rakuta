@@ -1,7 +1,8 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata } from '../registry.js';
 import { formatSession } from '../utils.js';
 
-export async function operationSwitch(mgr: MultiSessionManager, params: { sessionId?: string }) {
+export async function operationSwitch(mgr: MultiSessionManager, params: { sessionId?: string }): Promise<{ content: { type: string; text: string }[]; details: { operation: string; sessionId: string; name: string; filePath: string; activeSession: string | undefined } }> {
   const targetId = resolveTargetId(mgr, params);
   await mgr.switchTo(targetId);
   const target = mgr.get(targetId)!;
@@ -23,9 +24,9 @@ function resolveTargetId(mgr: MultiSessionManager, params: { sessionId?: string 
 }
 
 function buildSwitchResult(
-  target: import('../registry.js').SessionMetadata,
+  target: SessionMetadata,
   mgr: MultiSessionManager,
-) {
+): { content: { type: string; text: string }[]; details: { operation: string; sessionId: string; name: string; filePath: string; activeSession: string | undefined } } {
   return {
     content: [{ type: 'text', text: `🔄 Switched to session: ${formatSession(target)}` }],
     details: {

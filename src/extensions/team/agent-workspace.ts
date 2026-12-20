@@ -2,7 +2,7 @@
  * AgentWorkspace encapsulates shared workspace operations for a team.
  * Provides thread-safe (via external lock) access to the SharedWorkspace.
  */
-import { SharedWorkspace } from "./workspace.js";
+import type { SharedWorkspace } from "./workspace.js";
 
 export class AgentWorkspace {
   constructor(private readonly workspace: SharedWorkspace) {}

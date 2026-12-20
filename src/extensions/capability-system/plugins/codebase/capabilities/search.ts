@@ -64,7 +64,7 @@ function processLines(content: string, cwd: string, filePath: string, query: str
   const q = caseSensitive ? query : query.toLowerCase();
   for (let i = 0; i < lines.length; i++) {
     if (matches.length >= maxResults) return true;
-    const line = lines[i];
+    const line = lines[i] ?? "";
     const searchIn = caseSensitive ? line : line.toLowerCase();
     const idx = searchIn.indexOf(q);
     if (idx !== -1) {
@@ -102,7 +102,18 @@ function formatSearchOutput(matches: SearchMatch[], query: string): string {
     : matches.map(m => `${m.file}:${m.line}:${m.column}: ${m.text}`).join('\n');
 }
 
-export async function execute(params: { query: string; filePattern?: string; maxResults?: number; caseSensitive?: boolean }, ctx: any): Promise<any> {
+interface SearchCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface SearchResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { query: string; filePattern?: string; maxResults?: number; caseSensitive?: boolean }, ctx: SearchCtx): Promise<SearchResult> {
   const prepared = validateAndPrepare(params, ctx);
   if (prepared.isError) return prepared;
 
@@ -123,7 +134,7 @@ export async function execute(params: { query: string; filePattern?: string; max
 }
 
 /** Validate input and prepare search configuration. Returns error if query missing. */
-function validateAndPrepare(params: { query: string; filePattern?: string; maxResults?: number; caseSensitive?: boolean }, ctx: any): { cwd: string; query: string; maxResults: number; caseSensitive: boolean; filePattern: string | undefined; isError?: never } | { isError: true; content: [{ type: string; text: string }] } {
+function validateAndPrepare(params: { query: string; filePattern?: string; maxResults?: number; caseSensitive?: boolean }, ctx: SearchCtx): { cwd: string; query: string; maxResults: number; caseSensitive: boolean; filePattern: string | undefined; isError?: never } | { isError: true; content: [{ type: string; text: string }] } {
   const cwd = ctx.cwd || process.cwd();
   const query = params.query;
   if (!query) {
@@ -139,7 +150,7 @@ function validateAndPrepare(params: { query: string; filePattern?: string; maxRe
 }
 
 /** Format matches into final response object. */
-function formatSearchResult(matches: SearchMatch[], query: string): any {
+function formatSearchResult(matches: SearchMatch[], query: string): SearchResult {
   const output = formatSearchOutput(matches, query);
   return {
     content: [{ type: "text" as const, text: output }],

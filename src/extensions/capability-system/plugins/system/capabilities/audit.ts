@@ -15,19 +15,24 @@ export const schema = Type.Object({
 
 type ExecResult = { code: number; stdout: string; stderr: string };
 
+interface SysAuditCtx {
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<ExecResult>;
+  [key: string]: unknown;
+}
+
 async function runCommand(
-  ctx: any,
+  ctx: SysAuditCtx,
   cwd: string,
   cmd: string,
   args: string[],
 ): Promise<ExecResult> {
   try {
-    return await ctx.exec(cmd, args, { cwd });
-  } catch (err: any) {
+    return await ctx.exec?.(cmd, args, { cwd }) || { code: 1, stdout: '', stderr: 'exec not available' };
+  } catch (err: unknown) {
     return {
-      code: err.code || 1,
-      stdout: err.stdout || '',
-      stderr: err.stderr || String(err),
+      code: (err as { code?: number }).code || 1,
+      stdout: (err as { stdout?: string }).stdout || '',
+      stderr: (err as { stderr?: string }).stderr || String(err),
     };
   }
 }
@@ -130,7 +135,19 @@ function buildSummarySection(
   return `- Lint: ${lint.hasErrors ? 'FAIL' : 'PASS'}\n- Type Check: ${typecheck.hasErrors ? 'FAIL' : 'PASS'}\n- Security Audit: ${security.hasErrors ? 'FAIL' : 'PASS'}`;
 }
 
-export async function execute(params: any, ctx: any): Promise<any> {
+interface SysAuditExecuteCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<ExecResult>;
+  [key: string]: unknown;
+}
+
+interface SysAuditExecuteResult {
+  content: { type: string; text: string }[];
+  details?: unknown;
+  isError?: boolean;
+}
+
+export async function execute(_params: unknown, ctx: SysAuditExecuteCtx): Promise<SysAuditExecuteResult> {
   validateContext(ctx);
   const cwd = ctx.cwd || process.cwd();
 
@@ -145,7 +162,7 @@ export async function execute(params: any, ctx: any): Promise<any> {
 }
 
 /** Chạy 3 audit commands (lint, typecheck, security) và trả về kết quả tóm tắt. */
-async function runAudits(ctx: any, cwd: string): Promise<{
+async function runAudits(ctx: SysAuditCtx, cwd: string): Promise<{
   lint: { hasErrors: boolean; text: string };
   typecheck: { hasErrors: boolean; text: string };
   security: { hasErrors: boolean; text: string };
@@ -164,7 +181,7 @@ async function runAudits(ctx: any, cwd: string): Promise<{
 }
 
 /** Format response cuối cùng từ report và exit codes. */
-function formatAuditResponse(report: string, codes: { lint: number; typecheck: number; audit: number }): any {
+function formatAuditResponse(report: string, codes: { lint: number; typecheck: number; audit: number }): SysAuditExecuteResult {
   const isError = codes.lint !== 0 || codes.typecheck !== 0 || codes.audit !== 0;
   return {
     content: [{ type: 'text', text: report }],

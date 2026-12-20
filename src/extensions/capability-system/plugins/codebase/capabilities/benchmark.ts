@@ -13,11 +13,17 @@
 import { schema, DEFAULT_ITERATIONS, DEFAULT_WARMUP } from "./benchmark-core.ts";
 import { benchmarkResultOf, formatOutput } from "./benchmark-timing.ts";
 import { assertNoCustomCode, resolveCustomFile, measureScenario } from "./benchmark-measure.ts";
-import { runIteration } from "./benchmark-scenarios.ts";
+import { runIteration, type BenchCtx } from "./benchmark-scenarios.ts";
 
 export { schema } from "./benchmark-core.ts";
 
-export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string; customFile?: string }, ctx: any): Promise<any> {
+interface BenchResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string; customFile?: string }, ctx: BenchCtx): Promise<BenchResult> {
   const cwd = ctx.cwd || process.cwd();
   const iterations = params.iterations || DEFAULT_ITERATIONS;
   const scenario = params.scenario;
@@ -26,14 +32,14 @@ export async function execute(params: { scenario: string; iterations?: number; w
 
   // Guard once, before the warm-up loop: a bad path must not surface only after
   // 10 discarded iterations.
-  const customFile = resolveCustomFile(cwd, params.customFile);
+  const customFile = await resolveCustomFile(cwd, params.customFile);
 
   const { times, total, peakMem } = await measureScenario(scenario, iterations, params.warmup || DEFAULT_WARMUP, runIteration, cwd, customFile, ctx);
   const result = benchmarkResultOf(scenario, iterations, times, total, peakMem);
 
   return {
     content: [{ type: "text" as const, text: formatOutput(result, iterations) }],
-    result,
+    details: result,
     isError: false
   };
 }

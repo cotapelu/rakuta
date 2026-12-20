@@ -12,7 +12,9 @@
  *
  * @module pi-extension/opencode.js
  */
-import { openAICompletionsApi, type Api, type Model, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai/compat'
+import type { LaneChatModelConfig } from "./model-config.ts"
+import { openAICompletionsApi, type Api, type AssistantMessageEventStream, type Model, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai/compat'
+import type { ProviderConfig, ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import { applyFingerprint, gatewayHeaders, sessionFor } from './fingerprint.js'
 import {
   OPENECODE_CHAT_BASE,
@@ -48,7 +50,7 @@ const DSML_FAMILY = /deepseek/i
  *    *after* the fingerprint, so the bytes counted describe the body that
  *    actually ships (and the fingerprint's rename map still matches it).
  */
-export function streamOpencode(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions) {
+export function streamOpencode(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions): AssistantMessageEventStream {
   const seed = sessionSeedOf(options)
   const aliases = new Map()
   const headers = gatewayHeaders({ session: sessionFor(seed), stream: true })
@@ -60,7 +62,7 @@ export function streamOpencode(model: Model<Api>, context: TranscriptContext, op
   return restoreAliases(inner, aliases, {
     onEvent: (event) => rotateOnQuota(event, seed),
     scrubDsml: DSML_FAMILY.test(String(model.id)),
-  })
+  }) as unknown as AssistantMessageEventStream
 }
 
 function buildOnPayloadHandler(options: SimpleStreamOptions | undefined, aliases: Map<any, any>): (params: any, current: any) => any {
@@ -74,11 +76,11 @@ function buildOnPayloadHandler(options: SimpleStreamOptions | undefined, aliases
 }
 
 /** Free models the gateway currently serves, or the offline snapshot on failure. */
-export async function opencodeModels({ signal }: { signal?: AbortSignal } = {}) {
+export async function opencodeModels({ signal }: { signal?: AbortSignal } = {}): Promise<LaneChatModelConfig[]> {
   try {
     const listing = await fetchOpencodeListing(signal)
-    const rows = Array.isArray(listing?.data) ? listing.data : []
-    const models = rows.map(opencodeModel).filter(Boolean)
+    const rows = listing ?? []
+    const models = rows.map(opencodeModel).filter(Boolean) as LaneChatModelConfig[]
     return models.length > 0 ? models : staticOpencodeModels()
   } catch {
     return staticOpencodeModels()
@@ -86,15 +88,15 @@ export async function opencodeModels({ signal }: { signal?: AbortSignal } = {}) 
 }
 
 /** Registration payload for `pi.registerProvider`. */
-export function opencodeProvider({ models }: { models: Model<Api>[] }) {
+export function opencodeProvider({ models }: { models: LaneChatModelConfig[] }): ProviderConfig {
   return {
     name: 'Our Free Model · OpenCode',
     baseUrl: OPENECODE_CHAT_BASE,
     api: 'ofm-free-api',
     // The pooled public credential this lane publishes; not a per-user secret.
     apiKey: 'public',
-    models,
-    refreshModels: async (context: { signal?: AbortSignal }) => opencodeModels({ signal: context?.signal }),
+    models: models as unknown as ProviderModelConfig[],
+    refreshModels: ((_context: { signal?: AbortSignal }) => opencodeModels({ signal: _context?.signal })) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
     streamSimple: streamOpencode,
   }
 }

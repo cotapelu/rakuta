@@ -9,6 +9,7 @@
 
 import { Type } from "typebox";
 import { Text } from "@earendil-works/pi-tui";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 
 export const metadata = {
   name: "git.status",
@@ -45,7 +46,7 @@ interface GitStatusResult {
 
 function parseBranch(lines: string[]): string {
   const branchLine = lines.find((l: string) => l.startsWith('## '));
-  if (!branchLine) return '(unknown)';
+  if (branchLine === undefined) return '(unknown)';
   return branchLine.slice(FILE_PATH_OFFSET).split('...')[0].trim();
 }
 
@@ -72,9 +73,10 @@ function processEntries(lines: string[]): { staged: string[]; unstaged: string[]
 async function runGitStatus(
   cwd: string,
   signal: AbortSignal | undefined,
-  ctx: any
+  ctx: ExtensionContext | undefined
 ): Promise<{ code: number; stdout: string; stderr: string }> {
-  return await ctx?.exec?.('git', ['status', '--porcelain', '--branch'], { cwd, signal })
+  const exec = (ctx as { exec?: (cmd: string, args: string[], opts: { cwd: string; signal?: AbortSignal }) => Promise<{ code: number; stdout: string; stderr: string }> } | undefined)?.exec;
+  return await exec?.('git', ['status', '--porcelain', '--branch'], { cwd, signal })
     ?? { code: 0, stdout: "", stderr: "" };
 }
 
@@ -138,14 +140,14 @@ export async function execute(
   args: { porcelain?: boolean },
   cwd: string,
   signal?: AbortSignal,
-  ctx?: any
+  ctx?: ExtensionContext
 ): Promise<{ code: number; stdout: string; stderr: string; data?: GitStatusResult }> {
   try {
     const result = await runGitStatus(cwd, signal, ctx);
     if (result.code !== 0) return failedResult(result);
     return successResult(buildStatusData(result.stdout.trim().split('\n').filter(Boolean)));
-  } catch (error: any) {
-    return errorResult(error.message);
+  } catch (error: unknown) {
+    return errorResult(error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -155,36 +157,38 @@ const MAX_LISTED_FILES = 5;
 /** One section of the renderer (staged, unstaged or untracked). */
 function renderFileSection(
   lines: string[],
-  theme: any,
+  theme: Theme,
   label: string,
-  color: string,
+  color: "success" | "warning" | "muted" | "accent" | "text",
   files: string[]
 ): void {
   if (files.length === 0) return;
   lines.push(theme.fg(color, `${label} (${files.length}):`));
-  files.slice(0, MAX_LISTED_FILES).forEach(f => lines.push(`  ${theme.fg("text", f)}`));
+  for (const f of files.slice(0, MAX_LISTED_FILES)) {
+    lines.push(`  ${theme.fg("text", f)}`);
+  }
   if (files.length > MAX_LISTED_FILES) {
     lines.push(theme.fg("dim", `  ...and ${files.length - MAX_LISTED_FILES} more`));
   }
 }
 
 // Optional: Custom renderer
-export function renderResult(result: any, options: any, theme: any): any {
+export function renderResult(result: { code: number; stdout: string; stderr: string; data?: GitStatusResult }, options: unknown, theme: Theme): Text {
   if (result.code !== 0) return renderResultError(result, theme);
-  const data = result.data as GitStatusResult | undefined;
+  const data = result.data;
   if (!data) return renderResultNoData(result, theme);
   return new Text(buildResultLines(theme, data).join("\n"));
 }
 
-function renderResultError(result: any, theme: any): any {
+function renderResultError(result: { code: number; stdout: string; stderr: string; data?: GitStatusResult }, theme: Theme): Text {
   return new Text(theme.fg("error", `❌ ${result.stderr}`));
 }
 
-function renderResultNoData(result: any, theme: any): any {
+function renderResultNoData(result: { code: number; stdout: string; stderr: string; data?: GitStatusResult }, theme: Theme): Text {
   return new Text(theme.fg("text", result.stdout));
 }
 
-function buildResultLines(theme: any, data: GitStatusResult): string[] {
+function buildResultLines(theme: Theme, data: GitStatusResult): string[] {
   const lines: string[] = [];
   lines.push(theme.fg("accent", `📊 Git Status: ${data.branch}`));
   lines.push("");

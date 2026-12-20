@@ -10,7 +10,19 @@ export const schema = Type.Object({
   path: Type.Optional(Type.String({ description: "Path to scan (default: cwd)" }))
 }, { additionalProperties: false });
 
-export async function execute(params: { path?: string }, ctx: any): Promise<any> {
+interface ScanCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface ScanResult {
+  content: { type: string; text: string }[];
+  details?: unknown;
+  isError?: boolean;
+}
+
+export async function execute(params: { path?: string }, ctx: ScanCtx): Promise<ScanResult> {
   validateContext(ctx);
   const cwd = ctx.cwd || process.cwd();
 

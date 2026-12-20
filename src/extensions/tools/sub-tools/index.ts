@@ -16,7 +16,7 @@
 // File operations
 export { lsSchema, executeLs } from "./computer-use.js";
 export { findSchema, executeFind } from "./computer-use.js";
-export { grepSchema, executeGrep } from "./computer-use.js";
+export { grepSchema } from "./computer-use.js";
 export { readSchema, executeRead } from "./computer-use.js";
 
 // HTTP - Web requests

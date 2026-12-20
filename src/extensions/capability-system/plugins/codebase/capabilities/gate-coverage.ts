@@ -5,7 +5,7 @@
  * Extracted from quality_gate.ts to satisfy quality gate (max-lines: 300).
  */
 
-import { existsSync, readFileSync } from "fs";
+import { promises as fs } from "fs";
 import { join } from "path";
 import type { CategoryScore } from "./gate-types.js";
 
@@ -15,26 +15,35 @@ const COVERAGE_THRESHOLD = 80;
 const PERCENT_DECIMAL_PLACES = 1;
 const PERCENT_BASE = 100;
 
+type CoverageFile = {
+  branchMap?: Record<string, { locations?: unknown[] }>;
+  b?: Record<string, unknown>;
+};
+
+type CoverageSummary = Record<string, CoverageFile>;
+
 /** Percent of branches covered, from `coverage-summary.json` if present. */
-export function coveragePercentFromSummary(cwd: string): number | null {
+export async function coveragePercentFromSummary(cwd: string): Promise<number | null> {
   const summaryPath = join(cwd, "coverage", "coverage-summary.json");
-  if (!existsSync(summaryPath)) return null;
-  const summary = JSON.parse(readFileSync(summaryPath, "utf-8"));
-  const total = (summary.total as AnyJson) || summary;
-  const branches = (total.branches as AnyJson) || total;
-  const pctVal = branches.pct ?? branches.percent;
-  return typeof pctVal === "number"
-    ? pctVal
-    : typeof pctVal === "string"
-      ? parseFloat(pctVal) || 0
-      : 0;
+  try {
+    const summary = (JSON.parse(await fs.readFile(summaryPath, "utf-8")) as AnyJson) ?? {};
+    const total = (summary["total"] as AnyJson) ?? summary;
+    const branches = (total["branches"] as AnyJson) ?? total;
+    const pctVal = branches["pct"] ?? branches["percent"];
+    return typeof pctVal === "number"
+      ? pctVal
+      : typeof pctVal === "string"
+        ? parseFloat(pctVal) || 0
+        : 0;
+  } catch {
+    return null;
+  }
 }
 
 /** Percent of branches covered in one file of the final coverage report. */
-export function fileBranchCoverage(file: unknown): { total: number; covered: number } {
-  const fileJson = file as AnyJson;
-  const branchMap = (fileJson.branchMap as AnyJson) ?? {};
-  const b = (fileJson.b as AnyJson) ?? {};
+function fileBranchCoverage(file: CoverageFile): { total: number; covered: number } {
+  const branchMap = file.branchMap ?? {};
+  const b = file.b ?? {};
   let total = 0;
   let covered = 0;
   for (const key of Object.keys(branchMap)) {
@@ -45,10 +54,9 @@ export function fileBranchCoverage(file: unknown): { total: number; covered: num
   return { total, covered };
 }
 
-function getLocations(branchMap: AnyJson, key: string): unknown[] {
-  return ((branchMap as Record<string, unknown>)[key] as
-    | { locations?: unknown[] }
-    | undefined)?.locations || [];
+function getLocations(branchMap: Record<string, unknown>, key: string): unknown[] {
+  const entry = (branchMap[key] as { locations?: unknown[] } | undefined);
+  return entry?.locations || [];
 }
 
 function countHits(hits: unknown, length: number): number {
@@ -61,18 +69,21 @@ function countHits(hits: unknown, length: number): number {
 }
 
 /** Percent of branches covered, aggregated from `coverage-final.json`. */
-export function coveragePercentFromFinal(cwd: string): number {
+export async function coveragePercentFromFinal(cwd: string): Promise<number> {
   const covPath = join(cwd, "coverage", "coverage-final.json");
-  if (!existsSync(covPath)) return -1; // no data at all
-  const cov = JSON.parse(readFileSync(covPath, "utf-8")) as Record<string, AnyJson>;
-  let totalBranches = 0;
-  let coveredBranches = 0;
-  for (const file of Object.values(cov)) {
-    const counted = fileBranchCoverage(file);
-    totalBranches += counted.total;
-    coveredBranches += counted.covered;
+  try {
+    const cov = (JSON.parse(await fs.readFile(covPath, "utf-8")) as CoverageSummary) ?? {};
+    let totalBranches = 0;
+    let coveredBranches = 0;
+    for (const file of Object.values(cov)) {
+      const counted = fileBranchCoverage(file);
+      totalBranches += counted.total;
+      coveredBranches += counted.covered;
+    }
+    return totalBranches === 0 ? PERCENT_BASE : (coveredBranches / totalBranches) * PERCENT_BASE;
+  } catch {
+    return -1;
   }
-  return totalBranches === 0 ? PERCENT_BASE : (coveredBranches / totalBranches) * PERCENT_BASE;
 }
 
 /** Coverage category score on the 10-point scale (full marks at ≥80%). */
@@ -82,11 +93,11 @@ export function coverageCategory(percent: number): CategoryScore {
 }
 
 /** Coverage score from vitest coverage data */
-export function computeCoverageScore(cwd: string): CategoryScore {
+export async function computeCoverageScore(cwd: string): Promise<CategoryScore> {
   try {
-    const summaryPercent = coveragePercentFromSummary(cwd);
+    const summaryPercent = await coveragePercentFromSummary(cwd);
     if (summaryPercent !== null) return coverageCategory(summaryPercent);
-    const finalPercent = coveragePercentFromFinal(cwd);
+    const finalPercent = await coveragePercentFromFinal(cwd);
     if (finalPercent === -1) {
       return { score: 0, max: 10, details: "No coverage data found (run npm test)", percent: 0 };
     }

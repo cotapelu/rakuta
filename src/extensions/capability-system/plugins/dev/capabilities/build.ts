@@ -8,7 +8,19 @@ import { validateContext } from "../../../../utils/validate-context.js";
 
 export const schema = Type.Object({}, { additionalProperties: false });
 
-export async function execute(params: Record<string, never>, ctx: any): Promise<any> {
+interface DevBuildCtx {
+  cwd?: string;
+  exec?: (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+  [key: string]: unknown;
+}
+
+interface DevBuildResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(_params: Record<string, never>, ctx: DevBuildCtx): Promise<DevBuildResult> {
   validateContext(ctx);
   const cwd = ctx.cwd || process.cwd();
 

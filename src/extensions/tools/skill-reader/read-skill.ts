@@ -23,13 +23,20 @@ export { getSkillsDir };
  * IMPORTANT: This tool only RETRIEVES skill content for LLM inspection.
  * It does NOT register skills with Pi or modify system state.
  */
-type SkillResult = { stdout: string; stderr: string; code: number }
+export type SkillResult = { stdout: string; stderr: string; code: number }
 
-function validateSkillName(skill: any): SkillResult | null {
-  if (skill && (typeof skill !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(skill))) {
+export function validateSkillName(skill: unknown): SkillResult | null {
+  if (typeof skill === 'string' && !/^[a-zA-Z0-9_-]+$/.test(skill)) {
     return {
       stdout: '',
       stderr: `Invalid skill name: ${skill}. Only alphanumeric, hyphen, and underscore allowed.`,
+      code: 1,
+    };
+  }
+  if (skill !== undefined && skill !== null && typeof skill !== 'string') {
+    return {
+      stdout: '',
+      stderr: `Invalid skill name: ${String(skill)}. Only alphanumeric, hyphen, and underscore allowed.`,
       code: 1,
     };
   }
@@ -43,8 +50,9 @@ async function checkSkillsDir(skillsDir: string): Promise<SkillResult | null> {
       return { stdout: "", stderr: `Skills directory not found: ${skillsDir}`, code: 1 };
     }
     return null;
-  } catch (e: any) {
-    return { stdout: "", stderr: `Cannot access skills directory: ${skillsDir} (${e.message})`, code: 1 };
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { stdout: "", stderr: `Cannot access skills directory: ${skillsDir} (${msg})`, code: 1 };
   }
 }
 
@@ -67,8 +75,19 @@ function listSkills(skillMap: Map<string, string>, skillsDir: string): SkillResu
   return { stdout: lines.join('\n'), stderr: "", code: 0 };
 }
 
-async function tryResourceLoader(skill: string, ctx: any): Promise<SkillResult | null> {
-  const resourceLoader = ctx?.session?.services?.resourceLoader;
+interface ResourceLoaderContext {
+  session?: {
+    services?: {
+      resourceLoader?: {
+        loadSkill?: (skill: string) => Promise<{ content: string }>;
+      };
+    };
+  };
+}
+
+async function tryResourceLoader(skill: string, ctx: unknown): Promise<SkillResult | null> {
+  const typedCtx = ctx as ResourceLoaderContext | undefined;
+  const resourceLoader = typedCtx?.session?.services?.resourceLoader;
   if (resourceLoader && typeof resourceLoader.loadSkill === 'function') {
     try {
       const resource = await resourceLoader.loadSkill(skill);
@@ -90,8 +109,9 @@ async function readSkillFile(filePath: string): Promise<SkillResult> {
   try {
     const content = await fs.readFile(filePath, 'utf-8');
     return { stdout: content, stderr: "", code: 0 };
-  } catch (error: any) {
-    return { stdout: "", stderr: `load_skill error: ${error.message}`, code: 1 };
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return { stdout: "", stderr: `load_skill error: ${msg}`, code: 1 };
   }
 }
 
@@ -105,7 +125,7 @@ async function loadSkillMap(skillsDir: string): Promise<Map<string, string>> {
 async function resolveSkillContent(
   skill: string,
   skillMap: Map<string, string>,
-  ctx: any,
+  ctx: unknown,
 ): Promise<SkillResult> {
   const filePath = skillMap.get(skill);
   if (filePath !== undefined) return readSkillFile(filePath);
@@ -114,13 +134,18 @@ async function resolveSkillContent(
   return skillNotFoundError(skill, skillMap);
 }
 
+interface ExecuteLoadSkillArgs {
+  skill?: string;
+}
+
 export async function executeLoadSkill(
-  args: any,
+  args: unknown,
   _cwd: string,
   _signal?: AbortSignal,
-  _ctx?: any
+  _ctx?: unknown
 ): Promise<SkillResult> {
-  const { skill } = args;
+  const typedArgs = args as ExecuteLoadSkillArgs | undefined;
+  const skill = typedArgs?.skill;
   const validation = validateSkillName(skill);
   if (validation) return validation;
 
@@ -128,13 +153,13 @@ export async function executeLoadSkill(
   const dirError = await checkSkillsDir(skillsDir);
   if (dirError) return dirError;
 
-  return await loadSkillFromMap(skillsDir, skill, _ctx);
+  return await loadSkillFromMap(skillsDir, skill ?? '', _ctx);
 }
 
-async function loadSkillFromMap(
+export async function loadSkillFromMap(
   skillsDir: string,
   skill: string,
-  _ctx: any
+  _ctx: unknown
 ): Promise<SkillResult> {
   try {
     const skillMap = await loadSkillMap(skillsDir);
@@ -142,8 +167,9 @@ async function loadSkillFromMap(
     if (!skill) return listSkills(skillMap, skillsDir);
 
     return resolveSkillContent(skill, skillMap, _ctx);
-  } catch (error: any) {
-    return buildLoadSkillError(error.message);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return buildLoadSkillError(msg);
   }
 }
 

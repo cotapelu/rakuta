@@ -15,7 +15,6 @@ import { fileURLToPath } from "url";
 import {
   type CommandModule,
   type CommandMetadata,
-  // CommandRegistryEntry unused - removed
   type CommandLoader,
   type CommandRegistryEntry,
   type MasterToolOptions,
@@ -28,6 +27,15 @@ import { logger } from "../utils/logger.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+/** UI row for one command. */
+interface CommandListEntry {
+  name: string;
+  category: string;
+  description: string;
+  tags: string[];
+  experimental: boolean;
+}
 
 /** The execution scope handed to the command executor. */
 function executionScope(execCtx: ExecutionContext): ExecutionContext {
@@ -43,15 +51,17 @@ function executionScope(execCtx: ExecutionContext): ExecutionContext {
 /** The examples block of a command's help text. */
 function formatExamples(examples: string[]): string[] {
   const lines: string[] = ["\nExamples:"];
-  examples.forEach(ex => lines.push(`  ${ex}`));
+  for (const ex of examples) {
+    lines.push(`  ${ex}`);
+  }
   return lines;
 }
 
 /** The tool-result content blocks for one command result. */
 function resultContent(result: { stdout?: string; stderr?: string }, isError: boolean): Array<{ type: "text"; text: string }> {
   const content: Array<{ type: "text"; text: string }> = [];
-  if (result.stdout) content.push({ type: "text", text: result.stdout });
-  if (result.stderr && result.stderr.trim()) content.push({ type: "text", text: result.stderr });
+  if (result.stdout !== undefined && result.stdout !== "") content.push({ type: "text", text: result.stdout });
+  if (result.stderr !== undefined && result.stderr.trim() !== "") content.push({ type: "text", text: result.stderr });
   if (content.length === 0) content.push({ type: "text", text: isError ? "Error occurred" : "Success" });
   return content;
 }
@@ -68,7 +78,7 @@ function resultDetails(commandName: string, result: { code: number; data?: unkno
 }
 
 /** One command's UI row. */
-function commandListEntry(name: string, category: string, meta: { description: string; tags?: string[]; experimental?: boolean }) {
+function commandListEntry(name: string, category: string, meta: { description: string; tags?: string[]; experimental?: boolean }): CommandListEntry {
   return {
     name,
     category,
@@ -81,11 +91,11 @@ function commandListEntry(name: string, category: string, meta: { description: s
 /** The optional annotation lines a command's help carries. */
 function helpAnnotations(meta: { longDescription?: string; examples?: string[]; dependsOn?: string[]; permissions?: string[]; experimental?: boolean }): string[] {
   const lines: string[] = [];
-  if (meta.longDescription) lines.push(`\n${meta.longDescription}`);
-  if (meta.examples?.length) lines.push(...formatExamples(meta.examples));
-  if (meta.dependsOn?.length) lines.push(`\nDepends on: ${meta.dependsOn.join(', ')}`);
-  if (meta.permissions?.length) lines.push(`\nPermissions: ${meta.permissions.join(', ')}`);
-  if (meta.experimental) lines.push("\n⚠️  EXPERIMENTAL - May change or be removed");
+  if (meta.longDescription !== undefined && meta.longDescription !== "") lines.push(`\n${meta.longDescription}`);
+  if (meta.examples !== undefined && meta.examples.length > 0) lines.push(...formatExamples(meta.examples));
+  if (meta.dependsOn !== undefined && meta.dependsOn.length > 0) lines.push(`\nDepends on: ${meta.dependsOn.join(', ')}`);
+  if (meta.permissions !== undefined && meta.permissions.length > 0) lines.push(`\nPermissions: ${meta.permissions.join(', ')}`);
+  if (meta.experimental === true) lines.push("\n⚠️  EXPERIMENTAL - May change or be removed");
   return lines;
 }
 
@@ -107,7 +117,7 @@ function commandsDirCandidates(): string[] {
 
 /** The commands directory that actually holds command modules. */
 function defaultCommandsDir(): string {
-  return firstDirWith(commandsDirCandidates(), (entries) => entries.length > 0) ?? commandsDirCandidates()[0];
+  return firstDirWith(commandsDirCandidates(), (entries) => entries.length > 0) ?? commandsDirCandidates()[0] ?? "";
 }
 
 /** Metadata for a caller-supplied command, which carries no static analysis. */
@@ -130,8 +140,6 @@ function commandRegistration(
     loader,
     metadata,
     schema: {},
-    StateClass: undefined,
-    getPersistencePath: undefined,
     lastLoaded: Date.now(),
     loadCount: 0,
     errorCount: 0
@@ -142,15 +150,17 @@ export class CommandRegistry {
   private executor: CommandExecutor;
   private commandsDir: string;
   private options: MasterToolOptions;
+  private customCommands?: Map<string, CommandLoader>;
   private loadedCommandFiles: Map<string, { path: string; metadata: CommandMetadata }> = new Map();
   private isInitialized = false;
   private initPromise: Promise<void> | null = null;
 
   constructor(
     options: MasterToolOptions = {},
-    private customCommands?: Map<string, CommandLoader> // Pre-registered custom commands
+    customCommands?: Map<string, CommandLoader> // Pre-registered custom commands
   ) {
     this.options = { ...DEFAULT_MASTER_TOOL_OPTIONS, ...options };
+    this.customCommands = customCommands ?? new Map();
     this.executor = new CommandExecutor(this.options);
     this.commandsDir = this.options.commandsDir ?? defaultCommandsDir();
   }
@@ -161,7 +171,7 @@ export class CommandRegistry {
   private async initializeOnce(): Promise<void> {
     try {
       await this.scanCommands();
-      if (this.customCommands) {
+      if (this.customCommands !== undefined) {
         for (const [name, loader] of this.customCommands.entries()) {
           this.executor.register(commandRegistration(loader, customCommandMetadata(name)));
         }
@@ -253,7 +263,6 @@ export class CommandRegistry {
       name: commandName,
       category,
       description: "Loading...",
-      longDescription: undefined,
       examples: [`master_tool({ command: '${commandName}', args: {} })`],
       tags: [category],
       experimental: false
@@ -262,17 +271,21 @@ export class CommandRegistry {
 
   private createCommandLoader(filePath: string, commandName: string): CommandLoader {
     return async () => {
-      const fileUrl = `file://${resolveRuntimeModulePath(filePath)}`;
-      const module = await import(fileUrl);
-      if (!module.metadata || !module.schema || !module.execute) {
+      const fileUrl = `file://${await resolveRuntimeModulePath(filePath)}`;
+      const mod = await import(fileUrl) as CommandModule;
+      if (
+        mod.metadata === undefined ||
+        mod.schema === undefined ||
+        mod.execute === undefined
+      ) {
         throw new Error(`Invalid command module: ${commandName}. Must export metadata, schema, execute`);
       }
-      if (!module.metadata.name) module.metadata.name = commandName;
-      if (!module.metadata.category) module.metadata.category = commandName.split('.')[0]; // derive from commandName
-      if (!module.metadata.examples && module.metadata.description) {
-        module.metadata.examples = [`master_tool({ command: '${commandName}', args: {...} })`];
+      if (!mod.metadata.name) mod.metadata.name = commandName;
+      if (!mod.metadata.category) mod.metadata.category = commandName.split('.')[0] ?? "custom";
+      if (!mod.metadata.examples && mod.metadata.description) {
+        mod.metadata.examples = [`master_tool({ command: '${commandName}', args: {...} })`];
       }
-      return module as CommandModule;
+      return mod;
     };
   }
 
@@ -304,15 +317,15 @@ export class CommandRegistry {
    */
   async execute(
     commandName: string,
-    args: any,
+    args: unknown,
     execCtx: ExecutionContext
   ): Promise<{
     content: Array<{ type: "text"; text: string }>;
-    details: any;
+    details: unknown;
     isError: boolean;
   }> {
     await this.ensureInitialized();
-    const result = await this.executor.execute(commandName, args, executionScope(execCtx));
+    const result = await this.executor.execute(commandName, args as never, executionScope(execCtx));
     // Convert CommandResult to tool result format
     const isError = result.code !== 0;
     return { content: resultContent(result, isError), details: resultDetails(commandName, result, isError), isError };
@@ -321,19 +334,13 @@ export class CommandRegistry {
   /**
    * Get command list for UI
    */
-  getCommandList(): Array<{
-    name: string;
-    category: string;
-    description: string;
-    tags: string[];
-    experimental: boolean;
-  }> {
-    const commands: ReturnType<typeof commandListEntry>[] = [];
+  getCommandList(): CommandListEntry[] {
+    const commands: CommandListEntry[] = [];
 
     for (const [category, names] of this.executor.listCommandsByCategory()) {
       for (const name of names) {
         const meta = this.executor.getMetadata(name);
-        if (meta) commands.push(commandListEntry(name, category, meta));
+        if (meta !== undefined) commands.push(commandListEntry(name, category, meta));
       }
     }
 
@@ -368,15 +375,11 @@ export class CommandRegistry {
     const meta = this.executor.getMetadata(commandName);
     if (!meta) return null;
 
-    const lines: string[] = [
-      `Command: ${meta.name}`,
-      `Category: ${meta.category}`,
-      `Description: ${meta.description}`,
-      ...helpAnnotations(meta)
-    ];
+    const lines: string[] = this.buildHelpHeader(meta);
 
-    const schema = this.executor.getSchema(commandName);
-    if (schema?.properties) {
+    const schemaRaw = this.executor.getSchema(commandName);
+    if (schemaRaw && typeof schemaRaw === 'object' && 'properties' in schemaRaw) {
+      const schema = schemaRaw as { properties?: Record<string, unknown>; required?: string[] };
       lines.push("\nParameters:");
       lines.push(...this.formatParameters(schema));
     }
@@ -384,19 +387,25 @@ export class CommandRegistry {
     return lines.join("\n");
   }
 
-  private formatExamples(examples: string[]): string[] {
-    return formatExamples(examples);
+  private buildHelpHeader(meta: CommandMetadata): string[] {
+    return [
+      `Command: ${meta.name}`,
+      `Category: ${meta.category}`,
+      `Description: ${meta.description}`,
+      ...helpAnnotations(meta)
+    ];
   }
 
-  private formatParameters(schema: any): string[] {
-    const props = schema.properties as Record<string, any>;
+  private formatParameters(schema: { properties?: Record<string, unknown>; required?: string[] }): string[] {
+    const props = schema.properties as Record<string, unknown>;
     const required = schema.required || [];
     const lines: string[] = [];
     for (const [key, prop] of Object.entries(props)) {
       const req = required.includes(key) ? "(required)" : "(optional)";
-      const type = prop.type ?? "any";
-      const desc = prop.description ?? "";
-      lines.push(`  ${key}: ${type} ${req}${desc ? ` - ${desc}` : ""}`);
+      const propObj = prop as Record<string, unknown>;
+      const typeVal: string = typeof propObj["type"] === 'string' ? propObj["type"] : propObj["type"] === undefined ? 'any' : JSON.stringify(propObj["type"]);
+      const descVal: string = typeof propObj["description"] === 'string' ? propObj["description"] : propObj["description"] !== undefined ? JSON.stringify(propObj["description"]) : '';
+      lines.push(`  ${key}: ${typeVal} ${req}${descVal ? ` - ${descVal}` : ""}`);
     }
     return lines;
   }
@@ -404,7 +413,7 @@ export class CommandRegistry {
   /**
    * Get statistics
    */
-  getStats() {
+  getStats(): unknown {
     return this.executor.getStats();
   }
 

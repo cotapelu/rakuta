@@ -5,7 +5,7 @@ export type ProjectProfile = {
   risk: 'low' | 'medium' | 'high';
   deployment: 'cloud' | 'on-prem' | 'serverless' | 'edge';
   team: 'solo' | 'small' | 'large-org';
-  evidence: Record<string, any>;
+  evidence: Record<string, unknown>;
 };
 
 export type QualityConfig = {
@@ -20,4 +20,4 @@ export type QualityConfig = {
 };
 
 /** Evidence collected while detecting the profile. */
-export type Evidence = Record<string, any>;
+export type Evidence = Record<string, unknown>;

@@ -36,12 +36,12 @@ type BuildCapabilityBaseResult = {
 };
 
 /** Resolve execute/renderer module paths from manifest references. */
-export function resolveCapabilityPaths(
+export async function resolveCapabilityPaths(
   pluginPath: string,
   capMan: CapabilityManifest
-): { executePath: string; rendererPath: string | null } {
-  const executePath = resolveRuntimeModulePath(join(pluginPath, capMan.execute));
-  const rendererPath = capMan.renderer ? resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
+): Promise<{ executePath: string; rendererPath: string | null }> {
+  const executePath = await resolveRuntimeModulePath(join(pluginPath, capMan.execute));
+  const rendererPath = capMan.renderer ? await resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
   return { executePath, rendererPath };
 }
 

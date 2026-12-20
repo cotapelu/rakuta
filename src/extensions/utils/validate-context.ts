@@ -7,11 +7,13 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
+type SafeExec = (cmd: string, args: string[], opts: unknown) => Promise<unknown>;
+
 /**
  * Validates ExtensionContext has required methods.
  * Throws descriptive error if invalid.
  */
-export function validateContext(ctx: unknown): asserts ctx is ExtensionContext & { exec: (cmd: string, args: string[], opts: any) => Promise<any> } {
+export function validateContext(ctx: unknown): asserts ctx is ExtensionContext & { exec: SafeExec } {
   if (!ctx) {
     throw new Error('ExtensionContext is required but was not provided');
   }
@@ -19,7 +21,7 @@ export function validateContext(ctx: unknown): asserts ctx is ExtensionContext &
     throw new Error('ExtensionContext must be an object');
   }
   const c = ctx as Record<string, unknown>;
-  if (typeof c.exec !== 'function') {
+  if (typeof c["exec"] !== 'function') {
     throw new Error('ExtensionContext.exec is required but not a function');
   }
 }
@@ -73,10 +75,16 @@ export function validateSafePath(path: string, paramName: string): void {
   }
 }
 
+interface CapabilityErrorResult {
+  content: { type: string; text: string }[];
+  details: { error: string; capabilityId: string };
+  isError: true;
+}
+
 /**
  * Creates a standardized error result for capabilities.
  */
-export function capabilityError(capabilityId: string, error: unknown): any {
+export function capabilityError(capabilityId: string, error: unknown): CapabilityErrorResult {
   const message = error instanceof Error ? error.message : String(error);
   return {
     content: [{ type: "text" as const, text: `❌ ${capabilityId} error: ${message}` }],
@@ -88,11 +96,11 @@ export function capabilityError(capabilityId: string, error: unknown): any {
 /**
  * Wraps an async execute function with standard error handling and context validation.
  */
-export function withContextValidation<TArgs extends Record<string, any>, TResult>(
-  capabilityId: string,
-  executeFn: (args: TArgs, ctx: any) => Promise<TResult>
+export function withContextValidation<TArgs extends Record<string, unknown>, TResult>(
+  _capabilityId: string,
+  executeFn: (args: TArgs, ctx: unknown) => Promise<TResult>
 ) {
-  return async (args: TArgs, ctx: any): Promise<TResult> => {
+  return async (args: TArgs, ctx: unknown): Promise<TResult> => {
     validateContext(ctx);
     return await executeFn(args, ctx);
   };

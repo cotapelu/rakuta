@@ -31,8 +31,8 @@ function livenessCheck(): { status: string; timestamp: string } {
 /** Kiểm tra kết nối cơ sở dữ liệu. */
 async function checkDatabase(): Promise<{ status: string; detail: string }> {
   try {
-    checks.database = { status: "ok", detail: "connection pool active" };
-    return checks.database;
+    checks["database"] = { status: "ok", detail: "connection pool active" };
+    return { status: "ok", detail: "connection pool active" };
   } catch (e) {
     return { status: "error", detail: String(e) };
   }
@@ -41,8 +41,8 @@ async function checkDatabase(): Promise<{ status: string; detail: string }> {
 /** Kiểm tra cache (Redis). */
 async function checkCache(): Promise<{ status: string; detail: string }> {
   try {
-    checks.cache = { status: "ok", detail: "redis connection active" };
-    return checks.cache;
+    checks["cache"] = { status: "ok", detail: "redis connection active" };
+    return { status: "ok", detail: "redis connection active" };
   } catch {
     return { status: "warning", detail: "cache not configured" };
   }
@@ -51,30 +51,39 @@ async function checkCache(): Promise<{ status: string; detail: string }> {
 /** Kiểm tra message queue. */
 async function checkQueue(): Promise<{ status: string; detail: string }> {
   try {
-    checks.queue = { status: "ok", detail: "message queue operational" };
-    return checks.queue;
+    checks["queue"] = { status: "ok", detail: "message queue operational" };
+    return { status: "ok", detail: "message queue operational" };
   } catch {
     return { status: "warning", detail: "queue not configured" };
   }
 }
 
-const checks: Record<string, any> = {};
+interface HealthCheckResult {
+  status: string;
+  detail?: string;
+  latency?: number;
+}
+
+const checks: Record<string, HealthCheckResult> = {};
 
 /**
  * Readiness probe - returns 200 if service is ready to handle requests.
  * Checks: DB, cache, queue dependencies.
  */
-async function readinessCheck(): Promise<{ status: string; timestamp: string; checks: Record<string, any> }> {
+async function readinessCheck(): Promise<{ status: string; timestamp: string; checks: Record<string, HealthCheckResult> }> {
   let overall = "healthy";
 
   await checkDatabase();
-  if (checks.database.status !== "ok") overall = "unhealthy";
+  const dbCheck = checks["database"];
+  if (dbCheck?.status !== "ok") overall = "unhealthy";
 
   await checkCache();
-  if (checks.cache.status !== "ok" && overall === "healthy") overall = "degraded";
+  const cacheCheck = checks["cache"];
+  if (cacheCheck?.status !== "ok" && overall === "healthy") overall = "degraded";
 
   await checkQueue();
-  if (checks.queue.status !== "ok" && overall === "healthy") overall = "degraded";
+  const queueCheck = checks["queue"];
+  if (queueCheck?.status !== "ok" && overall === "healthy") overall = "degraded";
 
   return {
     status: overall,
@@ -106,7 +115,17 @@ async function cacheHealthCheck(): Promise<{ status: string; timestamp: string; 
   }
 }
 
-export async function execute(params: { endpoint: "live" | "ready" | "db" | "cache" }, _ctx: any): Promise<any> {
+interface HealthResult {
+  status?: string;
+  timestamp?: string;
+  checks?: Record<string, HealthCheckResult>;
+  detail?: string;
+  content?: { type: string; text: string }[];
+  isError?: boolean;
+  details?: { error?: string };
+}
+
+export async function execute(params: { endpoint: "live" | "ready" | "db" | "cache" }, _ctx: unknown): Promise<HealthResult> {
   switch (params.endpoint) {
     case "live":
       return livenessCheck();

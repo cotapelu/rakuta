@@ -41,7 +41,21 @@ async function loadAnalysis(cwd: string): Promise<{ files: string[]; analysis: A
   return { files, analysis: await analyzeFiles(cwd, files) };
 }
 
-export async function execute(params: { threshold?: number }, ctx: any): Promise<any> {
+interface GateCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface GateResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+  total?: number;
+  pass?: boolean;
+  threshold?: number;
+}
+
+export async function execute(params: { threshold?: number }, ctx: GateCtx): Promise<GateResult> {
   const cwd = ctx.cwd || process.cwd();
   const threshold = params.threshold ?? DEFAULT_QUALITY_THRESHOLD;
 
@@ -57,7 +71,7 @@ export async function execute(params: { threshold?: number }, ctx: any): Promise
 
   return {
     content: [{ type: "text" as const, text: buildReportLines(scores, total, pass, threshold).join("\n") }],
-    report: { scores, total, maxTotal: 100, pass, summary },
+    details: { scores, total, maxTotal: 100, pass, summary },
     isError: false,
   };
 }

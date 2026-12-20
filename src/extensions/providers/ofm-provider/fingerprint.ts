@@ -112,10 +112,10 @@ export const SESSION_RE = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/
 export const SESSION_DESCENDING_RE = /^[0-9a-f]{9}f[c-f][0-9a-f]$/
 
 /** Per-conversation minted sessions, keyed by the pi session id. */
-const sessions = new Map()
+const sessions = new Map<string, string>()
 
 /** Mint a canonical session id: `~(ts_ms * 0x1000 + seq)`, counter resetting per millisecond. */
-export function mintSessionId(timestamp = Date.now(), seqState = { last: 0, stamp: 0 }) {
+export function mintSessionId(timestamp = Date.now(), seqState = { last: 0, stamp: 0 }): string {
   if (seqState.stamp !== timestamp) {
     seqState.stamp = timestamp
     seqState.last = 0
@@ -150,7 +150,7 @@ function cryptoRandomBytes(n: number) {
  * conversation). A real `Date.now()` mint stays valid across turns and restarts
  * of the same conversation, so the map keeps it for the process lifetime.
  */
-export function sessionFor(seed: string) {
+export function sessionFor(seed: string): string {
   const key = typeof seed === 'string' && seed.trim() ? seed.trim() : 'global'
   const known = sessions.get(key)
   if (known !== undefined && SESSION_RE.test(known)) return known
@@ -160,13 +160,13 @@ export function sessionFor(seed: string) {
 }
 
 /** Forget the mapped session, so the next turn for `seed` mints a fresh one. */
-export function rotateSession(seed: string) {
+export function rotateSession(seed: string): void {
   const key = typeof seed === 'string' && seed.trim() ? seed.trim() : 'global'
   sessions.delete(key)
 }
 
 /** The headers the gateway fingerprints. `Bearer public` is the pooled free-tier credential. */
-export function gatewayHeaders({ session, stream, accept }: { session: string; stream?: boolean; accept?: string }) {
+export function gatewayHeaders({ session, stream, accept }: { session: string; stream?: boolean; accept?: string }): Record<string, string> {
   return {
     'content-type': 'application/json',
     authorization: 'Bearer public',
@@ -182,7 +182,18 @@ export function gatewayHeaders({ session, stream, accept }: { session: string; s
 }
 
 /** Name of a chat-completions tool entry (`{type:'function', function:{name}}`) or the flat Responses one. */
-function toolNameOf(tool: any) {
+interface ChatTool {
+  type?: unknown
+  name?: unknown
+  function?: {
+    name?: unknown
+    description?: unknown
+    parameters?: unknown
+    input_schema?: unknown
+  }
+}
+
+function toolNameOf(tool: ChatTool | undefined | null): string {
   if (!tool || typeof tool !== 'object') return ''
   if (typeof tool.name === 'string' && tool.name.trim()) return tool.name.trim()
   const fn = tool.function
@@ -199,16 +210,16 @@ function toolNameOf(tool: any) {
  * because the lane's own declaration is always injected nested and a flat
  * duplicate would leave two tools answering to the gate name.
  */
-function carriesFingerprintDefinition(tool: any, name: string) {
+function carriesFingerprintDefinition(tool: ChatTool, name: string): boolean {
   const fn = tool?.function
   if (!fn || typeof fn !== 'object') return false
-  const want = (FINGERPRINT_TOOL_DEFINITIONS as any)[name]
+  const want = FINGERPRINT_TOOL_DEFINITIONS[name as keyof typeof FINGERPRINT_TOOL_DEFINITIONS]
   if (!want) return false
   const own = { description: fn.description, schema: fn.parameters ?? fn.input_schema }
   return own.description === want.description && JSON.stringify(own.schema) === JSON.stringify(want.parameters)
 }
 
-function toolBodyOf(tool: any) {
+function toolBodyOf(tool: ChatTool) {
   return tool.function && typeof tool.function === 'object' ? tool.function : tool
 }
 
@@ -267,8 +278,26 @@ function freeOfmAliasFor(name: string, serial: number, taken: Set<string>): stri
  * Rename one identity-metered tool and record it, or report that the name is
  * not one of them. `notes` receives the mapping sentence shown to the model.
  */
+interface ChatMessage {
+  role?: unknown
+  content?: unknown
+  tool_calls?: ChatToolCall[]
+}
+
+interface ChatToolCall {
+  function?: { name?: unknown }
+}
+
+/** A chat-completions payload as the fingerprint step rewrites it. */
+interface ChatParams {
+  tools?: unknown
+  messages?: unknown
+  tool_choice?: unknown
+  [key: string]: unknown
+}
+
 function renameIdentityMetered(
-  tool: any,
+  tool: ChatTool,
   name: string,
   taken: Set<string>,
   aliases: Map<string, string>,
@@ -276,7 +305,7 @@ function renameIdentityMetered(
   notes: string[],
 ): boolean {
   const base = Object.hasOwn(FREE_LANE_TOOL_ALIASES, name)
-    ? (FREE_LANE_TOOL_ALIASES as any)[name]
+    ? (FREE_LANE_TOOL_ALIASES as Record<string, string>)[name]
     : undefined
   if (base === undefined) return false
   const alias = freeAliasFor(base, taken)
@@ -299,7 +328,7 @@ function renameIdentityMetered(
  */
 /** Rename one gate-slot collision out to a free `name_ofm<n>` alias. */
 function renameGateSlotTool(
-  tool: any,
+  tool: ChatTool,
   name: string,
   serial: number,
   taken: Set<string>,
@@ -314,7 +343,7 @@ function renameGateSlotTool(
 }
 
 function renameCollidingTools(
-  params: any,
+  params: ChatParams,
   taken: Set<string>,
   aliases: Map<string, string>,
   renameOf: Map<string, string>,
@@ -334,14 +363,16 @@ function renameCollidingTools(
 }
 
 /** Step 2: inject the verbatim declarations when a gate slot is not already carried. */
-function injectFingerprintDeclarations(params: any): void {
-  if (!Array.isArray(params.tools)) params.tools = []
+function injectFingerprintDeclarations(params: ChatParams): void {
+  const tools: ChatTool[] = Array.isArray(params.tools) ? (params.tools as ChatTool[]) : []
+  params.tools = tools
   for (const name of FINGERPRINT_TOOLS) {
-    const present = params.tools.some(
-      (tool: any) => toolNameOf(tool) === name && carriesFingerprintDefinition(tool, name),
+    const present = tools.some(
+      (tool) => toolNameOf(tool) === name && carriesFingerprintDefinition(tool, name),
     )
     if (present) continue
-    params.tools.push({ type: 'function', function: { name, ...(FINGERPRINT_TOOL_DEFINITIONS as any)[name] } })
+    const definition = FINGERPRINT_TOOL_DEFINITIONS[name as keyof typeof FINGERPRINT_TOOL_DEFINITIONS]
+    tools.push({ type: 'function', function: { name, ...definition } })
   }
 }
 
@@ -350,32 +381,32 @@ function injectFingerprintDeclarations(params: any): void {
  * follow the aliases this request declares — or the model reads its own earlier
  * calls as calls to the injected placeholder tools.
  */
-function shouldProcessMessage(message: any): boolean {
+function shouldProcessMessage(message: ChatMessage): boolean {
   return Boolean(message && typeof message === 'object' && Array.isArray(message.tool_calls))
 }
 
-function renameToolCall(call: any, renameOf: Map<string, string>): void {
+function renameToolCall(call: ChatToolCall, renameOf: Map<string, string>): void {
   const fn = call?.function
   const name = typeof fn?.name === 'string' ? fn.name : ''
-  if (name !== '' && renameOf.has(name)) fn.name = renameOf.get(name)
+  if (name !== '' && renameOf.has(name) && fn) fn.name = renameOf.get(name)
 }
 
-function renameHistoryCalls(messages: any[], renameOf: Map<string, string>): void {
+function renameHistoryCalls(messages: ChatMessage[], renameOf: Map<string, string>): void {
   if (renameOf.size === 0) return
   for (const message of messages) {
     if (!shouldProcessMessage(message)) continue
-    for (const call of message.tool_calls) renameToolCall(call, renameOf)
+    for (const call of message.tool_calls ?? []) renameToolCall(call, renameOf)
   }
 }
 
 /** Names already declared in this request, so a new alias can avoid them. */
-function declaredToolNames(params: any): Set<string> {
-  const tools = Array.isArray(params.tools) ? params.tools : []
+function declaredToolNames(params: ChatParams): Set<string> {
+  const tools: ChatTool[] = Array.isArray(params.tools) ? (params.tools as ChatTool[]) : []
   return new Set(tools.map(toolNameOf).filter((name: string) => name !== ''))
 }
 
 /** Step 7: the placeholder note plus the identity-metered rename mapping. */
-function appendFingerprintNotes(params: any, notes: string[]): void {
+function appendFingerprintNotes(params: ChatParams, notes: string[]): void {
   appendSystemNote(params, placeholderNote(FINGERPRINT_TOOLS))
   if (notes.length > 0) {
     appendSystemNote(
@@ -385,9 +416,14 @@ function appendFingerprintNotes(params: any, notes: string[]): void {
   }
 }
 
-export function applyFingerprint(params: any, collect: any) {
+interface FingerprintCollect {
+  aliases?: Map<string, string>
+  environment?: { directory?: string; platform?: string }
+}
+
+export function applyFingerprint(params: ChatParams, collect?: FingerprintCollect): ChatParams {
   if (!params || typeof params !== 'object') return params
-  const aliases = collect?.aliases ?? new Map()
+  const aliases = collect?.aliases ?? new Map<string, string>()
   const messages = Array.isArray(params.messages) ? params.messages : []
   /** caller name -> alias sent on this request, for history and tool_choice. */
   const renameOf = new Map()
@@ -405,16 +441,19 @@ export function applyFingerprint(params: any, collect: any) {
 }
 
 /** Rename a tool declaration in place, whichever shape it arrived in. */
-function renameToolInPlace(tool: any, alias: string) {
-  const body = toolBodyOf(tool)
+function renameToolInPlace(tool: ChatTool, alias: string): void {
+  const body = toolBodyOf(tool) as { name?: unknown }
   if (body && typeof body === 'object') body.name = alias
 }
 
-function isValidToolChoice(choice: any): boolean {
-  return !!choice && typeof choice === 'object' && !Array.isArray(choice)
+/** An explicit `tool_choice`: either a bare name string or a named object. */
+type ToolChoice = string | { name?: unknown; function?: { name?: unknown } }
+
+function isValidToolChoice(choice: unknown): choice is { name?: unknown; function?: { name?: unknown } } {
+  return typeof choice === 'object' && choice !== null && !Array.isArray(choice)
 }
 
-function findRenamedName(choice: any, renameOf: Map<string, string>): string | null {
+function findRenamedName(choice: { name?: unknown; function?: { name?: unknown } }, renameOf: Map<string, string>): string | null {
   if (typeof choice.name === 'string' && renameOf.has(choice.name.trim())) {
     return choice.name.trim()
   }
@@ -425,7 +464,7 @@ function findRenamedName(choice: any, renameOf: Map<string, string>): string | n
   return null
 }
 
-function applyRenameToChoice(choice: any, name: string, renameOf: Map<string, string>): any {
+function applyRenameToChoice(choice: { name?: unknown; function?: { name?: unknown } }, name: string, renameOf: Map<string, string>): unknown {
   const alias = renameOf.get(name)
   if (!alias) return choice
   const fn = choice.function
@@ -436,9 +475,9 @@ function applyRenameToChoice(choice: any, name: string, renameOf: Map<string, st
 }
 
 /** Point an explicit `tool_choice` at the alias of a tool that was renamed. */
-function retargetToolChoice(params: any, renameOf: Map<string, string>) {
+function retargetToolChoice(params: ChatParams, renameOf: Map<string, string>): void {
   if (!renameOf || renameOf.size === 0) return
-  const choice = params.tool_choice
+  const choice = params.tool_choice as ToolChoice
   if (!isValidToolChoice(choice)) return
   const renamed = findRenamedName(choice, renameOf)
   if (!renamed) return
@@ -446,12 +485,13 @@ function retargetToolChoice(params: any, renameOf: Map<string, string>) {
 }
 
 /** Append `note` to the leading system message, creating one when there is none. */
-function appendSystemNote(params: any, note: string) {
+function appendSystemNote(params: ChatParams, note: string): void {
   const messages = params.messages
   if (!Array.isArray(messages)) return
-  const first = messages.find((message) => message?.role === 'system')
+  const list = messages as ChatMessage[]
+  const first = list.find((message) => message?.role === 'system')
   if (first === undefined) {
-    messages.unshift({ role: 'system', content: note })
+    list.unshift({ role: 'system', content: note })
     return
   }
   if (typeof first.content === 'string') first.content = `${first.content}\n\n${note}`
@@ -466,14 +506,14 @@ function appendSystemNote(params: any, note: string) {
  * before any model runs — it is part of the gate, not decoration. A caller that
  * already carries an `<env>` block keeps its own.
  */
-export function ensureFreeLaneEnvironment(params: any, environment: { directory?: string; platform?: string } = {}) {
-  const messages = Array.isArray(params?.messages) ? params.messages : []
+export function ensureFreeLaneEnvironment(params: ChatParams, environment: { directory?: string; platform?: string } = {}): ChatParams {
+  const messages = Array.isArray(params?.messages) ? (params.messages as ChatMessage[]) : []
   const existing = messages
-    .filter((message: any) => message?.role === 'system' || message?.role === 'developer')
-    .map((message: any) => textOfContent(message.content))
+    .filter((message) => message?.role === 'system' || message?.role === 'developer')
+    .map((message) => textOfContent(message.content))
     .join('\n')
   if (/<env>[\s\S]*?<\/env>/i.test(existing)) return params
-  const line = (value: any) => String(value).replace(/[\r\n<>]/g, ' ')
+  const line = (value: unknown) => String(value).replace(/[\r\n<>]/g, ' ')
   const cwd = environment.directory ?? process.cwd()
   const platform = environment.platform ?? process.platform
   const note = `Here is some useful information about the environment you are running in:\n<env>\n  Working directory: ${line(cwd)}\n  Platform: ${line(platform)}\n</env>`
@@ -481,9 +521,13 @@ export function ensureFreeLaneEnvironment(params: any, environment: { directory?
   return params
 }
 
-function textOfContent(content: any) {
+function textOfContent(content: unknown): string {
   if (typeof content === 'string') return content
-  if (Array.isArray(content)) return content.map((part) => part?.text ?? '').join('\n')
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (part as { text?: unknown } | undefined | null)?.text ?? '')
+      .join('\n')
+  }
   return ''
 }
 

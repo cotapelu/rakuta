@@ -62,12 +62,12 @@ export interface CommandResult {
   /** Standard error */
   stderr: string;
   /** Optional structured data */
-  data?: any;
+  data?: unknown;
   /** Execution duration in ms */
   duration?: number;
 }
 
-export interface CommandModule<TInput = any, TState = any> {
+export interface CommandModule<TInput = unknown, TState = unknown> {
   /** Command metadata (REQUIRED) */
   metadata: CommandMetadata;
 
@@ -89,7 +89,7 @@ export interface CommandModule<TInput = any, TState = any> {
   afterExecute?(result: CommandResult, ctx: ExtensionContext & { commandState?: TState }): Promise<void>;
 
   /** Optional: Custom renderer for this command */
-  renderResult?(result: CommandResult, options: any, theme: any): any;
+  renderResult?(result: CommandResult, options: unknown, theme: unknown): unknown;
 
   /** Optional: State class for persistent state */
   StateClass?: new () => TState;
@@ -106,7 +106,7 @@ export interface CommandRegistryEntry {
   metadata: CommandMetadata;
   schema: TSchema;
   module?: CommandModule; // Cached loaded module
-  StateClass?: new () => any; // Optional state class
+  StateClass?: new () => unknown; // Optional state class
   getPersistencePath?: (ctx: ExtensionContext, commandName: string) => string;
   lastLoaded: number;
   loadCount: number;

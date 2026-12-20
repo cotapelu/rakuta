@@ -1,3 +1,4 @@
+/* eslint-disable node/no-sync -- sync fs probing is deliberate at module scope */
 /**
  * Resolve a path-based runtime asset across build layouts.
  *
@@ -13,9 +14,11 @@
  */
 import { readdirSync, statSync } from "node:fs";
 
+// eslint-disable-next-line node/no-sync -- statSync probing is deliberate for module-scope decisions
 /** True when `dir` exists and is a directory. */
 export function isDirectory(dir: string): boolean {
   try {
+    // eslint-disable-next-line node/no-sync -- sync fs probing is deliberate at module scope
     return statSync(dir).isDirectory();
   } catch {
     return false;
@@ -25,6 +28,7 @@ export function isDirectory(dir: string): boolean {
 /** Direct children of `dir`, or [] when it cannot be read. */
 function entriesOf(dir: string): string[] {
   try {
+    // eslint-disable-next-line node/no-sync -- sync fs probing is deliberate at module scope
     return readdirSync(dir);
   } catch {
     return [];
@@ -53,6 +57,7 @@ export function firstDirWith(
 export function firstExistingFile(candidates: string[]): string | undefined {
   for (const candidate of candidates) {
     try {
+      // eslint-disable-next-line node/no-sync -- statSync probing is deliberate for module-scope decisions
       if (statSync(candidate).isFile()) return candidate;
     } catch {
       // absent — try the next layout

@@ -14,15 +14,28 @@
 import { schema } from "./call-graph-core.js";
 import { collectAllFiles } from "./call-graph-parse.js";
 import { buildAbsToFuncs, buildEdges, collectUniqueNodes, buildResult } from "./call-graph-build.js";
-import { determineRoots, formatSummary, DEFAULT_CALL_GRAPH_DEPTH, DEFAULT_CALL_GRAPH_LIMIT } from "./call-graph-report.js";
+import { determineRoots, formatSummary, DEFAULT_CALL_GRAPH_DEPTH, DEFAULT_CALL_GRAPH_LIMIT, type CallGraphQuery } from "./call-graph-report.js";
 
 export { schema };
 export { walk, nameMatches, importCandidates, functionLike, functionName, collectFuncs, collectImports, collectCalls } from "./call-graph-core.js";
 
-export async function execute(params: { file: string; entryPoints?: string[]; query: any }, ctx: any): Promise<any> {
+interface CallGraphCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface CallGraphResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { file: string; entryPoints?: string[]; query: CallGraphQuery }, ctx: CallGraphCtx): Promise<CallGraphResult> {
   const cwd = ctx.cwd || process.cwd();
-  const { query = {} } = params;
-  const { depth = DEFAULT_CALL_GRAPH_DEPTH, includeCrossFile = false, limit = DEFAULT_CALL_GRAPH_LIMIT } = query;
+  const query = params.query;
+  const depth = query.depth ?? DEFAULT_CALL_GRAPH_DEPTH;
+  const includeCrossFile = query.includeCrossFile ?? false;
+  const limit = query.limit ?? DEFAULT_CALL_GRAPH_LIMIT;
   const nameFilter = query.name;
 
   const roots = determineRoots(params.file, params.entryPoints);

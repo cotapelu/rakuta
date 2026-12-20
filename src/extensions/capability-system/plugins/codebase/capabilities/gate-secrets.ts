@@ -49,7 +49,7 @@ export function findSecretFile(content: string): "pattern" | "entropy" | null {
   if (SECRET_PATTERNS.some((regex) => regex.test(content))) return "pattern";
   let match: RegExpExecArray | null;
   while ((match = SECRET_CONTEXT_REGEX.exec(content)) !== null) {
-    if (shannonEntropy(match[1]) > SECRET_ENTROPY_THRESHOLD) return "entropy";
+    if (shannonEntropy(match[1] ?? "") > SECRET_ENTROPY_THRESHOLD) return "entropy";
   }
   return null;
 }

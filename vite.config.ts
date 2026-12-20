@@ -145,6 +145,7 @@ export default defineConfig({
     options: {
       typeAware: true,
       typeCheck: true,
+      denyWarnings: true,
     },
     // ESLint plugins loadable by oxlint (Node >= 22.18 type-strips TS plugins).
     plugins: ['import', 'node', 'typescript', 'unicorn', 'oxc'],
@@ -204,21 +205,48 @@ export default defineConfig({
       'no-magic-numbers': ['error', { ignore: [-1, 0, 1, 2, 5, 10, 60, 100, 1000] }],
       'no-eval': 'error',
       'no-debugger': 'error',
-      '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/strict-boolean-expressions': 'warn',
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/strict-boolean-expressions': 'error',
+
+      // --- tsrs-lint (typescript plugin) strict type-safety rules ---
+      'typescript/no-explicit-any': 'error',
+      'typescript/no-unsafe-assignment': 'error',
+      'typescript/no-unsafe-member-access': 'error',
+      'typescript/no-unsafe-call': 'error',
+      'typescript/no-unsafe-return': 'error',
+      'typescript/no-unsafe-argument': 'error',
+      'typescript/no-empty-object-type': 'error',
+      'typescript/strict-boolean-expressions': 'error',
+      'typescript/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description' }],
+      'typescript/consistent-type-imports': 'error',
+      'typescript/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+      'typescript/no-non-null-assertion': 'error',
+      'typescript/explicit-module-boundary-types': 'error',
       'no-duplicate-imports': ['error'],
       'no-duplicates': ['error'],
+      'typescript/require-await': 'error',
+      'typescript/return-await': ['error', 'always'],
+      'typescript/strict-boolean-expressions': ['error', {
+        allowString: false,
+        allowNumber: false,
+        allowNullableObject: false,
+      }],
+      'typescript/no-unnecessary-condition': 'error',
+      'typescript/prefer-nullish-coalescing': 'error',
+      'typescript/restrict-template-expressions': 'error',
+      'typescript/restrict-plus-operands': 'error',
+      'typescript/switch-exhaustiveness-check': 'error',
 
       // ------------------------------------------------------------------
       // Lazydsh parity — ESLint-style namespaced rules (warn-first).
       // ------------------------------------------------------------------
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      'no-console': ['error', { allow: ['warn', 'error'] }],
       'eslint/max-depth': ['error', 3],
-      'import/no-duplicates': ['warn'],
-      'import/no-cycle': ['warn'],
-      'node/no-sync': ['warn'],
-      'unicorn/no-array-for-each': ['warn'],
-      'unicorn/prefer-ternary': ['warn'],
+      'import/no-duplicates': 'error',
+      'import/no-cycle': 'error',
+      'node/no-sync': 'error',
+      'unicorn/no-array-for-each': 'error',
+      'unicorn/prefer-ternary': 'error',
     },
     // Per-file ratchet (lazydsh style): exclude/relax files that still carry
     // legacy violations; delete an entry when its file is cleaned up.

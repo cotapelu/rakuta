@@ -30,13 +30,41 @@ const DEFAULT_TIMEOUT_MS = 30000;
 const TOOL_CALL_ID_RANDOM_SLICE_START = 2;
 const BASE_36 = 36;
 
+/** The JSON-object arguments an action receives. */
+type ActionArgs = Record<string, unknown>;
+
+/** The shape the underlying bash tool resolves with, as this executor reads it. */
+interface BashToolOutcome {
+  content: Array<{ type: string; text?: string }>;
+  details?: { stderr?: string; code?: number };
+  isError?: boolean;
+  output?: string;
+}
+
+/** The tool definition the executor delegates command execution to. */
+type BashToolDefinitionLike = {
+  execute(
+    toolCallId: string,
+    args: unknown,
+    signal?: AbortSignal,
+    onUpdate?: AgentToolUpdateCallback<unknown>,
+    ctx?: ExtensionContext,
+  ): Promise<BashToolOutcome>;
+};
+
+/** Validation error as `validateArgs` reports it. */
+interface ValidationIssue {
+  path?: string;
+  message: string;
+}
+
 // ============================================================================
 // BASH ACTION EXECUTOR (Class)
 // ============================================================================
 
 export class BashActionExecutor {
   private actions = new Map<string, BashAction>();
-  private bashTool: any;
+  private bashTool: BashToolDefinitionLike;
   private cache: SimpleLRUCache;
   private metrics = new Map<string, Metrics>();
   private rateLimiters = new Map<string, TokenBucket>();
@@ -51,7 +79,7 @@ export class BashActionExecutor {
     this.ctx = ctx;
     this.cache = new SimpleLRUCache(options.cacheSize || DEFAULT_CACHE_SIZE, options.cacheDefaultTTL || DEFAULT_CACHE_TTL_MS);
     const cwd = ctx.cwd || process.cwd();
-    this.bashTool = createBashToolDefinition(cwd, { commandPrefix: '' });
+    this.bashTool = createBashToolDefinition(cwd, { commandPrefix: '' }) as unknown as BashToolDefinitionLike;
   }
 
   registerAction(action: BashAction): void {
@@ -83,13 +111,14 @@ export class BashActionExecutor {
   }
 
   /** Run the action and return its raw result. */
-  private async runAction(
+  /** @internal Part of the run sequence driven by {@link executeOrchestrationAction}. */
+  async runAction(
     action: BashAction,
     actionName: string,
-    args: any,
+    args: ActionArgs,
     signal?: AbortSignal,
-    onUpdate?: AgentToolUpdateCallback<any>
-  ): Promise<any> {
+    onUpdate?: AgentToolUpdateCallback<unknown>
+  ): Promise<unknown> {
     this.enforceRateLimit(actionName);
     this.validateArgsOrThrow(args, action.schema);
     const command = this.buildCommand(action, args);
@@ -99,9 +128,9 @@ export class BashActionExecutor {
 
   private async executeOrchestration(
     actionName: string,
-    args: any,
+    args: ActionArgs,
     signal?: AbortSignal,
-    onUpdate?: AgentToolUpdateCallback<any>
+    onUpdate?: AgentToolUpdateCallback<unknown>
   ): Promise<BashResult> {
     const action = this.requireAction(actionName);
     const startTime = Date.now();
@@ -109,26 +138,31 @@ export class BashActionExecutor {
 
     try {
       return await executeOrchestrationAction(this, action, actionName, args, signal, onUpdate, cacheKey, startTime);
-    } catch (error: any) {
-      this.updateMetrics(actionName, Date.now() - startTime, true, error.message);
+    } catch (error: unknown) {
+      this.updateMetrics(actionName, Date.now() - startTime, true, error instanceof Error ? error.message : String(error));
       throw error;
     }
   }
 
   async execute(
     actionName: string,
-    args: any,
+    args: ActionArgs,
     signal?: AbortSignal,
-    onUpdate?: AgentToolUpdateCallback<any>
+    onUpdate?: AgentToolUpdateCallback<unknown>
   ): Promise<BashResult> {
     return await this.executeOrchestration(actionName, args, signal, onUpdate);
   }
 
-  private makeCacheKey(actionName: string, args: any): string {
+  private makeCacheKey(actionName: string, args: ActionArgs): string {
     return `${actionName}:${crypto.createHash('md5').update(JSON.stringify(args)).digest('hex')}`;
   }
 
-  private async checkCache(cacheKey: string, startTime: number, actionName: string): Promise<BashResult | null> {
+  /**
+   * Cache probe. Not part of the tool's own API: the module-level
+   * {@link executeOrchestrationAction} helper drives the run sequence, so it
+   * has to reach these steps from outside the class.
+   */
+  async checkCache(cacheKey: string, startTime: number, actionName: string): Promise<BashResult | null> {
     const cached = this.cache.get(cacheKey);
     if (cached) {
       this.cacheHits++;
@@ -149,17 +183,17 @@ export class BashActionExecutor {
     }
   }
 
-  private validateArgsOrThrow(args: any, schema: any): void {
+  private validateArgsOrThrow(args: ActionArgs, schema: ActionArgs): void {
     const validationResult = validateArgs(args, schema);
     if (!validationResult.valid) {
       const errors = (validationResult.errors || [])
-        .map((e: any) => `${e.path || ''}: ${e.message}`)
+        .map((e: { path?: string; message: string }) => `${e.path || ''}: ${e.message}`)
         .join('; ');
       throw new Error(`Validation failed: ${errors}`);
     }
   }
 
-  private buildCommand(action: BashAction, args: any): string {
+  private buildCommand(action: BashAction, args: ActionArgs): string {
     const command = action.buildCommand(args);
     if (!command || typeof command !== 'string') {
       throw new Error(`Action "${action.name}" returned invalid command`);
@@ -182,9 +216,9 @@ export class BashActionExecutor {
     actionName: string,
     command: string,
     signal?: AbortSignal,
-    onUpdate?: AgentToolUpdateCallback<any>,
+    onUpdate?: AgentToolUpdateCallback<unknown>,
     timeoutMs?: number
-  ): Promise<any> {
+  ): Promise<BashToolOutcome> {
     const timeoutId = this.startAbortTimer(signal, timeoutMs);
     try {
       return await this.bashTool.execute(
@@ -200,9 +234,9 @@ export class BashActionExecutor {
   }
 
   /** The bash result of a raw command result. */
-  private buildBashResult(result: any, startTime: number): BashResult {
+  private buildBashResult(result: BashToolOutcome, startTime: number): BashResult {
     return {
-      stdout: result.content.map((c: any) => c.text).join('\n'),
+      stdout: result.content.map((c) => (c.type === 'text' ? c.text ?? '' : '')).join('\n'),
       stderr: result.details?.stderr || '',
       code: result.details?.code || 0,
       duration: Date.now() - startTime,
@@ -215,15 +249,18 @@ export class BashActionExecutor {
     this.cache.set(cacheKey, bashResult, action.options.cache.ttl);
   }
 
-  private handleResult(
+  /** @internal Part of the run sequence driven by {@link executeOrchestrationAction}. */
+  handleResult(
     action: BashAction,
     cacheKey: string,
     startTime: number,
-    result: any
+    result: BashToolOutcome
   ): BashResult {
+    const firstText = result.content.find((c) => c.type === 'text');
     if (result.isError) {
       throw new Error(
-        result.content[0]?.text || `Command failed with exit code ${result.details?.code || 1}`
+        (firstText && firstText.type === 'text' ? firstText.text : undefined)
+          || `Command failed with exit code ${result.details?.code || 1}`
       );
     }
 
@@ -251,19 +288,19 @@ export class BashActionExecutor {
     m.lastRun = Date.now();
   }
 
-  getMetrics(actionName?: string): any {
+  getMetrics(actionName?: string): Record<string, unknown> | null {
     if (actionName) {
       const m = this.metrics.get(actionName);
       return m ? { ...m } : null;
     }
-    const all: any = {};
+    const all: Record<string, unknown> = {};
     for (const [name, m] of this.metrics) {
       all[name] = { ...m };
     }
     return all;
   }
 
-  getStats(): any {
+  getStats(): Record<string, unknown> {
     return {
       totalActions: this.actions.size,
       cacheSize: this.cache.size(),
@@ -293,7 +330,7 @@ export class BashActionExecutor {
   }
 
   /** The validation verdict; kept as a method because tests exercise it directly. */
-  private validateArgs(args: any, schema: any): { valid: boolean; errors?: Array<{ path?: string; message: string }> } {
+  private validateArgs(args: ActionArgs, schema: unknown): { valid: boolean; errors?: ValidationIssue[] } {
     return validateArgs(args, schema);
   }
 
@@ -308,12 +345,12 @@ export class BashActionExecutor {
 }
 
 async function executeOrchestrationAction(
-  self: any,
-  action: any,
+  self: BashActionExecutor,
+  action: BashAction,
   actionName: string,
-  args: any,
+  args: ActionArgs,
   signal?: AbortSignal,
-  onUpdate?: AgentToolUpdateCallback<any>,
+  onUpdate?: AgentToolUpdateCallback<unknown>,
   cacheKey?: string,
   startTime?: number
 ): Promise<BashResult> {
@@ -321,5 +358,5 @@ async function executeOrchestrationAction(
   if (cached) return cached;
 
   const result = await self.runAction(action, actionName, args, signal, onUpdate);
-  return self.handleResult(action, cacheKey ?? '', startTime ?? 0, result);
+  return self.handleResult(action, cacheKey ?? '', startTime ?? 0, result as unknown as BashToolOutcome);
 }

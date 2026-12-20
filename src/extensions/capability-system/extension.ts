@@ -14,10 +14,19 @@ import {
   statusHeaderLine,
 } from "../utils/top-tier-renderer.ts";
 import { fileURLToPath } from "url";
-import { PluginLoader, getGlobalLoader, setGlobalLoader, createPluginLoader } from "./plugin-loader.js";
+import { getGlobalLoader, setGlobalLoader, createPluginLoader, type PluginLoader } from "./plugin-loader.js";
 import { getCapabilityRegistry } from "./registry.js";
-import type { Capability, CapabilityContext } from "./types.js";
-import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
+import type {
+  Capability,
+  CapabilityContext,
+  CapabilityRegistry,
+  CapabilityExtensionAPI,
+  LoadedPlugin,
+  PluginLoaderStats,
+  ToolRenderResultOptions,
+  ToolRenderContext,
+} from "./types.js";
+import type { ExtensionContext, AgentToolResult, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { createCapabilityDiscoveryCapability } from "./prompt-integration.js";
 import { withSpan } from "../utils/tracing.js";
 
@@ -28,8 +37,10 @@ const PLUGIN_INVENTORY_DIVIDER_LENGTH = 30;
 const PARTIAL_UPDATE_INTERVAL_MS = 500;
 const CAPABILITY_SUGGEST_LIMIT = 5;
 
+type RouterErrorResult = AgentToolResult<{ error: string; capability: string }>;
+
 /** Register every capability-system surface the host exposes. */
-function registerSurfaces(api: any, registry: any, loader: PluginLoader): void {
+function registerSurfaces(api: CapabilityExtensionAPI, registry: CapabilityRegistry, loader: PluginLoader): void {
   // Load plugins fire-and-forget
   loadPluginsAsync(loader);
 
@@ -48,7 +59,7 @@ function registerSurfaces(api: any, registry: any, loader: PluginLoader): void {
 /**
  * Extension factory.
  */
-export default async function capabilitySystemExtension(api: any): Promise<any> {
+export default async function capabilitySystemExtension(api: CapabilityExtensionAPI): Promise<Record<string, never>> {
   log.info("Initializing...");
 
   const registry = getCapabilityRegistry();
@@ -63,13 +74,13 @@ export default async function capabilitySystemExtension(api: any): Promise<any> 
 }
 
 /** Initializes the plugin loader (with custom or default). */
-function initializePluginLoader(api: any): PluginLoader {
+function initializePluginLoader(api: CapabilityExtensionAPI): PluginLoader {
   const customLoader = api?.pluginLoader as PluginLoader | undefined;
   const loader = customLoader || createPluginLoader({
     pluginsDir: getPluginsPath(),
     watchMode: isDevMode(),
     onPluginLoaded: (m) => log.info(`Loaded plugin: ${m.name}`),
-    onPluginUnloaded: (id) => log.info(`Unloaded: ${id}`)
+    onPluginUnloaded: (id) => log.info(`Unloaded: ${id}`),
   });
 
   // Set global loader only if using default (production) loader
@@ -90,7 +101,7 @@ function loadPluginsAsync(loader: PluginLoader): void {
 }
 
 /** Registers the discovery capability if not already present. */
-function registerDiscoveryCapability(registry: any): void {
+function registerDiscoveryCapability(registry: CapabilityRegistry): void {
   const discoveryId = 'system.capabilities';
   if (!registry.has(discoveryId)) {
     registry.register(createCapabilityDiscoveryCapability());
@@ -100,7 +111,7 @@ function registerDiscoveryCapability(registry: any): void {
 }
 
 /** The plain-text inventory the /plugins command shows. */
-function formatPluginInventory(stats: any, plugins: any[]): string {
+function formatPluginInventory(stats: PluginLoaderStats, plugins: LoadedPlugin[]): string {
   let out = `📦 Capability System\n${"=".repeat(PLUGIN_INVENTORY_DIVIDER_LENGTH)}\n\nPlugins: ${stats.totalPlugins}\nCapabilities: ${stats.totalCapabilities}\n\n`;
 
   for (const p of plugins) {
@@ -114,8 +125,8 @@ function formatPluginInventory(stats: any, plugins: any[]): string {
 }
 
 /** Show a scrollable text page that closes on escape or ctrl+c. */
-function showTextPage(ctx: any, text: string): void {
-  ctx.ui.custom((tui: any, theme: any, kb: any, done: any) => {
+function showTextPage(ctx: ExtensionContext, text: string): void {
+  ctx.ui.custom((_tui: unknown, _theme: unknown, _kb: unknown, done: (result: unknown) => void) => {
     const comp = new Text(text) as { handleInput?: (data: string) => void };
     comp.handleInput = (data: string) => {
       if (data === 'escape' || data === 'ctrl+c') done(undefined);
@@ -125,12 +136,12 @@ function showTextPage(ctx: any, text: string): void {
 }
 
 /** Registers the plugins command in dev mode. */
-function registerPluginsCommand(api: any): void {
+function registerPluginsCommand(api: CapabilityExtensionAPI): void {
   if (typeof api.registerCommand !== 'function') return;
 
   api.registerCommand('plugins', {
     description: 'List loaded plugins (debug)',
-    handler: async (args: string, ctx: any) => {
+    handler: async (_args: string, ctx: ExtensionContext) => {
       const loader = getGlobalLoader();
       if (!loader) { ctx.ui?.notify?.("Not initialized", "error"); return; }
       showTextPage(ctx, formatPluginInventory(loader.getStats(), loader.getLoadedPlugins()));
@@ -157,13 +168,13 @@ export function getCapabilityName(capId: string): string {
 
 /** Everything one capability invocation needs, so signatures stay short. */
 interface InvocationInputs {
-  ctx: any;
+  ctx: ExtensionContext;
   cap: Capability;
-  registry: any;
-  api: any;
+  registry: CapabilityRegistry;
+  api: CapabilityExtensionAPI;
   signal: AbortSignal;
   toolCallId: string;
-  onUpdate: any;
+  onUpdate: ((data: unknown) => void) | null | undefined;
 }
 
 /**
@@ -173,7 +184,7 @@ interface InvocationInputs {
  * verbatim: the SDK's exec result may carry more fields, and capabilities must
  * see exactly this shape.
  */
-function signalBoundExec(ctx: any, api: any, signal: AbortSignal) {
+function signalBoundExec(ctx: ExtensionContext, api: CapabilityExtensionAPI, signal: AbortSignal) {
   return async (
     command: string,
     args: string[],
@@ -185,8 +196,8 @@ function signalBoundExec(ctx: any, api: any, signal: AbortSignal) {
   };
 }
 
-/** The CapabilityContext shape every invocation gets. */
-function capabilityContext(inputs: InvocationInputs): CapabilityContext {
+/** Builds the enhanced context passed to capability execution. */
+function buildEnhancedContext(inputs: InvocationInputs): CapabilityContext {
   return {
     ...inputs.ctx,
     cwd: inputs.ctx.cwd || process.cwd(),
@@ -195,22 +206,26 @@ function capabilityContext(inputs: InvocationInputs): CapabilityContext {
     getCapability: (id: string) => inputs.registry.get(id),
     listCapabilitiesByTag: (tag: string) =>
       inputs.registry.listAll().filter((c: Capability) => c.tags.includes(tag)),
+    callCapability: makeCapabilityCaller(inputs),
   };
 }
 
-/** Builds the enhanced context passed to capability execution. */
-function buildEnhancedContext(inputs: InvocationInputs): CapabilityContext {
-  return {
-    ...capabilityContext(inputs),
-    callCapability: async (id: string, innerParams: Record<string, any>): Promise<AgentToolResult<any>> => {
-      const innerCap = inputs.registry.get(id);
-      if (!innerCap) throw new Error(`Capability not found: ${id}`);
-      const innerCtx: CapabilityContext = {
-        ...capabilityContext({ ...inputs, cap: innerCap }),
-        callCapability: () => Promise.reject(new Error("Nested callCapability not supported")),
-      };
-      return innerCap.execute(inputs.toolCallId, innerParams, inputs.signal, inputs.onUpdate, innerCtx);
-    },
+/** Builds the callCapability function for a capability invocation. */
+function makeCapabilityCaller(inputs: InvocationInputs) {
+  return async (id: string, params: Record<string, unknown>): Promise<AgentToolResult<unknown>> => {
+    const innerCap = inputs.registry.get(id);
+    if (!innerCap) throw new Error(`Capability not found: ${id}`);
+    const result = await innerCap.execute(inputs.toolCallId, params, inputs.signal, inputs.onUpdate, {
+      ...inputs.ctx,
+      exec: signalBoundExec(inputs.ctx, inputs.api, inputs.signal),
+      getCurrentCapability: () => innerCap,
+      getCapability: (cid: string) => inputs.registry.get(cid),
+      listCapabilitiesByTag: (tag: string) =>
+        inputs.registry.listAll().filter((c: Capability) => c.tags.includes(tag)),
+      callCapability: () => Promise.resolve({ content: [], isError: true, details: { error: "Nested callCapability not supported" } } as unknown as AgentToolResult<unknown>),
+      cwd: inputs.ctx.cwd || process.cwd(),
+    } as unknown as CapabilityContext);
+    return result as unknown as AgentToolResult<unknown>;
   };
 }
 
@@ -235,7 +250,7 @@ function pluginGuidelineLines(pluginId: string, caps: Capability[]): string[] {
 }
 
 /** Builds the prompt guidelines listing all available capabilities. */
-function buildGuidelines(registry: any): string[] {
+function buildGuidelines(registry: CapabilityRegistry): string[] {
   const byPlugin = groupByPlugin(registry.listAll());
 
   const guidelines: string[] = [
@@ -257,10 +272,12 @@ function buildGuidelines(registry: any): string[] {
 }
 
 /** Stamp a capability result with the capability that produced it. */
-function tagCapabilityResult(result: any, capabilityId: string): any {
+function tagCapabilityResult(result: AgentToolResult<unknown>, capabilityId: string): AgentToolResult<unknown> {
   if (result && typeof result === 'object') {
-    result.details = result.details || {};
-    result.details.capabilityId = capabilityId;
+    const details = result.details as Record<string, unknown> | undefined;
+    if (details && typeof details === 'object') {
+      details['capabilityId'] = capabilityId;
+    }
   }
   return result;
 }
@@ -272,46 +289,47 @@ function capabilityFailure(error: unknown, cap: Capability) {
 }
 
 /** Log a capability run's completion with its duration and outcome. */
-function logCapabilityCompletion(cap: Capability, startTime: number, result: any): void {
+function logCapabilityCompletion(cap: Capability, startTime: number, result: AgentToolResult<unknown>): void {
   const duration = Date.now() - startTime;
-  const isError = result?.isError || (result?.content && result.content.some((c: any) => c.text?.includes('❌')));
+  const isError = result?.isError || (result?.content && result.content.some((c) => (c as { text?: string }).text?.includes('❌')));
   log.info(`[CapabilityRouter] ${isError ? "❌" : "✅"} ${cap.name} (${cap.id}) completed in ${duration}ms`);
 }
 
 /** Run one capability inside its span, tagging the result with its origin. */
-async function runCapability(inputs: InvocationInputs, capParams: any, toolCallId: string): Promise<any> {
+async function runCapability(inputs: InvocationInputs, capParams: Record<string, unknown>, toolCallId: string): Promise<AgentToolResult<unknown>> {
   const effectiveSignal = inputs.signal instanceof AbortSignal ? inputs.signal : new AbortController().signal;
   const enhancedCtx = buildEnhancedContext({ ...inputs, signal: effectiveSignal, toolCallId });
-  return withSpan(`capability.${inputs.cap.id}`, { "capability.id": inputs.cap.id }, async () =>
+  const result = await withSpan(`capability.${inputs.cap.id}`, { "capability.id": inputs.cap.id }, async () =>
     inputs.cap.execute(toolCallId, capParams, effectiveSignal, inputs.onUpdate, enhancedCtx)
   );
+  return result as unknown as AgentToolResult<unknown>;
 }
 
 /** Executes a capability with timing, logging, and error handling. */
 async function executeCapability(
   inputs: InvocationInputs,
-  capParams: any,
+  capParams: Record<string, unknown>,
   toolCallId: string,
-): Promise<any> {
+): Promise<AgentToolResult<unknown>> {
   const cap = inputs.cap;
   const startTime = Date.now();
 
   log.info(`[CapabilityRouter] Starting: ${cap.name} (${cap.id})`);
 
-  let result: any;
+  let result: AgentToolResult<unknown> | undefined;
   try {
     result = await runCapability(inputs, capParams, toolCallId);
     return tagCapabilityResult(result, cap.id);
   } catch (error: unknown) {
     return capabilityFailure(error, cap);
   } finally {
-    logCapabilityCompletion(cap, startTime, result);
+    if (result) logCapabilityCompletion(cap, startTime, result);
   }
 }
 
 /** Renders the command line display for a capability call. */
 /** Formats capability parameters for display. */
-function formatCapabilityParams(params: Record<string, any>): string {
+function formatCapabilityParams(params: Record<string, unknown>): string {
   const paramEntries = Object.entries(params);
   if (paramEntries.length === 0) return '';
 
@@ -320,7 +338,8 @@ function formatCapabilityParams(params: Record<string, any>): string {
     if (typeof value === 'object' && value !== null) return `${key}: ${JSON.stringify(value)}`;
     return `${key}: ${String(value)}`;
   });
-  return ' (' + paramParts.join(', ') + ')';  }
+  return ' (' + paramParts.join(', ') + ')';
+}
 
 /**
  * Renders the command line display for a capability call.
@@ -333,16 +352,16 @@ function formatCapabilityParams(params: Record<string, any>): string {
  *
  * Display: clear-line + full-width background header (see statusHeaderLine).
  */
-function renderRouterCall(args: any, theme: any, context: any): Text {
+function renderRouterCall(args: Record<string, unknown>, theme: Theme, context: ToolRenderContext<RouterRendererState>): Text {
   const state = (context.state ?? {}) as RouterRendererState;
   if (context.executionStarted && state.startedAt === undefined) {
-    state.startedAt = Date.now();
-    state.endedAt = undefined;
+    state.startedAt = Date.now() as number;
+    delete state.endedAt;
   }
 
-  const capId = args?.capability || 'unknown';
+  const capId = (args?.['capability'] as string | undefined) || 'unknown';
   const capName = getCapabilityName(capId);
-  const params = args?.params ?? {};
+  const params = (args?.['params'] as Record<string, unknown> | undefined) ?? {};
 
   const command = `$ ${capName}${formatCapabilityParams(params)}`;
   const text = theme.fg('toolTitle', theme.bold(statusHeaderLine(command, theme, true, false)));
@@ -352,27 +371,27 @@ function renderRouterCall(args: any, theme: any, context: any): Text {
 }
 
 /** Updates the timer interval for partial results. */
-function updatePartialInterval(state: RouterRendererState, options: any, context: any): void {
+function updatePartialInterval(state: RouterRendererState, options: ToolRenderResultOptions, context: ToolRenderContext<RouterRendererState>): void {
   if (state.startedAt !== undefined && options.isPartial && !state.interval) {
     state.interval = setInterval(() => context.invalidate(), PARTIAL_UPDATE_INTERVAL_MS);
   }
 }
 
 /** Clears the timer interval and records end time. */
-function finalizeTiming(state: RouterRendererState, options: any, context: any): void {
+function finalizeTiming(state: RouterRendererState, options: ToolRenderResultOptions, context: ToolRenderContext<RouterRendererState>): void {
   if (!options.isPartial || context.isError) {
-    state.endedAt ??= Date.now();
+    delete state.endedAt;
     if (state.interval) {
       clearInterval(state.interval);
-      state.interval = undefined;
+      delete state.interval;
     }
   }
 }
 
 /** Tries to use the capability's custom renderer. */
-function tryCustomRenderer(cap: any, result: any, options: any, theme: any): TopTierRenderComponent | null {
+function tryCustomRenderer(cap: Capability | undefined, result: AgentToolResult<unknown>, options: ToolRenderResultOptions, theme: Theme): TopTierRenderComponent | null {
   if (cap?.renderResult) {
-    try { return cap.renderResult(result, options, theme); } catch (e) {
+    try { return cap.renderResult(result, options, theme) as unknown as TopTierRenderComponent; } catch (e) {
       log.error('Capability renderer error:', e);
     }
   }
@@ -391,12 +410,12 @@ function tryCustomRenderer(cap: any, result: any, options: any, theme: any): Top
  * Default component: clear-line + status background + full-width pad, so a
  * pending -> success/error transition cannot leave the old background behind.
  */
-function renderRouterResult(result: any, options: any, theme: any, context: any): TopTierRenderComponent {
-  const details = result.details || {};
-  const capabilityId = details.capabilityId;
+function renderRouterResult(result: AgentToolResult<unknown>, options: ToolRenderResultOptions, theme: Theme, context: ToolRenderContext<RouterRendererState>): TopTierRenderComponent {
+  const details = (result.details as Record<string, unknown> | undefined) ?? {};
+  const capabilityId = (details['capabilityId'] as string | undefined);
 
   const registry = getCapabilityRegistry();
-  const cap = capabilityId ? registry.get(capabilityId) : null;
+  const cap = capabilityId ? registry.get(capabilityId) : undefined;
 
   const custom = tryCustomRenderer(cap, result, options, theme);
   if (custom) return custom;
@@ -429,10 +448,10 @@ const ROUTER_PARAMETERS = {
 };
 
 /** The not-found envelope, carrying the closest capability ids. */
-function capabilityNotFound(capability: string, registry: any) {
+function capabilityNotFound(capability: string, registry: CapabilityRegistry) {
   const suggestions = registry.listAll()
-    .filter((c: any) => c.id.includes(capability.split('.').pop() || ''))
-    .slice(0, CAPABILITY_SUGGEST_LIMIT).map((c: any) => c.id);
+    .filter((c: Capability) => c.id.includes(capability.split('.').pop() || ''))
+    .slice(0, CAPABILITY_SUGGEST_LIMIT).map((c: Capability) => c.id);
   return {
     content: [{ type: "text" as const, text: `❌ Not found: ${capability}\nSuggestions: ${suggestions.length > 0 ? suggestions.join(', ') : 'none'}` }],
     isError: true,
@@ -441,47 +460,47 @@ function capabilityNotFound(capability: string, registry: any) {
 }
 
 /** Resolve a capability id to its invocation target, or an error envelope. */
-function resolveCapability(capability: string, registry: any): { cap: Capability } | { error: any } {
+function resolveCapability(capability: string, registry: CapabilityRegistry): { cap: Capability } | { error: RouterErrorResult } {
   const cap = registry.get(capability);
   return cap ? { cap } : { error: capabilityNotFound(capability, registry) };
 }
 
 /** The router tool's execute: resolve the capability id, then run it. */
 async function routeCapability(
-  params: any, signal: any, onUpdate: any, ctx: any, toolCallId: string, registry: any, api: any,
-): Promise<any> {
-  const { capability, params: capParams } = params;
+  params: Record<string, unknown>, signal: AbortSignal, onUpdate: unknown, ctx: unknown, toolCallId: string, registry: CapabilityRegistry, api: CapabilityExtensionAPI,
+): Promise<AgentToolResult<unknown>> {
+  const { capability, params: capParams } = params as { capability?: string; params?: Record<string, unknown> };
   if (!capability) {
-    return { content: [{ type: "text" as const, text: "Missing 'capability'" }], isError: true };
+    return { content: [{ type: "text" as const, text: "Missing 'capability'" }], isError: true, details: {} };
   }
   const resolved = resolveCapability(capability, registry);
   if ('error' in resolved) return resolved.error;
-  const inputs: InvocationInputs = { ctx, cap: resolved.cap, registry, api, signal, toolCallId, onUpdate };
-  return executeCapability(inputs, capParams, toolCallId);
+  const inputs: InvocationInputs = { ctx: ctx as ExtensionContext, cap: resolved.cap, registry, api, signal, toolCallId, onUpdate: onUpdate as ((data: unknown) => void) | undefined };
+  return executeCapability(inputs, capParams ?? {}, toolCallId);
 }
 
 /** Creates the main capability router tool with all its handlers. */
-export function createCapabilityRouterTool(api: any) {
+export function createCapabilityRouterTool(api: CapabilityExtensionAPI): ToolDefinition {
   const registry = getCapabilityRegistry();
   const allCaps = registry.listAll();
   const guidelines = buildGuidelines(registry);
   const description = `Execute any of ${allCaps.length} registered capabilities across ${new Set(allCaps.map(c => c.pluginId)).size} plugins (git, dev, security, system, etc.). Discover available operations with system.capabilities().`;
   return {
     name: "capability",
-    id: "capability.router",
     label: "Capability Router",
     description,
     promptSnippet: "{ capability: 'system.capabilities', params: {} }",
     promptGuidelines: guidelines,
     parameters: ROUTER_PARAMETERS,
-    async execute(toolCallId: string, params: any, signal: any, onUpdate: any, ctx: any): Promise<any> {
-      return routeCapability(params, signal, onUpdate, ctx, toolCallId, registry, api);
+    async execute(toolCallId: string, params: Record<string, unknown>, signal: AbortSignal, onUpdate: unknown, ctx: unknown): Promise<AgentToolResult<unknown>> {
+      return routeCapability(params, signal, onUpdate as ((data: unknown) => void) | null | undefined, ctx, toolCallId, registry, api);
     },
-    renderCall: renderRouterCall,
-    renderResult: renderRouterResult
+    renderCall: ((args: unknown, theme: Theme, context: ToolRenderContext<any, unknown>): Component =>
+      renderRouterCall(args as Record<string, unknown>, theme, context as ToolRenderContext<RouterRendererState, unknown>) as Component),
+    renderResult: ((result: AgentToolResult<unknown>, options: ToolRenderResultOptions, theme: Theme, context: ToolRenderContext<any, unknown>): Component =>
+      renderRouterResult(result, options, theme, context as ToolRenderContext<RouterRendererState, unknown>) as Component),
   };
 }
-
 
 // ============================================================================
 // Helpers
@@ -514,7 +533,9 @@ export function pluginsPathCandidates(startDir: string = moduleDir(), env?: stri
 /** True when a directory contains the manifest every plugin directory carries. */
 function isPluginsDir(dir: string): boolean {
   try {
+    // eslint-disable-next-line node/no-sync
     const entries = readdirSync(dir, { withFileTypes: true });
+    // eslint-disable-next-line node/no-sync
     return entries.some((entry: { name: string; isDirectory: () => boolean }) =>
       entry.isDirectory() && existsSync(join(dir, entry.name, "manifest.json"))
     );
@@ -532,7 +553,7 @@ export function setPluginsPathOverrideForTest(startDir: string): void {
 }
 
 function getPluginsPath(): string {
-  const env = process.env.PICLAW_PLUGINS_DIR;
+  const env = process.env['PICLAW_PLUGINS_DIR'];
   if (env) return env;
   const startDir = pluginsPathStartDir ?? moduleDir();
   const candidates = pluginsPathCandidates(startDir, undefined);
@@ -541,11 +562,11 @@ function getPluginsPath(): string {
   }
   // No candidate holds a manifest: return the historical default so the loader
   // reports the missing manifest instead of a silently guessed directory.
-  return candidates[0];
+  return candidates[0] ?? '';
 }
 
 function isDevMode(): boolean {
-  return process.env.NODE_ENV === 'development' || process.env.PICLAW_DEV === '1';
+  return process.env['NODE_ENV'] === 'development' || process.env['PICLAW_DEV'] === '1';
 }
 
 // Export for unit testing

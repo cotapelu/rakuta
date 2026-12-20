@@ -30,36 +30,44 @@
  * ============================================================================
  */
 
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
+import type { ToolDefinition, ExtensionToolContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
+import { Type, type TSchema } from "typebox";
 import { schema as exampleSchema } from './tool-template/example-command.js';
 import { schema as anotherSchema } from './tool-template/another-command.js';
 // Validation: import { validate } from "@sinclair/typebox/validate"; (optional)
 
 interface CommandMeta {
   description: string;
-  schema: any;
+  schema: TSchema | Record<string, unknown>;
   examples: string[];
 }
 
-interface CommandModule<TInput = any> {
-  schema: any;
-  execute(args: TInput, cwd: string, signal?: AbortSignal, ctx?: any): Promise<{ stdout: string; stderr: string; code: number }>;
+interface CommandModule<TInput = Record<string, unknown>> {
+  schema: TSchema | Record<string, unknown>;
+  execute(args: TInput, cwd: string, signal?: AbortSignal, ctx?: Record<string, unknown>): Promise<{ stdout: string; stderr: string; code: number }>;
 }
 
 type CommandLoader = () => Promise<CommandModule>;
 
+/** Type guard: value is a non-null object. */
+function isObj(val: unknown): val is Record<string, unknown> {
+  return typeof val === "object" && val !== null;
+}
+
 /** The Arguments section, or nothing when the schema declares no properties. */
-function schemaArgsSection(schema: any): string[] {
-  if (!schema?.properties) return [];
+function schemaArgsSection(schema: TSchema | Record<string, unknown> | undefined): string[] {
+  if (!isObj(schema) || !("properties" in schema) || !schema["properties"]) return [];
   const lines: string[] = ["\nArguments:"];
-  const props = schema.properties as Record<string, any>;
+  const props = schema["properties"] as Record<string, unknown>;
+  if (!isObj(props)) return lines;
+  const requiredRaw = (schema as Record<string, unknown>)["required"];
+  const required = Array.isArray(requiredRaw) ? requiredRaw : [];
   for (const [key, prop] of Object.entries(props)) {
-    const required = schema.required?.includes(key);
+    const requiredFlag = required.includes(key);
     /* istanbul ignore next */
-    const type = prop?.type || "any";
-    const desc = prop.description || "";
-    lines.push(`  ${key}${required ? '*' : ''} (${type}): ${desc}`);
+    const type = isObj(prop) && typeof prop["type"] === "string" ? prop["type"] : "any";
+    const desc = isObj(prop) && typeof prop["description"] === "string" ? prop["description"] : "";
+    lines.push(`  ${key}${requiredFlag ? '*' : ''} (${type}): ${desc}`);
   }
   return lines;
 }
@@ -86,12 +94,12 @@ function buildCommandMeta(): Record<string, CommandMeta> {
   return {
     example_command: {
       description: "Mô tả ngắn về command này",
-      schema: exampleSchema,
+      schema: exampleSchema as TSchema | Record<string, unknown>,
       examples: ["your_tool_name({ command: 'example_command', args: { input: 'data.txt' } })"],
     },
     another_command: {
       description: "Một command khác",
-      schema: anotherSchema,
+      schema: anotherSchema as TSchema | Record<string, unknown>,
       examples: ["your_tool_name({ command: 'another_command', args: { files: ['a.txt', 'b.txt'] } })"],
     },
     empty_meta_cmd: {
@@ -135,28 +143,29 @@ async function loadCommandModule(command: string, loaders: Record<string, Comman
   if (!loader) return undefined;
   try {
     return await loader();
-  } catch (importError: any) {
-    throw new Error(`Failed to load command '${command}': ${importError.message}`);
+  } catch (importError: unknown) {
+    const msg = importError instanceof Error ? importError.message : String(importError);
+    throw new Error(`Failed to load command '${command}': ${msg}`);
   }
 }
 
-function handleDiscoveryMode(command: string, meta: CommandMeta | undefined): { content: any[]; details: any; isError: false } {
+function handleDiscoveryMode(command: string, meta: CommandMeta | undefined): AgentToolResult<unknown> {
   if (meta) {
     const help = generateCommandHelp(command, meta);
     return {
       content: [{ type: "text", text: help }],
       details: { mode: "discovery", command, schema: meta.schema },
       isError: false
-    } as const;
+    };
   }
   return {
     content: [{ type: "text", text: `Command '${command}' requires arguments. Use schema to see required fields.` }],
     details: { mode: "discovery", command },
     isError: false
-  } as const;
+  };
 }
 
-function validateCommandArgs(_args: any, _meta: CommandMeta | undefined): { valid: boolean; errors?: string } {
+function validateCommandArgs(_args: Record<string, unknown>, _meta: CommandMeta | undefined): { valid: boolean; errors?: string } {
   // Validation disabled by default; uncomment and import @sinclair/typebox/validate to enable
   // if (meta?.schema) {
   //   import { validate } from "@sinclair/typebox/validate";
@@ -173,24 +182,23 @@ function validateCommandArgs(_args: any, _meta: CommandMeta | undefined): { vali
 
 async function executeCommand(
   command: string,
-  args: any,
+  args: Record<string, unknown>,
   meta: CommandMeta | undefined,
   mod: CommandModule,
   cwd: string,
   signal: AbortSignal | undefined,
-  ctx: any
-): Promise<any> {
+  ctx: Record<string, unknown>
+): Promise<AgentToolResult<unknown>> {
   const validation = validateCommandArgs(args, meta);
   if (!validation.valid) {
     return {
       content: [{ type: "text", text: `Validation failed: ${validation.errors}` }],
+      details: undefined,
       isError: true
-    } as const;
+    };
   }
 
-  const result = await (meta?.schema
-    ? mod.execute(args as Static<typeof meta.schema>, cwd, signal, ctx)
-    : /* istanbul ignore next */ mod.execute(args, cwd, signal, ctx));
+  const result = await mod.execute(args, cwd, signal, ctx);
 
   /* istanbul ignore next */
   if (result.code !== 0) {
@@ -199,18 +207,18 @@ async function executeCommand(
 
   return {
     content: [{ type: "text", text: result.stdout }],
-    details: result as any,
+    details: result as Record<string, unknown>,
     isError: false
-  } as const;
+  };
 }
 
-function handleExecutionError(command: string, error: any): { content: any[]; details: any; isError: true } {
+function handleExecutionError(command: string, error: unknown): AgentToolResult<unknown> {
   const errorMessage = error instanceof Error ? error.message : String(error);
   return {
     content: [{ type: "text", text: `Tool '${command}' error: ${errorMessage}` }],
     details: { error: errorMessage, command },
     isError: true
-  } as const;
+  };
 }
 
 // ============================================================================
@@ -228,27 +236,27 @@ function handleExecutionError(command: string, error: any): { content: any[]; de
  * - promptGuidelines: Các ví dụ cụ thể để LLM hiểu cách dùng
  * - parameters: JSON Schema cho tham số đầu vào
  */
-function unknownToolCommand(command: string, available: string[]) {
+function unknownToolCommand(command: string, available: string[]): AgentToolResult<unknown> {
   return {
     content: [{ type: "text", text: `Unknown command: ${command}. Available: ${available.join(', ')}` }],
     details: null,
     isError: true
-  } as const;
+  };
 }
 
-function runDiscoveryMode(command: string, meta: CommandMeta | undefined) {
+function runDiscoveryMode(command: string, meta: CommandMeta | undefined): AgentToolResult<unknown> {
   return handleDiscoveryMode(command, meta);
 }
 
 async function executeLoadedCommand(
   command: string,
-  args: any,
+  args: Record<string, unknown>,
   meta: CommandMeta | undefined,
   mod: CommandModule,
   cwd: string,
   signal: AbortSignal | undefined,
-  ctx: any
-): Promise<any> {
+  ctx: Record<string, unknown>
+): Promise<AgentToolResult<unknown>> {
   return await executeCommand(command, args, meta, mod, cwd, signal, ctx);
 }
 
@@ -300,12 +308,14 @@ function buildToolTemplateExecute(
 ) {
   return async function execute(
     _toolCallId: string,
-    params: any,
+    params: unknown,
     _signal: AbortSignal | undefined,
-    _onUpdate: any,
-    ctx: any
-  ): Promise<any> {
-    const { command, args } = params;
+    _onUpdate: unknown,
+    ctx: ExtensionToolContext
+  ): Promise<AgentToolResult<unknown>> {
+    const paramsObj = isObj(params) ? params : {};
+    const command = typeof paramsObj["command"] === "string" ? paramsObj["command"] : "";
+    const args = isObj(paramsObj["args"]) ? paramsObj["args"] : {};
     const loader = commandLoaders[command];
 
     if (!loader) {
@@ -324,9 +334,9 @@ function buildToolTemplateExecute(
         throw new Error(`Command module '${command}' not loaded`);
       }
 
-      const cwd = ctx.session?.cwd ?? process.cwd();
-      return await executeLoadedCommand(command, args, meta, mod, cwd, undefined, ctx);
-    } catch (error: any) {
+      const cwd = ctx.cwd;
+      return await executeLoadedCommand(command, args, meta, mod, cwd, undefined, ctx as unknown as Record<string, unknown>);
+    } catch (error: unknown) {
       return handleExecutionError(command, error);
     }
   };

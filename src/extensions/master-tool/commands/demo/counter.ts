@@ -18,7 +18,21 @@ import { Mutex } from "../../utils/mutex.js";
 // import { withFileMutationQueue } from "@earendil-works/pi-coding-agent"; // unused
 import { join } from "path";
 import { promises as fs } from "fs";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { CommandResult } from "../../types/command-module.js";
+
+/** The argument shape this command accepts, mirroring its TypeBox schema. */
+interface CounterArgs {
+  action: "inc" | "get" | "reset";
+  delta?: number;
+}
+
+/** The payload a renderer receives under `CommandResult.data`. */
+interface CounterData {
+  action: string;
+  value?: number;
+  delta?: number;
+}
 
 // ============================================================================
 // 1. STATE CLASS
@@ -149,52 +163,52 @@ export const schema = Type.Object({
 // 4. EXECUTE
 // ============================================================================
 
-async function handleInc(state: CounterState, args: any): Promise<any> {
+async function handleInc(state: CounterState, args: CounterArgs): Promise<CommandResult> {
   const delta = args.delta ?? 1;
   const newValue = await state.increment(delta);
   return { code: 0, stdout: `🔢 Counter: ${newValue} (added ${delta})`, stderr: "", data: { action: "inc", value: newValue, delta } };
 }
 
-async function handleGet(state: CounterState, _args: any): Promise<any> {
+async function handleGet(state: CounterState, _args: CounterArgs): Promise<CommandResult> {
   const current = state.count;
   return { code: 0, stdout: `🔢 Counter: ${current}`, stderr: "", data: { action: "get", value: current } };
 }
 
-async function handleReset(state: CounterState): Promise<any> {
+async function handleReset(state: CounterState): Promise<CommandResult> {
   await state.reset();
   return { code: 0, stdout: "✅ Counter reset to 0", stderr: "", data: { action: "reset", value: 0 } };
 }
 
 export async function execute(
-  args: { action: string; delta?: number },
-  cwd: string,
+  args: CounterArgs,
+  _cwd: string,
   signal?: AbortSignal,
-  ctx?: any
-): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
+  ctx?: ExtensionContext & { commandState?: CounterState }
+): Promise<CommandResult> {
   const state = (ctx)?.commandState as CounterState | undefined;
   if (!state) return buildStateMissingResult();
   if (signal?.aborted) return buildCancelledResult();
 
   try {
     return await dispatchAction(state, args);
-  } catch (error: any) {
-    return buildErrorResult(error.message);
+  } catch (error: unknown) {
+    return buildErrorResult(error instanceof Error ? error.message : String(error));
   }
 }
 
-function buildStateMissingResult(): { code: number; stdout: string; stderr: string; data: { error: string } } {
+function buildStateMissingResult(): CommandResult {
   return { code: 1, stdout: "", stderr: "State not initialized. This command requires stateful support.", data: { error: "state_missing" } };
 }
 
-function buildCancelledResult(): { code: number; stdout: string; stderr: string; data: { error: string } } {
+function buildCancelledResult(): CommandResult {
   return { code: 1, stdout: "", stderr: "Cancelled", data: { error: "cancelled" } };
 }
 
-function buildErrorResult(message: string): { code: number; stdout: string; stderr: string; data: { error: string } } {
+function buildErrorResult(message: string): CommandResult {
   return { code: 1, stdout: "", stderr: `Error: ${message}`, data: { error: message } };
 }
 
-async function dispatchAction(state: CounterState, args: { action: string; delta?: number }): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
+async function dispatchAction(state: CounterState, args: CounterArgs): Promise<CommandResult> {
   switch (args.action) {
     case "inc": return await handleInc(state, args);
     case "get": return await handleGet(state, args);
@@ -203,7 +217,7 @@ async function dispatchAction(state: CounterState, args: { action: string; delta
   }
 }
 
-function buildUnknownActionResult(action: string): { code: number; stdout: string; stderr: string; data: { error: string } } {
+function buildUnknownActionResult(action: string): CommandResult {
   return { code: 1, stdout: "", stderr: `Unknown action: ${action}`, data: { error: "unknown_action" } };
 }
 
@@ -211,24 +225,24 @@ function buildUnknownActionResult(action: string): { code: number; stdout: strin
 // 5. CUSTOM RENDERER
 // ============================================================================
 
-function renderInc(data: any, theme: any): any {
+function renderInc(data: CounterData, theme: Theme): Text {
   const lines = [
     theme.fg("success", "✅ Incremented"),
-    `Counter value: ${theme.fg("highlight", data.value.toString())}`,
-    `Added: ${theme.fg("accent", data.delta)}`
+    `Counter value: ${theme.fg("accent", String(data.value ?? 0))}`,
+    `Added: ${theme.fg("accent", String(data.delta ?? 0))}`
   ];
   return new Text(lines.join("\n"));
 }
 
-function renderGet(data: any, theme: any): any {
+function renderGet(data: CounterData, theme: Theme): Text {
   const lines = [
     theme.fg("accent", "📊 Counter Value"),
-    theme.fg("highlight", `   ${data.value}`)
+    theme.fg("accent", `   ${data.value ?? 0}`)
   ];
   return new Text(lines.join("\n"));
 }
 
-function renderReset(theme: any): any {
+function renderReset(theme: Theme): Text {
   const lines = [
     theme.fg("warning", "🔄 Reset"),
     "Counter set to 0"
@@ -236,7 +250,7 @@ function renderReset(theme: any): any {
   return new Text(lines.join("\n"));
 }
 
-export function renderResult(result: any, options: any, theme: any): any {
+export function renderResult(result: CommandResult, _options: unknown, theme: Theme): Text {
   if (result.code !== 0) {
     return new Text(theme.fg("error", `❌ ${result.stderr}`));
   }
@@ -244,7 +258,7 @@ export function renderResult(result: any, options: any, theme: any): any {
   if (!data) {
     return new Text(theme.fg("text", result.stdout));
   }
-  switch (data.action) {
+  switch ((data as CounterData).action) {
     case "inc": return renderInc(data, theme);
     case "get": return renderGet(data, theme);
     case "reset": return renderReset(theme);
@@ -253,4 +267,4 @@ export function renderResult(result: any, options: any, theme: any): any {
 }
 
 export const StateClass = CounterState;
-export const getPersistencePath = (ctx: ExtensionContext, commandName: string) => CounterState.getPersistencePath(ctx, commandName);
+export const getPersistencePath = (ctx: ExtensionContext, commandName: string): string => CounterState.getPersistencePath(ctx, commandName);

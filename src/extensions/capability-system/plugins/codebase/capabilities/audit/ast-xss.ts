@@ -1,36 +1,47 @@
 /** XSS detector. */
 
 import { detectFirst, isDynamicString } from "./ast-helpers.js";
+import type { AstNode } from "../analyze-ast-handlers.ts";
 
 /** The right-hand side of an `x.innerHTML = …` assignment, or null. */
-function innerHtmlAssignment(node: any): any {
+function innerHtmlAssignment(node: AstNode): AstNode | null {
   if (node.type !== "AssignmentExpression") return null;
-  const prop = node.left?.type === "MemberExpression" ? node.left.property : null;
-  return prop?.type === "Identifier" && prop.name === "innerHTML" ? node.right : null;
+  const left = node["left"] as AstNode | undefined;
+  if (left?.type !== "MemberExpression") return null;
+  const prop = left["property"] as AstNode | undefined;
+  return prop?.type === "Identifier" && prop.name === "innerHTML"
+    ? (node["right"] as AstNode | undefined ?? null)
+    : null;
 }
 
 /** The argument of `document.write(…)`, or null for any other write. */
-function documentWriteArgument(node: any): any {
-  const callee = node.callee;
-  if (callee.type !== "MemberExpression") return null;
-  if (callee.property?.type !== "Identifier" || callee.property.name !== "write") return null;
-  const obj = callee.object?.type === "Identifier" ? callee.object.name : "";
-  return obj === "document" ? node.arguments[0] : null;
+function documentWriteArgument(node: AstNode): AstNode | null {
+  const callee = node.callee as AstNode | undefined;
+  if (callee?.type !== "MemberExpression") return null;
+  const property = callee["property"] as AstNode | undefined;
+  if (property?.type !== "Identifier" || property.name !== "write") return null;
+  const obj = callee.object as AstNode | undefined;
+  const objName = obj?.type === "Identifier" ? obj.name : "";
+  const args = node.arguments as AstNode[] | undefined;
+  return objName === "document" ? (args?.[0] ?? null) : null;
 }
 
 /** The argument of `res.send(…)` / `response.send(…)`, or null. */
-function responseSendArgument(node: any): any {
-  const callee = node.callee;
-  if (callee.type !== "MemberExpression") return null;
-  const objName = callee.object?.type === "Identifier" ? callee.object.name : "";
-  if ((objName === "res" || objName === "response") && callee.property?.name === "send") {
-    return node.arguments[0];
+function responseSendArgument(node: AstNode): AstNode | null {
+  const callee = node.callee as AstNode | undefined;
+  if (callee?.type !== "MemberExpression") return null;
+  const obj = callee.object as AstNode | undefined;
+  const objName = obj?.type === "Identifier" ? obj.name : "";
+  const property = callee["property"] as AstNode | undefined;
+  if ((objName === "res" || objName === "response") && property?.name === "send") {
+    const args = node.arguments as AstNode[] | undefined;
+    return args?.[0] ?? null;
   }
   return null;
 }
 
 /** The argument a DOM/response sink would echo back, or null when the node is not one of those sinks. */
-function xssSinkArgument(node: any): any {
+function xssSinkArgument(node: AstNode): AstNode | null {
   if (node.type === "AssignmentExpression") return innerHtmlAssignment(node);
   if (node.type !== "CallExpression") return null;
   return documentWriteArgument(node) ?? responseSendArgument(node);

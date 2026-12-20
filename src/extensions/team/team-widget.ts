@@ -46,14 +46,14 @@ interface TeamStatus {
 }
 
 function getState(ctx: ExtensionContext): TeamWidgetSessionState | undefined {
-  return (ctx as any)[TEAM_WIDGET_STATE];
+  return (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE];
 }
 
 export function ensureState(ctx: ExtensionContext): TeamWidgetSessionState {
   let state = getState(ctx);
   if (!state) {
     state = { enabled: true, ctx: ctx, intervalId: null };
-    (ctx as any)[TEAM_WIDGET_STATE] = state;
+    (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE] = state;
   }
   return state;
 }
@@ -75,8 +75,8 @@ export function buildTeamLines(ui: ExtensionUIContext, teamId: string, status: T
   lines.push(ui.theme.fg("accent", `Team ${shortId}`));
   lines.push(`  Tasks: ${status.completedTasks}/${status.totalTasks} (pending: ${status.pendingTasks}, failed: ${status.failedTasks})`);
   const agentCount = status.agents.length;
-  const idleAgents = status.agents.filter((a: AgentStatus) => a.status === 'idle').length;
-  const workingAgents = status.agents.filter((a: AgentStatus) => a.status === 'working' || a.status === 'in_progress').length;
+  const idleAgents = status.agents.filter((a) => a.status === 'idle').length;
+  const workingAgents = status.agents.filter((a) => a.status === 'working' || a.status === 'in_progress').length;
   lines.push(`  Agents: ${agentCount} (idle: ${idleAgents}, working: ${workingAgents})`);
   lines.push(""); // spacer
   return lines;
@@ -178,11 +178,11 @@ export function getTeamWidgetEnabled(ctx: ExtensionContext): boolean {
 export function registerTeamWidget(api: ExtensionAPI): void {
   api.on('session_start', async (_event, ctx: ExtensionContext) => {
     const state: TeamWidgetSessionState = { enabled: true, ctx: ctx, intervalId: null };
-    (ctx as any)[TEAM_WIDGET_STATE] = state;
+    (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE] = state;
     if (state.enabled) startWidget(ctx);
     api.on('session_shutdown', () => {
       stopWidget(state);
-      delete (ctx as any)[TEAM_WIDGET_STATE];
+      delete (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE];
     });
   });
 }

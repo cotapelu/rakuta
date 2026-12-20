@@ -5,6 +5,15 @@
  * (max-lines: 300, max-lines-per-function: 20, max-depth: 3).
  */
 
+import type { AstNode } from "./analyze-ast-handlers.ts";
+export type { AstNode };
+
+type AnyNode = {
+  type?: string;
+  callee?: AnyNode;
+  [key: string]: unknown;
+};
+export type { AnyNode };
 import { Type } from "typebox";
 
 export const schema = Type.Object({
@@ -40,20 +49,25 @@ export interface ParsedFile {
 }
 
 /** Simple AST walker that sets `_parent` on each node. */
-export function walk(node: any, visitor: (n: any, parent?: any) => void, parent?: any) {
+export function walk(node: unknown, visitor: (n: AstNode, parent?: AstNode) => void, parent?: AstNode): void {
   if (!node || typeof node !== "object") return;
-  node._parent = parent;
-  visitor(node, parent);
+  const current = node as AstNode;
+  (current as Record<string, unknown>)["_parent"] = parent;
+  visitor(current, parent);
   for (const key in node) {
     if (key === "_parent") continue;
-    const child = node[key];
+    const child = (node as Record<string, unknown>)[key];
     if (child && typeof child === "object") {
-      if (Array.isArray(child)) {
-        child.forEach((c: any) => walk(c, visitor, node));
-      } else {
-        walk(child, visitor, node);
-      }
+      walkAstOrArray(child, visitor, current);
     }
+  }
+}
+
+function walkAstOrArray(child: unknown, visitor: (n: AstNode, parent?: AstNode) => void, current: AstNode): void {
+  if (Array.isArray(child)) {
+    for (const entry of child) walk(entry, visitor, current);
+  } else {
+    walk(child, visitor, current);
   }
 }
 
@@ -82,7 +96,7 @@ export function importCandidates(base: string): string[] {
 }
 
 /** The named-function node kinds, whichever spelling arrived. */
-export function functionLike(node: any): boolean {
+export function functionLike(node: AstNode): boolean {
   return node.type === "FunctionDeclaration" ||
     node.type === "FunctionExpression" ||
     node.type === "ArrowFunctionExpression" ||
@@ -90,15 +104,20 @@ export function functionLike(node: any): boolean {
 }
 
 /** A function-like node's own name, or undefined when it has none. */
-export function functionName(node: any): string | undefined {
-  if (node.type === "MethodDefinition") return node.key?.name || node.key?.value;
-  return node.id?.name;
+export function functionName(node: AstNode): string | undefined {
+  if (node.type === "MethodDefinition") {
+    const key = node.key as { name?: unknown; value?: unknown } | undefined;
+    const named = key?.name ?? key?.value;
+    return typeof named === "string" ? named : undefined;
+  }
+  const idName = node.id?.name;
+  return typeof idName === "string" ? idName : undefined;
 }
 
 /** Every named function in one file, keyed by `fileRel:name`. */
-export function collectFuncs(ast: any, fileRel: string): Map<string, CallGraphNode> {
+export function collectFuncs(ast: AstNode, fileRel: string): Map<string, CallGraphNode> {
   const funcs = new Map<string, CallGraphNode>();
-  walk(ast, (node: any) => {
+  walk(ast, (node: AstNode) => {
     if (!functionLike(node)) return;
     const name = functionName(node);
     if (!name) return;
@@ -113,14 +132,19 @@ export function collectFuncs(ast: any, fileRel: string): Map<string, CallGraphNo
 }
 
 /** Every import in one file: local name -> { source, original }. */
-export function collectImports(ast: any): Map<string, { source: string; original: string }> {
+export function collectImports(ast: AstNode): Map<string, { source: string; original: string }> {
   const imports = new Map<string, { source: string; original: string }>();
-  walk(ast, (node: any) => {
+  walk(ast, (node: AstNode) => {
     if (node.type !== "ImportDeclaration") return;
-    for (const sp of node.specifiers) {
-      imports.set(sp.local.name, {
-        source: node.source.value,
-        original: sp.imported?.name || sp.local.name,
+    const source = typeof node.source?.value === "string" ? node.source.value : "";
+    for (const entry of node.specifiers ?? []) {
+      const sp = entry as AstNode;
+      const local = sp.local?.name;
+      if (typeof local !== "string") continue;
+      const imported = sp.imported?.name;
+      imports.set(local, {
+        source,
+        original: typeof imported === "string" ? imported : local,
       });
     }
   });
@@ -128,20 +152,26 @@ export function collectImports(ast: any): Map<string, { source: string; original
 }
 
 /** Every call in one file, with the function that made it. */
-export function collectCalls(ast: any, fileRel: string): Array<{ callerKey: string; calleeLocal: string }> {
+export function collectCalls(ast: AstNode, fileRel: string): Array<{ callerKey: string; calleeLocal: string }> {
   const calls: Array<{ callerKey: string; calleeLocal: string }> = [];
   const funcStack: string[] = [];
-  walk(ast, (node: any) => {
+  walk(ast, (node: AstNode) => {
     if (functionLike(node)) {
       const name = functionName(node);
       if (name) funcStack.push(`${fileRel}:${name}`);
     }
     if (node.type === "CallExpression" && funcStack.length > 0) {
-      const callee = node.callee;
-      if (callee.type === "Identifier") {
-        calls.push({ callerKey: funcStack[funcStack.length - 1], calleeLocal: callee.name });
+      const callee = node.callee as AnyNode | undefined;
+      if (callee?.type === "Identifier") {
+        const calleeName = (callee as AnyNode)["name"];
+        if (calleeName) {
+          const callerKey = funcStack[funcStack.length - 1];
+          if (callerKey) {
+            calls.push({ callerKey, calleeLocal: String(calleeName) });
+          }
+        }
       }
     }
-  }, undefined);
+  });
   return calls;
 }

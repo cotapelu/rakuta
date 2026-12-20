@@ -6,7 +6,7 @@
  */
 
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
-import { TaskManager } from "./task-manager.js";
+import type { TaskManager } from "./task-manager.js";
 
 export interface AgentStatus {
   currentTaskIndex: number | null;

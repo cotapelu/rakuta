@@ -2,7 +2,7 @@ import type { MultiSessionManager } from '../manager.js';
 
 const DEFAULT_HISTORY_LIMIT = 20;
 
-export function operationHistory(mgr: MultiSessionManager, params: { limit?: number }) {
+export function operationHistory(mgr: MultiSessionManager, params: { limit?: number }): { content: { type: string; text: string }[]; details: { operation: string; count: number; entries: { timestamp: string; operation: string; sessionId: string; details: unknown }[] } } {
   const limit = params.limit ?? DEFAULT_HISTORY_LIMIT;
   const history = mgr.getHistory(limit);
 
@@ -20,7 +20,7 @@ function buildHistoryText(history: ReturnType<MultiSessionManager['getHistory']>
   return `📜 Operation History (last ${history.length} entries):\n` + lines.join('\n');
 }
 
-function buildHistoryDetails(history: ReturnType<MultiSessionManager['getHistory']>) {
+function buildHistoryDetails(history: ReturnType<MultiSessionManager['getHistory']>): { operation: string; count: number; entries: { timestamp: string; operation: string; sessionId: string; details: unknown }[] } {
   return {
     operation: 'history',
     count: history.length,

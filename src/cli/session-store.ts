@@ -158,7 +158,7 @@ function readSessionSummary(filePath: string): SessionSummary | undefined {
   const tags = [...new Set([...findTagsIn(head), ...findTagsIn(tail)])];
   return {
     id: header.id,
-    name,
+    name: name!,
     tags,
     timestamp: header.timestamp ?? "",
     cwd: header.cwd ?? "",

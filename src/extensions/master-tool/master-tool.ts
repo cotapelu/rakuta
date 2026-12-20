@@ -43,8 +43,24 @@ const CMD_PAD_WIDTH = 30;
 const CACHE_STATS_DISPLAY_LIMIT = 5;
 import { Text } from "@earendil-works/pi-tui";
 import { CommandRegistry } from "./command-registry.js";
-import { DEFAULT_MASTER_TOOL_OPTIONS } from "./types/command-module.js";
+import { DEFAULT_MASTER_TOOL_OPTIONS, type MasterToolOptions } from "./types/command-module.js";
+import type { ExecutionContext } from "./command-executor.js";
 import { logger } from "../utils/logger.js";
+
+/** Arguments handed to a command by the meta-tool. */
+type CommandArgs = Record<string, unknown>;
+
+/** `details` on a rendered result: the host reads `error`/`command` off it. */
+interface ResultDetails {
+  command?: string;
+  error?: string;
+  code?: number;
+  duration?: number;
+}
+
+/** One entry of `getCommandList()`, as the registry reports it. */
+type CommandListEntry = ReturnType<CommandRegistry['getCommandList']>[number];
+
 
 // ============================================================================
 // 1. GLOBAL REGISTRY (singleton per extension instance)
@@ -52,7 +68,7 @@ import { logger } from "../utils/logger.js";
 
 let globalRegistry: CommandRegistry | null = null;
 
-function getRegistry(options?: any): CommandRegistry {
+function getRegistry(options?: MasterToolOptions): CommandRegistry {
   if (!globalRegistry) {
     globalRegistry = new CommandRegistry(options);
   }
@@ -122,7 +138,7 @@ const MASTER_TOOL_PROMPT_GUIDELINES: string[] = [
   "TIP: Always run master_tool({ command: 'list', args: {} }) first to see what's available"
 ];
 
-const MASTER_TOOL_PARAMETERS: any = {
+const MASTER_TOOL_PARAMETERS: CommandArgs = {
   type: "object",
   properties: {
     command: {
@@ -145,7 +161,7 @@ function isMetaCommand(command: string): boolean {
   return command === "list" || command === "list.grep" || command === "help" || command === "stats" || command === "reload";
 }
 
-async function ensureRegistryInitialized(registry: CommandRegistry): Promise<AgentToolResult<any> | null> {
+async function ensureRegistryInitialized(registry: CommandRegistry): Promise<AgentToolResult<unknown> | null> {
   try {
     await registry.ensureInitialized();
     return null;
@@ -158,34 +174,41 @@ async function ensureRegistryInitialized(registry: CommandRegistry): Promise<Age
   }
 }
 
-function validateMasterParams(params: any): { command: string; args: any } | null {
+function validateMasterParams(params: CommandArgs): { command: string; args: CommandArgs } | null {
   if (!params || typeof params !== 'object') return null;
   const command = params.command;
-  const args = params.args;
-  if (!command || typeof command !== "string") return null;
-  return { command, args: args ?? {} };
+  const _args = params.args;
+  if (typeof command !== "string" || !command) return null;
+  return { command, args: asCommandArgs(_args) };
 }
 
-function buildExecuteOptions(args: any, signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext, options: any): any {
-  return {
+/** Coerce an unvalidated `args` payload into the shape a command accepts. */
+function asCommandArgs(value: unknown): CommandArgs {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as CommandArgs) : {};
+}
+
+function buildExecuteOptions(_args: CommandArgs, signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext, options: MasterToolOptions): ExecutionContext {
+  const result: ExecutionContext = {
     toolCallId: '',
     signal,
     onUpdate: _onUpdate,
     ctx,
     maxOutputSize: options.maxOutputSize ?? MAX_OUTPUT_SIZE
   };
+  void result.toolCallId;
+  return result;
 }
 
 async function executeRegularCommand(
-  toolCallId: string,
+  _toolCallId: string,
   command: string,
-  args: any,
+  args: CommandArgs,
   signal: AbortSignal | undefined,
   _onUpdate: AgentToolUpdateCallback<unknown> | undefined,
   ctx: ExtensionContext,
   registry: CommandRegistry,
-  options: any
-): Promise<AgentToolResult<any>> {
+  options: MasterToolOptions
+): Promise<AgentToolResult<unknown>> {
   const result = await registry.execute(command, args, buildExecuteOptions(args, signal, _onUpdate, ctx, options));
   return {
     content: result.content,
@@ -194,7 +217,7 @@ async function executeRegularCommand(
   };
 }
 
-function buildMissingCommandResult(): AgentToolResult<any> {
+function buildMissingCommandResult(): AgentToolResult<unknown> {
   return {
     content: [{ type: 'text' as const, text: 'No command specified. Use: master_tool({ command: "<name>", args: {...} })' }],
     isError: true,
@@ -204,13 +227,13 @@ function buildMissingCommandResult(): AgentToolResult<any> {
 
 async function executeMaster(
   toolCallId: string,
-  params: any,
+  params: CommandArgs,
   signal: AbortSignal | undefined,
   _onUpdate: AgentToolUpdateCallback<unknown> | undefined,
   ctx: ExtensionContext,
   registry: CommandRegistry,
-  options: any
-): Promise<AgentToolResult<any>> {
+  options: MasterToolOptions
+): Promise<AgentToolResult<unknown>> {
   const initResult = await ensureRegistryInitialized(registry);
   if (initResult) return initResult;
 
@@ -222,11 +245,11 @@ async function executeMaster(
   return await executeRegularCommand(toolCallId, command, args, signal, _onUpdate, ctx, registry, options);
 }
 
-function renderMasterResultPartial(theme: Theme, command: string): any {
+function renderMasterResultPartial(theme: Theme, command: string): Text {
   return new Text(theme.fg("warning", `⏳ Executing ${command}...`));
 }
 
-function renderMasterResultError(theme: Theme, command: string, details: any): any {
+function renderMasterResultError(theme: Theme, command: string, details: ResultDetails): Text {
   const lines = [
     theme.fg("error", `❌ ${command} failed`),
     details.error ? theme.fg("muted", details.error) : ""
@@ -243,21 +266,22 @@ function formatStdoutPreview(stdoutText: string, maxPreview: number, theme: Them
   return theme.fg("text", stdoutText);
 }
 
-function buildCommandStatusLine(theme: Theme, command: string, details: any): string | undefined {
+function buildCommandStatusLine(theme: Theme, command: string, details: ResultDetails): string | undefined {
   if (details.code === undefined) return undefined;
   const status = details.code === 0 ? "success" : "warning";
   return theme.fg(status, `✓ ${command} completed (exit ${details.code})`);
 }
 
-function buildDurationLine(theme: Theme, details: any): string | undefined {
+function buildDurationLine(theme: Theme, details: ResultDetails): string | undefined {
   if (details.duration === undefined) return undefined;
   return theme.fg("dim", `Duration: ${details.duration}ms`);
 }
 
-function extractStdoutText(result: AgentToolResult<any>): string {
+function extractStdoutText(result: AgentToolResult<unknown>): string {
   return result.content
-    .filter((c: any) => c.type === "text")
-    .map((c: any) => c.text)
+    .filter((c) => c.type === "text")
+    .map((c) => (c.type === "text" ? c.text : ""))
+    .filter((text): text is string => typeof text === "string")
     .join("\n")
     .trim();
 }
@@ -268,7 +292,7 @@ function addStdoutPreview(lines: string[], stdoutText: string, expanded: boolean
   lines.push(formatStdoutPreview(stdoutText, maxPreview, theme));
 }
 
-function renderMasterResultSuccess(theme: Theme, command: string, details: any, result: AgentToolResult<any>, expanded: boolean): any {
+function renderMasterResultSuccess(theme: Theme, command: string, details: ResultDetails, result: AgentToolResult<unknown>, expanded: boolean): Text {
   const lines: string[] = [];
 
   const statusLine = buildCommandStatusLine(theme, command, details);
@@ -284,12 +308,12 @@ function renderMasterResultSuccess(theme: Theme, command: string, details: any, 
 }
 
 function renderMasterResult(
-  result: AgentToolResult<any>,
+  result: AgentToolResult<unknown>,
   options: { expanded: boolean; isPartial: boolean },
   theme: Theme,
-  _context?: any
-): any {
-  const details = result.details || {};
+  _context?: unknown
+): Text {
+  const details = (result.details || {}) as ResultDetails;
   const isError = result.isError;
   const command = details.command || "unknown";
 
@@ -304,12 +328,13 @@ function renderMasterResult(
   return renderMasterResultSuccess(theme, command, details, result, options.expanded);
 }
 
-function renderMasterCall(args: any, theme: Theme): any {
-  const command = args.command || "master_tool";
+function renderMasterCall(args: unknown, theme: Theme): Text {
+  const params = asCommandArgs(args);
+  const command = typeof params.command === "string" && params.command ? params.command : "master_tool";
   const commandPart = theme.fg("accent", command);
-  const argsPreview = Object.keys(args.args ?? {}).length > 0
-    ? theme.fg("dim", `(${Object.keys(args.args).length} args)`)
-    : "";
+  const callArgs = asCommandArgs(params.args);
+  const argCount = Object.keys(callArgs).length;
+  const argsPreview = argCount > 0 ? theme.fg("dim", `(${argCount} args)`) : "";
 
   return new Text(
     `${theme.fg("toolTitle", theme.bold("master_tool"))} ${commandPart} ${argsPreview}`,
@@ -322,12 +347,12 @@ function renderMasterCall(args: any, theme: Theme): any {
 // 2. TOOL DEFINITION
 // ============================================================================
 
-function buildMasterToolExecute(registry: CommandRegistry, options: any): ToolDefinition['execute'] {
-  return (toolCallId: string, params: any, signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext) =>
-    executeMaster(toolCallId, params, signal, _onUpdate, ctx, registry, options);
+function buildMasterToolExecute(registry: CommandRegistry, options: MasterToolOptions): ToolDefinition['execute'] {
+  return (toolCallId: string, params: unknown, signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext) =>
+    executeMaster(toolCallId, asCommandArgs(params), signal, _onUpdate, ctx, registry, options);
 }
 
-function buildMasterToolDefinition(registry: CommandRegistry, options: any): ToolDefinition {
+function buildMasterToolDefinition(registry: CommandRegistry, options: MasterToolOptions): ToolDefinition {
   return {
     name: "master_tool",
     label: "Master Tool",
@@ -345,7 +370,7 @@ function buildMasterToolDefinition(registry: CommandRegistry, options: any): Too
   };
 }
 
-export function createMasterTool(options: any = {}): ToolDefinition {
+export function createMasterTool(options: MasterToolOptions = {}): ToolDefinition {
   const registry = getRegistry(options);
   return buildMasterToolDefinition(registry, options);
 }
@@ -353,7 +378,7 @@ export function createMasterTool(options: any = {}): ToolDefinition {
 // ============================================================================
 // 3. META-COMMAND HANDLERS
 // ============================================================================
-function handleListCommand(registry: CommandRegistry, _args: any): AgentToolResult<any> {
+function handleListCommand(registry: CommandRegistry, _args: CommandArgs): AgentToolResult<unknown> {
   const commands = registry.getCommandList();
   const categories = registry.getExecutor().listCommandsByCategory();
   const output = `📋 Available Commands (${commands.length} total)
@@ -372,12 +397,12 @@ function handleListCommand(registry: CommandRegistry, _args: any): AgentToolResu
   return { content: [{ type: "text", text: output }], details: { commands, categories: Object.fromEntries(categories) }, isError: false };
 }
 
-function matchQuery(cmd: any, query: string): boolean {
+function matchQuery(cmd: CommandListEntry, query: string): boolean {
   const q = query.toLowerCase();
   return cmd.name.toLowerCase().includes(q) || cmd.description.toLowerCase().includes(q);
 }
 
-function buildGrepOutput(filtered: any[], query?: string, category?: string): string {
+function buildGrepOutput(filtered: CommandListEntry[], query?: string, category?: string): string {
   let output = `🔍 Found ${filtered.length} commands`;
   if (query) output += ` matching "${query}"`;
   if (category) output += ` in category "${category}"`;
@@ -388,8 +413,9 @@ function buildGrepOutput(filtered: any[], query?: string, category?: string): st
   return output;
 }
 
-function handleGrepCommand(registry: CommandRegistry, args: any): AgentToolResult<any> {
-const { query, category } = args;
+function handleGrepCommand(registry: CommandRegistry, args: CommandArgs): AgentToolResult<unknown> {
+  const query = typeof args.query === "string" ? args.query : undefined;
+  const category = typeof args.category === "string" ? args.category : undefined;
   const commands = registry.getCommandList();
   const filtered = commands.filter(cmd => {
     const matchesQuery = query ? matchQuery(cmd, query) : true;
@@ -403,18 +429,32 @@ const { query, category } = args;
     isError: false
   };
 }
-function handleHelpCommand(registry: CommandRegistry, args: any): AgentToolResult<any> {
-  const { command } = args;
+function handleHelpCommand(registry: CommandRegistry, args: CommandArgs): AgentToolResult<unknown> {
+  const command = typeof args.command === "string" ? args.command : "";
   if (!command) return { content: [{ type: "text", text: "❌ Missing command parameter. Usage: master_tool({ command: 'help', args: { command: 'name' } })" }], details: { error: "missing_command" }, isError: true };
   const helpText = registry.getCommandHelp(command);
   if (!helpText) return { content: [{ type: "text", text: `❌ Command not found: ${command}` }], details: { error: "command_not_found" }, isError: true };
   return { content: [{ type: "text", text: helpText }], details: { command }, isError: false };
 }
 
-function handleStatsCommand(registry: CommandRegistry): AgentToolResult<any> {
-  const stats = registry.getStats();
-  const lines = [`📊 Master Tool Statistics`, ``, `Registered commands: ${stats.registeredCommands}`, `Total executions: ${stats.totalExecutions}`, `Success rate: ${stats.successRate}%`, ``, `Cache:`, `  Size: ${stats.cacheStats.size} entries`, `  Entries:`];
-  for (const e of stats.cacheStats.entries.slice(0, CACHE_STATS_DISPLAY_LIMIT)) lines.push(`    - ${e.name} (hits: ${e.loadCount}, age: ${Math.round(e.ageMs/1000)}s)`);
+interface CacheStatsShape {
+  size: number;
+  entries: Array<{ name: string; loadCount: number; ageMs: number }>;
+}
+
+interface MasterToolStatsShape {
+  registeredCommands: number;
+  totalExecutions: number;
+  successRate: number;
+  cacheStats: CacheStatsShape;
+  recentErrors: Array<{ command: string; error: string; count: number }>;
+}
+
+function handleStatsCommand(registry: CommandRegistry): AgentToolResult<unknown> {
+  const stats = registry.getStats() as MasterToolStatsShape;
+  const cacheStats = stats.cacheStats as unknown as CacheStatsShape;
+  const lines = [`📊 Master Tool Statistics`, ``, `Registered commands: ${stats.registeredCommands}`, `Total executions: ${stats.totalExecutions}`, `Success rate: ${stats.successRate}%`, ``, `Cache:`, `  Size: ${cacheStats.size} entries`, `  Entries:`];
+  for (const e of cacheStats.entries.slice(0, CACHE_STATS_DISPLAY_LIMIT)) lines.push(`    - ${e.name} (hits: ${e.loadCount}, age: ${Math.round(e.ageMs/1000)}s)`);
   if (stats.recentErrors.length > 0) {
     lines.push(`⚠️  Recent Errors:`);
     for (const err of stats.recentErrors.slice(0, CACHE_STATS_DISPLAY_LIMIT)) lines.push(`  • ${err.command}: ${err.error} (${err.count}x)`);
@@ -422,7 +462,7 @@ function handleStatsCommand(registry: CommandRegistry): AgentToolResult<any> {
   return { content: [{ type: "text", text: lines.join("\n") }], details: stats, isError: false };
 }
 
-function handleReloadCommand(registry: CommandRegistry): AgentToolResult<any> {
+function handleReloadCommand(registry: CommandRegistry): AgentToolResult<unknown> {
   registry.clearCache();
   // Re-scan commands. The reload is intentionally fire-and-forget here: the
   // user-facing result below is already correct, and a failure to rescan only
@@ -443,7 +483,7 @@ function handleReloadCommand(registry: CommandRegistry): AgentToolResult<any> {
   };
 }
 
-function handleMetaCommand(command: string, args: any, _ctx: ExtensionContext): AgentToolResult<any> {
+function handleMetaCommand(command: string, args: CommandArgs, _ctx: ExtensionContext): AgentToolResult<unknown> {
   const registry = getRegistry();
   switch (command) {
     case 'list': return handleListCommand(registry, args);
@@ -459,7 +499,7 @@ function handleMetaCommand(command: string, args: any, _ctx: ExtensionContext): 
 // 4. REGISTRATION
 // ============================================================================
 
-export function registerMasterTool(api: ExtensionAPI, customOptions?: any): void {
+export function registerMasterTool(api: ExtensionAPI, customOptions?: MasterToolOptions): void {
   const options = { ...DEFAULT_MASTER_TOOL_OPTIONS, ...customOptions };
   const tool = createMasterTool(options);
   api.registerTool(tool);
@@ -488,5 +528,5 @@ export { CommandValidator, getValidator } from "./utils/command-validator.js";
 export default {
   registerMasterTool,
   createMasterTool,
-  getRegistry: () => globalRegistry
+  getRegistry: (): typeof globalRegistry => globalRegistry
 };

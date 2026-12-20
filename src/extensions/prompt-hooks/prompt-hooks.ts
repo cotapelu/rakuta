@@ -2,7 +2,7 @@
 // 1. IMPORTS
 // ============================================================================
 
-import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ExtensionContext, PromptTemplate } from '@earendil-works/pi-coding-agent';
 import { createLogger } from '../utils/logger.js';
 import { getBuiltinPrompt, getAllBuiltinPrompts } from './prompts/index.js';
 import { createGoalCommand } from './goal-command.js';
@@ -18,7 +18,7 @@ const MAX_PROMPT_ARG_CHARS = 10000;
 /**
  * Main extension factory
  */
-export default function(pi: ExtensionAPI) {
+export default function(pi: ExtensionAPI): void {
   logger.info('Extension loaded');
   pi.registerCommand('goal', createGoalCommand(pi));
   pi.registerCommand('prompt', createPromptCommand(pi));
@@ -35,7 +35,7 @@ function createPromptCommand(pi: ExtensionAPI) {
   };
 }
 
-function buildCompletionSuggestions(prompts: any[], prefix: string): any[] {
+function buildCompletionSuggestions(prompts: PromptTemplate[], prefix: string): Array<{ label: string; value: string; description: string }> {
   return prompts
     .filter(p => p.name.startsWith(prefix))
     .map(p => ({
@@ -145,15 +145,14 @@ export function substitutePromptArgs(content: string, args: string[]): string {
 async function handlePromptCommand(
   argsString: string,
   ctx: ExtensionContext,
-  prompts: any[],
+  prompts: PromptTemplate[],
   pi: ExtensionAPI
 ): Promise<void> {
-  const args = parseCommandArgs(argsString);
-  if (args.length === 0) {
+  if (argsString.length === 0) {
     return showPromptUsage(ctx, prompts);
   }
-  const promptName = args[0];
-  const promptArgs = args.slice(1);
+  const promptName = argsString[0];
+  const promptArgs = argsString.slice(1);
   const prompt = getBuiltinPrompt(promptName);
   if (!prompt) {
     return showPromptNotFound(ctx, prompts, promptName);
@@ -161,17 +160,17 @@ async function handlePromptCommand(
   await executePromptCommand(prompt, promptArgs, pi, ctx);
 }
 
-function showPromptUsage(ctx: ExtensionContext, prompts: any[]): void {
+function showPromptUsage(ctx: ExtensionContext, prompts: PromptTemplate[]): void {
   const names = prompts.map(p => p.name).join(', ');
   ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${names}`, 'info');
 }
 
-function showPromptNotFound(ctx: ExtensionContext, prompts: any[], promptName: string): void {
+function showPromptNotFound(ctx: ExtensionContext, prompts: PromptTemplate[], promptName: string): void {
   const names = prompts.map(p => p.name).join(', ');
   ctx.ui.notify(`Prompt "${promptName}" not found. Available: ${names}`, 'error');
 }
 
-async function executePromptCommand(prompt: any, promptArgs: string[], pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
+async function executePromptCommand(prompt: PromptTemplate, promptArgs: string[], pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
   try {
     const content = substitutePromptArgs(prompt.content, promptArgs);
     pi.sendUserMessage(content);

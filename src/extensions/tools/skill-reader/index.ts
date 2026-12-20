@@ -1,4 +1,12 @@
-import type { ToolDefinition, ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type {
+  ExtensionAPI,
+  ToolDefinition,
+  AgentToolResult,
+  AgentToolUpdateCallback,
+  ExtensionContext,
+} from '@earendil-works/pi-coding-agent';
+import { Type } from 'typebox';
+import { validateSkillName, loadSkillFromMap, getSkillsDir, type SkillResult } from './read-skill.js';
 
 /**
  * Extension tool definition for skill_reader.
@@ -9,68 +17,78 @@ export function createSkillReaderTool(): ToolDefinition {
 }
 
 function buildSkillReaderTool(): ToolDefinition {
+  const parameters = Type.Object({
+    command: Type.String({ enum: ['read_skill'] }),
+    args: Type.Object({
+      skill: Type.Optional(Type.String({ description: 'Skill name to load' })),
+      legacy: Type.Optional(Type.Boolean({ description: 'Also search legacy hardcoded paths in dist/', default: false })),
+    }),
+  });
+
   return {
     name: 'skill_reader',
     label: 'Skill Reader (Extension)',
     description: 'Load a skill via extension (hot-reloadable, disableable via config). Supports SDK discovery and legacy fallback.',
-    parameters: buildSkillReaderParameters(),
+    parameters,
     execute: createSkillReaderExecute(),
-  };
-}
-function buildSkillReaderParameters(): ToolDefinition['parameters'] {
-  return {
-    type: 'object',
-    properties: {
-      command: { type: 'string', enum: ['read_skill'] },
-      args: {
-        type: 'object',
-        properties: {
-          skill: { type: 'string', description: 'Skill name to load' },
-          legacy: { type: 'boolean', description: 'Also search legacy hardcoded paths in dist/', default: false },
-        },
-        required: ['skill'],
-      },
-    },
-    required: ['command', 'args'],
   };
 }
 
 function createSkillReaderExecute(): ToolDefinition['execute'] {
-  return async (_toolCallId, params: any, _signal, _onUpdate, ctx) => {
+  return async (
+    _toolCallId: string,
+    params: { command: string; args: { skill?: string; legacy?: boolean } },
+    _signal: AbortSignal | undefined,
+    _onUpdate: AgentToolUpdateCallback<unknown> | undefined,
+    _ctx: ExtensionContext
+  ): Promise<AgentToolResult<unknown>> => {
     if (params.command !== 'read_skill') {
-      return { content: [{ type: 'text', text: `Unknown command: ${params.command}. Available: read_skill` }], details: {} };
+      return unknownCommandError(params.command);
     }
 
-    const { skill } = params.args;
-    const validation = validateSkillName(skill);
-    if (validation) return validation;
-
-    const skillsDir = getSkillsDir();
-    const dirError = await checkSkillsDir(skillsDir);
-    if (dirError) return dirError;
-
-    return await loadSkillFromMap(skillsDir, skill, ctx);
+    return handleReadSkill(params.args.skill, _ctx);
   };
 }
 
-function validateSkillName(_skill: string): { content: { type: string; text: string }[]; details: {} } | null {
-  return null;
+async function handleReadSkill(skill: string | undefined, ctx: ExtensionContext): Promise<AgentToolResult<unknown>> {
+  const validation = validateSkillName(skill);
+  if (validation) {
+    return skillResultToAgentResult(validation);
+  }
+
+  const skillsDir = getSkillsDir();
+  const dirError = await checkSkillsDir(skillsDir);
+  if (dirError) {
+    return skillResultToAgentResult(dirError);
+  }
+  const result = await loadSkillFromMap(skillsDir, skill ?? '', ctx);
+  return skillResultToAgentResult(result);
 }
 
-function getSkillsDir(): string { return './dist/skills'; }
-
-async function checkSkillsDir(_dir: string): Promise<{ content: { type: string; text: string }[]; details: {} } | null> {
-  return null;
+function unknownCommandError(cmd: string): AgentToolResult<unknown> {
+  return {
+    content: [{ type: 'text', text: `Unknown command: ${cmd}. Available: read_skill` }],
+    details: {},
+    isError: true,
+  };
 }
 
-async function loadSkillFromMap(_dir: string, _skill: string, _ctx: any): Promise<any> {
-  return { content: [{ type: 'text', text: 'Skill loaded' }], details: {} };
+function skillResultToAgentResult(result: SkillResult): AgentToolResult<unknown> {
+  return {
+    content: [{ type: 'text', text: result.stdout ?? result.stderr }],
+    details: {},
+    isError: result.code !== 0,
+  };
+}
+
+async function checkSkillsDir(_dir: string): Promise<SkillResult | null> {
+  return null;
 }
 
 /**
  * Extension factory - registers the skill_reader tool with Pi.
  */
-export default function registerSkillReaderExtension(pi: ExtensionAPI) {
+export default function registerSkillReaderExtension(pi: ExtensionAPI): void {
   pi.registerTool(createSkillReaderTool());
 }
 

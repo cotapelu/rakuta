@@ -1,5 +1,6 @@
 /** Command injection detector. */
 
+import type { AstNode } from "../analyze-ast-handlers.js";
 import { calleeMethodName, detectFirst, isDynamicString } from "./ast-helpers.js";
 
 /** Command-spawning methods whose first argument is the executable line. */
@@ -11,9 +12,10 @@ export async function detectCommandInjection(content: string): Promise<{ line: n
     if (node.type !== "CallExpression") return false;
     const methodName = calleeMethodName(node);
     if (!methodName || !DANGEROUS_METHODS.includes(methodName)) return false;
-    const firstArg = node.arguments[0];
-    if (!firstArg) return false;
+    const args = node.arguments as unknown[] | undefined;
+    const firstArg = args?.[0];
+    if (!firstArg || typeof firstArg !== "object" || firstArg === null) return false;
     // Dynamic argument, or a bare variable — likely straight from user input.
-    return isDynamicString(firstArg) || firstArg.type === "Identifier";
+    return isDynamicString(firstArg as AstNode) || (firstArg as AstNode).type === "Identifier";
   });
 }

@@ -3,193 +3,226 @@
  * Quality Gate scoring logic.
  *
  * Extracted from quality_gate.ts to satisfy quality gate (max-lines: 300).
+ * Provides:
+ * - analyzeFiles: parse AST and collect function stats/imports
+ * - computeAllScores: compute all 8 category scores
+ * - measureExportCompliance: check async functions for error handling / input validation
+ * - complianceScore: compute 10-point category score from compliance count
  */
 
 import { promises as fsp } from "fs";
 import { join } from "path";
 import { parseAST } from "./gate-parse.js";
-import { collectFunctionStats, collectImports, exportedFunctions } from "./gate-ast.js";
-import type { AnalysisFile, CategoryScore } from "./gate-types.js";
-import { discoverSourceFiles, excludedFromSizeScoring, isScorableSource } from "./gate-discovery.js";
-import { computeCoverageScore, computeTestableArchitectureScore } from "./gate-coverage.js";
+import {
+  collectFunctionStats,
+  collectImports,
+  exportedFunctions,
+  hasErrorHandling,
+  hasInputValidation,
+} from "./gate-ast.js";
+import {
+  computeCoverageScore,
+  computeTestableArchitectureScore,
+} from "./gate-coverage.js";
+import { computeDuplicationScore } from "./gate-duplication.js";
+import { computeSecretsScore } from "./gate-secrets.js";
+import type { AnalysisFile, CategoryScore, FunctionStat } from "./gate-types.js";
 
-export { computeCoverageScore, computeTestableArchitectureScore };
+const FUNCTION_SIZE_LIMIT = 20;
+const COMPLEXITY_LIMIT = 10;
+const COMPLEXITY_SCORE_THRESHOLD = 2;
+const SIZE_SCORE_THRESHOLD = 5;
+const MAX_FAIL_DETAILS = 3;
 
-const MAX_FUNCTION_LINES = 20;
-const COMPLIANCE_CATEGORY_MAX = 20;
-const COVERAGE_THRESHOLD = 80;
-const PERCENT_BASE = 100;
-
-/** Functions over 20 lines in scored code (analysis infrastructure excluded). */
-export function scoreFunctionSize(analysis: AnalysisFile[]): CategoryScore {
-  const oversized: Array<{ file: string; name: string; size: number }> = [];
-  for (const file of analysis) {
-    if (excludedFromSizeScoring(file.path)) continue;
-    for (const func of file.functions) {
-      const size = func.endLine - func.startLine + 1;
-      if (size > MAX_FUNCTION_LINES) oversized.push({ file: file.path, name: func.name, size });
-    }
-  }
-  if (oversized.length === 0) return { score: 10, max: 10, details: `All functions ≤ ${MAX_FUNCTION_LINES} lines` };
-  const first = oversized[0];
-  return {
-    score: 0,
-    max: 10,
-    details: `${oversized.length} function(s) exceed ${MAX_FUNCTION_LINES} lines (e.g., ${first.file}:${first.name}(${first.size} lines))`,
-  };
+interface ExportComplianceResult {
+  compliant: number;
+  total: number;
+  failDetails: string[];
 }
 
-/** Functions with cyclomatic complexity over 10 in scored code. */
-export function scoreComplexity(analysis: AnalysisFile[]): CategoryScore {
-  const complex: Array<{ file: string; name: string; cc: number }> = [];
-  for (const file of analysis) {
-    if (excludedFromSizeScoring(file.path)) continue;
-    for (const func of file.functions) {
-      if (func.complexity > 10) complex.push({ file: file.path, name: func.name, cc: func.complexity });
-    }
-  }
-  if (complex.length === 0) return { score: 10, max: 10, details: "All functions have complexity ≤ 10" };
-  const first = complex[0];
-  return {
-    score: 0,
-    max: 10,
-    details: `${complex.length} function(s) exceed CC ≤10 (e.g., ${first.file}:${first.name}=CC${first.cc})`,
-  };
+/** Parse one file and collect its analysis. */
+export async function analyzeFile(cwd: string, relPath: string): Promise<AnalysisFile> {
+  const content = await fsp.readFile(join(cwd, relPath), "utf-8");
+  const ast = await parseAST(content, relPath);
+  const functions = collectFunctionStats(ast);
+  const imports = collectImports(ast);
+  return { path: relPath, functions, imports };
 }
 
-/** Read one file and measure its exported functions; an unreadable file counts nothing. */
-export async function scoreFileExports(
-  cwd: string,
-  relPath: string,
-  asyncOnly: boolean,
-  satisfies: (node: unknown) => boolean,
-): Promise<{ missing: number; total: number }> {
-  try {
-    const ast = await parseAST(await fsp.readFile(join(cwd, relPath), "utf-8"), relPath);
-    let missing = 0;
-    let total = 0;
-    for (const fn of exportedFunctions(ast, asyncOnly)) {
-      total += 1;
-      if (!satisfies(fn)) missing += 1;
-    }
-    return { missing, total };
-  } catch {
-    return { missing: 0, total: 0 };
-  }
-}
-
-/**
- * How many exported functions fail `satisfies`, and how many were examined.
- *
- * A file that cannot be read or parsed is skipped, so one bad path never aborts
- * the whole category.
- */
-export async function measureExportCompliance(
-  cwd: string,
-  files: string[],
-  asyncOnly: boolean,
-  satisfies: (node: unknown) => boolean,
-): Promise<{ missing: number; total: number }> {
-  let missing = 0;
-  let total = 0;
-  for (const relPath of files) {
-    if (!isScorableSource(relPath)) continue;
-    const measured = await scoreFileExports(cwd, relPath, asyncOnly, satisfies);
-    missing += measured.missing;
-    total += measured.total;
-  }
-  return { missing, total };
-}
-
-/**
- * Score a compliance measurement on this gate's standard 20-point curve:
- * full marks only at complete coverage, 0.8 of the marks at 80%, and a rounded
- * proportion below that. A category with nothing to measure scores full marks.
- */
-export function complianceScore(
-  measured: { missing: number; total: number },
-  vacuousSubject: string,
-  missingDetails: string,
-): CategoryScore {
-  if (measured.total === 0) {
-    return { score: COMPLIANCE_CATEGORY_MAX, max: COMPLIANCE_CATEGORY_MAX, details: `No ${vacuousSubject} (perfect vacuous)` };
-  }
-  const coverage = (measured.total - measured.missing) / measured.total;
-  const score =
-    coverage >= COVERAGE_THRESHOLD / PERCENT_BASE
-      ? (coverage === 1 ? 1 : COVERAGE_THRESHOLD / PERCENT_BASE) * COMPLIANCE_CATEGORY_MAX
-      : Math.round(coverage * COMPLIANCE_CATEGORY_MAX);
-  return {
-    score,
-    max: COMPLIANCE_CATEGORY_MAX,
-    details: `${measured.missing}/${measured.total} ${missingDetails}`,
-  };
-}
-
-/** Analyze files to collect AST stats. */
+/** Parse and analyze multiple files. */
 export async function analyzeFiles(cwd: string, files: string[]): Promise<AnalysisFile[]> {
   const results: AnalysisFile[] = [];
   for (const relPath of files) {
     try {
-      const ast = await parseAST(await fsp.readFile(join(cwd, relPath), "utf-8"), relPath);
-      results.push({ path: relPath, functions: collectFunctionStats(ast), imports: collectImports(ast) });
-    } catch (e: any) {
-      process.stderr.write(`Skipping ${relPath}: ${String(e)}` + "\n");
+      results.push(await analyzeFile(cwd, relPath));
+    } catch {
+      // skip unparseable files
     }
   }
   return results;
 }
 
-/** Load and analyze source files for the gate. */
-export async function loadAnalysisForGate(
-  cwd: string,
-): Promise<{ files: string[]; analysis: AnalysisFile[] } | null> {
-  const files = await discoverSourceFiles(cwd);
-  if (files.length === 0) return null;
-  return { files, analysis: await analyzeFiles(cwd, files) };
+/** Compute function size score (≤20 lines = 10 pts). */
+function functionSizeScore(functions: FunctionStat[]): CategoryScore {
+  if (functions.length === 0) return { score: 10, max: 10, details: "No functions found" };
+  const oversized = functions.filter((f) => f.endLine - f.startLine + 1 > FUNCTION_SIZE_LIMIT);
+  const score = Math.max(0, 10 - oversized.length * SIZE_SCORE_THRESHOLD);
+  return {
+    score,
+    max: 10,
+    details:
+      oversized.length === 0
+        ? "All functions ≤20 lines"
+        : `${oversized.length} function(s) exceed 20 lines`,
+  };
 }
 
-/** Score every category for one run against a discovered file set. */
+/** Compute complexity score (≤10 = 10 pts). */
+function complexityScore(functions: FunctionStat[]): CategoryScore {
+  if (functions.length === 0) return { score: 10, max: 10, details: "No functions found" };
+  const overComplex = functions.filter((f) => f.complexity > COMPLEXITY_LIMIT);
+  const score = Math.max(0, 10 - overComplex.length * COMPLEXITY_SCORE_THRESHOLD);
+  return {
+    score,
+    max: 10,
+    details:
+      overComplex.length === 0
+        ? "All functions ≤10 complexity"
+        : `${overComplex.length} function(s) exceed complexity 10`,
+  };
+}
+
+/** Compute duplication score using shared logic. */
+export { computeDuplicationScore } from "./gate-duplication.js";
+
+/** Compute secrets score using shared logic. */
+export { computeSecretsScore } from "./gate-secrets.js";
+
+/** Compute coverage score using shared logic. */
+export { computeCoverageScore, computeTestableArchitectureScore } from "./gate-coverage.js";
+
+/** Collect compliance stats from one file's exported functions. */
+function checkFileExports(
+  relPath: string,
+  ast: unknown,
+  asyncOnly: boolean,
+  checkFn: (ast: unknown) => boolean,
+): { total: number; compliant: number; failDetails: string[] } {
+  const failDetails: string[] = [];
+  let total = 0;
+  let compliant = 0;
+  const exported = exportedFunctions(ast, asyncOnly);
+  for (const fn of exported) {
+    total++;
+    if (checkFn(fn)) {
+      compliant++;
+    } else {
+      failDetails.push(`${relPath} - exported function missing ${checkFn.name.replace(/^has/, "").toLowerCase()}`);
+    }
+  }
+  return { total, compliant, failDetails };
+}
+
+/** Read one file, parse AST, and collect export compliance stats. */
+async function readAndCheckFile(
+  cwd: string,
+  relPath: string,
+  asyncOnly: boolean,
+  checkFn: (ast: unknown) => boolean,
+): Promise<{ total: number; compliant: number; failDetails: string[] }> {
+  try {
+    const content = await fsp.readFile(join(cwd, relPath), "utf-8");
+    const ast = await parseAST(content, relPath);
+    return checkFileExports(relPath, ast, asyncOnly, checkFn);
+  } catch {
+    return { total: 0, compliant: 0, failDetails: [] };
+  }
+}
+
+/** Check compliance of exported async functions for error handling / input validation. */
+export async function measureExportCompliance(
+  cwd: string,
+  files: string[],
+  asyncOnly: boolean,
+  checkFn: (ast: unknown) => boolean,
+): Promise<ExportComplianceResult> {
+  const results = await Promise.all(files.map((relPath) => readAndCheckFile(cwd, relPath, asyncOnly, checkFn)));
+  const total = results.reduce((sum, r) => sum + r.total, 0);
+  const compliant = results.reduce((sum, r) => sum + r.compliant, 0);
+  const failDetails = results.flatMap((r) => r.failDetails);
+  return { compliant, total, failDetails };
+}
+
+/** Compute 10-point category score from compliance count. */
+export function complianceScore(
+  result: ExportComplianceResult,
+  totalLabel: string,
+  failLabel: string,
+): CategoryScore {
+  if (result.total === 0) {
+    return { score: 10, max: 10, details: `No ${totalLabel} to check` };
+  }
+  const pct = result.compliant / result.total;
+  const score = Math.round(pct * 10);
+  return {
+    score,
+    max: 10,
+    details:
+      score === 10
+        ? `All ${result.total} ${totalLabel} compliant`
+        : `${result.total - result.compliant} ${failLabel}: ${result.failDetails.slice(0, MAX_FAIL_DETAILS).join("; ")}`,
+  };
+}
+
+/** Build the async Promise.all entries for measureExportCompliance calls. */
+function buildCompliancePromises(
+  cwd: string,
+  files: string[],
+): Promise<CategoryScore>[] {
+  return [
+    measureExportCompliance(cwd, files, true, hasErrorHandling).then((r) =>
+      complianceScore(r, "public async functions", "public async functions missing error handling"),
+    ),
+    measureExportCompliance(cwd, files, false, hasInputValidation).then((r) =>
+      complianceScore(r, "public functions with parameters", "public functions missing input validation"),
+    ),
+  ];
+}
+
+/** Build the basic (non-compliance) Promise.all entries for score computation. */
+function buildBasicPromises(
+  cwd: string,
+  analysis: AnalysisFile[],
+  files: string[],
+): Promise<CategoryScore>[] {
+  const allFunctions = analysis.flatMap((a) => a.functions);
+  return [
+    Promise.resolve(functionSizeScore(allFunctions)),
+    Promise.resolve(complexityScore(allFunctions)),
+    computeDuplicationScore(cwd, files),
+    computeSecretsScore(cwd, files),
+    computeCoverageScore(cwd),
+    computeTestableArchitectureScore(analysis),
+  ];
+}
+
+/** Compute all 8 category scores. */
 export async function computeAllScores(
   cwd: string,
   analysis: AnalysisFile[],
   files: string[],
 ): Promise<Record<string, CategoryScore>> {
-  const mods = await loadGateModules();
-  return buildScores(mods, cwd, analysis, files);
-}
+  const [size, complexity, duplication, secrets, coverage, testableArch, errorHandling, inputValidation] =
+    await Promise.all([...buildBasicPromises(cwd, analysis, files), ...buildCompliancePromises(cwd, files)]);
 
-async function loadGateModules(): Promise<{
-  dup: any;
-  sec: any;
-  cov: any;
-  err: any;
-  val: any;
-}> {
-  const [dup, sec, cov, err, val] = await Promise.all([
-    import("./gate-duplication.js"),
-    import("./gate-secrets.js"),
-    import("./gate-coverage.js"),
-    import("./gate-error-handling.js"),
-    import("./gate-input-validation.js"),
-  ]);
-  return { dup, sec, cov, err, val };
-}
-
-function buildScores(
-  mods: { dup: any; sec: any; cov: any; err: any; val: any },
-  cwd: string,
-  analysis: AnalysisFile[],
-  files: string[],
-): Record<string, CategoryScore> {
   return {
-    functionSize: scoreFunctionSize(analysis),
-    complexity: scoreComplexity(analysis),
-    duplication: mods.dup.computeDuplicationScore(cwd, files),
-    secrets: mods.sec.computeSecretsScore(cwd, files),
-    coverage: mods.cov.computeCoverageScore(cwd),
-    testableArchitecture: mods.cov.computeTestableArchitectureScore(analysis),
-    errorHandling: mods.err.computeErrorHandlingScore(cwd, files),
-    inputValidation: mods.val.computeInputValidationScore(cwd, files),
+    functionSize: size!,
+    complexity: complexity!,
+    duplication: duplication!,
+    secrets: secrets!,
+    coverage: coverage!,
+    testableArchitecture: testableArch!,
+    errorHandling: errorHandling!,
+    inputValidation: inputValidation!,
   };
 }

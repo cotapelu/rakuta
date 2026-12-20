@@ -4,9 +4,10 @@
  * Plugin Loader
  */
 
-import { existsSync, readFileSync, readdirSync, watch } from "fs";
+import { access, readFile, readdir } from "fs/promises";
+import { watch } from "fs";
 import { join, dirname, resolve } from "path";
-import { fileURLToPath } from "url";
+import { pathToFileURL, fileURLToPath } from "url";
 import {
   type PluginManifest,
   type PluginLoaderOptions,
@@ -102,11 +103,11 @@ export class PluginLoader {
     const errors: Array<{ pluginId: string; error: string }> = [];
     const pluginsDir = resolve(this.options.pluginsDir);
 
-    if (!existsSync(pluginsDir)) {
+    if (!(await access(pluginsDir).then(() => true).catch(() => false))) {
       return this.makeEmptyStats();
     }
 
-    const pluginFolders = this.getPluginFolders(pluginsDir);
+    const pluginFolders = await this.getPluginFolders(pluginsDir);
     await this.loadPlugins(pluginFolders, errors);
 
     if (this.options.watchMode) this.startWatchMode(pluginsDir);
@@ -118,10 +119,9 @@ export class PluginLoader {
     return { totalPlugins: 0, totalCapabilities: 0, loadTimeMs: 0, errors: [] };
   }
 
-  private getPluginFolders(pluginsDir: string): string[] {
-    return readdirSync(pluginsDir, { withFileTypes: true })
-      .filter(d => d.isDirectory())
-      .map(d => d.name);
+  private async getPluginFolders(pluginsDir: string): Promise<string[]> {
+    const entries = await readdir(pluginsDir, { withFileTypes: true });
+    return entries.filter(d => d.isDirectory()).map(d => d.name);
   }
 
   private async loadPlugins(folders: string[], errors: Array<{ pluginId: string; error: string }>): Promise<void> {
@@ -164,9 +164,10 @@ export class PluginLoader {
     const pluginPath = join(this.options.pluginsDir, pluginFolder);
     const manifestPath = join(pluginPath, MANIFEST_FILENAME);
 
-    if (!existsSync(manifestPath)) throw new Error(`Missing ${MANIFEST_FILENAME}`);
+    if (!(await access(manifestPath).then(() => true).catch(() => false))) throw new Error(`Missing ${MANIFEST_FILENAME}`);
 
-    const manifest: PluginManifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+    const manifestContent = await readFile(manifestPath, "utf-8");
+    const manifest: PluginManifest = JSON.parse(manifestContent);
     this.validateManifest(manifest, pluginFolder);
 
     if (this.loadedPlugins.has(manifest.id)) {
@@ -182,8 +183,10 @@ export class PluginLoader {
     pluginPath: string,
     manifest: PluginManifest
   ): Promise<Capability[]> {
+    console.error("DEBUG loadCapabilities pluginPath:", pluginPath, "caps:", JSON.stringify(manifest.capabilities));
     const capabilities: Capability[] = [];
     for (const capMan of manifest.capabilities) {
+      console.error("DEBUG loadCapabilities loop capMan.execute:", capMan.execute, "join:", join(pluginPath, capMan.execute));
       try {
         const capability = await this.createCapability(pluginFolder, pluginPath, capMan, manifest);
         capabilities.push(capability);
@@ -241,7 +244,7 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
     executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
     renderResultFn: Capability["renderResult"] | undefined;
   }> {
-    const { executePath, rendererPath } = resolveCapabilityPaths(pluginPath, capMan);
+    const { executePath, rendererPath } = await resolveCapabilityPaths(pluginPath, capMan);
     const { executeFn } = await this.loadExecuteModule(executePath);
     const renderResultFn = rendererPath ? await this.loadRendererModule(rendererPath) : undefined;
     return { executeFn, renderResultFn };
@@ -263,17 +266,17 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
 
   private async loadExecuteModule(executePath: string): Promise<{executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>}> {
     const executeModule = await this.dynamicImport(executePath);
-    const rawExecuteFn = (executeModule as any).execute || (executeModule as any).default;
+    const rawExecuteFn = (executeModule as Record<string, unknown>)["execute"] || (executeModule as Record<string, unknown>)["default"];
     if (typeof rawExecuteFn !== "function") throw new Error("Missing execute function");
     const executeFn = rawExecuteFn as (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
     return { executeFn };
   }
 
   private async loadRendererModule(rendererPath: string): Promise<Capability["renderResult"] | undefined> {
-    if (!existsSync(rendererPath)) return undefined;
+    if (!(await access(rendererPath).then(() => true).catch(() => false))) return undefined;
     try {
       const rendererModule = await this.dynamicImport(rendererPath);
-      return (rendererModule as any).renderResult || (rendererModule as any).default;
+      return ((rendererModule as Record<string, unknown>)["renderResult"] || (rendererModule as Record<string, unknown>)["default"]) as Capability["renderResult"] | undefined;
     } catch {
       return undefined;
     }
@@ -310,10 +313,10 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
     executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>
   ): Capability["execute"] {
     return async (
-      toolCallId: string,
+      _toolCallId: string,
       params: Record<string, unknown>,
       _signal: AbortSignal | null | undefined,
-      onUpdate: ((data: unknown) => void) | null | undefined,
+      _onUpdate: ((data: unknown) => void) | null | undefined,
       ctx: ExtensionContext
     ): Promise<AgentToolResult<unknown>> => {
       try {
@@ -327,35 +330,21 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
 
   private async dynamicImport(filePath: string): Promise<unknown> {
     // Use cache-busting query param for true hot-reload (ESM cache cannot be cleared programmatically)
-    const fileUrl = `file://${filePath}?t=${Date.now()}`;
-    const module = await import(fileUrl);
+    const fileUrl = pathToFileURL(filePath);
+    fileUrl.search = `t=${Date.now()}`;
+    const module = await import(fileUrl.toString());
     this.resolveCache.set(filePath, { module, timestamp: Date.now() });
     return module;
   }
 
-  private async clearModuleCache(fileUrl: string): Promise<void> {
-    if (this.resolveCache.has(fileUrl)) {
-      this.resolveCache.delete(fileUrl);
-    }
-    try {
-      const mod = await import('module');
-      const esmCache = (mod as any)._cache;
-      if (esmCache && esmCache[fileUrl]) {
-        delete esmCache[fileUrl];
-      }
-    } catch {
-      // Ignore if internal cache not accessible
-    }
-  }
-
   private startWatchMode(pluginsDir: string): void {
     // Root watcher to detect new plugin folders and deletions
-    this.rootWatcher = watch(pluginsDir, { recursive: false }, (event: string, filename: string | null) => {
+    this.rootWatcher = watch(pluginsDir, { recursive: false }, async (event: string, filename: string | null) => {
       if (!filename) return;
       if (event !== 'rename') return;
 
       const pluginPath = join(pluginsDir, filename);
-      const pluginExists = existsSync(pluginPath);
+      const pluginExists = await access(pluginPath).then(() => true).catch(() => false);
       if (pluginExists) {
         // New plugin folder created - schedule load with debounce to wait for manifest
         this.scheduleNewPluginLoad(filename);
@@ -375,8 +364,8 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
   private loadNewPluginWithRetry(pluginFolder: string, manifestPath: string): void {
     let retries = 0;
     const maxRetries = MAX_LOAD_RETRIES;
-    const tryLoad = () => {
-      if (existsSync(manifestPath)) {
+    const tryLoad = async () => {
+      if (await access(manifestPath).then(() => true).catch(() => false)) {
         this.loadPlugin(pluginFolder).catch(err => {
           log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
         });
@@ -407,7 +396,7 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
   }
 
   private watchSinglePlugin(pluginPath: string, pluginId: string): void {
-    const watcher = watch(pluginPath, { recursive: true }, (event: string, filename: string | null) => {
+    const watcher = watch(pluginPath, { recursive: true }, (_event: string, filename: string | null) => {
       if (!filename) return;
       if (filename.includes('node_modules') || filename.includes('.git')) return;
 
@@ -450,8 +439,8 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
   }
 
   private validateCapability(cap: Record<string, unknown>): void {
-    if (!cap.id || !cap.execute) throw new Error("Capability missing id/execute");
-    const capId = typeof cap.id === "string" ? cap.id : JSON.stringify(cap.id);
+    if (!cap["id"] || !cap["execute"]) throw new Error("Capability missing id/execute");
+    const capId = typeof cap["id"] === "string" ? cap["id"] : JSON.stringify(cap["id"]);
     if (!/^[a-z][a-z0-9_-]*$/.test(capId)) {
       throw new Error(`Invalid capability ID: ${capId}`);
     }
@@ -560,12 +549,12 @@ export async function waitForInitialization(): Promise<void> {
 }
 
 /** Resolve execute/renderer module paths from manifest references. */
-function resolveCapabilityPaths(
+async function resolveCapabilityPaths(
   pluginPath: string,
   capMan: CapabilityManifest
-): { executePath: string; rendererPath: string | null } {
-  const executePath = resolveRuntimeModulePath(join(pluginPath, capMan.execute));
-  const rendererPath = capMan.renderer ? resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
+): Promise<{ executePath: string; rendererPath: string | null }> {
+  const executePath = await resolveRuntimeModulePath(join(pluginPath, capMan.execute));
+  const rendererPath = capMan.renderer ? await resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
   return { executePath, rendererPath };
 }
 
@@ -591,7 +580,7 @@ function buildCapabilityMetadata(
 /** Xây dựng object capability cơ bản (không có renderResult, chưa gán execute). */
 /** The static half of a capability: everything except execute/renderResult. */
 function buildCapabilityBase(parts: CapabilityParts): Capability {
-  return {
+  const base: Capability = {
     id: parts.capabilityId,
     name: parts.capMan.name,
     description: parts.capMan.description,
@@ -599,12 +588,17 @@ function buildCapabilityBase(parts: CapabilityParts): Capability {
     promptSnippet: parts.promptSnippet,
     promptGuidelines: parts.finalGuidelines,
     parameters: parts.capMan.inputSchema,
-    outputSchema: parts.capMan.outputSchema,
     execute: undefined as unknown as Capability["execute"],
     tags: parts.pluginMan.tags,
-    dependencies: parts.capMan.dependencies,
-    permissions: parts.capMan.permissions
+    dependencies: parts.capMan.dependencies
   };
+  if (parts.capMan.outputSchema !== undefined) {
+    base.outputSchema = parts.capMan.outputSchema;
+  }
+  if (parts.capMan.permissions !== undefined) {
+    base.permissions = parts.capMan.permissions;
+  }
+  return base;
 }
 
 export default PluginLoader;

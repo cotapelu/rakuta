@@ -20,7 +20,7 @@ function sizeSection(profile: ProjectProfile): string {
 
 /** Risk section of the report. */
 function riskSection(profile: ProjectProfile): string {
-  const counts = profile.evidence.riskKeywordCounts ?? {};
+  const counts = (profile.evidence.riskKeywordCounts as { high?: number; medium?: number; low?: number }) ?? {};
   const warning = profile.risk === 'high'
     ? '- ⚠️ High-risk keywords detected – full compliance scanning enabled\n'
     : '';

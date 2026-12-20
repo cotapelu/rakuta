@@ -18,9 +18,15 @@ const DEFAULT_KEEP_COUNT = 100;
  * - keepCount: keep at least N most recent files (default: 100)
  * - dryRun: if true, only report what would be deleted (default: false)
  */
-type FileStat = { file: string; mtime: Date; size: number }
+type FileStat = { file: string; mtime: Date; size: number };
 
-function getSessionDir(sessionManager: any): string {
+interface CleanupSessionManager {
+  dir?: string;
+  sessionDir?: string;
+  [key: string]: unknown;
+}
+
+function getSessionDir(sessionManager: CleanupSessionManager): string {
   const sessionDir = sessionManager.dir || sessionManager.sessionDir;
   if (!sessionDir) {
     throw new Error('Cannot determine session directory');
@@ -74,7 +80,7 @@ async function deleteFiles(files: string[]): Promise<void> {
 }
 
 function recordCleanupStats(mgr: MultiSessionManager, count: number): void {
-  (mgr as any).recordCleanup?.(count);
+  (mgr as { recordCleanup?: (count: number) => void }).recordCleanup?.(count);
 }
 
 function buildCleanupResult(
@@ -84,7 +90,7 @@ function buildCleanupResult(
   deletedFiles: string[],
   olderThanDays: number,
   keepCount: number,
-): { content: { type: string; text: string }[]; details: any } {
+): { content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesToDelete?: number; filesDeleted?: number } } {
   const isDryRun = operation === 'dry-run';
   const { verb, emoji, action } = getCleanupLabels(isDryRun);
   return {
@@ -105,7 +111,7 @@ function buildCleanupDetails(
   filesConsidered: number,
   filesAffected: number,
   deletedFiles: string[],
-): any {
+): { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesDeleted?: number; filesToDelete?: number } {
   return {
     operation: 'cleanup',
     dryRun: isDryRun,
@@ -123,7 +129,7 @@ export async function operationCleanup(
     keepCount?: number;
     dryRun?: boolean;
   }
-) {
+): Promise<{ content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesToDelete?: number; filesDeleted?: number } }> {
   const { sessionDir, olderThanDays, keepCount } = await prepareCleanup(mgr, params);
   const files = await readSessionFiles(sessionDir);
   const fileStats = await getFileStats(files);
@@ -141,7 +147,7 @@ function buildDryRunResult(
   uniqueDelete: string[],
   olderThanDays: number,
   keepCount: number,
-): any {
+): { content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesToDelete: number } } {
   return buildCleanupResult(
     'dry-run',
     fileStats.length,
@@ -158,7 +164,7 @@ async function performCleanup(
   uniqueDelete: string[],
   olderThanDays: number,
   keepCount: number,
-): Promise<any> {
+): Promise<{ content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesDeleted: number } }> {
   await deleteFiles(uniqueDelete);
   recordCleanupStats(mgr, uniqueDelete.length);
 
@@ -183,12 +189,12 @@ async function prepareCleanup(
   return { sessionDir, olderThanDays, keepCount };
 }
 
-async function resolveSessionManager(mgr: MultiSessionManager): Promise<any> {
+async function resolveSessionManager(mgr: MultiSessionManager): Promise<{ sessionManager: unknown }> {
   const runtime = mgr.getRuntime();
-  const services = (runtime as any).services;
-  const sessionManager = services?.sessionManager;
+  const services = (runtime as { services?: unknown }).services;
+  const sessionManager = (services as { sessionManager?: unknown })?.sessionManager;
   if (!sessionManager) {
     throw new Error('Session manager not available');
   }
-  return sessionManager;
+  return { sessionManager };
 }

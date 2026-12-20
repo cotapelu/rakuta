@@ -37,7 +37,7 @@ function splitPendingTag(text: string): { text: string; held: string } {
 }
 
 /** Scrub `<｜DSML｜…>` from a text stream, holding a tail that could still grow. */
-export function createDsmlScrubber() {
+export function createDsmlScrubber(): { push(delta: string): string; flush(): string } {
   let held = ''
   return {
     push(delta: string) {
@@ -56,7 +56,7 @@ export function createDsmlScrubber() {
 }
 
 /** Classify the beginning of a body by shape (ported from src/http.js). */
-export function sniffBody(text: unknown) {
+export function sniffBody(text: unknown): string {
   // eslint-disable-next-line @typescript-eslint/no-base-to-string
   const head = String(text ?? '').replace(/^﻿/, '').trimStart()
   if (head === '') return 'empty'
@@ -65,25 +65,42 @@ export function sniffBody(text: unknown) {
   return 'unknown'
 }
 
-function resolveFunctionName(call: any): string {
-  return call?.function?.name ?? call?.name ?? ''
+/**
+ * A chat-completions tool call, in either the nested or flat spelling a
+ * gateway may answer with. `arguments` is usually a JSON string but some
+ * gateways send it already parsed, so it stays `unknown` here.
+ */
+interface ChatToolCall {
+  id?: unknown
+  name?: unknown
+  function?: { name?: unknown; arguments?: unknown }
+  arguments?: unknown
 }
 
-function resolveArguments(call: any): any {
-  return call?.function?.arguments ?? call?.arguments ?? {}
+function resolveFunctionName(call: ChatToolCall | undefined): string {
+  const fnName = call?.function?.name
+  if (typeof fnName === "string") return fnName
+  // The flat, Responses-shaped spelling puts the name on the call itself.
+  return typeof call?.name === "string" ? call.name : ""
 }
 
-function argsToString(args: any): string {
-  return typeof args === 'string' ? args : JSON.stringify(args)
+function resolveArguments(call: ChatToolCall | undefined): unknown {
+  const fnArgs = call?.function?.arguments
+  if (fnArgs !== undefined) return fnArgs
+  return call?.arguments ?? {}
 }
 
-function buildFunctionObject(call: any, name: string): any {
+function argsToString(args: unknown): string {
+  return typeof args === "string" ? args : JSON.stringify(args)
+}
+
+function buildFunctionObject(call: ChatToolCall, name: string): { name: string; arguments: string } {
   const args = resolveArguments(call)
   return { name, arguments: argsToString(args) }
 }
 
 /** One tool call of a completed message, in the SDK's streaming shape. */
-function toolCallToSdk(call: any, position: number) {
+function toolCallToSdk(call: ChatToolCall, position: number) {
   const name = resolveFunctionName(call)
   return {
     index: position,
@@ -101,40 +118,66 @@ function toolCallToSdk(call: any, position: number) {
  * be re-shaped into delta fields or the decoder drops it as "no SSE lines".
  * `role` belongs only on the first choice's first frame, as before.
  */
-function choiceToDelta(message: any, firstChoice: boolean) {
-  const delta: any = {}
+/**
+ * A completed chat-completions message, as the SDK's delta decoder reads it.
+ *
+ * Only the fields the folder re-shapes are named; everything else passes
+ * through untouched because the frames are re-serialised whole.
+ */
+interface ChatMessage {
+  role?: unknown
+  content?: unknown
+  reasoning_content?: unknown
+  tool_calls?: unknown
+}
+
+interface ChatChoice {
+  message?: ChatMessage
+  delta?: ChatMessage
+  finish_reason?: unknown
+}
+
+/** A completed chat-completions document, the non-streamed gateway answer. */
+interface ChatDocument {
+  id?: unknown
+  usage?: unknown
+  choices?: unknown
+}
+
+function choiceToDelta(message: ChatMessage, firstChoice: boolean): Record<string, unknown> {
+  const delta: Record<string, unknown> = {}
   if (firstChoice && message.role !== undefined) delta.role = message.role
   if (typeof message.content === 'string' && message.content !== '') delta.content = message.content
   const reasoning = message.reasoning_content
   if (reasoning !== undefined && reasoning !== null && reasoning !== '') delta.reasoning_content = reasoning
   if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
-    delta.tool_calls = message.tool_calls.map(toolCallToSdk)
+    delta.tool_calls = message.tool_calls.map((call, position) => toolCallToSdk(call as ChatToolCall, position))
   }
   return delta
 }
 
 /** One SSE frame carrying a chunk of a folded document. */
-function chunkFrame(chunk: any): string {
+function chunkFrame(chunk: unknown): string {
   return `data: ${JSON.stringify(chunk)}\n\n`
 }
 
 /** The frame carrying one choice's delta. */
-function deltaFrame(document: any, index: number, delta: any): string {
+function deltaFrame(document: ChatDocument, index: number, delta: Record<string, unknown>): string {
   return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta, finish_reason: null }] })
 }
 
 /** The frame that closes a choice with its finish reason. */
-function finishFrame(document: any, index: number, finish: any): string {
+function finishFrame(document: ChatDocument, index: number, finish: unknown): string {
   return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta: {}, finish_reason: finish }] })
 }
 
 /** The frame carrying the response's usage tally. */
-function usageFrame(document: any): string {
+function usageFrame(document: ChatDocument): string {
   return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [], usage: document.usage })
 }
 
 /** The frames one choice contributes to the folded stream. */
-function choiceFrames(document: any, index: number, choice: any): string[] {
+function choiceFrames(document: ChatDocument, index: number, choice: ChatChoice): string[] {
   const message = choice?.message ?? choice?.delta ?? {}
   const delta = choiceToDelta(message, index === 0)
   const frames = []
@@ -148,7 +191,7 @@ function choiceFrames(document: any, index: number, choice: any): string[] {
  * Fold one complete Chat-Completion document into the SSE frame sequence the
  * OpenAI SDK can read.
  */
-export function foldToSse(text: string) {
+export function foldToSse(text: string): string {
   let document
   try {
     document = JSON.parse(text)
@@ -279,7 +322,7 @@ async function readHeadBuffer(stream: ReadableStream<Uint8Array>, limit: number,
   return { reader, chunks: acc.chunks, done, text: acc.text, decoder }
 }
 
-export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF_BYTES, { signal, timeoutMs = DEFAULT_READ_HEAD_TIMEOUT_MS }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF_BYTES, { signal, timeoutMs = DEFAULT_READ_HEAD_TIMEOUT_MS }: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<HeadBuffer> {
   return readHeadBuffer(stream, limit, signal, timeoutMs)
 }
 
@@ -290,9 +333,9 @@ export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF
  * deciding the shape is replayed; every later byte flows as it arrives.
  */
 /** Pump the reader that follows the head into the replayed stream. */
-async function pumpHead(controller: ReadableStreamDefaultController<Uint8Array>, head: any): Promise<void> {
+async function pumpHead(controller: ReadableStreamDefaultController<Uint8Array>, head: HeadBuffer): Promise<void> {
   try {
-    const row = await head.reader.read()
+    const row: HeadReadResult = await head.reader.read()
     if (row.done) { controller.close(); return }
     if (row.value !== undefined) controller.enqueue(row.value)
   } catch (error) {
@@ -301,7 +344,7 @@ async function pumpHead(controller: ReadableStreamDefaultController<Uint8Array>,
 }
 
 /** Replay the buffered head bytes, closing when the head already ended. */
-function replayHeadChunks(controller: ReadableStreamDefaultController<Uint8Array>, head: any): void {
+function replayHeadChunks(controller: ReadableStreamDefaultController<Uint8Array>, head: HeadBuffer): void {
   try {
     // The cancelled flag is only set by cancel(), which the stream machinery
     // cannot invoke before this synchronous start() returns; the per-chunk
@@ -315,7 +358,7 @@ function replayHeadChunks(controller: ReadableStreamDefaultController<Uint8Array
   }
 }
 
-export function replayStream(head: any) {
+export function replayStream(head: HeadBuffer): ReadableStream<Uint8Array> {
   return new ReadableStream({
     start(controller) {
       replayHeadChunks(controller, head)
@@ -333,7 +376,7 @@ export function replayStream(head: any) {
 }
 
 /** Finish a body that turned out not to be a stream, continuing the head decoder so a character split over the boundary still decodes. */
-export async function readRemainder(head: any) {
+export async function readRemainder(head: HeadBuffer): Promise<Uint8Array> {
   let text = head.text
   try {
     while (head.done !== true) {
@@ -473,7 +516,7 @@ const FRIENDLY_RULES: FriendlyRule[] = [
   { when: m => /moderation|flagged|filtered/i.test(m), advice: 'the upstream blocked this request\'s content (moderation): the free model refused it, which is a terms problem, not a key or transport fault.' },
 ]
 
-export function friendlyMessage(message: string) {
+export function friendlyMessage(message: string): string | null {
   return FRIENDLY_RULES.find(rule => rule.when(message))?.advice ?? null
 }
 
@@ -488,19 +531,20 @@ export function friendlyMessage(message: string) {
  * getaddrinfo ENOTFOUND opencode.ai". Returns '' when the chain names nothing.
  */
 /** The one-line socket fact one cause link says about itself, or '' if none. */
-function causeLine(node: any): string {
-  const code = typeof node.code === 'string' && node.code !== '' ? node.code : ''
-  const line = typeof node.message === 'string' ? node.message.split('\n')[0].trim() : ''
+function causeLine(node: unknown): string {
+  const cause = node as { code?: unknown; message?: unknown }
+  const code = typeof cause.code === 'string' && cause.code !== '' ? cause.code : ''
+  const line = typeof cause.message === 'string' ? cause.message.split('\n')[0].trim() : ''
   if (line === '' && code === '') return ''
   if (line === '' || line.includes(code)) return line === '' ? code : line
   return `${line} (${code})`
 }
 
-export function transportCause(error: unknown) {
+export function transportCause(error: unknown): string | null {
   const parts: string[] = []
-  let node: any = error
-  for (let depth = 0; depth < TRANSPORT_CAUSE_MAX_DEPTH && node?.cause !== undefined; depth += 1) {
-    node = node.cause
+  let node: unknown = error
+  for (let depth = 0; depth < TRANSPORT_CAUSE_MAX_DEPTH && (node as { cause?: unknown } | null)?.cause !== undefined; depth += 1) {
+    node = (node as { cause?: unknown }).cause
     if (node === null || typeof node !== 'object') break
     const fact = causeLine(node)
     if (fact === '') continue

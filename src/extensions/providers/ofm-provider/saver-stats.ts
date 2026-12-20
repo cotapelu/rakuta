@@ -1,3 +1,4 @@
+/* eslint-disable node/no-sync -- sync fs used for simple local file persistence */
 /**
  * What the token saver last measured, per lane, for `/ofm saver stats`.
  *
@@ -131,7 +132,7 @@ function persistStats(): void {
 loadPersisted()
 
 /** Replace the reading for one lane. Called from the lane's `onPayload`. */
-export function recordSavings(provider: string, stats: RtkStats) {
+export function recordSavings(provider: string, stats: RtkStats): void {
   readings.set(provider, { at: Date.now(), stats })
   persistStats()
 }

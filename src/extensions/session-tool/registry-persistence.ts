@@ -7,16 +7,17 @@
 import { SessionState, type SessionMetadata } from './registry-types.ts';
 
 /** One persisted row, restored with its defaults. */
-export function toMetadata(s: any): SessionMetadata {
+export function toMetadata(s: unknown): SessionMetadata {
+  const row = s as { id: string; filePath: string; parentId?: string; createdAt?: string; name?: string; tags?: string[]; state?: string; isActive?: boolean };
   return {
-    id: s.id,
-    filePath: s.filePath,
-    parentId: s.parentId ?? null,
-    createdAt: new Date(s.createdAt),
-    name: s.name,
-    tags: s.tags ?? [],
-    state: s.state ?? SessionState.INACTIVE,
-    isActive: s.isActive ?? false,
+    id: row.id,
+    filePath: row.filePath,
+    parentId: row.parentId ?? null,
+    createdAt: new Date(row.createdAt),
+    name: row.name,
+    tags: row.tags ?? [],
+    state: row.state ?? SessionState.INACTIVE,
+    isActive: row.isActive ?? false,
   };
 }
 

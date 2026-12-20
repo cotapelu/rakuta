@@ -15,10 +15,9 @@ export const schema = Type.Object({
   path: Type.Optional(Type.String({ 
     description: "Base directory (default: current working directory)" 
   }))
-});
+})
 
-// ==================== BUILD COMMAND ====================
-export const buildCommand = (args: any): string => {
+export const buildCommand = (args: Record<string, unknown>): string => {
   const basePath = args.path || '.';
   const pattern = args.pattern;
   
@@ -28,7 +27,7 @@ export const buildCommand = (args: any): string => {
 };
 
 // ==================== OPTIONAL RENDERER ====================
-export const render = (result: any, theme: any) => {
+export const render = (result: { stdout: string }, theme: Theme): Text => {
   const stdout = result.stdout.trim();
   
   if (!stdout) {
@@ -39,9 +38,9 @@ export const render = (result: any, theme: any) => {
   const lines: string[] = [];
   
   lines.push(theme.fg('accent', `Found ${files.length} file(s):`));
-  files.forEach((file: string, idx: number) => {
+  for (const [idx, file] of files.entries()) {
     lines.push(`  ${idx + 1}. ${file}`);
-  });
+  }
   
   return new Text(lines.join('\n'));
 };

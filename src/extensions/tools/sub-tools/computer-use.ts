@@ -8,6 +8,8 @@
  * For general command execution, use the built-in 'bash' tool.
  */
 
+import type { CapabilityContext } from "../../capability-system/types.js";
+import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 // ============================================================================
@@ -51,26 +53,26 @@ export const readSchema = Type.Object({
 function lsFlags(all: boolean, recursive: boolean, path?: string): string[] {
   if (all) return ['-la'];
   if (recursive) return ['-lR'];
-  return path ? ['-l', path] : ['-l'];
+  return path !== undefined ? ['-l', path] : ['-l'];
 }
 
 export async function executeLs(
-  args: any,
+  args: Record<string, unknown>,
   cwd: string,
   signal?: AbortSignal,
-  ctx?: any,
-) {
+  ctx?: CapabilityContext,
+): Promise<AgentToolResult<unknown>> {
   const { path, recursive = false, all = false } = args as { path?: string; recursive?: boolean; all?: boolean };
   try {
-    const targetPath = path || cwd;
+    const targetPath = path !== undefined ? path : cwd;
     const result = await ctx!.exec("ls", lsFlags(all, recursive, path), { cwd: targetPath, signal });
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, path: targetPath },
       isError: result.code !== 0,
     } as const;
-  } catch (error: any) {
-    return { content: [{ type: "text", text: `ls error: ${error.message}` }], details: undefined, isError: true } as const;
+  } catch (error: unknown) {
+    return { content: [{ type: "text", text: `ls error: ${error instanceof Error ? error.message : String(error)}` }], details: undefined, isError: true } as const;
   }
 }
 
@@ -110,30 +112,30 @@ function hasShellMetacharacter(pattern: string): boolean {
 /** The `find` argument list: root, optional depth cap, then the name pattern. */
 function buildFindArgs(path: string, pattern: string, maxDepth?: number): string[] {
   const findArgs: string[] = [path];
-  if (maxDepth) findArgs.push("-maxdepth", String(maxDepth));
+  if (maxDepth !== undefined && maxDepth !== 0) findArgs.push("-maxdepth", String(maxDepth));
   findArgs.push("-name", pattern);
   return findArgs;
 }
 
 export async function executeFind(
-  args: any,
+  args: Record<string, unknown>,
   cwd: string,
   signal?: AbortSignal,
-  ctx?: any,
-) {
+  ctx?: CapabilityContext,
+): Promise<AgentToolResult<unknown>> {
   const { pattern, path = cwd, maxDepth } = args as { pattern: string; path?: string; maxDepth?: number };
-  if (!pattern || hasShellMetacharacter(pattern)) {
+  if (pattern === undefined || pattern === null || pattern.length === 0 || hasShellMetacharacter(pattern)) {
     return buildFindErrorResult(`invalid pattern (contains shell metacharacters)`);
   }
   try {
     const result = await ctx!.exec("find", buildFindArgs(path, pattern, maxDepth), { cwd, signal });
     return buildFindResult(result, pattern, path);
-  } catch (error: any) {
-    return buildFindErrorResult(`find error: ${error.message}`);
+  } catch (error: unknown) {
+    return buildFindErrorResult(`find error: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function buildFindResult(result: { code: number; stdout: string; stderr: string; killed?: boolean }, pattern: string, path: string): { content: [{ type: string; text: string }]; details: { exitCode: number; killed: boolean | undefined; pattern: string; path: string }; isError: boolean } {
+function buildFindResult(result: { code: number; stdout: string; stderr: string; killed?: boolean }, pattern: string, path: string): { content: [{ type: "text"; text: string }]; details: { exitCode: number; killed: boolean | undefined; pattern: string; path: string }; isError: boolean } {
   return {
     content: [{ type: "text", text: result.stdout || result.stderr }],
     details: { exitCode: result.code, killed: result.killed, pattern, path },
@@ -141,16 +143,16 @@ function buildFindResult(result: { code: number; stdout: string; stderr: string;
   } as const;
 }
 
-function buildFindErrorResult(message: string): { content: [{ type: string; text: string }]; details: undefined; isError: true } {
+function buildFindErrorResult(message: string): { content: [{ type: "text"; text: string }]; details: undefined; isError: true } {
   return { content: [{ type: "text", text: message }], details: undefined, isError: true } as const;
 }
 
 /** The grep argument list for a search (recursive, with the optional filters). */
 function buildGrepArgs(options: { pattern: string; include?: string; exclude?: string; ignoreCase?: boolean }): string[] {
   const grepArgs: string[] = [];
-  if (options.ignoreCase) grepArgs.push("-i");
-  if (options.include) grepArgs.push("--include", options.include);
-  if (options.exclude) grepArgs.push("--exclude", options.exclude);
+  if (options.ignoreCase === true) grepArgs.push("-i");
+  if (options.include !== undefined && options.include !== "") grepArgs.push("--include", options.include);
+  if (options.exclude !== undefined && options.exclude !== "") grepArgs.push("--exclude", options.exclude);
   grepArgs.push("-r"); // recursive
   grepArgs.push(options.pattern);
   return grepArgs;
@@ -160,7 +162,7 @@ function buildGrepArgs(options: { pattern: string; include?: string; exclude?: s
  * Search file contents (grep)
  */
 /** One grep call's parameters, read from the raw tool arguments. */
-function readGrepParams(args: any, cwd: string): {
+function readGrepParams(args: Record<string, unknown>, cwd: string): {
   pattern: string; path: string; include?: string; exclude?: string; ignoreCase: boolean
 } {
   const { pattern, path = cwd, include, exclude, ignoreCase = false } = args as {
@@ -168,13 +170,12 @@ function readGrepParams(args: any, cwd: string): {
   };
   return { pattern, path: path || cwd, include, exclude, ignoreCase };
 }
-
-export async function executeGrep(
-  args: any,
+export async function executeRead(
+  args: Record<string, unknown>,
   cwd: string,
   signal?: AbortSignal,
-  ctx?: any,
-) {
+  ctx?: CapabilityContext,
+): Promise<AgentToolResult<unknown>> {
   try {
     const { pattern, path, include, exclude, ignoreCase } = readGrepParams(args, cwd);
     const result = await ctx!.exec("grep", buildGrepArgs({ pattern, include, exclude, ignoreCase }), { cwd: path, signal });
@@ -183,8 +184,8 @@ export async function executeGrep(
       details: { exitCode: result.code, killed: result.killed, pattern, path },
       isError: result.code !== 0,
     } as const;
-  } catch (error: any) {
-    return { content: [{ type: "text", text: `grep error: ${error.message}` }], details: undefined, isError: true } as const;
+  } catch (error: unknown) {
+    return { content: [{ type: "text", text: `grep error: ${error instanceof Error ? error.message : String(error)}` }], details: undefined, isError: true } as const;
   }
 }
 
@@ -221,13 +222,12 @@ function buildReadCommand(path: string, offset?: unknown, limit?: unknown): stri
   if (lineCount !== undefined) cmd += ` | head -n ${lineCount}`;
   return cmd;
 }
-
-export async function executeRead(
-  args: any,
+export async function executeWrite(
+  args: Record<string, unknown>,
   cwd: string,
   signal?: AbortSignal,
-  ctx?: any,
-) {
+  ctx?: CapabilityContext,
+): Promise<AgentToolResult<unknown>> {
   const { path, offset, limit } = args as { path: string; offset?: unknown; limit?: unknown };
   try {
     // Use bash + cat + tail/head for streaming
@@ -237,7 +237,7 @@ export async function executeRead(
       details: { exitCode: result.code, killed: result.killed, path, offset, limit },
       isError: result.code !== 0,
     } as const;
-  } catch (error: any) {
-    return { content: [{ type: "text", text: `read error: ${error.message}` }], details: undefined, isError: true } as const;
+  } catch (error: unknown) {
+    return { content: [{ type: "text", text: `read error: ${error instanceof Error ? error.message : String(error)}` }], details: undefined, isError: true } as const;
   }
 }

@@ -10,18 +10,62 @@
  * @module pi-extension/ofm/runtime.js
  */
 
+import type { ExtensionAPI, ExtensionContext, ModelRoute, ModelRouteRequest } from "@earendil-works/pi-coding-agent";
+
+/** One routed request, as the chain's `route` receives it (its first argument). */
+interface RoutedRequest {
+  thinkingLevel?: unknown
+  reason?: unknown
+  state?: unknown
+  previous?: { model?: RoutedModel }
+  failed?: { model?: RoutedModel; message?: unknown }
+  messages?: unknown
+  quota?: Record<string, unknown>
+  usage?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+/** The route context (its second argument): how links are resolved. */
+interface RouteContext {
+  modelRegistry?: { find: (provider: string, modelId: string) => unknown }
+  request?: unknown
+  [key: string]: unknown
+}
+
+/** A resolved chain model link. */
+interface ChainLink {
+  provider: string
+  id: string
+  thinkingLevelMap?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
+const LEVEL_ORDER: ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
 import {
   CHAIN_PREFIX,
   CHAIN_PROVIDER,
   decideLink,
   intersectCapabilities,
+  type Chain,
+  type RoutedModel,
+  type RouterRequest,
 } from './chains.js'
 
 /** Resolve one `provider/model` address against the live registry. */
-export function resolveLink(ctx: any, address: string) {
+export function resolveLink(ctx: RouteContext, address: string): ChainLink | undefined {
   const slash = address.indexOf('/')
   if (slash <= 0 || slash === address.length - 1) return undefined
-  return ctx.modelRegistry.find(address.slice(0, slash), address.slice(slash + 1))
+  const found = ctx.modelRegistry?.find(address.slice(0, slash), address.slice(slash + 1))
+  if (found === undefined || found === null || typeof found !== 'object') return undefined
+  return found as unknown as ChainLink
+}
+
+/** Check whether a level value is present and non-null in the model's level map. */
+function levelIsHonored(map: Record<string, unknown>, level: ThinkingLevel): boolean {
+  return map[level] !== undefined && map[level] !== null
 }
 
 /**
@@ -33,17 +77,17 @@ export function resolveLink(ctx: any, address: string) {
  * than less. Without this, a level the fallback cannot honour would be sent
  * verbatim and the fallback would either ignore it or reject the request.
  */
-export function clampLevel(level: any, model: any) {
+export function clampLevel(level: unknown, model: ChainLink): ThinkingLevel {
   const map = model.thinkingLevelMap
   if (map === undefined) return 'off'
-  if (map[level] !== undefined && map[level] !== null) return level
-  const order = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-  const wanted = order.indexOf(level)
-  for (let step = wanted + 1; step < order.length; step += 1) {
-    if (map[order[step]] !== undefined && map[order[step]] !== null) return order[step]
+  const levelStr = typeof level === 'string' ? level : 'off'
+  if (levelIsHonored(map, levelStr as ThinkingLevel)) return levelStr as ThinkingLevel
+  const wanted = LEVEL_ORDER.indexOf(levelStr as ThinkingLevel)
+  for (let step = wanted + 1; step < LEVEL_ORDER.length; step += 1) {
+    if (levelIsHonored(map, LEVEL_ORDER[step])) return LEVEL_ORDER[step]
   }
   for (let step = wanted - 1; step >= 0; step -= 1) {
-    if (map[order[step]] !== undefined && map[order[step]] !== null) return order[step]
+    if (levelIsHonored(map, LEVEL_ORDER[step])) return LEVEL_ORDER[step]
   }
   return 'off'
 }
@@ -58,47 +102,73 @@ export function clampLevel(level: any, model: any) {
  * between refreshes, and pi replaces both with the dispatched model's own
  * values after the first response either way.
  */
-export function registerChain(pi: any, chain: any, ctx?: any) {
-  const members = ctx === undefined ? [] : chain.models.map((address: string) => resolveLink(ctx, address)).filter(Boolean)
+export function registerChain(pi: ExtensionAPI, chain: Chain, ctx?: RouteContext | null): void {
+  const members = (ctx === undefined || ctx === null ? [] : chain.models.map((address: string) => resolveLink(ctx, address)).filter(Boolean)) as RoutedModel[]
   const limits = intersectCapabilities(members)
+  const thinkingLevels: readonly ThinkingLevel[] = (limits.thinkingLevels ?? ['off']) as readonly ThinkingLevel[]
+  const contextWindow = limits.contextWindow === undefined ? undefined : limits.contextWindow
+  const maxTokens = limits.maxTokens === undefined ? undefined : limits.maxTokens
+  const input = limits.input === undefined ? undefined : [...limits.input] as ('text' | 'image')[]
   pi.registerVirtualModel({
     provider: CHAIN_PROVIDER,
     id: chain.id.slice(CHAIN_PREFIX.length),
     name: chain.name,
-    thinkingLevels: limits.thinkingLevels ?? ['off'],
-    ...(limits.contextWindow === undefined ? {} : { contextWindow: limits.contextWindow }),
-    ...(limits.maxTokens === undefined ? {} : { maxTokens: limits.maxTokens }),
-    ...(limits.input === undefined ? {} : { input: limits.input }),
-    route: (request: any, routeCtx: any) => routeChain(chain, routeCtx, members),
+    thinkingLevels,
+    ...(contextWindow === undefined ? {} : { contextWindow }),
+    ...(maxTokens === undefined ? {} : { maxTokens }),
+    ...(input === undefined ? {} : { input }),
+    route: (request: ModelRouteRequest<unknown>, routeCtx: ExtensionContext): ModelRoute<unknown> =>
+      routeChain(chain, request as unknown as RoutedRequest, routeCtx as unknown as RouteContext, members) as unknown as ModelRoute<unknown>,
   })
 }
 
-function routeChain(chain: any, routeCtx: any, _members: any[]): { model: any; thinkingLevel: any; state: any } {
-  const links = chain.models.map((address: string) => resolveLink(routeCtx, address)).filter(Boolean)
+function pickLink(chain: Chain, ctx: RouteContext): ChainLink[] {
+  return chain.models
+    .map((address: string) => resolveLink(ctx, address))
+    .filter(Boolean) as ChainLink[]
+}
+
+function routeChain(
+  chain: Chain,
+  request: RoutedRequest,
+  ctx: RouteContext,
+  _members: RoutedModel[],
+): { model: ChainLink; thinkingLevel: ThinkingLevel; state: unknown } {
+  const links = pickLink(chain, ctx)
   if (links.length === 0) {
     throw new Error(`the chain "${chain.name}" has no link that exists right now: ${chain.models.join(', ')}`)
   }
-  const { index, state } = decideLink({ chain, members: links, request: routeCtx.request })
+  const { index, state } = decideLink({ chain, members: links, request: request as unknown as RouterRequest })
   const model = links[index]
-  return { model, thinkingLevel: clampLevel(routeCtx.request.thinkingLevel, model), state }
+  return {
+    model,
+    thinkingLevel: clampLevel(request.thinkingLevel, model),
+    state,
+  }
 }
 
 /** Register every enabled chain, after the lanes exist to resolve links against. */
-export function registerChains(pi: any, chains: any[], ctx?: any) {
+export function registerChains(pi: ExtensionAPI, chains: Chain[], ctx?: RouteContext | null): void {
   for (const chain of chains) {
     if (chain.enabled === false) continue
     registerChain(pi, chain, ctx)
   }
 }
 
+/** Resolve a link or return undefined for display purposes. */
+function resolveLinkOrUndefined(ctx: RouteContext | null | undefined, address: string): ChainLink | undefined {
+  if (ctx === null || ctx === undefined) return undefined
+  return resolveLink(ctx, address)
+}
+
 /** Describe the chains for the command's status output. */
-export function describeChains(ctx: any, chains: any[]) {
+export function describeChains(ctx: RouteContext | null | undefined, chains: Chain[]): string {
   if (chains.length === 0) return 'no chains yet — add one with /ofm chain add'
   return chains
     .map((chain) => {
-      const live = chain.models.filter((address: string) => resolveLink(ctx, address) !== undefined)
+      const live = chain.models.filter((address: string) => resolveLinkOrUndefined(ctx, address) !== undefined)
       const links = chain.models
-        .map((address: string) => `${resolveLink(ctx, address) ? '' : '⚠ '}${address}`)
+        .map((address: string) => `${resolveLinkOrUndefined(ctx, address) ? '' : '⚠ '}${address}`)
         .join(' → ')
       const strategy = chain.strategy + (chain.stickyLimit > 1 ? `:${chain.stickyLimit}` : '')
       return `${chain.enabled === false ? '⏸ ' : '▶ '}${chain.id}  ${chain.name}  [${strategy}]  ${live.length}/${chain.models.length} live  ${links}`
@@ -107,11 +177,11 @@ export function describeChains(ctx: any, chains: any[]) {
 }
 
 /** The id a chain is registered under, i.e. the stored id minus its prefix. */
-export function chainLocalId(chain: any) {
+export function chainLocalId(chain: Chain): string {
   return chain.id.slice(CHAIN_PREFIX.length)
 }
 
 /** Remove a chain's virtual model; the inverse of `registerChain`. */
-export function unregisterChain(pi: any, chain: any) {
+export function unregisterChain(pi: ExtensionAPI, chain: Chain): void {
   pi.unregisterVirtualModel(CHAIN_PROVIDER, chainLocalId(chain))
 }

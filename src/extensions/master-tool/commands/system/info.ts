@@ -10,6 +10,7 @@
 import { Type } from "typebox";
 import * as os from "node:os";
 import { Text } from "@earendil-works/pi-tui";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 
 const KB_BYTES = 1024;
 const MB_BYTES = KB_BYTES * KB_BYTES;
@@ -67,14 +68,15 @@ export async function execute(
   args: { detailed?: boolean },
   _cwd: string,
   _signal?: AbortSignal,
-  _ctx?: any
+  _ctx?: ExtensionContext
 ): Promise<{ code: number; stdout: string; stderr: string; data?: SystemInfo }> {
   try {
     const info = collectSystemInfo();
     const output = formatOutput(info, args.detailed);
     return { code: 0, stdout: output, stderr: "", data: info };
-  } catch (error: any) {
-    return { code: 1, stdout: "", stderr: `system.info error: ${error.message}`, data: undefined };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { code: 1, stdout: "", stderr: `system.info error: ${message}`, data: undefined };
   }
 }
 
@@ -99,7 +101,7 @@ function collectSystemInfo(): SystemInfo {
 
 function buildCpuInfo(cpus: readonly { model?: string; speed?: number; times?: Record<string, number> }[]): { model: string; cores: number } {
   return {
-    model: cpus[0]?.model || "Unknown",
+    model: cpus[0]?.model ?? "Unknown",
     cores: cpus.length
   };
 }
@@ -115,7 +117,7 @@ function buildMemoryInfo(totalmem: number, freemem: number, usedmem: number): { 
 
 function formatOutput(info: SystemInfo, detailed?: boolean): string {
   const lines: string[] = buildSystemInfoLines(info);
-  if (detailed) {
+  if (detailed !== undefined && detailed) {
     lines.push("", "📊 Detailed:", ...buildDetailedInfoLines(info));
   }
   return lines.join("\n");
@@ -154,7 +156,11 @@ function formatUptime(seconds: number): string {
 }
 
 // Optional custom renderer
-export function renderResult(result: any, options: any, theme: any): any {
+export function renderResult(
+  result: { code: number; stdout: string; stderr: string; data?: SystemInfo },
+  options: unknown,
+  theme: Theme,
+): Text {
   if (result.code !== 0) {
     return new Text(theme.fg("error", `❌ ${result.stderr}`));
   }
@@ -168,11 +174,11 @@ export function renderResult(result: any, options: any, theme: any): any {
 }
 
 /** Xây dựng các dòng hiển thị system info (themed). */
-function buildSystemInfoLinesTheme(data: SystemInfo, theme: any): string[] {
+function buildSystemInfoLinesTheme(data: SystemInfo, theme: Theme): string[] {
   const lines: string[] = [];
-  lines.push(theme.fg("accent", "🖥️  System Info").bold());
+  lines.push(theme.bold(theme.fg("accent", "🖥️  System Info")));
   lines.push("");
-  lines.push(`CPU: ${theme.fg("highlight", data.cpu.model)} (${data.cpu.cores} cores)`);
+  lines.push(`CPU: ${theme.bold(theme.fg("accent", data.cpu.model))} (${data.cpu.cores} cores)`);
 
   const memPct = data.memory.usagePercent;
   const memBar = createBar(memPct / PERCENT_BASE, BAR_LENGTH);

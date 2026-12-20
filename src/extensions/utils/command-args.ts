@@ -21,7 +21,7 @@ export function parseArgs(input: string): ParsedArgs {
   }
   const parts = trimmed.split(/\s+/);
   return {
-    action: parts[0],
+    action: parts[0]!,
     args: parts.slice(1),
   };
 }
@@ -44,6 +44,5 @@ export function requireArgs(parsed: ParsedArgs, minArgs: number, usage?: string)
  * Get a specific argument by index, with optional default.
  */
 export function getArg(parsed: ParsedArgs, index: number, defaultValue?: string): string | undefined {
-  if (index < parsed.args.length) return parsed.args[index];
-  return defaultValue;
+  return parsed.args[index] ?? defaultValue;
 }

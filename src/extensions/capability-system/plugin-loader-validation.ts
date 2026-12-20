@@ -23,8 +23,8 @@ function validatePluginIdFormat(pluginId: string): void {
 }
 
 function validateCapability(cap: Record<string, unknown>): void {
-  if (!cap.id || !cap.execute) throw new Error("Capability missing id/execute");
-  const capId = typeof cap.id === "string" ? cap.id : JSON.stringify(cap.id);
+  if (!cap["id"] || !cap["execute"]) throw new Error("Capability missing id/execute");
+  const capId = typeof cap["id"] === "string" ? cap["id"] : JSON.stringify(cap["id"]);
   if (!/^[a-z][a-z0-9_-]*$/.test(capId)) {
     throw new Error(`Invalid capability ID: ${capId}`);
   }

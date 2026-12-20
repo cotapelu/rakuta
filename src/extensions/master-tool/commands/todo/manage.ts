@@ -23,7 +23,34 @@ import { join, dirname } from "path";
 const MAX_RECENT_TASKS = 10;
 import { Mutex } from "../../utils/mutex.js";
 // import { withFileMutationQueue } from "@earendil-works/pi-coding-agent"; // unused
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { CommandResult } from "../../types/command-module.js";
+
+/** The shape of the persisted JSON file. */
+interface PersistedSnapshot {
+  tasks?: TodoItem[];
+  nextId?: number;
+}
+
+/** The argument shape this command accepts, mirroring its TypeBox schema. */
+interface TodoManageArgs {
+  action: "add" | "list" | "toggle" | "remove";
+  content?: string;
+  id?: number;
+}
+
+/** Renderer payload for a single task, as stored in `CommandResult.data`. */
+interface RenderTask {
+  id: number;
+  content: string;
+  done: boolean;
+}
+
+/** The `list` renderer payload. */
+interface RenderListData {
+  tasks: RenderTask[];
+  stats: { total: number; done: number; pending: number };
+}
 
 // __dirname and __filename unused
 
@@ -136,10 +163,10 @@ export class TodoState {
     }
   }
 
-  private async restoreFromData(data: any): Promise<void> {
+  private async restoreFromData(data: PersistedSnapshot): Promise<void> {
     const release = await this.mutex.lock();
     try {
-      this._tasks = data.tasks?.map((t: any) => ({ ...t, createdAt: t.createdAt ?? Date.now() })) ?? [];
+      this._tasks = data.tasks?.map((t: TodoItem) => ({ ...t, createdAt: t.createdAt ?? Date.now() })) ?? [];
       this._nextId = data.nextId ?? 1;
       this.markClean();
       this.notify();
@@ -226,13 +253,13 @@ export const schema = Type.Object({
 }, { additionalProperties: false });
 // --- Execute Handlers (≤20 lines) ---
 
-async function handleAdd(state: TodoState, args: any): Promise<any> {
+async function handleAdd(state: TodoState, args: TodoManageArgs): Promise<CommandResult> {
   if (!args.content) return { code: 1, stdout: '', stderr: 'content required for add action', data: { error: 'validation' } };
   const item = await state.add(args.content);
   return { code: 0, stdout: `✅ Added task #${item.id}: ${item.content}`, stderr: '', data: { action: 'add', item } };
 }
 
-async function handleList(state: TodoState): Promise<any> {
+async function handleList(state: TodoState): Promise<CommandResult> {
   const tasks = state.tasks;
   const pending = tasks.filter(t => !t.done).length;
   const done = tasks.filter(t => t.done).length;
@@ -241,15 +268,15 @@ async function handleList(state: TodoState): Promise<any> {
   if (tasks.length === 0) {
     output += 'No tasks. Add one with action=\'add\'.\\n';
   } else {
-    tasks.forEach(task => {
+    for (const task of tasks) {
       const icon = task.done ? '✅' : '⏳';
       output += `${icon} [${task.id}] ${task.content}\\n`;
-    });
+    }
   }
   return { code: 0, stdout: output.trim(), stderr: '', data: { action: 'list', tasks, stats: { total: tasks.length, done, pending } } };
 }
 
-async function handleToggle(state: TodoState, args: any): Promise<any> {
+async function handleToggle(state: TodoState, args: TodoManageArgs): Promise<CommandResult> {
   if (args.id === undefined) return { code: 1, stdout: '', stderr: 'id required for toggle action', data: { error: 'validation' } };
   const toggled = await state.toggle(args.id);
   if (!toggled) return { code: 1, stdout: '', stderr: `Task #${args.id} not found`, data: { error: 'not_found' } };
@@ -257,7 +284,7 @@ async function handleToggle(state: TodoState, args: any): Promise<any> {
   return { code: 0, stdout: `✅ Toggled task #${args.id}: ${taskAfter.done ? 'done' : 'pending'}`, stderr: '', data: { action: 'toggle', id: args.id, done: taskAfter.done } };
 }
 
-async function handleRemove(state: TodoState, args: any): Promise<any> {
+async function handleRemove(state: TodoState, args: TodoManageArgs): Promise<CommandResult> {
   if (args.id === undefined) return { code: 1, stdout: '', stderr: 'id required for remove action', data: { error: 'validation' } };
   const removed = await state.remove(args.id);
   if (!removed) return { code: 1, stdout: '', stderr: `Task #${args.id} not found`, data: { error: 'not_found' } };
@@ -268,7 +295,7 @@ async function handleRemove(state: TodoState, args: any): Promise<any> {
 // 4. EXECUTE (State will be injected via ctx.commandState)
 // ============================================================================
 
-function validateState(ctx: any): TodoState | null {
+function validateState(ctx?: ExtensionContext & { commandState?: TodoState }): TodoState | null {
   const state = (ctx)?.commandState as TodoState | undefined;
   if (!state) return null;
   return state;
@@ -279,7 +306,7 @@ function checkSignal(signal?: AbortSignal): { code: number; stdout: string; stde
   return null;
 }
 
-async function routeAction(state: TodoState, args: { action: string; content?: string; id?: number }): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
+async function routeAction(state: TodoState, args: TodoManageArgs): Promise<CommandResult> {
   switch (args.action) {
     case 'add': return await handleAdd(state, args);
     case 'list': return await handleList(state);
@@ -290,19 +317,20 @@ async function routeAction(state: TodoState, args: { action: string; content?: s
 }
 
 export async function execute(
-  args: { action: string; content?: string; id?: number },
+  args: TodoManageArgs,
   _cwd: string,
   signal?: AbortSignal,
-  ctx?: any
-): Promise<{ code: number; stdout: string; stderr: string; data?: any }> {
+  ctx?: ExtensionContext & { commandState?: TodoState }
+): Promise<CommandResult> {
   const state = validateState(ctx);
   if (!state) return { code: 1, stdout: '', stderr: 'State not initialized. This command requires stateful support.', data: { error: 'state_missing' } };
   const signalResult = checkSignal(signal);
   if (signalResult) return signalResult;
   try {
     return routeAction(state, args);
-  } catch (error: any) {
-    return { code: 1, stdout: '', stderr: 'Error: ' + error.message, data: { error: error.message } };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { code: 1, stdout: '', stderr: 'Error: ' + message, data: { error: message } };
   }
 }
 
@@ -311,18 +339,18 @@ export async function execute(
 
 // --- Render Helpers (≤20 lines) ---
 
-function renderAdd(theme: any, data: any): Text {
+function renderAdd(theme: Theme, data: { item: RenderTask }): Text {
   const item = data.item;
   const line1 = theme.fg('success', '✓ Added todo');
   const line2 = theme.fg('accent', '#' + item.id) + ': ' + item.content;
   return new Text(line1 + '\n' + line2, 0, 0);
 }
 
-function renderList(theme: any, data: any): Text {
+function renderList(theme: Theme, data: RenderListData): Text {
   const lines: string[] = [];
   lines.push(theme.fg('accent', '📝 Todo List').bold());
   lines.push('');
-  lines.push('Total: ' + theme.fg('highlight', data.stats.total.toString()) + ' | ' + theme.fg('success', data.stats.done + ' done') + ' | ' + theme.fg('text', data.stats.pending + ' pending'));
+  lines.push('Total: ' + theme.fg('accent', data.stats.total.toString()) + ' | ' + theme.fg('success', data.stats.done + ' done') + ' | ' + theme.fg('text', data.stats.pending + ' pending'));
   if (data.tasks.length > 0) {
     lines.push('');
     const recent = data.tasks.slice(-MAX_RECENT_TASKS);
@@ -338,7 +366,7 @@ function renderList(theme: any, data: any): Text {
   return new Text(lines.join('\n'), 0, 0);
 }
 
-function renderToggle(theme: any, data: any): Text {
+function renderToggle(theme: Theme, data: { id: number; done: boolean }): Text {
   const line1 = theme.fg('success', '✓ Toggled task #' + data.id);
   const status = data.done ? 'DONE' : 'PENDING';
   const color = data.done ? 'success' : 'text';
@@ -346,16 +374,16 @@ function renderToggle(theme: any, data: any): Text {
   return new Text(line1 + '\n' + line2, 0, 0);
 }
 
-function renderRemove(theme: any, data: any): Text {
+function renderRemove(theme: Theme, data: { id: number }): Text {
   return new Text(theme.fg('warning', '🗑️  Removed task #' + data.id), 0, 0);
 }
 
-function renderDefault(result: any, theme: any): Text {
-  return new Text(theme.fg('muted', result.content?.[0]?.text || ''), 0, 0);
+function renderDefault(result: CommandResult, theme: Theme): Text {
+  return new Text(theme.fg('muted', result.stdout || ''), 0, 0);
 }
 // ============================================================================
 
-export function renderResult(result: any, _options: any, theme: any): any {
+export function renderResult(result: CommandResult, _options: unknown, theme: Theme): Text {
   if (result.code !== 0) return new Text(theme.fg("error", "❌ " + result.stderr), 0, 0);
   const data = result.data;
   if (!data) return new Text(theme.fg("text", result.stdout), 0, 0);
@@ -369,4 +397,4 @@ export function renderResult(result: any, _options: any, theme: any): any {
 }
 
 export const StateClass = TodoState;
-export const getPersistencePath = (ctx: ExtensionContext, commandName: string) => TodoState.getPersistencePath(ctx, commandName);
+export const getPersistencePath = (ctx: ExtensionContext, commandName: string): string => TodoState.getPersistencePath(ctx, commandName);

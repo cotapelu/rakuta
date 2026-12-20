@@ -23,7 +23,18 @@ async function collectFiles(dir: string): Promise<string[]> {
   return out;
 }
 
-export async function execute(params: Record<string, never>, ctx: any): Promise<any> {
+interface SysMetricsCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface SysMetricsResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(_params: Record<string, never>, ctx: SysMetricsCtx): Promise<SysMetricsResult> {
   const cwd = ctx.cwd || process.cwd();
   const srcDir = join(cwd, 'src');
   try {
@@ -49,7 +60,7 @@ async function collectMetrics(srcDir: string): Promise<{ srcFiles: number; total
 }
 
 /** Xây dựng response metrics. */
-function buildMetricsResponse(result: { srcFiles: number; totalLines: number }): any {
+function buildMetricsResponse(result: { srcFiles: number; totalLines: number }): SysMetricsResult {
   const metrics = {
     srcFiles: result.srcFiles,
     totalLines: result.totalLines,

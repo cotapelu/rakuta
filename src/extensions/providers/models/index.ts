@@ -6,6 +6,8 @@
  * Combines hardcoded fallback models với generated models từ models.dev.
  */
 
+import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+
 // Hardcoded fallback models
 import { KILO_MODELS } from "./kilo-models.js";
 
@@ -13,11 +15,11 @@ import { KILO_MODELS } from "./kilo-models.js";
 export { KILO_MODELS };
 
 // Generated models (nested: { provider: { modelId: model } })
-let generatedModels: Record<string, Record<string, any>> = {};
+let generatedModels: Record<string, Record<string, ProviderModelConfig>> = {};
 
 try {
   const gen = await import("./custom-models.generated.js");
-  generatedModels = gen.CUSTOM_MODELS || {};  // ← ĐÚNG TÊN
+  generatedModels = gen.CUSTOM_MODELS || {};
 } catch {
   // No generated models file - will use hardcoded fallbacks
 }
@@ -25,10 +27,10 @@ try {
 /**
  * Get models array cho một provider.
  */
-export function getProviderModels(providerName: string): any[] {
+export function getProviderModels(providerName: string): ProviderModelConfig[] {
   const providerModels = generatedModels[providerName];
   if (providerModels) {
-    return Object.values(providerModels);  // ← CONVERT OBJECT TO ARRAY
+    return Object.values(providerModels);
   }
 
   // Fallback to hardcoded

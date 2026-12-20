@@ -14,6 +14,7 @@
  *          createTopTierCallRenderer, createTopTierResultRenderer } from "./top-tier-renderer.ts";
  */
 
+import type { AgentToolResult, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { sanitizeForTerminal } from "./render-utils.ts";
 
@@ -46,7 +47,7 @@ export function clearLine(): string {
  * chế độ foreground-only — không ném lỗi, không làm hỏng toàn bộ tool row.
  */
 export function statusBgFn(
-  theme: any,
+  theme: Theme,
   isPartial: boolean,
   isError: boolean,
 ): (t: string) => string {
@@ -62,7 +63,7 @@ export function statusBgFn(
  */
 export function statusHeaderLine(
   text: string,
-  theme: any,
+  theme: Theme,
   isPartial: boolean,
   isError: boolean,
 ): string {
@@ -111,11 +112,11 @@ export class TopTierRenderComponent extends Box {
 // ========================================================================
 
 /** Trích xuất text output từ result.content. */
-export function extractOutput(result: any): string {
+export function extractOutput(result: AgentToolResult<unknown>): string {
   if (!result?.content) return "";
   return result.content
-    .filter((c: any) => c.type === "text")
-    .map((c: any) => c.text || "")
+    .filter((c: { type: string; text?: string }) => c.type === "text")
+    .map((c: { type: string; text?: string }) => c.text || "")
     .join("\n")
     .trim();
 }
@@ -124,7 +125,7 @@ function sanitizeOutputText(output: string): string {
   return sanitizeForTerminal(output);
 }
 
-function styleOutputLines(clean: string, theme: any): string {
+function styleOutputLines(clean: string, theme: Theme): string {
   return clean
     .split("\n")
     .map((line: string) => theme.fg("toolOutput", line))
@@ -136,7 +137,7 @@ export function renderOutput(
   component: TopTierRenderComponent,
   output: string,
   options: TopTierOptions,
-  theme: any,
+  theme: Theme,
   state: TopTierState,
 ): void {
   if (!output) return;
@@ -173,7 +174,7 @@ function truncateToVisualLines(text: string, maxLines: number, width: number): {
   return { visualLines: lines, skippedCount: skipped };
 }
 
-function keyHint(action: string, fallback: string): string {
+function keyHint(_action: string, fallback: string): string {
   return fallback;
 }
 
@@ -186,12 +187,17 @@ function updatePreviewCache(state: TopTierState, styledOutput: string, width: nu
   }
 }
 
-function buildSkippedHint(state: TopTierState, theme: any, width: number): string {
+function buildSkippedHint(state: TopTierState, theme: Theme, width: number): string {
   const hint = theme.fg("muted", `... (${state.cachedSkipped ?? 0} earlier lines,`) + ` ${keyHint("app.tools.expand", "to expand")}${theme.fg("muted", ")")}`;
   return truncateToWidth(hint, width, "...");
 }
 
-function createPreviewRenderer(styledOutput: string, state: TopTierState, theme: any): any {
+interface PreviewRenderer {
+  render: (width: number) => string[];
+  invalidate: () => void;
+}
+
+function createPreviewRenderer(styledOutput: string, state: TopTierState, theme: Theme): PreviewRenderer {
   return {
     render: (width: number) => {
       updatePreviewCache(state, styledOutput, width);
@@ -201,9 +207,9 @@ function createPreviewRenderer(styledOutput: string, state: TopTierState, theme:
       return ["", ...(state.cachedLines ?? [])];
     },
     invalidate: () => {
-      state.cachedWidth = undefined;
-      state.cachedLines = undefined;
-      state.cachedSkipped = undefined;
+      delete state.cachedWidth;
+      delete state.cachedLines;
+      delete state.cachedSkipped;
     }
   };
 }
@@ -212,13 +218,13 @@ function createPreviewRenderer(styledOutput: string, state: TopTierState, theme:
 // 6. SPINNER / ERROR HINT / TIMING
 // ========================================================================
 
-export function renderSpinner(component: TopTierRenderComponent, theme: any): void {
+export function renderSpinner(component: TopTierRenderComponent, theme: Theme): void {
   const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
   const frame = spinnerFrames[Math.floor(Date.now() / 100) % spinnerFrames.length];
   component.addChild(new Text(`\n${theme.fg("accent", `${frame} Running...`)}`, 0, 0));
 }
 
-export function renderErrorHint(component: TopTierRenderComponent, result: any, theme: any): void {
+export function renderErrorHint(component: TopTierRenderComponent, result: AgentToolResult<unknown>, theme: Theme): void {
   if (result?.isError) {
     component.addChild(new Text(`\n${theme.fg("warning", "Retry: re-run the capability or check parameters")}`, 0, 0));
   }
@@ -231,7 +237,7 @@ export function formatDuration(ms: number): string {
 export function renderTiming(
   component: TopTierRenderComponent,
   options: TopTierOptions,
-  theme: any,
+  theme: Theme,
   startedAt: number | undefined,
   endedAt: number | undefined,
 ): void {
@@ -245,20 +251,37 @@ export function renderTiming(
 // 7. REBUILD COMPONENT (đỉnh cao: clear line + bg + pad + sanitize)
 // ========================================================================
 
-function resolveCapId(result: any): string {
-  return result?.details?.capabilityId ?? result?.toolName ?? "unknown";
+/***
+ * The details a capability router stamps on its result.
+ *
+ * `toolName` is not on `AgentToolResult`; the capability extension adds it, so
+ * both are read through a local shape rather than by casting the whole result.
+ */
+interface CapabilityDetails {
+  capabilityId?: unknown
+  capabilityName?: unknown
 }
 
-function resolveCapName(result: any, capId: string): string {
-  return result?.details?.capabilityName ?? capId;
+function resolveCapId(result: AgentToolResult<unknown>): string {
+  const details = (result?.details ?? {}) as CapabilityDetails;
+  const capId = details.capabilityId;
+  if (typeof capId === "string" && capId !== "") return capId;
+  const toolName = (result as { toolName?: unknown }).toolName;
+  return typeof toolName === "string" && toolName !== "" ? toolName : "unknown";
+}
+
+function resolveCapName(result: AgentToolResult<unknown>, capId: string): string {
+  const details = (result?.details ?? {}) as CapabilityDetails;
+  const capName = details.capabilityName;
+  return typeof capName === "string" && capName !== "" ? capName : capId;
 }
 
 /** The status header row: clear-line + full-width background, always present. */
 function renderHeaderRow(
   component: TopTierRenderComponent,
-  result: any,
+  result: AgentToolResult<unknown>,
   options: TopTierOptions,
-  theme: any,
+  theme: Theme,
 ): void {
   const capId = resolveCapId(result);
   const capName = resolveCapName(result, capId);
@@ -270,9 +293,9 @@ function renderHeaderRow(
 /** The state rows under the output: spinner while running, retry hint on error, timing. */
 function renderStateRows(
   component: TopTierRenderComponent,
-  result: any,
+  result: AgentToolResult<unknown>,
   options: TopTierOptions,
-  theme: any,
+  theme: Theme,
   startedAt: number | undefined,
   endedAt: number | undefined,
 ): void {
@@ -287,9 +310,9 @@ function renderStateRows(
  */
 export function rebuildTopTierComponent(
   component: TopTierRenderComponent,
-  result: any,
+  result: AgentToolResult<unknown>,
   options: TopTierOptions,
-  theme: any,
+  theme: Theme,
   startedAt: number | undefined,
   endedAt: number | undefined,
 ): void {

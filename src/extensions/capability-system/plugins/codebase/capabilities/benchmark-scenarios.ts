@@ -9,7 +9,6 @@ import { dirname, join, relative } from "path";
 import { fileURLToPath } from "url";
 import { parseInWorker } from "./parser-worker.js";
 import type { EditOperation } from "./safe_edit.ts";
-import { CALL_GRAPH_SMALL_DEPTH, CALL_GRAPH_LARGE_DEPTH } from "./benchmark-core.ts";
 
 /**
  * Every directory this module's capabilities can live in, across layouts.
@@ -32,24 +31,29 @@ export async function capabilitiesDir(): Promise<string> {
   for (const dir of capabilitiesDirCandidates()) {
     try {
       const entries = await fsp.readdir(dir);
-      if (entries.some(f => f.endsWith('.ts'))) return dir;
+      if (entries.some((f) => f.endsWith('.ts'))) return dir;
     } catch {
       // absent — try the next layout
     }
   }
-  return capabilitiesDirCandidates()[0];
+  return capabilitiesDirCandidates()[0]!;
 }
 
 /** Benchmark the parser on one of this module's own capability sources. */
 export async function benchAnalyzeFile(): Promise<void> {
   const dir = await capabilitiesDir();
-  const targetFile = (await fsp.readdir(dir)).find(f => f.endsWith('.ts') && !f.includes('test'));
+  const entries = await fsp.readdir(dir);
+  const targetFile = entries.find((f) => f.endsWith('.ts') && !f.includes('test'));
   if (!targetFile) return;
-  await parseInWorker(await fsp.readFile(join(dir, targetFile), 'utf-8'));
-}
+  await parseInWorker(await fsp.readFile(join(dir, targetFile), 'utf-8'));}
 
 /** Benchmark one structural edit through the safe-edit capability. */
-export async function benchSafeEdit(cwd: string, ctx?: any): Promise<void> {
+export interface BenchCtx {
+  cwd?: string;
+  exec?: (command: string, args: string[], options?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => Promise<{ code: number; stdout: string; stderr: string; killed?: boolean }>;
+}
+
+export async function benchSafeEdit(cwd: string, ctx?: BenchCtx): Promise<void> {
   const tmpDir = await fsp.mkdtemp(join(cwd, 'benchmark-safe-edit-'));
   try {
     const tmpFileAbs = join(tmpDir, 'test.ts');
@@ -60,32 +64,34 @@ export async function benchSafeEdit(cwd: string, ctx?: any): Promise<void> {
       range: { start: 0, end: 3 },
       newCode: `function add(a: number, b: number): number {\n  // optimized\n  return a + b;\n}`
     }];
-    const safeEdit = await import('./safe_edit.js');
-    await safeEdit.execute({ operations }, { cwd, exec: ctx?.exec });
+    const { execute } = await import('./safe_edit.js');
+    const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => ({ code: 0, stdout: '', stderr: '' }));
+    await execute({ operations }, { cwd, exec });
   } finally {
     await fsp.rm(tmpDir, { recursive: true, force: true });
   }
 }
 
 /** Benchmark the call-graph capability on one file, at a given result limit. */
-export async function benchCallGraph(cwd: string, ctx: any, fileRel: string, limit: number): Promise<void> {
-  const callGraph = await import('./call_graph.js');
-  await callGraph.execute({
+export async function benchCallGraph(cwd: string, ctx: BenchCtx, fileRel: string): Promise<void> {
+  const { execute } = await import('./call_graph.js');
+  const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => ({ code: 0, stdout: '', stderr: '' }));
+  await execute({
     file: fileRel,
-    entryPoints: undefined,
-    query: { kind: 'call', depth: 0, includeCrossFile: false, limit }
-  }, { cwd, exec: ctx?.exec });
+    query: { depth: 0, includeCrossFile: false }
+  }, { cwd, exec });
 }
 
 /** Benchmark the dependency-tree capability across the capability files. */
-export async function benchDependencyTree(cwd: string, ctx?: any): Promise<void> {
+export async function benchDependencyTree(cwd: string, ctx: BenchCtx): Promise<void> {
   const files = [
     'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts',
     'extensions/capability-system/plugins/codebase/capabilities/call_graph.ts',
     'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts',
   ];
-  const depTree = await import('./dependency_tree.js');
-  await depTree.execute({ files, entryPoints: undefined }, { cwd, exec: ctx?.exec });
+  const { execute } = await import('./dependency_tree.js');
+  const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => ({ code: 0, stdout: '', stderr: '' }));
+  await execute({ files }, { cwd, exec });
 }
 
 /** Benchmark the parser on a caller-named project file. */
@@ -104,19 +110,22 @@ export async function benchCustom(customFile: string): Promise<void> {
 export function benchmarkScenarios(
   cwd: string,
   customFile: string | undefined,
-  ctx: any,
+  ctx: BenchCtx,
 ): Record<string, () => Promise<void>> {
   return {
     analyze_file: () => benchAnalyzeFile(),
     safe_edit: () => benchSafeEdit(cwd, ctx),
-    call_graph_small: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts', CALL_GRAPH_SMALL_DEPTH),
-    call_graph_large: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts', CALL_GRAPH_LARGE_DEPTH),
+    call_graph_small: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/safe_edit.ts'),
+    call_graph_large: () => benchCallGraph(cwd, ctx, 'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts'),
     dependency_tree_deep: () => benchDependencyTree(cwd, ctx),
-    custom: () => benchCustom(customFile!),
+    custom: () => {
+      if (!customFile) throw new Error("Scenario 'custom' requires 'customFile'");
+      return benchCustom(customFile);
+    },
   };
 }
 
-export async function runIteration(scenario: string, cwd: string, customFile?: string, ctx?: any): Promise<void> {
+export async function runIteration(scenario: string, cwd: string, customFile?: string, ctx: BenchCtx = {}): Promise<void> {
   const run = benchmarkScenarios(cwd, customFile, ctx)[scenario];
   if (!run) throw new Error(`Unknown scenario: ${scenario}`);
   await run();

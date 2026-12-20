@@ -17,10 +17,11 @@ export function analyzeContent(content: string): { imports: ImportInfo[]; export
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (line === undefined) continue;
     const lineNum = i + 1;
-    if (tryParseImport(line, lineNum, imports)) continue;
-    if (tryParseExport(line, lineNum, exports, symbols)) continue;
-    if (tryParseSymbol(line, lineNum, symbols)) continue;
+    if (tryParseImport(lineNum, line, imports)) continue;
+    if (tryParseExport(lineNum, line, exports, symbols)) continue;
+    if (tryParseSymbol(lineNum, line, symbols)) continue;
   }
 
   return { imports, exports, symbols };

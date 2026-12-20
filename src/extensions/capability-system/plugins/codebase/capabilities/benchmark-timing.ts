@@ -11,11 +11,11 @@ function computeStatistics(times: number[], totalTime: number, iterations: numbe
 } {
   times.sort((a, b) => a - b);
   const avg = times.reduce((a, b) => a + b, 0) / times.length;
-  const p50 = times[Math.floor(times.length * P50_PERCENTILE)];
-  const p90 = times[Math.floor(times.length * P90_PERCENTILE)];
-  const p99 = times[Math.floor(times.length * P99_PERCENTILE)];
-  const min = times[0];
-  const max = times[times.length - 1];
+  const p50 = times[Math.floor(times.length * P50_PERCENTILE)]!;
+  const p90 = times[Math.floor(times.length * P90_PERCENTILE)]!;
+  const p99 = times[Math.floor(times.length * P99_PERCENTILE)]!;
+  const min = times[0]!;
+  const max = times[times.length - 1]!;
   const throughput = (iterations / totalTime) * MS_PER_SECOND;
   return { avg, p50, p90, p99, min, max, throughput };
 }

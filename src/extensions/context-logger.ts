@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, getAgentDir, type BeforeProviderRequestEvent, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createLogger } from "./utils/logger.js";
 import { homedir } from "node:os";
 
@@ -93,18 +93,18 @@ function ensureLogDir(logFile: string): void {
 }
 
 /** Extract the payload object from a provider request event. */
-function extractPayload(event: any): Record<string, unknown> {
-  return (event.payload ?? {}) as Record<string, unknown>;
+function extractPayload(event: Record<string, unknown>): Record<string, unknown> {
+  return (event["payload"] ?? {}) as Record<string, unknown>;
 }
 
 /** Build the log entry JSON string from the payload. */
 function buildLogEntry(payload: Record<string, unknown>): string {
-  const context = payload.context ?? payload;
+  const context = payload["context"] ?? payload;
   const entry = {
     timestamp: new Date().toISOString(),
-    model: payload.model,
+    model: payload["model"],
     context: redactPII(context),
-    options: redactPII(payload.options),
+    options: redactPII(payload["options"]),
   };
   return JSON.stringify(entry) + "\n";
 }
@@ -118,7 +118,7 @@ function prepareLogFile(logFile: string): void {
   ensureLogDir(logFile);
 }
 
-function buildEntryFromEvent(event: any): string {
+function buildEntryFromEvent(event: Record<string, unknown>): string {
   const payload = extractPayload(event);
   return buildLogEntry(payload);
 }
@@ -131,7 +131,7 @@ async function writeEntrySafely(logFile: string, entry: string): Promise<void> {
   }
 }
 
-async function processProviderEvent(pi: ExtensionAPI, event: any): Promise<void> {
+async function processProviderEvent(pi: ExtensionAPI, event: Record<string, unknown>): Promise<void> {
   const logFile = resolveLogFile(pi);
   if (isLogFileDisabled(logFile)) return;
 
@@ -141,15 +141,14 @@ async function processProviderEvent(pi: ExtensionAPI, event: any): Promise<void>
 }
 
 /** Handle a single before_provider_request event. */
-async function handleProviderRequest(pi: ExtensionAPI, event: any): Promise<void> {
-  await processProviderEvent(pi, event);
+async function handleProviderRequest(pi: ExtensionAPI, event: BeforeProviderRequestEvent): Promise<void> {
+  await processProviderEvent(pi, event.payload as Record<string, unknown>);
 }
 
 function registerContextLogFlags(pi: ExtensionAPI): void {
   pi.registerFlag("contextLogFile", {
     description: "Path to file where LLM context will be logged (default: .piclaw/context/context.log)",
     type: "string",
-    default: undefined,
   });
 
   pi.registerFlag("contextLogAppend", {
@@ -160,13 +159,12 @@ function registerContextLogFlags(pi: ExtensionAPI): void {
 }
 
 function hookProviderRequest(pi: ExtensionAPI): void {
-  pi.on("before_provider_request", async (event: any) => {
+  pi.on("before_provider_request", async (event: BeforeProviderRequestEvent, _ctx: ExtensionContext) => {
     await handleProviderRequest(pi, event);
   });
 }
 
-export default function (pi: ExtensionAPI): any {
+export default function (pi: ExtensionAPI): void {
   registerContextLogFlags(pi);
   hookProviderRequest(pi);
-  return {};
 }

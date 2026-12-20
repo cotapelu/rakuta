@@ -39,7 +39,7 @@ function getCurrentChildIdOrThrow(): string {
  * @param message - The message to send (type + payload)
  */
 function sendToParent(message: { type: string; payload: unknown }): void {
-  messageBus.sendToParent(message as any, getCurrentChildIdOrThrow());
+  messageBus.sendToParent(message, getCurrentChildIdOrThrow());
 }
 
 /**

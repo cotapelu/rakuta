@@ -11,7 +11,7 @@
 import {
   createAgentSessionServices,
   createAgentSessionFromServices,
-  SessionManager,
+  type SessionManager,
   type AgentSessionRuntime,
   type CreateAgentSessionRuntimeFactory,
   type CreateAgentSessionServicesOptions,
@@ -93,11 +93,11 @@ function buildSessionOptions(
 
 /** Assemble the runtime result of the factory. */
 function assembleRuntime(result: CreateAgentSessionResult, services: AgentServices) {
-  if (!result?.session) {
+  if (result?.session === undefined) {
     throw new Error('createAgentSessionFromServices returned invalid result (missing session)');
   }
 
-  const diagnostics: AgentSessionRuntimeDiagnostic[] = services.diagnostics || [];
+  const diagnostics: AgentSessionRuntimeDiagnostic[] = services.diagnostics ?? [];
 
   return {
     session: result.session,

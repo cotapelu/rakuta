@@ -150,14 +150,14 @@ export function getCurrentAgentDir(): string {
 /**
  * Get current model from session (may be undefined if not selected yet).
  */
-export function getCurrentModel(): Model<any> | undefined {
+export function getCurrentModel(): Model<unknown> | undefined {
   return getCurrentSession().model;
 }
 
 /**
  * Get the current model's API type (for provider selection).
  */
-export function getCurrentModelApi(): any {
+export function getCurrentModelApi(): unknown {
   return getCurrentModel()?.api;
 }
 
@@ -221,7 +221,7 @@ export function getCurrentToolDefinition(name: string): ToolDefinition | undefin
 /**
  * Get all messages from current session.
  */
-export function getCurrentMessages(): any[] {
+export function getCurrentMessages(): unknown[] {
   return getCurrentSession().messages;
 }
 
@@ -235,28 +235,28 @@ export function getCurrentModelFallbackMessage(): string | undefined {
 /**
  * Get auth storage from services.
  */
-export function getCurrentAuthStorage(): any {
-  return (getCurrentServices() as any).authStorage;
+export function getCurrentAuthStorage(): unknown {
+  return (getCurrentServices() as unknown as { authStorage: unknown }).authStorage;
 }
 
 /**
  * Get the settings manager from the current runtime's services.
  */
-export function getCurrentSettingsManager(): any {
+export function getCurrentSettingsManager(): unknown {
   return getCurrentServices().settingsManager;
 }
 
 /**
  * Get the model registry from the current runtime's services.
  */
-export function getCurrentModelRegistry(): any {
-  return (getCurrentServices() as any).modelRegistry;
+export function getCurrentModelRegistry(): unknown {
+  return (getCurrentServices() as unknown as { modelRegistry: unknown }).modelRegistry;
 }
 
 /**
  * Get the resource loader from the current runtime's services.
  */
-export function getCurrentResourceLoader(): any {
+export function getCurrentResourceLoader(): unknown {
   return getCurrentServices().resourceLoader;
 }
 

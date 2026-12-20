@@ -20,7 +20,7 @@ function resolveTagTarget(
   return { sessionId, tags: params.tags, tagAction: params.tagAction };
 }
 
-export function operationTag(mgr: MultiSessionManager, params: TagParams) {
+export function operationTag(mgr: MultiSessionManager, params: TagParams): { content: { type: string; text: string }[]; details: { operation: string; action: 'add' | 'remove'; sessionId: string; tags: string[] } } {
   const { sessionId, tags, tagAction } = resolveTagTarget(mgr, params);
 
   const meta = tagAction === 'add' ? mgr.addTags(sessionId, ...tags) : mgr.removeTags(sessionId, ...tags);

@@ -1,9 +1,10 @@
 import type { MultiSessionManager } from '../manager.js';
+import type { SessionMetadata } from '../registry.js';
 
 export function operationRename(
   mgr: MultiSessionManager,
   params: { sessionId?: string; name?: string }
-) {
+): { content: { type: string; text: string }[]; details: { operation: string; sessionId: string; newName: string } } {
   const sessionId = resolveSessionId(mgr, params);
   validateName(params.name);
   const meta = performRename(mgr, sessionId, params.name!);
@@ -31,7 +32,7 @@ function performRename(
   mgr: MultiSessionManager,
   sessionId: string,
   name: string,
-): import('../registry.js').SessionMetadata {
+): SessionMetadata {
   const meta = mgr.rename(sessionId, name);
   if (!meta) {
     throw new Error(`Session not found: ${sessionId}`);
@@ -41,7 +42,7 @@ function performRename(
 
 function buildRenameResult(
   sessionId: string,
-  meta: import('../registry.js').SessionMetadata,
+  meta: SessionMetadata,
 ) {
   return {
     content: [{ type: 'text', text: `✏️ Renamed session ${sessionId} to "${meta.name}"` }],

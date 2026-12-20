@@ -10,12 +10,23 @@
  */
 
 import { schema } from "./ast-query-core.ts";
-import { parseQueryTarget, buildQuerySummary } from "./ast-query-report.ts";
+import { parseQueryTarget, buildQuerySummary, type AstQuery } from "./ast-query-report.ts";
 import { collectMatches } from "./ast-query-match.ts";
 
 export type { Match } from "./ast-query-core.ts";
 
-export async function execute(params: { file: string; query: any }, ctx: any): Promise<any> {
+interface AstCtx {
+  cwd?: string;
+  [key: string]: unknown;
+}
+
+interface AstQueryResult {
+  content: { type: string; text: string }[];
+  isError?: boolean;
+  details?: unknown;
+}
+
+export async function execute(params: { file: string; query: AstQuery }, ctx: AstCtx): Promise<AstQueryResult> {
   const parsed = await parseQueryTarget(ctx.cwd || process.cwd(), params.file);
   if ('error' in parsed) return parsed.error;
 

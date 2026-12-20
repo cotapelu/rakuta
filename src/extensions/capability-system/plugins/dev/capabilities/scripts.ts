@@ -14,26 +14,38 @@ export const schema = Type.Object({
   script: Type.Optional(Type.String({ description: "Script name to run (required for 'run')" }))
 }, { additionalProperties: false });
 
+type ScriptExec = (cmd: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+
 type ScriptResult = {
-  content: any
-  details: Record<string, any>
+  content: { type: string; text: string }[]
+  details: Record<string, unknown>
   isError: boolean
 }
 
-function listScripts(ctx: any, cwd: string): ScriptResult {
-  return ctx.exec("npm", ["run"], { cwd }).then((result: any) => ({
+interface ScriptsCtx {
+  cwd?: string;
+  exec?: ScriptExec;
+  [key: string]: unknown;
+}
+
+async function listScripts(ctx: ScriptsCtx, cwd: string): Promise<ScriptResult> {
+  const result = await ctx.exec?.("npm", ["run"], { cwd });
+  if (!result) return { content: [{ type: "text" as const, text: "exec not available" }], details: { action: "list" }, isError: true };
+  return {
     content: [{ type: "text" as const, text: result.stdout || "No scripts" }],
     details: { action: "list" },
     isError: result.code !== 0,
-  }))
+  };
 }
 
-function runScript(ctx: any, cwd: string, script: string): ScriptResult {
-  return ctx.exec("npm", ["run", script], { cwd }).then((result: any) => ({
+async function runScript(ctx: ScriptsCtx, cwd: string, script: string): Promise<ScriptResult> {
+  const result = await ctx.exec?.("npm", ["run", script], { cwd });
+  if (!result) return { content: [{ type: "text" as const, text: "exec not available" }], details: { action: "run", script }, isError: true };
+  return {
     content: [{ type: "text" as const, text: result.stdout || result.stderr || `Ran ${script}` }],
     details: { action: "run", script, exitCode: result.code },
     isError: result.code !== 0,
-  }))
+  };
 }
 
 function scriptRequiredError(): ScriptResult {
@@ -53,7 +65,7 @@ function unexpectedError(error: unknown): ScriptResult {
   }
 }
 
-export async function execute(params: { action: string; script?: string }, ctx: any): Promise<any> {
+export async function execute(params: { action: string; script?: string }, ctx: ScriptsCtx): Promise<ScriptResult> {
   validateContext(ctx);
   const cwd = ctx.cwd || process.cwd()
 

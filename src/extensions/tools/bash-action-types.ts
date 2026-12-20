@@ -10,9 +10,9 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 export interface BashAction {
   name: string;
   description: string;
-  schema: any;
-  buildCommand: (args: any) => string;
-  render?: (result: BashResult, theme: Theme, options?: any) => any;
+  schema: unknown;
+  buildCommand: (args: unknown) => string;
+  render?: (result: BashResult, theme: Theme, options?: unknown) => unknown;
   options?: {
     cache?: { ttl: number };
     rateLimit?: { max: number; windowMs: number };

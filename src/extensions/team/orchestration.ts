@@ -51,7 +51,7 @@ function createAndBootTeam(parentRuntime: AgentSessionRuntime, allRoles: string[
   createTeamBase(team, allRoles);
 
   team.setupChildRuntimes(parentRuntime, agentCwd);
-  TeamRegistry.getInstance().register(team.id, team as any);
+  TeamRegistry.getInstance().register(team.id, team);
 
   return team;
 }
@@ -75,18 +75,18 @@ export async function bootPiclawTeam(
 
 export function startCompletionMonitor(team: AgentTeam): void {
   team.monitorInterval = setInterval(() => {
-    team.withLock(() => team.reclaimZombieAgents()).catch((e: any) => log.error('Reclaim error:', e));
-    team.getTeamStatus().then((status: any) => {
-      if (status.isComplete && status.totalTasks > 0) { // eslint-disable-line @typescript-eslint/no-unnecessary-type-assertion
+    team.withLock(() => team.reclaimZombieAgents()).catch((e: unknown) => log.error('Reclaim error:', e));
+    team.getTeamStatus().then((status) => {
+      if (status.isComplete && status.totalTasks > 0) {
         clearInterval(team.monitorInterval!);
         team.monitorInterval = null;
         try {
           TeamRegistry.getInstance().resetAutoDisposeTimer(team.id);
-        } catch (e: any) {
+        } catch (e: unknown) {
           log.warn('Failed to schedule auto-dispose:', e);
         }
       }
-    }).catch((e: any) => log.error('Status error:', e));
+    }).catch((e: unknown) => log.error('Status error:', e));
   }, MONITOR_INTERVAL_MS);
 }
 

@@ -20,13 +20,13 @@ function toResult<T>(value: { content: { type: string; text: string }[]; details
 	};
 }
 
-function buildParentConfig(runtime: any): ParentConfig | null {
+function buildParentConfig(runtime: Record<string, unknown>): ParentConfig | null {
   const services = runtime.services;
   const sessionManager = runtime.sessionManager;
   if (!services && !sessionManager) return null;
   return {
-    cwd: runtime.cwd,
-    agentDir: runtime.agentDir ?? process.cwd(),
+    cwd: runtime.cwd as string,
+    agentDir: (runtime.agentDir as string) ?? process.cwd(),
     model: 'anthropic/claude-sonnet-4-20250514',
     thinkingLevel: 'medium',
     tools: [],
@@ -37,7 +37,7 @@ function buildParentConfig(runtime: any): ParentConfig | null {
 
 /** Configure the parent runtime from the current session runtime (best effort). */
 function ensureParentConfig(): void {
-  const existing = (multiAgentRuntime as any).parentConfig;
+  const existing = multiAgentRuntime.parentConfig;
   if (existing?.services) return;
   try {
     const runtime = getCurrentRuntime();
