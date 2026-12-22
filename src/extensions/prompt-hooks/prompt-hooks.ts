@@ -86,7 +86,7 @@ function sanitizePromptArgs(args: string[]): string[] {
 /** $1..$N positional args (1-indexed), missing -> empty string. */
 function substitutePositional(content: string, args: string[]): string {
   return content.replace(/\$(\d+)/g, (_match, n) => {
-    const num = n ?? '';
+    const num = String(n ?? '');
     const index = parseInt(num, 10) - 1;
     const val = args[index];
     return index >= 0 && index < args.length && val !== undefined ? val : '';
@@ -110,9 +110,9 @@ function substituteDefaults(content: string, args: string[]): string {
 /** ${@:N} / ${@:N:L}: slice of the argument list (1-indexed, optional length). */
 function substituteSlices(content: string, args: string[]): string {
   return content.replace(/\$\{@:(\d+)(?::(\d+))?\}/g, (_match, startStr, lenStr) => {
-    const start = parseInt(startStr ?? '', 10) - 1;
+    const start = parseInt(String(startStr ?? ''), 10) - 1;
     if (start < 0) return '';
-    const length = lenStr ? parseInt(lenStr, 10) : undefined;
+    const length = lenStr ? parseInt(String(lenStr), 10) : undefined;
     const slice = length !== undefined ? args.slice(start, start + length) : args.slice(start);
     return slice.join(' ');
   });
@@ -173,6 +173,7 @@ function showPromptNotFound(ctx: ExtensionContext, prompts: PromptTemplate[], pr
 }
 
 async function executePromptCommand(prompt: PromptTemplate, promptArgs: string[], pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
+  await Promise.resolve();
   try {
     const content = substitutePromptArgs(prompt.content, promptArgs);
     pi.sendUserMessage(content);
@@ -182,5 +183,7 @@ async function executePromptCommand(prompt: PromptTemplate, promptArgs: string[]
     } else {
       ctx.ui.notify(`Unexpected error: ${String(err)}`, 'error');
     }
+    return;
   }
+  return;
 }

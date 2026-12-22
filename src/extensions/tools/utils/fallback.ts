@@ -50,7 +50,7 @@ export class Fallback<T> {
 
   constructor(options: FallbackOptions<T>) {
     this.options = options;
-    this.cache = options.cache ?? new Map();
+    this.cache = options.cache ?? new Map<string, T>();
   }
 
   /**
@@ -91,7 +91,7 @@ export class Fallback<T> {
         return this.options.degradedMessage as T;
       case 'cached':
         if (this.options.cacheKey && this.cache.has(this.options.cacheKey)) {
-          return this.cache.get(this.options.cacheKey)!;
+          return (this.cache.get(this.options.cacheKey) ?? fallbackValue) as T;
         }
         return fallbackValue as T;
       default:

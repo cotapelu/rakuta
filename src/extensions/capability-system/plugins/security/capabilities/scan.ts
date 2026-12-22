@@ -24,10 +24,10 @@ interface ScanResult {
 
 export async function execute(params: { path?: string }, ctx: ScanCtx): Promise<ScanResult> {
   validateContext(ctx);
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
   try {
-    const scanPath = params.path || cwd;
+    const scanPath = params.path ?? cwd;
     const result = await ctx.exec("npx", ["secret-scanner", "--path", scanPath], { cwd });
 
     return {

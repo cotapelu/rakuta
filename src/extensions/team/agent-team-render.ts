@@ -43,7 +43,7 @@ export function renderToolExecution(role: string, toolName: unknown, isStart: bo
 export function extractText(message: unknown): string {
   const msg = message as { content?: unknown };
   if (typeof msg.content === 'string') return msg.content;
-  const parts = (msg.content || []) as Array<{ type: string; text?: string }>;
+  const parts = (msg.content ?? []) as Array<{ type: string; text?: string }>;
   const texts = parts.filter(c => c.type === 'text').map(c => c.text).filter(Boolean);
   return texts.join('');
 }

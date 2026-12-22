@@ -24,8 +24,8 @@ interface BenchResult {
 }
 
 export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string; customFile?: string }, ctx: BenchCtx): Promise<BenchResult> {
-  const cwd = ctx.cwd || process.cwd();
-  const iterations = params.iterations || DEFAULT_ITERATIONS;
+  const cwd = ctx.cwd ?? process.cwd();
+  const iterations = params.iterations ?? DEFAULT_ITERATIONS;
   const scenario = params.scenario;
 
   assertNoCustomCode(params.customCode);
@@ -34,7 +34,7 @@ export async function execute(params: { scenario: string; iterations?: number; w
   // 10 discarded iterations.
   const customFile = await resolveCustomFile(cwd, params.customFile);
 
-  const { times, total, peakMem } = await measureScenario(scenario, iterations, params.warmup || DEFAULT_WARMUP, runIteration, cwd, customFile, ctx);
+  const { times, total, peakMem } = await measureScenario(scenario, iterations, params.warmup ?? DEFAULT_WARMUP, runIteration, cwd, customFile, ctx);
   const result = benchmarkResultOf(scenario, iterations, times, total, peakMem);
 
   return {

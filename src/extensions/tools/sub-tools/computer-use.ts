@@ -64,10 +64,11 @@ export async function executeLs(
 ): Promise<AgentToolResult<unknown>> {
   const { path, recursive = false, all = false } = args as { path?: string; recursive?: boolean; all?: boolean };
   try {
-    const targetPath = path !== undefined ? path : cwd;
+    const targetPath = path ?? cwd;
     const execOpts: { cwd: string; signal?: AbortSignal } = { cwd: targetPath };
     if (signal !== undefined) execOpts.signal = signal;
-    const result = await ctx!.exec("ls", lsFlags(all, recursive, path), execOpts);
+    if (!ctx) throw new Error('Context not available');
+    const result = await ctx.exec("ls", lsFlags(all, recursive, path), execOpts);
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, path: targetPath },
@@ -132,7 +133,8 @@ export async function executeFind(
   try {
     const execOpts: { cwd: string; signal?: AbortSignal } = { cwd };
     if (signal !== undefined) execOpts.signal = signal;
-    const result = await ctx!.exec("find", buildFindArgs(path, pattern, maxDepth), execOpts);
+    if (!ctx) throw new Error('Context not available');
+    const result = await ctx.exec("find", buildFindArgs(path, pattern, maxDepth), execOpts);
     return buildFindResult(result, pattern, path);
   } catch (error: unknown) {
     return buildFindErrorResult(`find error: ${error instanceof Error ? error.message : String(error)}`);
@@ -190,7 +192,8 @@ export async function executeRead(
     const grepArgs: { pattern: string; include?: string; exclude?: string; ignoreCase: boolean } = { pattern, ignoreCase };
     if (include !== undefined) grepArgs.include = include;
     if (exclude !== undefined) grepArgs.exclude = exclude;
-    const result = await ctx!.exec("grep", buildGrepArgs(grepArgs), execOpts);
+    if (!ctx) throw new Error('Context not available');
+    const result = await ctx.exec("grep", buildGrepArgs(grepArgs), execOpts);
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, pattern, path },
@@ -245,7 +248,8 @@ export async function executeWrite(
     // Use bash + cat + tail/head for streaming
     const execOpts: { cwd: string; signal?: AbortSignal } = { cwd };
     if (signal !== undefined) execOpts.signal = signal;
-    const result = await ctx!.exec("bash", ["-c", buildReadCommand(path, offset, limit)], execOpts);
+    if (!ctx) throw new Error('Context not available');
+    const result = await ctx.exec("bash", ["-c", buildReadCommand(path, offset, limit)], execOpts);
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, path, offset, limit },

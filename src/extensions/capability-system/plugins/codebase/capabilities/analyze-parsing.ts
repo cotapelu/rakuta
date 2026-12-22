@@ -14,7 +14,7 @@ export function processNamedGroup(namedGroup: string): { importClause: string; n
     const parts = namedStr.split(',').map(p => p.trim());
     const namedImports = parts.map(p => {
       const [name, alias] = p.split(/\s+as\s+/);
-      return alias || name!;
+      return alias ?? name ?? "";
     });
     return { importClause: `{ ${namedStr} }`, namedImports };
   }
@@ -25,13 +25,13 @@ export function tryParseImport(_lineNum: number, line: string, imports: ImportIn
   const importMatch = line.match(IMPORT_DECL_REGEX);
   if (!importMatch) return false;
   const { importClause, namedImports } = buildImportInfo(importMatch);
-  imports.push({ moduleSpecifier: importMatch[GROUP_MODULE_SPECIFIER]!, importClause, namedImports });
+  imports.push({ moduleSpecifier: importMatch[GROUP_MODULE_SPECIFIER] ?? "", importClause, namedImports });
   return true;
 }
 
 function buildImportInfo(m: RegExpMatchArray): { importClause: string; namedImports: string[] } {
   if (m[GROUP_STAR_TOKEN]) {
-    return { importClause: `* as ${m[GROUP_STAR_ALIAS]!}`, namedImports: [] };
+    return { importClause: `* as ${m[GROUP_STAR_ALIAS]}`, namedImports: [] };
   }
   if (m[GROUP_NAMED_GROUP]) {
     return processNamedGroup(m[GROUP_NAMED_GROUP]);
@@ -45,8 +45,8 @@ function buildImportInfo(m: RegExpMatchArray): { importClause: string; namedImpo
 export function handleDefaultClassExport(_lineNum: number, line: string, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   const m = line.match(/^\s*export\s+default\s+class\s+(\w+)/);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "class", line: _lineNum });
-    exports.push({ type: "default", name: m[1]! });
+    symbols.push({ name: m[1] ?? "", kind: "class", line: _lineNum });
+    exports.push({ type: "default", name: m[1] ?? "" });
     return true;
   }
   return false;
@@ -55,8 +55,8 @@ export function handleDefaultClassExport(_lineNum: number, line: string, exports
 export function handleDefaultInterfaceExport(_lineNum: number, line: string, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   const m = line.match(/^\s*export\s+default\s+interface\s+(\w+)/);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "interface", line: _lineNum });
-    exports.push({ type: "default", name: m[1]! });
+    symbols.push({ name: m[1] ?? "", kind: "interface", line: _lineNum });
+    exports.push({ type: "default", name: m[1] ?? "" });
     return true;
   }
   return false;
@@ -65,8 +65,8 @@ export function handleDefaultInterfaceExport(_lineNum: number, line: string, exp
 export function handleDefaultTypeExport(_lineNum: number, line: string, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   const m = line.match(/^\s*export\s+default\s+type\s+(\w+)\s*=/);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "type", line: _lineNum });
-    exports.push({ type: "default", name: m[1]! });
+    symbols.push({ name: m[1] ?? "", kind: "type", line: _lineNum });
+    exports.push({ type: "default", name: m[1] ?? "" });
     return true;
   }
   return false;
@@ -75,8 +75,8 @@ export function handleDefaultTypeExport(_lineNum: number, line: string, exports:
 export function handleDefaultFunctionExport(_lineNum: number, line: string, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   const m = line.match(/^\s*export\s+default\s+function\s+(\w+)\s*\(/);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "function", line: _lineNum });
-    exports.push({ type: "default", name: m[1]! });
+    symbols.push({ name: m[1] ?? "", kind: "function", line: _lineNum });
+    exports.push({ type: "default", name: m[1] ?? "" });
     return true;
   }
   return false;
@@ -85,8 +85,8 @@ export function handleDefaultFunctionExport(_lineNum: number, line: string, expo
 export function handleDefaultVarExport(_lineNum: number, line: string, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   const m = line.match(/^\s*export\s+default\s+(const|let|var)\s+(\w+)/);
   if (m) {
-    symbols.push({ name: m[2]!, kind: "variable", line: _lineNum });
-    exports.push({ type: "default", name: m[2]! });
+    symbols.push({ name: m[2] ?? "", kind: "variable", line: _lineNum });
+    exports.push({ type: "default", name: m[2] ?? "" });
     return true;
   }
   return false;
@@ -95,8 +95,8 @@ export function handleDefaultVarExport(_lineNum: number, line: string, exports: 
 export function handleNamedTypeExport(_lineNum: number, line: string, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   const m = line.match(/^\s*export\s+type\s+(\w+)\s*=/);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "type", line: _lineNum });
-    exports.push({ type: "named", name: m[1]! });
+    symbols.push({ name: m[1] ?? "", kind: "type", line: _lineNum });
+    exports.push({ type: "named", name: m[1] ?? "" });
     return true;
   }
   return false;
@@ -105,8 +105,8 @@ export function handleNamedTypeExport(_lineNum: number, line: string, exports: E
 export function handleNamedInterfaceExport(_lineNum: number, line: string, exports: ExportInfo[], symbols: SymbolDef[]): boolean {
   const m = line.match(/^\s*export\s+interface\s+(\w+)/);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "interface", line: _lineNum });
-    exports.push({ type: "named", name: m[1]! });
+    symbols.push({ name: m[1] ?? "", kind: "interface", line: _lineNum });
+    exports.push({ type: "named", name: m[1] ?? "" });
     return true;
   }
   return false;
@@ -133,14 +133,14 @@ function addNamedGroupExports(namedGroup: string, exports: ExportInfo[]): void {
   if (!namedStr) return;
   for (const p of namedStr.split(',').map(p => p.trim())) {
     const [name] = p.split(/\s+as\s+/);
-    exports.push({ type: "named", name: name! });
+    exports.push({ type: "named", name: name ?? "" });
   }
 }
 
 export function handleFunctionSymbol(_lineNum: number, line: string, symbols: SymbolDef[]): boolean {
   const m = line.match(FUNCTION_DECL_REGEX);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "function", line: _lineNum });
+    symbols.push({ name: m[1] ?? "", kind: "function", line: _lineNum });
     return true;
   }
   return false;
@@ -149,7 +149,7 @@ export function handleFunctionSymbol(_lineNum: number, line: string, symbols: Sy
 export function handleClassSymbol(_lineNum: number, line: string, symbols: SymbolDef[]): boolean {
   const m = line.match(CLASS_DECL_REGEX);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "class", line: _lineNum });
+    symbols.push({ name: m[1] ?? "", kind: "class", line: _lineNum });
     return true;
   }
   return false;
@@ -158,7 +158,7 @@ export function handleClassSymbol(_lineNum: number, line: string, symbols: Symbo
 export function handleInterfaceSymbol(_lineNum: number, line: string, symbols: SymbolDef[]): boolean {
   const m = line.match(INTERFACE_DECL_REGEX);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "interface", line: _lineNum });
+    symbols.push({ name: m[1] ?? "", kind: "interface", line: _lineNum });
     return true;
   }
   return false;
@@ -167,7 +167,7 @@ export function handleInterfaceSymbol(_lineNum: number, line: string, symbols: S
 export function handleTypeSymbol(_lineNum: number, line: string, symbols: SymbolDef[]): boolean {
   const m = line.match(TYPE_DECL_REGEX);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "type", line: _lineNum });
+    symbols.push({ name: m[1] ?? "", kind: "type", line: _lineNum });
     return true;
   }
   return false;
@@ -176,7 +176,7 @@ export function handleTypeSymbol(_lineNum: number, line: string, symbols: Symbol
 export function handleVariableSymbol(_lineNum: number, line: string, symbols: SymbolDef[]): boolean {
   const m = line.match(VAR_DECL_REGEX);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "variable", line: _lineNum });
+    symbols.push({ name: m[1] ?? "", kind: "variable", line: _lineNum });
     return true;
   }
   return false;
@@ -185,7 +185,7 @@ export function handleVariableSymbol(_lineNum: number, line: string, symbols: Sy
 export function handleEnumSymbol(_lineNum: number, line: string, symbols: SymbolDef[]): boolean {
   const m = line.match(ENUM_DECL_REGEX);
   if (m) {
-    symbols.push({ name: m[1]!, kind: "enum", line: _lineNum });
+    symbols.push({ name: m[1] ?? "", kind: "enum", line: _lineNum });
     return true;
   }
   return false;

@@ -75,7 +75,7 @@ function pluginLoaderHealthCheck(): HealthCheck {
 function providerConnectivityHealthCheck(): HealthCheck {
   try {
     const hasProviderKey = Boolean(
-      process.env["OPENAI_API_KEY"] || process.env["ANTHROPIC_API_KEY"] || process.env["KILO_API_KEY"],
+      process.env["OPENAI_API_KEY"] ?? process.env["ANTHROPIC_API_KEY"] ?? process.env["KILO_API_KEY"],
     );
     return {
       status: hasProviderKey ? "ok" : "warning",
@@ -106,7 +106,7 @@ interface HealthResult {
   isError?: boolean;
 }
 
-export async function execute(_params: Record<string, never>, _ctx: HealthCtx): Promise<HealthResult> {
+export function execute(_params: Record<string, never>, _ctx: HealthCtx): Promise<HealthResult> {
   const checks: Record<string, HealthCheck> = {
     node: nodeHealthCheck(),
     memory: memoryHealthCheck(),
@@ -116,11 +116,11 @@ export async function execute(_params: Record<string, never>, _ctx: HealthCtx): 
     providerConnectivity: providerConnectivityHealthCheck(),
   };
   const overall = computeOverallStatus(checks);
-  return {
+  return Promise.resolve({
     content: [{ type: "text" as const, text: JSON.stringify({ status: overall, timestamp: new Date().toISOString(), checks }, null, 2) }],
     details: { status: overall, timestamp: new Date().toISOString(), checks },
     isError: overall === "unhealthy",
-  };
+  });
 }
 
 export default { execute, schema };

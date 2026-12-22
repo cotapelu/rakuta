@@ -104,7 +104,7 @@ function getOrCreateTool(
   const tools = getToolsForContext(ctx);
   let tool = tools.get(subtool);
   if (!tool) {
-    const cwd = ctx.cwd || process.cwd();
+    const cwd = ctx.cwd ?? process.cwd();
     tool = factory(cwd);
     tools.set(subtool, tool);
   }

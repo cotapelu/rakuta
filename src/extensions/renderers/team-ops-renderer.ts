@@ -20,10 +20,13 @@ export function registerTeamOpsRenderer(api: ExtensionAPI): void {
       properties: {},
       additionalProperties: false,
     }),
-    execute: async () => ({
-      content: [{ type: 'text', text: 'Team Ops renderer is active' }],
-      details: {},
-      isError: false,
-    }),
+    execute: async () => {
+      await Promise.resolve();
+      return {
+        content: [{ type: 'text', text: 'Team Ops renderer is active' }],
+        details: {},
+        isError: false,
+      };
+    },
   });
 }

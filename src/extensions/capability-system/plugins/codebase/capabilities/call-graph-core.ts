@@ -168,7 +168,7 @@ export function collectCalls(ast: AstNode, fileRel: string): Array<{ callerKey: 
         if (calleeName) {
           const callerKey = funcStack[funcStack.length - 1];
           if (callerKey) {
-            calls.push({ callerKey, calleeLocal: String(calleeName) });
+            calls.push({ callerKey, calleeLocal: String(typeof calleeName === "string" ? calleeName : JSON.stringify(calleeName)) });
           }
         }
       }

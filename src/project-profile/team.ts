@@ -36,7 +36,7 @@ async function countWith(cwd: string, command: string): Promise<number> {
   // non-zero exit on a repository without git history must not be mistaken
   // for a detection failure.
   const { stdout } = await execAsync(command, { cwd, maxBuffer: GREP_MAX_BUFFER });
-  return parseInt(stdout.trim(), 10) || 0;
+  return parseInt(stdout.trim(), 10) ?? 0;
 }
 
 /** Number of distinct authors in the last 30 days (at least one). */
@@ -69,7 +69,7 @@ async function hasCodeowners(cwd: string): Promise<boolean> {
 
 /** Collect the team evidence. */
 async function collectTeamEvidence(cwd: string, evidence: Evidence): Promise<TeamEvidence> {
-  const authorCount = (await countAuthors(cwd)) || 1;
+  const authorCount = (await countAuthors(cwd)) ?? 1;
   const commitCount = await countCommits(cwd);
   const prCount = await countPullRequests(cwd);
   const codeowners = await hasCodeowners(cwd);

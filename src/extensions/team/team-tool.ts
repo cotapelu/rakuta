@@ -32,7 +32,7 @@ function parseTeamToolParams(params: unknown): { parsed?: TeamToolParams; error?
       return { error: { content: [{ type: "text" as const, text: `❌ Error: team_run expects a JSON object with tasks and optional teamSize. Received a call reference string (${params.substring(0, PARAM_PREVIEW_LENGTH)}...). Call references must be resolved before passing to tools.` }], isError: true, details: { error: "Unresolved call reference" } } };
     }
     try {
-      return { parsed: JSON.parse(params) };
+      return { parsed: JSON.parse(params) as TeamToolParams };
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
       return { error: { content: [{ type: "text" as const, text: `❌ Error: Invalid JSON string: ${message}` }], isError: true, details: { error: "Invalid JSON" } } };
@@ -51,7 +51,7 @@ function wrapTeamOnUpdate(onUpdate?: AgentToolUpdateCallback<unknown>): ((update
       for (const block of update.content) {
         if (block.type === 'text') messageHistory.push({ type: 'text' as const, text: block.text });
       }
-      onUpdate({ content: [...messageHistory], details: update.details, isError: update.isError || false });
+      onUpdate({ content: [...messageHistory], details: update.details, isError: update.isError ?? false });
     }
   };
 }
@@ -110,7 +110,7 @@ async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext
   const { teamSize, teamRoles } = parsed;
 
   try {
-    onUpdate?.({ content: [{ type: "text" as const, text: `🚀 Starting team with ${teamSize || 2} agents for ${tasks.length} tasks` }], details: { teamSize, teamRoles, taskCount: tasks.length }, isError: false });
+    onUpdate?.({ content: [{ type: "text" as const, text: `🚀 Starting team with ${teamSize ?? 2} agents for ${tasks.length} tasks` }], details: { teamSize, teamRoles, taskCount: tasks.length }, isError: false });
     // Promise.resolve normalizes the sync-typed API against promise-returning
     // mocks/implementations (tests use mockResolvedValue), matching the original await.
     const team = await Promise.resolve(bootPiclawTeam(parentRuntime, { teamSize, teamRoles }));
@@ -135,7 +135,8 @@ async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext
 async function executeTeamTool(_toolCallId: string, params: unknown, _signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext): Promise<AgentToolResult> {
   const parseResult = parseTeamToolParams(params);
   if (parseResult.error) return parseResult.error;
-  const parsed = parseResult.parsed!;
+  const parsed = parseResult.parsed;
+  if (!parsed) return { content: [{ type: 'text', text: 'Invalid params' }], isError: true } as AgentToolResult;
   const wrappedOnUpdate = wrapTeamOnUpdate(_onUpdate);
   if (parsed.teamId) {
     return await handleTeamQuery(parsed.teamId);

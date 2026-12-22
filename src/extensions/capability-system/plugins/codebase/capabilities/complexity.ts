@@ -30,7 +30,7 @@ async function parseAST(content: string): Promise<unknown> {
 }
 
 export async function execute(params: { file: string }, ctx: ComplexityCtx): Promise<ComplexityResult> {
-  const input = await loadAnalysisInput(ctx.cwd || process.cwd(), params.file);
+  const input = await loadAnalysisInput(ctx.cwd ?? process.cwd(), params.file);
   if ("error" in input) return input.error as ComplexityResult;
 
   let ast: unknown;

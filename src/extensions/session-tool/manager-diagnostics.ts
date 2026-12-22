@@ -38,19 +38,20 @@ function buildDiagnosticsCore(
   registry: SessionRegistry,
   rootSessionId: string | null,
 ): DiagnosticsCore {
+  const activeSessionId = String(registry.getActive()?.id ?? '');
   return {
     totalSessions: counts.total,
-    activeSessionId: registry.getActive()?.id ?? null,
+    activeSessionId,
     rootSessionId,
-    childCount: registry.getChildren(rootSessionId!).length,
+    childCount: registry.getChildren(rootSessionId ?? '').length,
     disposedCount: counts.disposed,
     historySize: registry.getHistory().length,
   };
 }
 
 function countSessions(registry: SessionRegistry): { total: number; disposed: number } {
-  const all = registry.list({ includeDisposed: true });
-  const nonDisposed = registry.list();
+  const all = registry.list(true);
+  const nonDisposed = registry.list(false);
   return { total: all.length, disposed: all.length - nonDisposed.length };
 }
 
@@ -76,7 +77,7 @@ export function buildExportMetadata(
   rootSessionId: string | null,
 ): unknown {
   return {
-    sessions: registry.list({ includeDisposed: true }).map((entry) => ({
+    sessions: registry.list(true).map((entry) => ({
       id: entry.id,
       filePath: entry.filePath,
       parentId: entry.parentId,

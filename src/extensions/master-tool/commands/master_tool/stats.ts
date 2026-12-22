@@ -174,6 +174,7 @@ function unavailableResult(): CommandResult {
 }
 
 export async function execute(args: { format?: string }, _cwd: string, _signal: AbortSignal | undefined, _ctx: unknown): Promise<CommandResult> {
+  await Promise.resolve();
   try {
     const registry = getRegistry() as { getStats: () => Stats } | null;
     if (!registry) {
@@ -182,12 +183,13 @@ export async function execute(args: { format?: string }, _cwd: string, _signal: 
     const stats: Stats = registry.getStats();
     return { code: 0, stdout: formatStatsByFormat(stats, args.format ?? 'text'), stderr: '' };
   } catch (err: unknown) {
-    return {
+    const errResult: CommandResult = {
       code: 1,
       stdout: '',
-      stderr: `Error retrieving stats: ${err instanceof Error ? err.message : String(err)}`,
+      stderr: 'Error retrieving stats: ' + (err instanceof Error ? err.message : String(err)),
       data: { error: 'stats_failed' }
     };
+    return errResult;
   }
 }
 

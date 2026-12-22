@@ -128,10 +128,13 @@ function isUserIdSqlLiteral(firstArg: AstNode): boolean {
 export function hasUserIdFilter(callNode: AstNode, methodName: string): boolean {
   const args = Array.isArray(callNode.arguments) ? (callNode.arguments as AstNode[]) : [];
   if (methodName === "findById" || methodName === "findByPrimary") {
-    return args.length >= 2 && optionsWhereTiesToUser(args[1]!);
+    const arg1 = args[1];
+    return arg1 !== undefined && optionsWhereTiesToUser(arg1);
   }
   if (args.length === 0) return false;
-  return firstArgTiesToUser(args[0]!);
+  const arg0 = args[0];
+  if (arg0 === undefined) return false;
+  return firstArgTiesToUser(arg0);
 }
 
 /** Data-access method names whose result must be scoped to the caller. */

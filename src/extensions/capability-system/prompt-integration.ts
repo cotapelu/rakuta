@@ -111,6 +111,7 @@ export function createCapabilityDiscoveryCapability(): Capability {
 }
 
 const executeCapabilityDiscovery: CapabilityExecute = async (_toolCallId, params, _signal, _onUpdate, _ctx): Promise<CapabilityResult> => {
+    await Promise.resolve();
   const registry = getCapabilityRegistry();
   const filterTag = params["tag"] as string | undefined;
   const capabilities = filterTag !== undefined ? registry.listByTag(filterTag) : registry.listAll();

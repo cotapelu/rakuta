@@ -63,14 +63,14 @@ export async function spawnChild(params: SpawnChildParams): Promise<{ content: {
  * @returns Confirmation that message was sent
  * @throws {Error} If child not found
  */
-export async function sendMessage(params: SendMessageParams): Promise<{ content: { type: 'text'; text: string }[] }> {
+export function sendMessage(params: SendMessageParams): Promise<{ content: { type: 'text'; text: string }[] }> {
   const runtime = getRuntime();
   const child = runtime.getChild(params.childId);
   if (!child) {
     throw new Error(`Child not found: ${params.childId}`);
   }
   messageBus.sendToChild(params.childId, params.message);
-  return { content: [{ type: 'text' as const, text: `Message sent to child ${params.childId}` }] };
+  return Promise.resolve({ content: [{ type: 'text' as const, text: `Message sent to child ${params.childId}` }] });
 }
 
 /**
@@ -125,17 +125,17 @@ export async function awaitResult(params: AwaitResultParams): Promise<{ content:
  * @param params - Filter parameters (status optional)
  * @returns List of children with their IDs, types, status, and missions
  */
-export async function listChildren(params: ListChildrenParams): Promise<{ content: { type: 'text'; text: string }[]; details: ChildInfo[] }> {
+export function listChildren(params: ListChildrenParams): Promise<{ content: { type: 'text'; text: string }[]; details: ChildInfo[] }> {
   const runtime = getRuntime();
   const children = runtime.listChildren(params.status);
   const text = children.length === 0
     ? 'No children'
     : children.map((c) => `${c.id} (${c.type}) [${c.status}]: ${c.mission}`).join('\n');
 
-  return {
+  return Promise.resolve({
     content: [{ type: 'text' as const, text }],
     details: children,
-  };
+  });
 }
 
 /**

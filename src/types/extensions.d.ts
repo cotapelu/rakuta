@@ -7,7 +7,7 @@
 import type { AgentToolResult, ExtensionContext } from '@earendil-works/pi-coding-agent';
 
 declare module '@earendil-works/pi-coding-agent' {
-  interface AgentToolResult<T = any> {
+  interface AgentToolResult<T = unknown> {
     /** Custom flag used by extensions to mark error results */
     isError?: boolean;
   }

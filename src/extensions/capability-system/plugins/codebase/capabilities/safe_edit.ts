@@ -66,16 +66,14 @@ function validateEditOp(op: EditOperation, lineCount: number): void {
 function applyEditInMemory(op: EditOperation, content: string): string {
   const lines = content.split('\n');
   validateEditOp(op, lines.length);
-  const newLines = op.editType !== 'delete' ? op.newCode!.split('\n') : [];
+  const newLines = op.editType !== 'delete' ? (op.newCode ?? '').split('\n') : [];
   const edited = lines.slice();
   if (op.editType === 'replace') {
     edited.splice(op.range.start, op.range.end - op.range.start, ...newLines);
   } else if (op.editType === 'insert') {
     edited.splice(op.range.start, 0, ...newLines);
-  } else if (op.editType === 'delete') {
-    edited.splice(op.range.start, op.range.end - op.range.start);
   } else {
-    throw new Error('Unknown editType');
+    edited.splice(op.range.start, op.range.end - op.range.start);
   }
   return edited.join('\n');
 }
@@ -102,7 +100,7 @@ async function backupFiles(operations: EditOperation[], cwd: string): Promise<Ma
 function computeFinalContents(opsByFile: Map<string, EditOperation[]>, backups: Map<string, string>): Map<string, string> {
   const finalContents = new Map<string, string>();
   for (const [file, fileOps] of opsByFile) {
-    const original = backups.get(file)!;
+    const original = backups.get(file) ?? "";
     try {
       let content = original;
       for (const op of fileOps) {
@@ -124,7 +122,7 @@ async function writeFiles(finalContents: Map<string, string>, cwd: string): Prom
 function groupOperationsByFile(operations: EditOperation[]): Map<string, EditOperation[]> {
   const map = new Map<string, EditOperation[]>();
   for (const op of operations) {
-    const list = map.get(op.file) || [];
+    const list = map.get(op.file) ?? [];
     list.push(op);
     map.set(op.file, list);
   }
@@ -187,7 +185,7 @@ async function processSingleFile(
   if (ctx.fixImports) await fixFileImports(ctx.exec, securePath);
   if (ctx.format) await formatFile(ctx.exec, securePath);
   const final = await fs.readFile(securePath, 'utf-8');
-  return { file, success: true, diff: computeDiff(ctx.backups.get(file)!, final, file) };
+  return { file, success: true, diff: computeDiff(ctx.backups.get(file) ?? "", final, file) };
 }
 async function handleValidationError(
   err: unknown,
@@ -223,7 +221,8 @@ async function processAllFiles(
       results.push(await processSingleFile(file, vctx));
     } catch (err) {
       const handled = await handleValidationError(err, results, vctx.backups, vctx.cwd);
-      results.push(handled.result!);
+      if (!handled.result) continue;
+      results.push(handled.result);
       if (handled.shouldStop) break;
     }
   }
@@ -252,13 +251,13 @@ interface SafeEditExecuteResult {
   results: EditResult[];
 }
 export async function execute(params: { operations: EditOperation[]; format?: boolean; fixImports?: boolean }, ctx: SafeEditCtx): Promise<SafeEditExecuteResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
   const format = params.format !== false;
   const fixImports = params.fixImports !== false;
   const { operations } = params;
   const inputCheck = validateOperations(operations, cwd);
   if (!inputCheck.valid) {
-    return { success: false, results: [{ file: inputCheck.file || '', success: false, error: inputCheck.error || 'Invalid input' }] };
+    return { success: false, results: [{ file: inputCheck.file ?? '', success: false, error: inputCheck.error ?? 'Invalid input' }] };
   }
   const opsByFile = groupOperationsByFile(operations);
   return await runEdits(opsByFile, cwd, format, fixImports, ctx);
@@ -276,7 +275,7 @@ async function runEdits(
   }
   let finalContents: Map<string, string>;
   try { finalContents = computeFinalContents(opsByFile, backups); } catch (err: unknown) {
-    return failResult(Array.from(opsByFile.keys())[0] || '', String(err));
+    return failResult(Array.from(opsByFile.keys())[0] ?? '', String(err));
   }
   await writeFiles(finalContents, cwd);
   const results = await validateAllAndDiff(finalContents, backups, cwd, format, fixImports, ctx as { exec: SafeEditExec; cwd?: string; [key: string]: unknown });

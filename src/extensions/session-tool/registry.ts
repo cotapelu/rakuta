@@ -155,10 +155,10 @@ export class SessionRegistry {
     return meta;
   }
 
-  list(options: { includeDisposed?: boolean } = {}): SessionMetadata[] {
+  list(includeDisposed = false): SessionMetadata[] {
     const result: SessionMetadata[] = [];
     for (const meta of this.sessions.values()) {
-      if (options.includeDisposed || meta.state !== SessionState.DISPOSED) {
+      if (includeDisposed || meta.state !== SessionState.DISPOSED) {
         result.push(meta);
       }
     }
@@ -185,7 +185,7 @@ export class SessionRegistry {
     for (const node of nodes.values()) {
       const parentId = node.session.parentId;
       if (parentId && nodes.has(parentId)) {
-        nodes.get(parentId)!.children.push(node);
+        nodes.get(parentId)?.children.push(node);
       } else {
         roots.push(node);
       }
@@ -221,7 +221,7 @@ export class SessionRegistry {
   private generateSessionId(sessionFile: string): string {
     if (sessionFile) {
       const parts = sessionFile.split('/').filter(Boolean);
-      const filename = parts[parts.length - 1] || '';
+      const filename = parts[parts.length - 1] ?? '';
       const base = filename
         .replace(/\.jsonl$/, '')
         .replace(/[^a-zA-Z0-9]/g, '_')

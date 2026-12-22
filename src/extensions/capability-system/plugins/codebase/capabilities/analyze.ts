@@ -37,7 +37,7 @@ interface AnalyzeResult {
 }
 
 export async function execute(params: { file: string }, ctx: AnalyzeCtx): Promise<AnalyzeResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
   const filePath = join(cwd, params.file);
 
   try { await fs.access(filePath); } catch {

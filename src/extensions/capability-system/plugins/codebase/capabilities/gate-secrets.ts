@@ -34,7 +34,7 @@ export const SECRET_CONTEXT_REGEX = /(?:key|token|secret|password|passwd|credent
 /** Shannon entropy of a string — high values indicate a real secret. */
 export function shannonEntropy(str: string): number {
   const freq: Record<string, number> = {};
-  for (const c of str) freq[c] = (freq[c] || 0) + 1;
+  for (const c of str) freq[c] = (freq[c] ?? 0) + 1;
   const len = str.length;
   let entropy = 0;
   for (const count of Object.values(freq)) {

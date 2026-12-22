@@ -8,7 +8,7 @@ import { StateManager } from '../state-manager.js';
 vi.mock('./utils/command-cache.js', () => ({
   CommandCache: class {
     private map = new Map<string, any>();
-    get(key: string) { return this.map.get(key) || null; }
+    get(key: string) { return this.map.get(key) ?? null; }
     set(key: string, value: any, meta: any) { this.map.set(key, value); }
     markError(key: string, error: string) {}
     getStats() { return { size: this.map.size, hits: 0, misses: 0 }; }

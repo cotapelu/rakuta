@@ -93,7 +93,7 @@ function collectRow(parsed: LsRow, acc: LsCollect): void {
 
   const dot = parsed.name.lastIndexOf('.')
   const ext = dot > 0 ? parsed.name.slice(dot) : 'no ext'
-  acc.byExt.set(ext, (acc.byExt.get(ext) || 0) + 1)
+  acc.byExt.set(ext, (acc.byExt.get(ext) ?? 0) + 1)
   acc.files.push([parsed.name, humanSize(parsed.size)])
 }
 

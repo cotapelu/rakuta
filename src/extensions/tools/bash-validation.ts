@@ -80,8 +80,8 @@ export function checkFieldTypes(
 /** Every validation error of one args/schema pair (no throw). */
 export function collectValidationErrors(args: Record<string, unknown>, schema: { required?: string[]; properties?: Record<string, TypeDef> }): ValidationError[] {
   return [
-    ...checkRequiredFields(args, schema.required || []),
-    ...checkFieldTypes(args, schema.properties || {}),
+    ...checkRequiredFields(args, schema.required ?? []),
+    ...checkFieldTypes(args, schema.properties ?? {}),
   ];
 }
 

@@ -104,7 +104,7 @@ function toolCallToSdk(call: ChatToolCall, position: number) {
   const name = resolveFunctionName(call)
   return {
     index: position,
-    id: call?.id,
+    id: call.id,
     type: 'function',
     function: buildFunctionObject(call, name),
   }
@@ -163,22 +163,22 @@ function chunkFrame(chunk: unknown): string {
 
 /** The frame carrying one choice's delta. */
 function deltaFrame(document: ChatDocument, index: number, delta: Record<string, unknown>): string {
-  return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta, finish_reason: null }] })
+  return chunkFrame({ id: document.id, object: 'chat.completion.chunk', choices: [{ index, delta, finish_reason: null }] })
 }
 
 /** The frame that closes a choice with its finish reason. */
 function finishFrame(document: ChatDocument, index: number, finish: unknown): string {
-  return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [{ index, delta: {}, finish_reason: finish }] })
+  return chunkFrame({ id: document.id, object: 'chat.completion.chunk', choices: [{ index, delta: {}, finish_reason: finish }] })
 }
 
 /** The frame carrying the response's usage tally. */
 function usageFrame(document: ChatDocument): string {
-  return chunkFrame({ id: document?.id, object: 'chat.completion.chunk', choices: [], usage: document.usage })
+  return chunkFrame({ id: document.id, object: 'chat.completion.chunk', choices: [], usage: document.usage })
 }
 
 /** The frames one choice contributes to the folded stream. */
 function choiceFrames(document: ChatDocument, index: number, choice: ChatChoice): string[] {
-  const message = choice?.message ?? choice?.delta ?? {}
+  const message = choice.message ?? choice.delta ?? {}
   const delta = choiceToDelta(message, index === 0)
   const frames = []
   if (Object.keys(delta).length > 0 || index === 0) frames.push(deltaFrame(document, index, delta))
@@ -194,14 +194,14 @@ function choiceFrames(document: ChatDocument, index: number, choice: ChatChoice)
 export function foldToSse(text: string): string {
   let document
   try {
-    document = JSON.parse(text)
+    document = JSON.parse(text) as { choices?: unknown[]; usage?: unknown } | null
   } catch {
     return `data: ${text.trim()}\n\ndata: [DONE]\n\n`
   }
   const choices = Array.isArray(document?.choices) ? document.choices : []
   const frames = []
   for (const [index, choice] of choices.entries()) {
-    frames.push(...choiceFrames(document, index, choice))
+    frames.push(...choiceFrames(document as unknown as ChatDocument, index, choice as ChatChoice))
   }
   if (document?.usage !== undefined && document.usage !== null) frames.push(usageFrame(document))
   frames.push('data: [DONE]\n\n')
@@ -244,14 +244,14 @@ async function readOneChunk(reader: ReadableStreamDefaultReader<Uint8Array>, sig
       () => reject(new Error(`the gateway sent no bytes before its head deadline (${timeoutMs}ms)`)),
       Math.max(0, deadline - Date.now()),
     )
-    timer.unref?.()
+    timer.unref()
   })
   try {
     return await Promise.race([reader.read(), halted])
   } finally {
     clearTimeout(timer)
     // onAbort is assigned in the synchronous executor above, so it is always defined here.
-    signal?.removeEventListener('abort', onAbort!)
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort)
   }
 }
 
@@ -419,15 +419,16 @@ function armIdleGuard(
   deadline: number,
   ms: number,
 ): IdleGuard {
-  let timer: ReturnType<typeof setTimeout>
+  let timer: ReturnType<typeof setTimeout> = setTimeout(() => {}, 0)
+  clearTimeout(timer)
   const promise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       reject(new Error(`upstream stream went idle past ${ms}ms without a data frame; the turn was cut`))
       reader.cancel().catch(() => {})
     }, Math.max(0, deadline - Date.now()))
-    timer.unref?.()
+    timer.unref()
   })
-  return { promise, timer: timer! }
+  return { promise, timer: timer }
 }
 
 /** Read one chunk raced against its idle deadline, disarming the timer. */
@@ -475,7 +476,7 @@ export function withIdleTimeout(body: ReadableStream<Uint8Array> | null | undefi
       if (row === null) return
       if (row.done === true) { controller.close(); return }
       if (carriesDataFrame(decoder, row.value)) deadline = Date.now() + ms
-      controller.enqueue(row.value!)
+      controller.enqueue(row.value as Uint8Array)
     },
     cancel(reason) {
       reader.cancel(reason).catch(() => {})

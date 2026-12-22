@@ -33,7 +33,7 @@ export async function coveragePercentFromSummary(cwd: string): Promise<number | 
     return typeof pctVal === "number"
       ? pctVal
       : typeof pctVal === "string"
-        ? parseFloat(pctVal) || 0
+        ? parseFloat(pctVal) ?? 0
         : 0;
   } catch {
     return null;
@@ -56,7 +56,7 @@ function fileBranchCoverage(file: CoverageFile): { total: number; covered: numbe
 
 function getLocations(branchMap: Record<string, unknown>, key: string): unknown[] {
   const entry = (branchMap[key] as { locations?: unknown[] } | undefined);
-  return entry?.locations || [];
+  return entry?.locations ?? [];
 }
 
 function countHits(hits: unknown, length: number): number {
@@ -108,7 +108,7 @@ export async function computeCoverageScore(cwd: string): Promise<CategoryScore> 
 }
 
 /** Testable architecture placeholder */
-export async function computeTestableArchitectureScore(_analysis: unknown[]): Promise<CategoryScore> {
+export function computeTestableArchitectureScore(_analysis: unknown[]): Promise<CategoryScore> {
   // Future: enforce layering, no direct DB/network in core business modules.
-  return { score: 10, max: 10, details: "Testable architecture check not fully implemented (assumed pass)" };
+  return Promise.resolve({ score: 10, max: 10, details: "Testable architecture check not fully implemented (assumed pass)" });
 }

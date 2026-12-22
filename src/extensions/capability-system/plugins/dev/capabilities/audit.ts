@@ -24,7 +24,7 @@ interface DevAuditResult {
 
 export async function execute(params: { fix?: boolean } = {}, ctx: DevAuditCtx): Promise<DevAuditResult> {
   validateContext(ctx);
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
   try {
     const result = await runAudit(ctx, cwd, params.fix);
@@ -39,7 +39,7 @@ async function runAudit(ctx: DevAuditCtx, cwd: string, fix?: boolean): Promise<D
   if (fix) {
     args.push("--", "fix");
   }
-  const result = await ctx.exec?.("npm", args, { cwd }) || { code: 1, stdout: '', stderr: 'exec not available' };
+  const result = await ctx.exec?.("npm", args, { cwd }) ?? { code: 1, stdout: '', stderr: 'exec not available' };
   return buildAuditResult(result, fix);
 }
 

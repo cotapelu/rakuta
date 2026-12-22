@@ -88,13 +88,13 @@ export class CommandValidator {
       }
       const errors = validator.Errors(args) as { path?: string[]; message?: string; schema?: unknown }[];
       const formatted = errors.map(e => ({
-        path: e.path || [],
+        path: e.path ?? [],
         message: e.message ?? "",
         schema: e.schema
       }));
       return { valid: false, errors: formatted };
     } catch (error: unknown) {
-      return { valid: false, errors: [{ path: [], message: (error as Error)?.message || "Validation error" }] };
+      return { valid: false, errors: [{ path: [], message: (error as Error).message || "Validation error" }] };
     }
   }
 
@@ -104,7 +104,7 @@ export class CommandValidator {
   validateResult(result: CommandResult, maxSize: number): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
 
-    const totalSize = (result.stdout?.length ?? 0) + (result.stderr?.length ?? 0);
+    const totalSize = (result.stdout.length ?? 0) + (result.stderr.length ?? 0);
     if (totalSize > maxSize) {
       errors.push(`Output too large: ${totalSize} bytes (max ${maxSize})`);
     }
@@ -199,9 +199,7 @@ function validateArgsSize(args: unknown, errors: string[]): void {
 let globalValidator: CommandValidator | null = null;
 
 export function getValidator(options?: { rateLimitPerMinute?: number }): CommandValidator {
-  if (!globalValidator) {
-    globalValidator = new CommandValidator(options);
-  }
+  globalValidator ??= new CommandValidator(options);
   return globalValidator;
 }
 

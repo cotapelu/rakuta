@@ -69,9 +69,7 @@ type CommandListEntry = ReturnType<CommandRegistry['getCommandList']>[number];
 let globalRegistry: CommandRegistry | null = null;
 
 function getRegistry(options?: MasterToolOptions): CommandRegistry {
-  if (!globalRegistry) {
-    globalRegistry = new CommandRegistry(options);
-  }
+  globalRegistry ??= new CommandRegistry(options);
   return globalRegistry;
 }
 
@@ -280,8 +278,7 @@ function buildDurationLine(theme: Theme, details: ResultDetails): string | undef
 function extractStdoutText(result: AgentToolResult<unknown>): string {
   return result.content
     .filter((c) => c.type === "text")
-    .map((c) => (c.type === "text" ? c.text : ""))
-    .filter((text): text is string => typeof text === "string")
+    .map((c) => c.text)
     .join("\n")
     .trim();
 }
@@ -313,9 +310,9 @@ function renderMasterResult(
   theme: Theme,
   _context?: unknown
 ): Text {
-  const details = (result.details || {}) as ResultDetails;
+  const details = (result.details ?? {}) as ResultDetails;
   const isError = result.isError;
-  const command = details.command || "unknown";
+  const command = details.command ?? "unknown";
 
   if (options.isPartial) {
     return renderMasterResultPartial(theme, command);
@@ -389,7 +386,7 @@ function handleListCommand(registry: CommandRegistry, _args: CommandArgs): Agent
 ` +
       cmds.map(cmd => {
         const cmdInfo = commands.find(c => c.name === cmd);
-        return `  • ${cmd.padEnd(CMD_PAD_WIDTH)} ${cmdInfo?.description || "No description"}`;
+        return `  • ${cmd.padEnd(CMD_PAD_WIDTH)} ${cmdInfo?.description ?? "No description"}`;
       }).join("\n") + "\n"
     ).join("\n") +
     "Usage: master_tool({ command: 'category.action', args: {...} })\n" +

@@ -20,8 +20,8 @@ function findPackageJsonPath(): string | undefined {
 function readPackageInfo(path: string): { name?: string; version?: string } {
   try {
     const content = readFileSync(path, "utf-8");
-    const pkg = JSON.parse(content);
-    return { name: pkg.name, version: pkg.version };
+    const pkg = JSON.parse(content) as { name?: string; version?: string };
+    return { name: pkg.name, version: pkg.version } as { name?: string; version?: string };
   } catch {
     return {};
   }

@@ -27,12 +27,12 @@ async function runCommand(
   args: string[],
 ): Promise<ExecResult> {
   try {
-    return await ctx.exec?.(cmd, args, { cwd }) || { code: 1, stdout: '', stderr: 'exec not available' };
+    return await ctx.exec?.(cmd, args, { cwd }) ?? { code: 1, stdout: '', stderr: 'exec not available' };
   } catch (err: unknown) {
     return {
-      code: (err as { code?: number }).code || 1,
-      stdout: (err as { stdout?: string }).stdout || '',
-      stderr: (err as { stderr?: string }).stderr || String(err),
+      code: (err as { code?: number }).code ?? 1,
+      stdout: (err as { stdout?: string }).stdout ?? '',
+      stderr: (err as { stderr?: string }).stderr ?? String(err),
     };
   }
 }
@@ -149,7 +149,7 @@ interface SysAuditExecuteResult {
 
 export async function execute(_params: unknown, ctx: SysAuditExecuteCtx): Promise<SysAuditExecuteResult> {
   validateContext(ctx);
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
   try {
     const { lint, typecheck, security, codes } = await runAudits(ctx, cwd);

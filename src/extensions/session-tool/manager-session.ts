@@ -122,7 +122,8 @@ export async function deactivateActiveSession(
   switchSession: (filePath: string) => Promise<void>,
   targetId: string,
 ): Promise<void> {
-  const parentMeta = registry.get(rootSessionId!);
+  if (!rootSessionId) return;
+  const parentMeta = registry.get(rootSessionId);
   if (parentMeta && parentMeta.id !== targetId) {
     registry.setActive(parentMeta.id);
     await switchSession(parentMeta.filePath);

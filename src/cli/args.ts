@@ -112,10 +112,10 @@ async function parseAgentCommand(argv: string[]): Promise<CliCommand> {
   if (unknownError) return unknownError;
   const diagnosticError = checkDiagnostics(parsed);
   if (diagnosticError) return diagnosticError;
-  if (parsed.help) {
+  if (parsed.help === true) {
     return { kind: "help" };
   }
-  if (parsed.version) {
+  if (parsed.version === true) {
     return { kind: "version" };
   }
   return buildAgentCommand(parsed);

@@ -25,7 +25,7 @@ interface TestResult {
 
 export async function execute(params: { files?: string[]; watch?: boolean } = {}, ctx: TestCtx): Promise<TestResult> {
   validateContext(ctx);
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
   try {
     const result = await runTest(ctx, cwd, params);
@@ -43,7 +43,7 @@ async function runTest(ctx: TestCtx, cwd: string, params: { files?: string[]; wa
   if (params.watch) {
     args.push("--", "--watch");
   }
-  const result = await ctx.exec?.("npm", args, { cwd }) || { code: 1, stdout: '', stderr: 'exec not available' };
+  const result = await ctx.exec?.("npm", args, { cwd }) ?? { code: 1, stdout: '', stderr: 'exec not available' };
   return buildTestResult(result, params);
 }
 

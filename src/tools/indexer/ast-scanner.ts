@@ -36,7 +36,7 @@ function getSymbolName(node: ts.Node): string | null {
   }
   const named = node as { name?: { getText?: () => string; text?: string } };
   if (named.name) {
-    return named.name.getText?.() ?? named.name?.text ?? null;
+    return named.name.getText?.() ?? named.name.text ?? null;
   }
   return null;
 }

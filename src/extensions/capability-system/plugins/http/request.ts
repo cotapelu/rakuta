@@ -27,7 +27,7 @@ function parseBody(body: string | Record<string, unknown> | null | undefined, he
 }
 
 function parseResponse(response: Response): Promise<HttpResponse> {
-  const contentType = response.headers.get("content-type") || "";
+  const contentType = response.headers.get("content-type") ?? "";
   const isJson = contentType.includes("application/json");
 
   return response.text().then(text => {

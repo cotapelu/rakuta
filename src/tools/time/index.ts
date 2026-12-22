@@ -60,9 +60,10 @@ export const getTimeTool: ToolDefinition = {
     _onUpdate?: AgentToolUpdateCallback<unknown>,
     _ctx?: ExtensionContext
   ) {
+    await Promise.resolve();
     try {
       const now = new Date();
-      const timezone = params.timezone || 'UTC';
+      const timezone = params.timezone ?? 'UTC';
       const formatted = formatTime(now, timezone);
       return buildTimeResult(timezone, formatted, now);
     } catch (err) {

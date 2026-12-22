@@ -31,6 +31,7 @@ async function handlePromptCommand(
   pi: ExtensionAPI,
   substituteArgs: PromptSubstituter
 ): Promise<void> {
+  await Promise.resolve();
   if (argsString.length === 0) {
     const names = prompts.map(p => p.name).join(', ');
     ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${names}`, 'info');

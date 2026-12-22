@@ -35,7 +35,7 @@ interface SysMetricsResult {
 }
 
 export async function execute(_params: Record<string, never>, ctx: SysMetricsCtx): Promise<SysMetricsResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
   const srcDir = join(cwd, 'src');
   try {
     const result = await collectMetrics(srcDir);

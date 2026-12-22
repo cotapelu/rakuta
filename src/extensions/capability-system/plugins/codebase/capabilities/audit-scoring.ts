@@ -27,7 +27,7 @@ export function computeSummary(allIssues: AuditIssue[], checklist: Record<string
   const severityCounts = countBySeverity(allIssues);
 
   const checklistScore = Object.values(checklist).filter(v => v).length / dimensionCount * PERCENT_BASE;
-  const estimatedFixTimeDays = allIssues.reduce((sum, i) => sum + (FIX_TIME_MAP[i.priority] || 1), 0);
+  const estimatedFixTimeDays = allIssues.reduce((sum, i) => sum + (FIX_TIME_MAP[i.priority] ?? 1), 0);
 
   return {
     overallRisk: overallRiskFrom(severityCounts),

@@ -67,10 +67,10 @@ export class PluginLoader {
 
   constructor(options: PluginLoaderOptions = {}) {
     this.options = {
-      pluginsDir: options.pluginsDir || join(__dirname, "..", "..", "plugins"),
-      watchMode: options.watchMode || false,
-      onPluginLoaded: options.onPluginLoaded || (() => {}),
-      onPluginUnloaded: options.onPluginUnloaded || (() => {})
+      pluginsDir: options.pluginsDir ?? join(__dirname, "..", "..", "plugins"),
+      watchMode: options.watchMode ?? false,
+      onPluginLoaded: options.onPluginLoaded ?? (() => {}),
+      onPluginUnloaded: options.onPluginUnloaded ?? (() => {})
     };
   }
 
@@ -167,7 +167,7 @@ export class PluginLoader {
     if (!(await access(manifestPath).then(() => true).catch(() => false))) throw new Error(`Missing ${MANIFEST_FILENAME}`);
 
     const manifestContent = await readFile(manifestPath, "utf-8");
-    const manifest: PluginManifest = JSON.parse(manifestContent);
+    const manifest: PluginManifest = JSON.parse(manifestContent) as PluginManifest;
     this.validateManifest(manifest, pluginFolder);
 
     if (this.loadedPlugins.has(manifest.id)) {
@@ -266,7 +266,7 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
 
   private async loadExecuteModule(executePath: string): Promise<{executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>}> {
     const executeModule = await this.dynamicImport(executePath);
-    const rawExecuteFn = (executeModule as Record<string, unknown>)["execute"] || (executeModule as Record<string, unknown>)["default"];
+    const rawExecuteFn = (executeModule as Record<string, unknown>)["execute"] ?? (executeModule as Record<string, unknown>)["default"];
     if (typeof rawExecuteFn !== "function") throw new Error("Missing execute function");
     const executeFn = rawExecuteFn as (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>>;
     return { executeFn };
@@ -276,7 +276,7 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
     if (!(await access(rendererPath).then(() => true).catch(() => false))) return undefined;
     try {
       const rendererModule = await this.dynamicImport(rendererPath);
-      return ((rendererModule as Record<string, unknown>)["renderResult"] || (rendererModule as Record<string, unknown>)["default"]) as Capability["renderResult"] | undefined;
+      return ((rendererModule as Record<string, unknown>)["renderResult"] ?? (rendererModule as Record<string, unknown>)["default"]) as Capability["renderResult"] | undefined;
     } catch {
       return undefined;
     }
@@ -332,7 +332,7 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
     // Use cache-busting query param for true hot-reload (ESM cache cannot be cleared programmatically)
     const fileUrl = pathToFileURL(filePath);
     fileUrl.search = `t=${Date.now()}`;
-    const module = await import(fileUrl.toString());
+    const module = (await import(fileUrl.toString())) as Record<string, unknown>;
     this.resolveCache.set(filePath, { module, timestamp: Date.now() });
     return module;
   }
@@ -580,7 +580,7 @@ function buildCapabilityMetadata(
     capabilityId,
     capMan.inputSchema,
     capMan.outputSchema,
-    capMan.promptGuidelines || []
+    capMan.promptGuidelines ?? []
   );
   const minimalParams = extractMinimalParams(capMan.inputSchema);
   const promptSnippet = JSON.stringify({

@@ -50,10 +50,10 @@ export class PluginLoader {
 
   constructor(options: PluginLoaderOptions = {}) {
     this.options = {
-      pluginsDir: options.pluginsDir || join(__dirname, "..", "..", "plugins"),
-      watchMode: options.watchMode || false,
-      onPluginLoaded: options.onPluginLoaded || (() => {}),
-      onPluginUnloaded: options.onPluginUnloaded || (() => {})
+      pluginsDir: options.pluginsDir ?? join(__dirname, "..", "..", "plugins"),
+      watchMode: options.watchMode ?? false,
+      onPluginLoaded: options.onPluginLoaded ?? (() => {}),
+      onPluginUnloaded: options.onPluginUnloaded ?? (() => {})
     };
   }
 
@@ -105,7 +105,7 @@ export class PluginLoader {
     const manifestPath = join(pluginPath, MANIFEST_FILENAME);
     if (!(await access(manifestPath).then(() => true).catch(() => false))) throw new Error(`Missing ${MANIFEST_FILENAME}`);
     const manifestContent = await readFile(manifestPath, "utf-8");
-    const manifest: PluginManifest = JSON.parse(manifestContent);
+    const manifest: PluginManifest = JSON.parse(manifestContent) as PluginManifest;
     validateManifest(manifest);
     if (this.loadedPlugins.has(manifest.id)) this.unloadPlugin(manifest.id);
     const capabilities = await this.loadCapabilities(pluginFolder, pluginPath, manifest);
@@ -152,7 +152,7 @@ export class PluginLoader {
 
   private async loadExecuteModule(executePath: string): Promise<{ executeFn: (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>> }> {
     const executeModule = await this.dynamicImport(executePath);
-    const rawExecuteFn = (executeModule as Record<string, unknown>)["execute"] || (executeModule as Record<string, unknown>)["default"];
+    const rawExecuteFn = (executeModule as Record<string, unknown>)["execute"] ?? (executeModule as Record<string, unknown>)["default"];
     if (typeof rawExecuteFn !== "function") throw new Error("Missing execute function");
     return { executeFn: rawExecuteFn as (params: Record<string, unknown>, ctx: ExtensionContext) => Promise<AgentToolResult<unknown>> };
   }
@@ -160,7 +160,7 @@ export class PluginLoader {
   private async loadRendererModule(rendererPath: string): Promise<Capability["renderResult"] | undefined> {
     try {
       const rendererModule = await this.dynamicImport(rendererPath) as { renderResult?: Capability["renderResult"]; default?: Capability["renderResult"] };
-      return rendererModule.renderResult || rendererModule.default;
+      return rendererModule.renderResult ?? rendererModule.default;
     } catch { return undefined; }
   }
 
@@ -185,7 +185,7 @@ export class PluginLoader {
 
   private async dynamicImport(filePath: string): Promise<unknown> {
     const fileUrl = `file://${filePath}?t=${Date.now()}`;
-    const module = await import(fileUrl);
+    const module = (await import(fileUrl)) as Record<string, unknown>;
     this.resolveCache.set(filePath, { module, timestamp: Date.now() });
     return module;
   }

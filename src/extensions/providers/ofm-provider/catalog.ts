@@ -33,6 +33,10 @@ export const KILO_LISTING = `${KILO_BASE}/models`
 
 const LISTING_TIMEOUT_MS = 20000
 
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 /** pi's thinking levels, in the order pi clamps to. */
 const PI_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
@@ -145,8 +149,8 @@ export function effortMap(declared: string[]): Record<string, string | null> {
  * pi itself needs a value, not an absence.
  */
 export function kiloEffortMap(row: ListingRow): Record<string, string | null> | undefined {
-  const params = new Set(Array.isArray(row?.supported_parameters) ? row.supported_parameters : [])
-  const id = String(row?.id ?? '')
+  const params = new Set(Array.isArray(row.supported_parameters) ? row.supported_parameters : [])
+  const id = toStringSafe(row.id ?? '')
   if (!params.has('reasoning')) return undefined
   const canDisable = !KILO_REASONING_MANDATORY.some((pattern) => pattern.test(id)) && !KILO_NO_DISABLE_IDS.has(id)
   return {
@@ -178,7 +182,7 @@ async function getJson(url: string, { headers = {}, signal }: { headers?: Record
   // entirely — which is the one part of the message a user can act on.
   if (!response.ok) throw new Error(`listing answered HTTP ${response.status}: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`)
   try {
-    return JSON.parse(text)
+    return JSON.parse(text) as unknown
   } catch {
     throw new Error(`listing was not JSON: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`)
   }
@@ -220,7 +224,7 @@ export async function fetchOpencodeListing(signal?: AbortSignal): Promise<Listin
   const cached = getCachedListing(OPENECODE_LISTING) as ListingRow[] | null
   if (cached) return cached
   const data = await getJson(OPENECODE_LISTING, { headers: gatewayHeaders({ session: sessionFor('listing'), accept: 'application/json' }), signal })
-  setCachedListing(OPENECODE_LISTING, data as unknown)
+  setCachedListing(OPENECODE_LISTING, data)
   return data as ListingRow[] | null
 }
 
@@ -229,7 +233,7 @@ export async function fetchKiloListing(signal?: AbortSignal): Promise<ListingRow
   const cached = getCachedListing(KILO_LISTING) as ListingRow[] | null
   if (cached) return cached
   const data = await getJson(KILO_LISTING, { headers: { accept: 'application/json' }, signal })
-  setCachedListing(KILO_LISTING, data as unknown)
+  setCachedListing(KILO_LISTING, data)
   return data as ListingRow[] | null
 }
 
@@ -290,18 +294,18 @@ function getVision(caps: ModelCaps, row: ListingRow): boolean {
 
 function getContextWindow(caps: ModelCaps, limit: ModelLimit): number {
   if (typeof caps.contextWindow === 'number') return caps.contextWindow
-  return typeof limit?.context === 'number' ? limit.context : DEFAULT_CONTEXT_WINDOW
+  return typeof limit.context === 'number' ? limit.context : DEFAULT_CONTEXT_WINDOW
 }
 
 function getMaxTokens(caps: ModelCaps, limit: ModelLimit): number {
   if (typeof caps.maxOutput === 'number') return caps.maxOutput
-  return typeof limit?.output === 'number' ? limit.output : DEFAULT_MAX_TOKENS
+  return typeof limit.output === 'number' ? limit.output : DEFAULT_MAX_TOKENS
 }
 
 function buildBaseModel(row: ListingRow, vision: boolean, reasoning: boolean): ChatModelConfig {
   return {
-    id: safeId(String((row.id as string | null) ?? '')) || '',
-    name: typeof row.name === 'string' && row.name ? row.name : String(row.id ?? ''),
+    id: safeId(String((row.id as string | null) ?? '')) ?? '',
+    name: typeof row.name === 'string' && row.name ? row.name : toStringSafe(row.id ?? ''),
     reasoning,
     input: vision ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -333,13 +337,13 @@ function buildOpencodeModel(
 
 export function opencodeModel(row: unknown): ChatModelConfig | null {
   if (!row || !isValidOpencodeRow(row)) return null
-  const chat = getChatApi(row)
+  const chat = getChatApi(row) as { base_url?: string } | undefined
   if (chat === undefined || chat === null) return null
-  const caps = freeCapabilitiesFor(String(row.id ?? ''))
+  const caps = freeCapabilitiesFor(toStringSafe(row.id ?? ''))
   const declared = getDeclaredEfforts(caps, row)
   const reasoning = Array.isArray(declared) && declared.length > 0
   const vision = getVision(caps, row)
-  const model = buildOpencodeModel(row, caps, vision, declared, reasoning)
+  const model: ChatModelConfig = buildOpencodeModel(row, caps, vision, declared, reasoning) as ChatModelConfig
   if (typeof chat.base_url === 'string' && chat.base_url) model.baseUrl = chat.base_url
   return model
 }
@@ -357,8 +361,8 @@ function getKiloVision(row: ListingRow): boolean {
 
 function buildKiloModel(row: ListingRow, map: Record<string, string | null> | undefined, vision: boolean): ChatModelConfig {
   return {
-    id: safeId(String(row.id ?? '')) ?? '',
-    name: typeof row.name === 'string' && row.name ? row.name : String(row.id ?? ''),
+    id: safeId(toStringSafe(row.id ?? '')) ?? '',
+    name: typeof row.name === 'string' && row.name ? row.name : toStringSafe(row.id ?? ''),
     reasoning: map !== undefined,
     input: vision ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -484,7 +488,7 @@ export function upstreamIdMap(rows: ListingRow[], mapper: (row: ListingRow) => C
   const map = new Map<string, string>()
   for (const row of rows) {
     const model = mapper(row)
-    if (model) map.set(model.id, String(row.id ?? ''))
+    if (model) map.set(model.id, toStringSafe(row.id ?? ''))
   }
   return map
 }
@@ -544,7 +548,7 @@ export function createKiloRoster(): { models: () => ChatModelConfig[]; wireId: (
      * saying it serves nothing free right now — so it degrades like a failure
      * instead of resurrecting a roster the upstream just withdrew.
      */
-    accept: (rows: any[]) => buildAcceptHandler(rows, state),
+    accept: (rows: ListingRow[]) => buildAcceptHandler(rows, state),
     /**
      * The refresh delivered no roster: aborted, timed out, or refused. Keep the
      * last live roster and every wire id already learned.

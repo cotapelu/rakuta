@@ -23,9 +23,7 @@ export class TeamRegistry {
   private constructor() {}
 
   static getInstance(): TeamRegistry {
-    if (!TeamRegistry.instance) {
-      TeamRegistry.instance = new TeamRegistry();
-    }
+    TeamRegistry.instance ??= new TeamRegistry();
     return TeamRegistry.instance;
   }
 

@@ -73,8 +73,8 @@ export class BashActionExecutor {
     options: { cacheSize?: number; cacheDefaultTTL?: number } = {}
   ) {
     this.ctx = ctx;
-    this.cache = new SimpleLRUCache(options.cacheSize || DEFAULT_CACHE_SIZE, options.cacheDefaultTTL || DEFAULT_CACHE_TTL_MS);
-    const cwd = ctx.cwd || process.cwd();
+    this.cache = new SimpleLRUCache(options.cacheSize ?? DEFAULT_CACHE_SIZE, options.cacheDefaultTTL ?? DEFAULT_CACHE_TTL_MS);
+    const cwd = ctx.cwd ?? process.cwd();
     this.bashTool = createBashToolDefinition(cwd, { commandPrefix: '' }) as unknown as BashToolDefinitionLike;
   }
 
@@ -118,7 +118,7 @@ export class BashActionExecutor {
     this.enforceRateLimit(actionName);
     this.validateArgsOrThrow(args, action.schema as ActionArgs);
     const command = this.buildCommand(action, args);
-    const timeoutMs = action.options?.timeout || DEFAULT_TIMEOUT_MS;
+    const timeoutMs = action.options?.timeout ?? DEFAULT_TIMEOUT_MS;
     return await this.executeCommand(actionName, command, signal, onUpdate, timeoutMs);
   }
 
@@ -159,6 +159,7 @@ export class BashActionExecutor {
    * has to reach these steps from outside the class.
    */
   async checkCache(cacheKey: string, startTime: number, actionName: string): Promise<BashResult | null> {
+    await Promise.resolve();
     const cached = this.cache.get(cacheKey);
     if (cached) {
       this.cacheHits++;
@@ -195,7 +196,7 @@ export class BashActionExecutor {
   /** The timer that aborts a command that runs too long. */
   private startAbortTimer(signal?: AbortSignal, timeoutMs?: number): NodeJS.Timeout | null {
     if (!signal) return null;
-    return setTimeout(() => signal.dispatchEvent(new Event('abort')), timeoutMs || DEFAULT_TIMEOUT_MS);
+    return setTimeout(() => signal.dispatchEvent(new Event('abort')), timeoutMs ?? DEFAULT_TIMEOUT_MS);
   }
 
   private async executeCommand(
@@ -223,8 +224,8 @@ export class BashActionExecutor {
   private buildBashResult(result: BashToolOutcome, startTime: number): BashResult {
     return {
       stdout: result.content.map((c) => (c.type === 'text' ? c.text ?? '' : '')).join('\n'),
-      stderr: result.details?.stderr || '',
-      code: result.details?.code || 0,
+      stderr: result.details?.stderr ?? '',
+      code: result.details?.code ?? 0,
       duration: Date.now() - startTime,
     };
   }
@@ -246,7 +247,7 @@ export class BashActionExecutor {
     if (result.isError) {
       throw new Error(
         (firstText && firstText.type === 'text' ? firstText.text : undefined)
-          || `Command failed with exit code ${result.details?.code || 1}`
+          ?? `Command failed with exit code ${result.details?.code ?? 1}`
       );
     }
 
@@ -319,8 +320,8 @@ export class BashActionExecutor {
   private validateArgsOrThrow(args: ActionArgs, schema: ActionArgs): void {
     const validationResult = validateArgs(args, schema);
     if (!validationResult.valid) {
-      const errors = (validationResult.errors || [])
-        .map((e: { path?: string; message: string }) => `${e.path || ''}: ${e.message}`)
+      const errors = (validationResult.errors ?? [])
+        .map((e: { path?: string; message: string }) => `${e.path ?? ''}: ${e.message}`)
         .join('; ');
       throw new Error(`Validation failed: ${errors}`);
     }

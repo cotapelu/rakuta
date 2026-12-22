@@ -65,16 +65,14 @@ export function validateEditOp(op: EditOperation, lineCount: number): void {
 export function applyEditInMemory(op: EditOperation, content: string): string {
   const lines = content.split('\n');
   validateEditOp(op, lines.length);
-  const newLines = op.editType !== 'delete' ? op.newCode!.split('\n') : [];
+  const newLines = op.editType !== 'delete' ? op.newCode?.split('\n') ?? [] : [];
   const edited = lines.slice();
   if (op.editType === 'replace') {
     edited.splice(op.range.start, op.range.end - op.range.start, ...newLines);
   } else if (op.editType === 'insert') {
     edited.splice(op.range.start, 0, ...newLines);
-  } else if (op.editType === 'delete') {
-    edited.splice(op.range.start, op.range.end - op.range.start);
   } else {
-    throw new Error('Unknown editType');
+    edited.splice(op.range.start, op.range.end - op.range.start);
   }
   return edited.join('\n');
 }

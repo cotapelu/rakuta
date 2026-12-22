@@ -9,8 +9,12 @@
  * therefore serialised rather than default-stringified; primitives keep the
  * exact spelling `String()` would have given them.
  */
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 export function toText(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
+  return toStringSafe(value);
 }

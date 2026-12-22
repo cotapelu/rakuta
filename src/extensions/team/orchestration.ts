@@ -66,6 +66,7 @@ export async function bootPiclawTeam(
     agentCwd?: string | ((role: string) => string);
   } = {}
 ): Promise<AgentTeam> {
+  await Promise.resolve();
   const { allRoles } = normalizeRoles(
     options.teamSize ?? 2,
     Array.isArray(options.teamRoles) ? options.teamRoles : []
@@ -79,7 +80,7 @@ export function startCompletionMonitor(team: AgentTeam): void {
     team.withLock(() => team.reclaimZombieAgents()).catch((e: unknown) => log.error('Reclaim error:', e));
     team.getTeamStatus().then((status) => {
       if (status.isComplete && status.totalTasks > 0) {
-        clearInterval(team.monitorInterval!);
+        if (team.monitorInterval) clearInterval(team.monitorInterval);
         team.monitorInterval = null;
         try {
           TeamRegistry.getInstance().resetAutoDisposeTimer(team.id);

@@ -160,7 +160,7 @@ export class CommandRegistry {
     customCommands?: Map<string, CommandLoader> // Pre-registered custom commands
   ) {
     this.options = { ...DEFAULT_MASTER_TOOL_OPTIONS, ...options };
-    this.customCommands = customCommands ?? new Map();
+    this.customCommands = customCommands ?? new Map<string, CommandLoader>();
     this.executor = new CommandExecutor(this.options);
     this.commandsDir = this.options.commandsDir ?? defaultCommandsDir();
   }
@@ -294,6 +294,7 @@ export class CommandRegistry {
     category: string,
     filePath: string
   ): Promise<void> {
+    await Promise.resolve();
     try {
       const metadata = this.createCommandMetadata(commandName, category, filePath);
       this.loadedCommandFiles.set(commandName, { path: filePath, metadata });
@@ -398,7 +399,7 @@ export class CommandRegistry {
 
   private formatParameters(schema: { properties?: Record<string, unknown>; required?: string[] }): string[] {
     const props = schema.properties as Record<string, unknown>;
-    const required = schema.required || [];
+    const required = schema.required ?? [];
     const lines: string[] = [];
     for (const [key, prop] of Object.entries(props)) {
       const req = required.includes(key) ? "(required)" : "(optional)";

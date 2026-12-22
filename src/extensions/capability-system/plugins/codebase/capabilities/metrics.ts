@@ -173,7 +173,7 @@ function formatMetricResult(r: MetricResult): string[] {
 }
 
 export async function execute(params: { files: string[] }, ctx: MetricsCtx): Promise<MetricsResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
   const { results, stats } = await computeMetrics(cwd, params.files);
 
   const content = [

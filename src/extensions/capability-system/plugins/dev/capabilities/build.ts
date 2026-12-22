@@ -22,7 +22,7 @@ interface DevBuildResult {
 
 export async function execute(_params: Record<string, never>, ctx: DevBuildCtx): Promise<DevBuildResult> {
   validateContext(ctx);
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
   try {
     const result = await ctx.exec("npm", ["run", "build"], { cwd });

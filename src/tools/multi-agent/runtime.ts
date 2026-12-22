@@ -114,6 +114,7 @@ export class MultiAgentRuntime {
   }
 
   async spawnChild(params: SpawnChildParams): Promise<string> {
+    await Promise.resolve();
     if (!this.parentConfig) {
       throw new Error('Parent config not set. Call setParentConfig() first.');
     }
@@ -198,7 +199,8 @@ export class MultiAgentRuntime {
     const result: ChildInfo[] = [];
     for (const instance of this.children.values()) {
       if (!status || instance.status === status) {
-        result.push(this.getChild(instance.config.id)!);
+        const child = this.getChild(instance.config.id);
+      if (child) result.push(child);
       }
     }
     return result.sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));

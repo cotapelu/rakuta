@@ -216,13 +216,13 @@ export async function computeAllScores(
     await Promise.all([...buildBasicPromises(cwd, analysis, files), ...buildCompliancePromises(cwd, files)]);
 
   return {
-    functionSize: size!,
-    complexity: complexity!,
-    duplication: duplication!,
-    secrets: secrets!,
-    coverage: coverage!,
-    testableArchitecture: testableArch!,
-    errorHandling: errorHandling!,
-    inputValidation: inputValidation!,
+    functionSize: size as CategoryScore,
+    complexity: complexity as CategoryScore,
+    duplication: duplication as CategoryScore,
+    secrets: secrets as CategoryScore,
+    coverage: coverage as CategoryScore,
+    testableArchitecture: testableArch as CategoryScore,
+    errorHandling: errorHandling as CategoryScore,
+    inputValidation: inputValidation as CategoryScore,
   };
 }

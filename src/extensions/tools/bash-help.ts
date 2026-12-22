@@ -17,7 +17,7 @@ export function buildActionArguments(action: BashAction): string[] {
   const schema = action.schema as { properties?: Record<string, unknown>; required?: string[] } | undefined;
   if (!schema?.properties) return [];
   const props = schema.properties;
-  const required = schema.required || [];
+  const required = schema.required ?? [];
   const lines = ['\nArguments:'];
   for (const [key, prop] of Object.entries(props)) {
     const req = required.includes(key) ? '*' : '';

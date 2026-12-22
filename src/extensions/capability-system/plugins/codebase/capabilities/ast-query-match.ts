@@ -107,14 +107,14 @@ export function matchEnum(node: AstNode): MatchInfo | null {
 
 export function getMatchInfo(node: AstNode): MatchInfo | null {
   return (
-    matchFunction(node) ||
-    matchClass(node) ||
-    matchMethod(node) ||
-    matchCall(node) ||
-    matchVariable(node) ||
-    matchTypeAlias(node) ||
-    matchInterface(node) ||
-    matchEnum(node) ||
+    matchFunction(node) ??
+    matchClass(node) ??
+    matchMethod(node) ??
+    matchCall(node) ??
+    matchVariable(node) ??
+    matchTypeAlias(node) ??
+    matchInterface(node) ??
+    matchEnum(node) ??
     null
   );
 }
@@ -196,7 +196,7 @@ export interface AstQuery {
 
 export function collectMatches(ast: unknown, query: AstQuery): Match[] {
   const { kind, name, parent: parentName, limit } = query;
-  const maxResults = limit || DEFAULT_MAX_RESULTS;
+  const maxResults = limit ?? DEFAULT_MAX_RESULTS;
   const matches: Match[] = [];
   const abortRef = { value: false };
 

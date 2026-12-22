@@ -36,7 +36,7 @@ export async function capabilitiesDir(): Promise<string> {
       // absent — try the next layout
     }
   }
-  return capabilitiesDirCandidates()[0]!;
+  return capabilitiesDirCandidates()[0] ?? "";
 }
 
 /** Benchmark the parser on one of this module's own capability sources. */
@@ -65,7 +65,8 @@ export async function benchSafeEdit(cwd: string, ctx?: BenchCtx): Promise<void> 
       newCode: `function add(a: number, b: number): number {\n  // optimized\n  return a + b;\n}`
     }];
     const { execute } = await import('./safe_edit.js');
-    const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => ({ code: 0, stdout: '', stderr: '' }));
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- exec is optional property
+    const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => { await Promise.resolve(); return { code: 0, stdout: '', stderr: '' }; });
     await execute({ operations }, { cwd, exec });
   } finally {
     await fsp.rm(tmpDir, { recursive: true, force: true });
@@ -75,7 +76,8 @@ export async function benchSafeEdit(cwd: string, ctx?: BenchCtx): Promise<void> 
 /** Benchmark the call-graph capability on one file, at a given result limit. */
 export async function benchCallGraph(cwd: string, ctx: BenchCtx, fileRel: string): Promise<void> {
   const { execute } = await import('./call_graph.js');
-  const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => ({ code: 0, stdout: '', stderr: '' }));
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- exec is optional property
+  const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => { await Promise.resolve(); return { code: 0, stdout: '', stderr: '' }; });
   await execute({
     file: fileRel,
     query: { depth: 0, includeCrossFile: false }
@@ -90,7 +92,8 @@ export async function benchDependencyTree(cwd: string, ctx: BenchCtx): Promise<v
     'extensions/capability-system/plugins/codebase/capabilities/benchmark.ts',
   ];
   const { execute } = await import('./dependency_tree.js');
-  const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => ({ code: 0, stdout: '', stderr: '' }));
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- exec is optional property
+  const exec = ctx?.exec ?? (async (_cmd: string, _args: string[], _opts?: { cwd?: string; env?: Record<string, string>; signal?: AbortSignal }) => { await Promise.resolve(); return { code: 0, stdout: '', stderr: '' }; });
   await execute({ files }, { cwd, exec });
 }
 

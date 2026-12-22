@@ -105,7 +105,7 @@ export function compressText(text: string, stats: RtkStats, shape: string): stri
   if (!out || out.length === 0 || out.length >= bytesIn) return passedThrough(text, stats)
 
   stats.bytesAfter += out.length
-  stats.hits.push({ shape, filter: fn.filterName || fn.name, saved: bytesIn - out.length })
+  stats.hits.push({ shape, filter: fn.filterName ?? fn.name, saved: bytesIn - out.length })
   return out
 }
 

@@ -21,7 +21,7 @@ export function parseArgs(input: string): ParsedArgs {
   }
   const parts = trimmed.split(/\s+/);
   return {
-    action: parts[0]!,
+    action: parts[0] ?? '',
     args: parts.slice(1),
   };
 }
@@ -35,7 +35,7 @@ export function parseArgs(input: string): ParsedArgs {
  */
 export function requireArgs(parsed: ParsedArgs, minArgs: number, usage?: string): void {
   if (parsed.args.length < minArgs) {
-    const msg = usage || `Usage: ${parsed.action} <args...> (need at least ${minArgs} argument(s))`;
+    const msg = usage ?? `Usage: ${parsed.action} <args...> (need at least ${minArgs} argument(s))`;
     throw new Error(msg);
   }
 }

@@ -29,6 +29,10 @@
  * @module pi-extension/chains.js
  */
 import { createHash } from 'node:crypto'
+
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
 import { toText } from '../../../utils/to-text.js'
 
 /**
@@ -165,7 +169,7 @@ function resolveChainName(name: unknown, current: Chain): string {
 }
 
 function resolveChainStrategy(strategy: unknown, current: Chain): ChainStrategy {
-  const wanted = String(strategy ?? current.strategy ?? 'fallback').toLowerCase()
+  const wanted = toStringSafe(strategy ?? current.strategy ?? 'fallback').toLowerCase()
   return asStrategy(wanted) ?? 'fallback'
 }
 
@@ -221,11 +225,11 @@ export function parseChainSetLinks(input: string): { target: string; models: str
   if (match === null) {
     return { error: 'usage: /ofm chain set <id|name> links <provider/model> | <provider/model>' }
   }
-  const models = [...new Set(match[2]!.split('|').map((field) => field.trim()).filter((field) => field !== ''))]
+  const models = [...new Set( (match[2] ?? "").split('|').map((field) => field.trim()).filter((field) => field !== ''))]
   const bad = models.find((link) => !validateLink(link))
   if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
   if (models.length === 0) return { error: 'the chain needs at least one link' }
-  return { target: match[1]!, models }
+  return { target: match[1] ?? '', models }
 }
 
 /**
@@ -270,7 +274,7 @@ function classifyModels(
 }
 
 export function evaluateAdd(parsed: { models?: unknown }, resolves: (address: string) => boolean): AddVerdict {
-  const models: unknown[] = Array.isArray(parsed?.models) ? parsed.models : []
+  const models: unknown[] = Array.isArray(parsed.models) ? parsed.models : []
   const { live, dead } = classifyModels(models, resolves)
 
   if (live.length === 0) {
@@ -287,7 +291,8 @@ export function normalizeChains(raw: unknown): Chain[] {
   if (!Array.isArray(raw)) return []
   return raw
     .filter((entry): entry is { id?: unknown; name?: unknown; models?: unknown; strategy?: unknown; stickyLimit?: unknown; enabled?: unknown } => {
-      return entry !== null && typeof entry === 'object' && Array.isArray(entry.models)
+      const e = entry as { models?: unknown }
+      return e !== null && typeof e === 'object' && Array.isArray(e.models)
     })
     .map((entry) => {
       const name = typeof entry.name === 'string' && entry.name.trim() !== '' ? entry.name.trim() : 'unnamed chain'
@@ -316,14 +321,15 @@ export function normalizeChains(raw: unknown): Chain[] {
  */
 /** Split the trailing strategy field off a `/ofm chain add` argument list. */
 function splitStrategyField(links: string[]): { links: string[]; strategy: ChainStrategy; stickyLimit: number } {
-  const last = links[links.length - 1]!
-  if (links.length < 2 || !STRATEGY_FIELD.test(last)) {
+  const last = links[links.length - 1]
+  if (!last || links.length < 2 || !STRATEGY_FIELD.test(last)) {
     return { links, strategy: 'fallback', stickyLimit: 1 }
   }
-  const matched = STRATEGY_FIELD.exec(last)!
+  const matched = STRATEGY_FIELD.exec(last)
+  if (!matched) return { links, strategy: 'fallback', stickyLimit: 1 };
   return {
     links: links.slice(0, -1),
-    strategy: asStrategy(matched[1]!.toLowerCase()) ?? 'fallback',
+    strategy: asStrategy(matched[1]?.toLowerCase()) ?? 'fallback',
     stickyLimit: matched[2] !== undefined ? clampStickyLimit(Number(matched[2])) : 1,
   };
 }
@@ -336,7 +342,7 @@ export function parseChainAdd(input: string): { name: string; models: string[]; 
     return { error: 'usage: /ofm chain add <name> | <provider/model> | <provider/model> [| fallback|round-robin[:sticky]]' }
   }
 
-  const name = fields[0]!
+  const name = fields[0] ?? ''
   const { links: rawLinks, strategy, stickyLimit } = splitStrategyField(fields.slice(1))
 
   if (name === '') return { error: 'the chain needs a name' }
@@ -365,7 +371,7 @@ function commonLevels(models: RoutedModel[]): string[] {
 
 /** Smallest context window across members. */
 function minContextWindow(models: RoutedModel[]): number {
-  return Math.min(...models.map((model) => model.contextWindow || UNBOUNDED))
+  return Math.min(...models.map((model) => model.contextWindow ?? UNBOUNDED))
 }
 
 /** Smallest maxTokens across members. */
@@ -527,7 +533,7 @@ export function isAdvanceable(message: unknown): boolean {
   const candidate = message as { stopReason?: string; errorMessage?: unknown } | undefined | null
   if (!candidate || typeof candidate !== 'object') return false
   if (candidate.stopReason === 'aborted') return false
-  const text = String(candidate.errorMessage ?? '')
+  const text = toStringSafe(candidate.errorMessage ?? '')
   if (/context[\s\w]{0,20}(length|window)[\s\w]{0,20}(exceed|overflow)/i.test(text)) return false
   if (/context[\s\w]{0,10}length[\s\w]{0,10}exceeded/i.test(text)) return false
   return true
@@ -551,12 +557,12 @@ interface QuotaReading {
 function getQuotaReadings(row: RoutedModel, quotaMap: Record<string, QuotaReading | undefined>, now: number): QuotaWindow[] {
   const addr = address(row)
   const quota = quotaMap[addr]
-  const checked = Date.parse(String(quota?.checkedAt ?? ''))
+  const checked = Date.parse(toStringSafe(quota?.checkedAt ?? ''))
   if (!quota || !['ok', 'available'].includes(String(quota.status ?? '')) || !Number.isFinite(checked) || now - checked > QUOTA_STALE_MS || checked > now + QUOTA_FUTURE_TOLERANCE_MS) return []
   const windows: unknown[] = Array.isArray(quota.windows) ? quota.windows : []
   return windows.filter((w): w is QuotaWindow => {
     const window = w as QuotaWindow
-    return typeof window?.remainingPercent === 'number' && window.remainingPercent >= 0 && window.remainingPercent <= 100
+    return typeof window.remainingPercent === 'number' && window.remainingPercent >= 0 && window.remainingPercent <= 100
   })
 }
 
@@ -585,7 +591,7 @@ function buildScored(members: RoutedModel[], request: RouterRequest, now: number
     const exhausted = windows.some((w) => (w.remainingPercent ?? 1) <= 0)
     const live = windows.filter((w) => (w.remainingPercent ?? 0) > 0)
     const reset = live.length > 0
-      ? Math.min(...live.map((w) => Date.parse(String(w.resetsAt ?? ''))).filter(Number.isFinite))
+      ? Math.min(...live.map((w) => Date.parse(toStringSafe(w.resetsAt ?? ''))).filter(Number.isFinite))
       : UNBOUNDED
     const weekly = windows.find((w) => w.kind === 'weekly' || w.windowSeconds === SECONDS_PER_WEEK)
     const pace = getPace(weekly, now)
@@ -596,7 +602,7 @@ function buildScored(members: RoutedModel[], request: RouterRequest, now: number
 }
 
 function getPace(weekly: QuotaWindow | undefined, now: number): number | null {
-  const resetsAt = weekly === undefined ? '' : String(weekly.resetsAt ?? '')
+  const resetsAt = weekly === undefined ? '' : toStringSafe(weekly.resetsAt ?? '')
   if (!weekly || !Number.isFinite(Date.parse(resetsAt))) return null
   const hours = (Date.parse(resetsAt) - now) / MS_PER_HOUR
   const remaining = weekly.remainingPercent ?? 0
@@ -704,11 +710,11 @@ function roundRobinTurn(chain: Chain, state: MutableChainState, total: number): 
 
 /** Fallback: the first member under the failure threshold. */
 function fallbackTurn(state: MutableChainState, total: number, members: RoutedModel[]): MutableChainState {
-  const failures = state.failures || {}
+  const failures = state.failures ?? {}
   let idx = 0
   for (let i = 0; i < total; i++) {
     const addr = address(members[i])
-    if ((failures[addr] || 0) < FAILURE_THRESHOLD) { idx = i; break }
+    if ((failures[addr] ?? 0) < FAILURE_THRESHOLD) { idx = i; break }
   }
   return { ...state, index: idx, turn: 0 }
 }
@@ -716,7 +722,7 @@ function fallbackTurn(state: MutableChainState, total: number, members: RoutedMo
 /** Count a non-retryable failure against the address and move past it. */
 function recordDeadFailure(dead: string, state: MutableChainState, members: RoutedModel[]): MutableChainState {
   const failures = { ...state.failures }
-  failures[dead] = (failures[dead] || 0) + 1
+  failures[dead] = (failures[dead] ?? 0) + 1
   return { ...advanceFrom(dead, state, members), turn: 0, failures }
 }
 

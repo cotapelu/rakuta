@@ -29,7 +29,7 @@ export interface TagSessionOptions {
  * session once an entry is appended, so a session-info entry is written to
  * materialise the file.
  */
-export async function createSession(options: CreateSessionOptions): Promise<SessionMutationResult> {
+export function createSession(options: CreateSessionOptions): Promise<SessionMutationResult> {
   ensureSessionDir(options.sessionDir);
   const draftPath = createDraftPath(options.sessionDir);
   writeDraftFile(draftPath);
@@ -40,7 +40,7 @@ export async function createSession(options: CreateSessionOptions): Promise<Sess
   renameDraft(draftPath, filePath);
   opened.setSessionFile(filePath);
   applyMetadata(opened, options.name, options.tags ?? []);
-  return { id, filePath, tags: normalizeTags(options.tags ?? []) };
+  return Promise.resolve({ id, filePath, tags: normalizeTags(options.tags ?? []) });
 }
 
 /** Ensure the session directory exists (fresh installs). */
@@ -98,18 +98,18 @@ function applyMetadata(opened: ReturnType<typeof SessionManager.open>, name: str
 }
 
 /** Rename a session by appending a session-info entry (the SDK keeps the latest). */
-export async function renameSession(filePath: string, name: string): Promise<SessionMutationResult> {
+export function renameSession(filePath: string, name: string): Promise<SessionMutationResult> {
   const trimmed = name.trim();
   if (!trimmed) {
     throw new Error("Session name must not be empty");
   }
   const manager = SessionManager.open(filePath);
   manager.appendSessionInfo(trimmed);
-  return { id: manager.getSessionId(), filePath, tags: readSessionTags(filePath) };
+  return Promise.resolve({ id: manager.getSessionId(), filePath, tags: readSessionTags(filePath) });
 }
 
 /** Add or remove persistent tags on a session. */
-export async function tagSession(options: TagSessionOptions): Promise<SessionMutationResult> {
+export function tagSession(options: TagSessionOptions): Promise<SessionMutationResult> {
   if (!existsSync(options.filePath)) {
     throw new Error(`Session file not found: ${options.filePath}`);
   }
@@ -117,15 +117,15 @@ export async function tagSession(options: TagSessionOptions): Promise<SessionMut
   const next = mergeTags(current, options.tags, options.remove === true);
   const manager = SessionManager.open(options.filePath);
   manager.appendCustomEntry(TAG_ENTRY_TYPE, { tags: next });
-  return { id: manager.getSessionId(), filePath: options.filePath, tags: next };
+  return Promise.resolve({ id: manager.getSessionId(), filePath: options.filePath, tags: next });
 }
 
 /** Make a session the most recent one of its project. */
-export async function switchSession(filePath: string): Promise<SessionMutationResult> {
+export function switchSession(filePath: string): Promise<SessionMutationResult> {
   if (!existsSync(filePath)) {
     throw new Error(`Session file not found: ${filePath}`);
   }
   const manager = SessionManager.open(filePath);
   markSessionAsRecent(filePath);
-  return { id: manager.getSessionId(), filePath, tags: readSessionTags(filePath) };
+  return Promise.resolve({ id: manager.getSessionId(), filePath, tags: readSessionTags(filePath) });
 }

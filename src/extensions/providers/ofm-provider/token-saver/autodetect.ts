@@ -221,5 +221,5 @@ function isLineNumbered(lines: string[]): boolean {
 
 function countMatches(text: string, re: RegExp): number {
   const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')
-  return (text.match(g) || []).length
+  return (text.match(g) ?? []).length
 }

@@ -82,7 +82,7 @@ async function executeMultiAgentOperation(params: unknown): Promise<AgentToolRes
 		const operation = parseOperationParams(params);
 		return toResult(await executeOperation(operation));
 	} catch (error) {
-		return toErrorResult(error, (params as { operation?: string })?.operation ?? 'unknown');
+		return toErrorResult(error, (params as { operation?: string }).operation ?? 'unknown');
 	}
 }
 

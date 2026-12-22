@@ -67,7 +67,7 @@ export function parseCommandArgs(input: string): string[] {
 export function substitutePromptArgs(content: string, args: string[]): string {
   let result = content;
   result = result.replace(/\$([0-9]+)/g, (_match, n) => {
-    const num = n ?? '';
+    const num = String(n ?? '');
     const index = parseInt(num, 10) - 1;
     const val = args[index];
     return index >= 0 && index < args.length && val !== undefined ? val : '';
@@ -79,9 +79,9 @@ export function substitutePromptArgs(content: string, args: string[]): string {
     return (arg !== undefined && arg !== '') ? arg : def;
   });
   result = result.replace(/\$\{@:([0-9]+)(?::([0-9]+))?\}/g, (_match, startStr, lenStr) => {
-    const start = parseInt(startStr ?? '', 10) - 1;
+    const start = parseInt(String(startStr ?? ''), 10) - 1;
     if (start < 0) return '';
-    const length = lenStr ? parseInt(lenStr, 10) : undefined;
+    const length = lenStr ? parseInt(String(lenStr), 10) : undefined;
     const slice = length !== undefined ? args.slice(start, start + length) : args.slice(start);
     return slice.join(' ');
   });

@@ -57,6 +57,7 @@ export class AgentTeam {
       this.monitorInterval = null;
     }
     this.childPromises = [];
+    await Promise.resolve();
   }
 
   setupChildRuntimes(_parentRuntime: unknown, _agentCwd: string | ((role: string) => string) | undefined): void {}
@@ -69,6 +70,7 @@ export class AgentTeam {
   reclaimZombieAgents(): void {}
 
   async getTeamStatus(): Promise<TeamStatus> {
+    await Promise.resolve();
     return {
       isComplete: false,
       totalTasks: this.tasks.length,

@@ -64,7 +64,7 @@ export async function loadRegistryFromFile(
   const fs = await import('node:fs/promises');
   try {
     const raw = await fs.readFile(filePath, 'utf-8');
-    const data = JSON.parse(raw);
+    const data = JSON.parse(raw) as { activeSessionId?: string | null; sessions?: unknown[] };
     if (!data || !Array.isArray(data.sessions)) return false;
     return {
       activeSessionId: data.activeSessionId ?? null,

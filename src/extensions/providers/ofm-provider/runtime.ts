@@ -108,9 +108,9 @@ export function registerChain(pi: ExtensionAPI, chain: Chain, ctx?: RouteContext
   const members = (ctx === undefined || ctx === null ? [] : chain.models.map((address: string) => resolveLink(ctx, address)).filter(Boolean)) as RoutedModel[]
   const limits = intersectCapabilities(members)
   const thinkingLevels: readonly ThinkingLevel[] = (limits.thinkingLevels ?? ['off']) as readonly ThinkingLevel[]
-  const contextWindow = limits.contextWindow === undefined ? undefined : limits.contextWindow
-  const maxTokens = limits.maxTokens === undefined ? undefined : limits.maxTokens
-  const input = limits.input === undefined ? undefined : [...limits.input] as ('text' | 'image')[]
+  const contextWindow = limits.contextWindow ?? undefined
+  const maxTokens = limits.maxTokens ?? undefined
+  const input = limits.input as (("image" | "text")[] | undefined)
   pi.registerVirtualModel({
     provider: CHAIN_PROVIDER,
     id: chain.id.slice(CHAIN_PREFIX.length),

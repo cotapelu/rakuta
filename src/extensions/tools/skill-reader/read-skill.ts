@@ -3,6 +3,10 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { getSkillsDir } from "./skills-dir.js";
 
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 /**
  * Schema for read_skill command
  */
@@ -36,7 +40,7 @@ export function validateSkillName(skill: unknown): SkillResult | null {
   if (skill !== undefined && skill !== null && typeof skill !== 'string') {
     return {
       stdout: '',
-      stderr: `Invalid skill name: ${String(skill)}. Only alphanumeric, hyphen, and underscore allowed.`,
+      stderr: `Invalid skill name: ${toStringSafe(skill)}. Only alphanumeric, hyphen, and underscore allowed.`,
       code: 1,
     };
   }

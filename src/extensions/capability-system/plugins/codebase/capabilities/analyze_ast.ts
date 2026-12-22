@@ -33,7 +33,7 @@ interface AstResult {
 }
 
 export async function execute(params: { file: string }, ctx: AstCtx): Promise<AstResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
   // Path traversal protection
   const target = resolveAnalysisTarget(cwd, params.file);

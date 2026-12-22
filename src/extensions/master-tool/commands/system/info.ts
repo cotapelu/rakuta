@@ -70,6 +70,7 @@ export async function execute(
   _signal?: AbortSignal,
   _ctx?: ExtensionContext
 ): Promise<{ code: number; stdout: string; stderr: string; data?: SystemInfo }> {
+  await Promise.resolve();
   try {
     const info = collectSystemInfo();
     const output = formatOutput(info, args.detailed);

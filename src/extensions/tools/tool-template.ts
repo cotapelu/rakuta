@@ -123,7 +123,7 @@ function buildCommandLoaders(): Record<string, CommandLoader> {
     example_command: async () => (await import('./tool-template/example-command.js')).default,
     another_command: async () => (await import('./tool-template/another-command.js')).default,
     dummy_test: async () => (await import('./tool-template/example-command.js')).default,
-    failing_command: async () => { throw new Error('force load failure'); },
+    failing_command: async () => { await Promise.resolve(); throw new Error('force load failure'); },
     empty_meta_cmd: async () => (await import('./tool-template/example-command.js')).default,
     optional_prop_cmd: async () => (await import('./tool-template/example-command.js')).default,
   };
@@ -172,7 +172,7 @@ function validateCommandArgs(_args: Record<string, unknown>, _meta: CommandMeta 
   //   const validationResult = validate(args, meta.schema);
   //   if (!validationResult.valid) {
   //     const errors = validationResult.errors?.map((e: any) =>
-  //       `${e.path?.join('.') || ''}: ${e.message}`
+  //       `${e.path?.join('.') ?? ''}: ${e.message}`
   //     ).join('; ') || 'Invalid arguments';
   //     return { valid: false, errors };
   //   }

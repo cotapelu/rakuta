@@ -100,11 +100,16 @@ function findHmacSignCall(jwtCalls: AstNode[]): AstNode | null {
 }
 
 /** Check whether any jwt.verify call declares RS256 in its algorithms. */
+const JWT_ARG_INDEX_ALGORITHMS = 3;
+
 function hasProperRs256Verify(jwtCalls: AstNode[]): boolean {
   for (const node of jwtCalls) {
     if (calleeMethodName(node) !== "verify") continue;
     const args = Array.isArray(node.arguments) ? (node.arguments as AstNode[]) : [];
-    if (args.length >= 3 && declaresAlgorithm(declaredAlgorithms(args[2]!), "RS256")) return true;
+    if (args.length >= JWT_ARG_INDEX_ALGORITHMS) {
+      const arg2 = args[2];
+      if (arg2 !== undefined && declaresAlgorithm(declaredAlgorithms(arg2), "RS256")) return true;
+    }
   }
   return false;
 }

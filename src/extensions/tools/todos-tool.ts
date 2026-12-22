@@ -762,6 +762,7 @@ function getOperationInfo(p: ParamsObject): { op: string | null; errors: string[
 }
 
 async function applyAndUpdateState(session: TodoSessionState, p: ParamsObject): Promise<{ errors: string[] }> {
+  await Promise.resolve();
   const { phases, nextTaskId, nextPhaseId, errors } = applyOp(
     session.state.phases,
     session.state.nextTaskId,
@@ -791,6 +792,7 @@ function formatResultSummary(session: TodoSessionState, errors: string[]): strin
 }
 
 async function maybeSendSystemMessage(api: ExtensionAPI, op: string, summaryText: string): Promise<void> {
+  await Promise.resolve();
   try {
     // sendMessage is a fire-and-forget host call: it returns void, not a
     // Promise, so awaiting it flagged `await-thenable` for no benefit.

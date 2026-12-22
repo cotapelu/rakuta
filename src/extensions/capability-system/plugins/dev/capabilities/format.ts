@@ -24,9 +24,9 @@ interface FormatResult {
 
 export async function execute(params: { files: string[] }, ctx: FormatCtx): Promise<FormatResult> {
   validateContext(ctx);
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
-  if (!params.files?.length) {
+  if (!params.files.length) {
     return buildFormatError("files array required");
   }
 

@@ -91,7 +91,7 @@ function setupWorker(workerPath: string, content: string, state: WorkerState, re
   worker.on("message", (msg: Record<string, unknown>) => {
     settle(state, worker, () => {
       if (msg["error"]) {
-        reject(new Error(`${String(msg["error"])} (content length ${content.length})`));
+        reject(new Error(`${typeof msg["error"] === "string" ? msg["error"] : JSON.stringify(msg["error"])} (content length ${content.length})`));
         return;
       }
       resolve(msg["ast"]);

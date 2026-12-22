@@ -26,8 +26,9 @@ export function chainsPath(): string {
 /** Read the stored chains, or an empty list on a first run or a damaged file. */
 export function readChains(): Chain[] {
   try {
-    const parsed = JSON.parse(fs.readFileSync(chainsPath(), 'utf8'))
-    return normalizeChains(Array.isArray(parsed?.chains) ? parsed.chains : parsed)
+    const parsed = JSON.parse(fs.readFileSync(chainsPath(), 'utf8')) as { chains?: unknown[] } | unknown[];
+    const chains = Array.isArray(parsed) ? parsed : (parsed.chains ?? []);
+  return normalizeChains(chains)
   } catch {
     return []
   }

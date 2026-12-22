@@ -60,7 +60,7 @@ export class CommandCache {
     }
 
     const entry: CommandRegistryEntry = {
-      loader: async () => module, // Not storing loader, just module
+      loader: async () => { await Promise.resolve(); return module; }, // Not storing loader, just module
       metadata: metadata ?? module.metadata,
       schema: module.schema,
       module,
@@ -151,9 +151,7 @@ function buildStatsEntry(key: string, entry: CommandRegistryEntry, now: number) 
 let globalCache: CommandCache | null = null;
 
 export function getGlobalCache(): CommandCache {
-  if (!globalCache) {
-    globalCache = new CommandCache();
-  }
+  globalCache ??= new CommandCache();
   return globalCache;
 }
 

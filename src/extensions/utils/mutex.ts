@@ -73,8 +73,8 @@ export class Mutex {
       if (this.locked) {
         this.locked = false;
         if (this.queue.length > 0) {
-          const next = this.queue.shift()!;
-          next();
+          const next = this.queue.shift();
+          if (next) next();
         }
       }
     }, ms);
@@ -86,8 +86,8 @@ export class Mutex {
       this.lockTimeout = null;
     }
     if (this.queue.length > 0) {
-      const next = this.queue.shift()!;
-      next();
+      const next = this.queue.shift();
+      if (next) next();
       // The named constant, not a second copy of the number (Cycle 41: the
       // duplicated literal is what the mutation gate flagged as an undefended
       // decision — one source of truth means one decision to defend).

@@ -66,5 +66,5 @@ export const scenarioSLOs: Record<string, { p50: number; p99: number }> = {
 };
 
 export function getScenarioSLO(scenario: string): { p50: number; p99: number } {
-  return scenarioSLOs[scenario] || { p50: SLOs.p50, p99: SLOs.p99 };
+  return scenarioSLOs[scenario] ?? { p50: SLOs.p50, p99: SLOs.p99 };
 }

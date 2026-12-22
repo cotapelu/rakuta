@@ -63,7 +63,7 @@ export class StateManager {
   ): CommandState {
     const ctxStates = this.ensureCtxStates(ctx);
     if (ctxStates.has(commandName)) {
-      return ctxStates.get(commandName)!;
+      return ctxStates.get(commandName) as CommandState
     }
 
     const state = this.createCommandState(StateClass);
@@ -243,8 +243,8 @@ function createGenericState(): CommandState {
       _listeners.add(listener);
       return () => _listeners.delete(listener);
     },
-    async save(_ctx: ExtensionContext): Promise<void> {},
-    async load(_ctx: ExtensionContext): Promise<boolean> { return false; },
+    save(_ctx: ExtensionContext): Promise<void> { return Promise.resolve(); },
+    load(_ctx: ExtensionContext): Promise<boolean> { return Promise.resolve(false); },
     getSnapshot() { return { isDirty: _dirty }; }
   };
 }
@@ -253,9 +253,7 @@ function createGenericState(): CommandState {
 let globalStateManager: StateManager | null = null;
 
 export function getStateManager(_executorCtx?: unknown): StateManager {
-  if (!globalStateManager) {
-    globalStateManager = new StateManager();
-  }
+  globalStateManager ??= new StateManager();
   return globalStateManager;
 }
 

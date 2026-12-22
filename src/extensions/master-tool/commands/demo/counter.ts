@@ -86,7 +86,7 @@ export class CounterState {
     const filePath = CounterState.getPersistencePath(ctx, "demo.counter");
     try {
       const content = await fs.readFile(filePath, "utf-8");
-      const data = JSON.parse(content);
+      const data = JSON.parse(content) as { count?: number };
       this.count = data.count ?? 0;
       this.markClean();
       return true;
@@ -169,9 +169,9 @@ async function handleInc(state: CounterState, args: CounterArgs): Promise<Comman
   return { code: 0, stdout: `🔢 Counter: ${newValue} (added ${delta})`, stderr: "", data: { action: "inc", value: newValue, delta } };
 }
 
-async function handleGet(state: CounterState, _args: CounterArgs): Promise<CommandResult> {
+function handleGet(state: CounterState, _args: CounterArgs): Promise<CommandResult> {
   const current = state.count;
-  return { code: 0, stdout: `🔢 Counter: ${current}`, stderr: "", data: { action: "get", value: current } };
+  return Promise.resolve({ code: 0, stdout: `🔢 Counter: ${current}`, stderr: "", data: { action: "get", value: current } });
 }
 
 async function handleReset(state: CounterState): Promise<CommandResult> {

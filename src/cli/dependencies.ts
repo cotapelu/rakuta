@@ -45,12 +45,12 @@ function markRunAgent(stage: string): number {
 }
 
 async function selectMode(runtime: AgentSessionRuntime, options: CliOptions, message?: string): Promise<number> {
-  if (message && (options.print || !process.stdout.isTTY)) {
+  if (message && (options.print ?? !process.stdout.isTTY)) {
     const { runPrintMode } = await import("@earendil-works/pi-coding-agent");
-    return await runPrintMode(runtime, { mode: options.json ? "json" : "text", initialMessage: message });
+    return await runPrintMode(runtime, { mode: options.json ? "json" : "text", initialMessage: message ?? "" });
   }
   const { InteractiveMode } = await import("@earendil-works/pi-coding-agent");
-  await new InteractiveMode(runtime, { initialMessage: message! }).run();
+  await new InteractiveMode(runtime, { initialMessage: message ?? "" }).run();
   return 0;
 }
 
@@ -62,7 +62,7 @@ export async function runAgent(options: CliOptions, message?: string): Promise<n
   const sessionRoot = defaultSessionRoot();
   const sessionFile = options.session ? resolveSessionFile(options.session, sessionRoot) : undefined;
   markRunAgent('after-resolveSession');
-  const runtime = await createRuntime({ sessionFile: sessionFile!, resume: options.resume });
+  const runtime = await createRuntime({ sessionFile: sessionFile ?? "", resume: options.resume });
   markRunAgent('after-createRuntime');
   markRunAgent('before-interactiveMode');
   const result = await selectMode(runtime, options, message);

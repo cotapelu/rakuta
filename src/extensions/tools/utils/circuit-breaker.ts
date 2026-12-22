@@ -108,9 +108,7 @@ export function createCircuitBreaker(options?: CircuitBreakerOptions): CircuitBr
 
 let globalCircuitBreaker: CircuitBreaker | null = null;
 export function getGlobalCircuitBreaker(options?: CircuitBreakerOptions): CircuitBreaker {
-  if (!globalCircuitBreaker) {
-    globalCircuitBreaker = new CircuitBreaker(options);
-  }
+  globalCircuitBreaker ??= new CircuitBreaker(options);
   return globalCircuitBreaker;
 }
 export function resetGlobalCircuitBreaker(): void {

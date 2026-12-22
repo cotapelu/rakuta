@@ -15,7 +15,7 @@ describe('resolveRuntimeModulePath', () => {
     vi.clearAllMocks();
     extname.mockImplementation((p: string) => p.slice(p.lastIndexOf('.')));
     basename.mockImplementation((p: string, ext?: string) => {
-      const base = p.split('/').pop() || '';
+      const base = p.split('/').pop() ?? '';
       return ext ? base.replace(ext, '') : base;
     });
     dirname.mockImplementation((p: string) => p.substring(0, p.lastIndexOf('/')) || '.');

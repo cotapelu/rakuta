@@ -10,6 +10,7 @@ interface ExampleCommandCtx {
 }
 
 export async function execute(args: Static<typeof schema>, _cwd: string, _signal?: AbortSignal, _ctx?: ExampleCommandCtx): Promise<{ stdout: string; stderr: string; code: number }> {
+  await Promise.resolve();
   // Simple echo for example
   return {
     stdout: `Example command executed with input: ${args.input}`,

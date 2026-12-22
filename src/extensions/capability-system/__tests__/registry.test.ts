@@ -207,7 +207,7 @@ describe('registry — system prompt + filters', () => {
     reg.register(makeCapability({ id: 'cap-c' }));
 
     const limited = reg.getSystemPromptSection({ maxCapabilities: 2 });
-    const count = (limited.match(/### /g) || []).length;
+    const count = (limited.match(/### /g) ?? []).length;
     expect(count).toBe(2);
   });
 });

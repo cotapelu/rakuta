@@ -36,7 +36,7 @@ interface TeamContext extends ExtensionContext {
 function parseTeamOpsParams(params: unknown): { parsed?: TeamOpsParams; error?: { content: { type: "text"; text: string }[]; isError: boolean; details: { error: string } } } {
   if (typeof params === "string") {
     try {
-      return { parsed: JSON.parse(params) };
+      return { parsed: JSON.parse(params) as TeamOpsParams };
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
       return { error: { content: [{ type: "text" as const, text: `❌ Error: Invalid JSON string: ${message}` }], isError: true, details: { error: "Invalid JSON" } } };
@@ -86,7 +86,7 @@ async function handleCompleteTask(parsed: TeamOpsParams, team: AgentTeam, sessio
   if (taskIndex === undefined) return teamOpsResult("Missing taskIndex", true);
   const currentTask = await Promise.resolve(team.getMyCurrentTask(sessionId));
   if (currentTask !== taskIndex) return teamOpsResult(`Task ${taskIndex} is not assigned to you.`, true);
-  team.completeTask(sessionId, taskIndex, result || "");
+  team.completeTask(sessionId, taskIndex, result ?? "");
   return teamOpsResult(`Completed task ${taskIndex}`, false, { taskIndex, result });
 }
 
@@ -106,6 +106,7 @@ async function handleWorkspaceRead(team: AgentTeam, key: string): Promise<{ cont
 }
 
 async function handleWorkspaceWrite(team: AgentTeam, key: string, value: string, sessionId: string): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
+  await Promise.resolve();
   if (key === undefined || value === undefined) {
     return teamOpsResult("Missing key or value", true, { error: "Missing parameters" });
   }
@@ -114,6 +115,7 @@ async function handleWorkspaceWrite(team: AgentTeam, key: string, value: string,
 }
 
 async function handleSendMessage(team: AgentTeam, channel: string, content: string, sessionId: string): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
+  await Promise.resolve();
   if (!content) return teamOpsResult("Missing content", true, { error: "Missing content" });
   if (!channel) return teamOpsResult("Missing channel", true, { error: "Missing channel" });
   team.publishMessage(channel, sessionId, content);
@@ -121,12 +123,14 @@ async function handleSendMessage(team: AgentTeam, channel: string, content: stri
 }
 
 async function handleGetMessages(team: AgentTeam, channel?: string, limit?: number): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
+  await Promise.resolve();
   const messages = team.getMessages(channel ?? '', limit);
   if (messages.length === 0) return teamOpsResult("(no messages)", false, { channel, messages: [] });
   return teamOpsResult(JSON.stringify(messages, null, 2), false, { channel, messages, limit });
 }
 
 async function handleUpdateStatus(parsed: TeamOpsParams): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
+  await Promise.resolve();
   const { status } = parsed;
   if (status === undefined) return teamOpsResult("Missing status", true, { error: "Missing status" });
   // No state change required; simply acknowledge.
@@ -191,9 +195,9 @@ function teamOpsActions(team: AgentTeam): Record<string, (p: TeamOpsParams, sess
     release_task: (_p, sessionId) => handleReleaseTask(team, sessionId),
     complete_task: (p, sessionId) => handleCompleteTask(p, team, sessionId),
     get_team_status: (_p, _sessionId) => handleGetTeamStatus(team),
-    workspace_read: (p, _sessionId) => handleWorkspaceRead(team, p.key!),
-    workspace_write: (p, sessionId) => handleWorkspaceWrite(team, p.key!, p.value!, sessionId),
-    send_message: (p, sessionId) => handleSendMessage(team, p.channel!, p.content!, sessionId),
+    workspace_read: (p, _sessionId) => handleWorkspaceRead(team, p.key ?? ''),
+    workspace_write: (p, sessionId) => handleWorkspaceWrite(team, p.key ?? '', p.value ?? '', sessionId),
+    send_message: (p, sessionId) => handleSendMessage(team, p.channel ?? '', p.content ?? '', sessionId),
     get_messages: (p, _sessionId) => handleGetMessages(team, p.channel, p.limit),
     update_status: (p, _sessionId) => handleUpdateStatus(p)
   };
@@ -217,7 +221,8 @@ async function executeTeamOps(
 ): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
   const parseResult = parseTeamOpsParams(params);
   if (parseResult.error) return parseResult.error;
-  const parsed = parseResult.parsed!;
+  const parsed = parseResult.parsed;
+  if (!parsed) return teamOpsResult("Invalid params", true, { error: "invalid_params" });
   const teamCtx = ensureTeamContext(ctx);
   if ('error' in teamCtx) return teamCtx.error;
   const handler = teamOpsActions(team)[parsed.action];

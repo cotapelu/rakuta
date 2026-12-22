@@ -27,7 +27,7 @@ interface AstQueryResult {
 }
 
 export async function execute(params: { file: string; query: AstQuery }, ctx: AstCtx): Promise<AstQueryResult> {
-  const parsed = await parseQueryTarget(ctx.cwd || process.cwd(), params.file);
+  const parsed = await parseQueryTarget(ctx.cwd ?? process.cwd(), params.file);
   if ('error' in parsed) return parsed.error;
 
   const matches = collectMatches(parsed.ast, params.query);

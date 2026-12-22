@@ -79,7 +79,7 @@ function recordBlock(
 ): boolean {
   if (!hasDuplicableLogic(window)) return false;
   const block = window.join("\n");
-  const locs = blockMap.get(block) || [];
+  const locs = blockMap.get(block) ?? [];
   if (locs.some((loc) => loc.file === relPath && loc.startLine === startLine)) return false;
   const isDuplicate = locs.length > 0;
   locs.push({ file: relPath, startLine });

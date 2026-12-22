@@ -33,7 +33,7 @@ async function countWith(cwd: string, command: string): Promise<number> {
   // non-zero exit on a repository without git history must not be mistaken
   // for a detection failure.
   const { stdout } = await execAsync(command, { cwd, maxBuffer: GREP_MAX_BUFFER });
-  return parseInt(stdout.trim(), 10) || 0;
+  return parseInt(stdout.trim(), 10) ?? 0;
 }
 
 /** Number of TypeScript/JavaScript files below `src`. */
@@ -60,8 +60,8 @@ function countTests(cwd: string): Promise<number> {
 /** Number of direct and development dependencies. */
 async function countDependencies(cwd: string): Promise<number> {
   try {
-    const pkg = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf-8'));
-    return Object.keys(pkg.dependencies || {}).length + Object.keys(pkg.devDependencies || {}).length;
+    const pkg = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf-8')) as { dependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown> }
+    return Object.keys(pkg.dependencies ?? {}).length + Object.keys(pkg.devDependencies ?? {}).length;
   } catch {
     return 0;
   }

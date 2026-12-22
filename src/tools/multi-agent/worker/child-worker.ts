@@ -28,10 +28,11 @@ const { config, services, sessionManager, model, thinkingLevel, mission, context
 
 setCurrentChildId(config.id);
 
-const port = parentPort!;
-if (!port) {
+const parentPortValue = parentPort;
+if (!parentPortValue) {
   throw new Error('Child worker requires parentPort');
 }
+const port = parentPortValue;
 
 function parseModel(modelStr: string): { provider: string; id: string } {
   const i = modelStr.indexOf('/');

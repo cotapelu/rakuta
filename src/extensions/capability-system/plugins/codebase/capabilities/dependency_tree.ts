@@ -34,7 +34,7 @@ interface DepTreeResult {
 }
 
 export async function execute(params: { files: string[]; entryPoints?: string[] }, ctx: DepTreeCtx): Promise<DepTreeResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
 
   if (!params.files || params.files.length === 0) {
     return { content: [{ type: "text" as const, text: "No files provided" }], isError: true, details: { error: "files required" } };
@@ -50,5 +50,5 @@ export async function execute(params: { files: string[]; entryPoints?: string[] 
 
   const absResult = buildGraph(fileInfos, allFiles, params.entryPoints?.map((p) => join(cwd, p)));
   const relResult = convertToRelative(cwd, absResult);
-  return { content: [{ type: "text" as const, text: formatOutput(relResult, params.entryPoints || []) }], isError: false, details: relResult };
+  return { content: [{ type: "text" as const, text: formatOutput(relResult, params.entryPoints ?? []) }], isError: false, details: relResult };
 }

@@ -76,11 +76,10 @@ export function isChatModelId(id: string): boolean {
 
 /** "kimi-k3.1-pro" → "Kimi K3.1 Pro" — readable in the model picker. */
 function displayName(id: string): string {
-  return id
-    .split("/")
-    .pop()!
-    .split("-")
-    .map((part) => (part === "" ? part : part[0]!.toUpperCase() + part.slice(1)))
+  const parts = id.split("/").pop()?.split("-");
+  if (!parts) return id;
+  return parts
+    .map((part) => (part === "" ? part : part[0]?.toUpperCase() + part.slice(1)))
     .join(" ");
 }
 
@@ -136,6 +135,7 @@ type RosterModel = NonNullable<ProviderConfig["models"]>[number];
  * live listing. No network happens here: the initial list is the lib's own.
  */
 export async function registerNvidiaProvider(api: ExtensionAPI): Promise<void> {
+  await Promise.resolve();
   const base = nvidiaProvider();
   const baseModels = base.getModels();
   const baseIds = new Set(baseModels.map((model: Model<"openai-completions">) => model.id));

@@ -104,7 +104,7 @@ function generateParametersSection(schema: SchemaLike): string[] {
   return lines;
 }
 function processProperty(key: string, prop: SchemaLike, required: string[]): string[] {
-  const type = prop.type || "any";
+  const type = prop.type ?? "any";
   // JSON Schema descriptions are strings; non-string values render as empty.
   const description = typeof prop.description === "string" ? prop.description : "";
   const isRequired = required.includes(key);
@@ -197,7 +197,7 @@ function standardFieldsLines(): string[] {
   ];
 }
 function formatPropertyLine(key: string, prop: SchemaLike): string {
-  const type = prop.type ? String(prop.type) : "any";
+  const type = prop.type ? formatType(prop.type) : "any";
   const description = typeof prop.description === "string" ? prop.description : "";
   return `  • \`${key}\` (${type}): ${description}`;
 }
@@ -214,7 +214,7 @@ function getExampleValue(prop: SchemaLike, parentDescription: string = ""): unkn
   if (prop.example !== undefined) return prop.example;
   if (prop.default !== undefined) return prop.default;
   const type = prop.type;
-  const description = prop.description || parentDescription;
+  const description = prop.description ?? parentDescription;
   const typeHandlers: Record<string, (prop: SchemaLike, description: string) => unknown> = {
     string: (p, d) => getStringExample(p, d),
     number: () => 0,
@@ -223,7 +223,7 @@ function getExampleValue(prop: SchemaLike, parentDescription: string = ""): unkn
     object: (p, d) => p.properties ? getObjectExample(p, d) : undefined,
   };
   const handler = typeof type === "string" ? typeHandlers[type] : undefined;
-  return handler ? handler(prop, String(description ?? "")) : undefined;
+  return handler ? handler(prop, typeof description === "string" ? description : JSON.stringify(description ?? "")) : undefined;
 }
 const STRING_EXAMPLE_PATTERNS: Array<{ pattern: RegExp; example: string }> = [
   { pattern: /file|path|\.ts|\.js/i, example: "src/example.test.ts" },

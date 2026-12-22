@@ -34,7 +34,7 @@ function groupByDir(paths: string[]): Map<string, string[]> {
     const dir = slash === -1 ? '.' : (p.slice(0, slash) || '/')
     const name = slash === -1 ? p : p.slice(slash + 1)
     if (!byDir.has(dir)) byDir.set(dir, [])
-    byDir.get(dir)!.push(name)
+    byDir.get(dir)?.push(name)
   }
   return byDir
 }
@@ -53,7 +53,7 @@ function renderRemainingDirs(total: number, shown: number): string {
 }
 
 function parseHeaderAndPaths(lines: string[]): { header: string; paths: string[] } {
-  const header = lines[0] || ''
+  const header = lines[0] ?? ''
   const paths = extractPaths(lines.slice(1))
   return { header, paths }
 }
@@ -75,7 +75,7 @@ function buildSearchResult(_lines: string[], header: string, paths: string[]): s
 
   const shownDirs = dirs.slice(0, SEARCH_LIST_TOTAL_DIR_MAX)
   for (const dir of shownDirs) {
-    out += renderDirEntry(dir, byDir.get(dir)!)
+    out += renderDirEntry(dir, byDir.get(dir) ?? [])
   }
   out += renderRemainingDirs(dirs.length, shownDirs.length)
 

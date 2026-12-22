@@ -31,7 +31,7 @@ interface CallGraphResult {
 }
 
 export async function execute(params: { file: string; entryPoints?: string[]; query: CallGraphQuery }, ctx: CallGraphCtx): Promise<CallGraphResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
   const query = params.query;
   const depth = query.depth ?? DEFAULT_CALL_GRAPH_DEPTH;
   const includeCrossFile = query.includeCrossFile ?? false;

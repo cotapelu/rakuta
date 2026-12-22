@@ -43,8 +43,8 @@ interface GitCommandCtx {
 
 /** Run a git command in the working directory of the context. */
 export async function runGit(ctx: GitCommandCtx, args: string[]): Promise<GitCommandResult> {
-  const cwd = ctx.cwd || process.cwd();
-  const execResult = await ctx.exec?.('git', args, { cwd }) || { code: 1, stdout: '', stderr: 'exec not available' };
+  const cwd = ctx.cwd ?? process.cwd();
+  const execResult = await ctx.exec?.('git', args, { cwd }) ?? { code: 1, stdout: '', stderr: 'exec not available' };
   return {
     code: execResult.code,
     stdout: execResult.stdout,

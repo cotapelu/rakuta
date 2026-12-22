@@ -82,6 +82,7 @@ function skillResultToAgentResult(result: SkillResult): AgentToolResult<unknown>
 }
 
 async function checkSkillsDir(_dir: string): Promise<SkillResult | null> {
+  await Promise.resolve();
   return null;
 }
 

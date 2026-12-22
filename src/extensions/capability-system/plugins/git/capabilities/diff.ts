@@ -30,7 +30,7 @@ interface GitDiffResult {
 }
 
 export async function execute(params: { revision?: string } = {}, ctx: GitDiffCtx): Promise<GitDiffResult> {
-  const revision = params.revision || "HEAD";
+  const revision = params.revision ?? "HEAD";
   try {
     // "--color=never" follows the user value; a revision starting with "-"
     // would turn into an option and change what is diffed.

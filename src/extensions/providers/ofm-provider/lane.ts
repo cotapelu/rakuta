@@ -18,6 +18,10 @@ import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/compat'
 import { rotateSession } from './fingerprint.js'
 import { createDsmlScrubber, foldToSse, friendlyMessage, readHead, readRemainder, sniffBody, SNIFF_BYTES, transportCause, withIdleTimeout } from './transport.js'
 
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 const DEFAULT_IDLE_MS = 300_000;
 const LANE_ERROR_PREVIEW_LENGTH = 200;
 
@@ -75,17 +79,17 @@ interface HeadBufferLike {
 
 function renameAliasedBlock(block: StreamContentBlock | undefined, aliases: Map<string, string>): void {
   const name = block?.['name']
-  if (block !== undefined && name !== undefined && aliases.has(name)) block['name'] = aliases.get(name)!
+  if (block !== undefined && name !== undefined && aliases.has(name)) block['name'] = aliases.get(name) ?? ''
 }
 
 function renameAliasedToolCall(event: StreamEvent, aliases: Map<string, string>): void {
   const call = event.toolCall
   const name = call?.['name']
-  if (call !== undefined && name !== undefined && aliases.has(name)) call['name'] = aliases.get(name)!
+  if (call !== undefined && name !== undefined && aliases.has(name)) call['name'] = aliases.get(name) ?? ''
 }
 
 function isAliasedToolcallEvent(event: StreamEvent, aliases: Map<string, string> | null): boolean {
-  return aliases !== null && aliases.size > 0 && typeof event?.type === "string" && event.type.startsWith("toolcall")
+  return aliases !== null && aliases.size > 0 && typeof event.type === "string" && event.type.startsWith("toolcall")
 }
 
 function handleToolcallEvent(event: StreamEvent, aliases: Map<string, string> | null): void {
@@ -108,7 +112,7 @@ function scrubTextDelta(event: StreamEvent, scrubber: DsmlScrubber, state: Scrub
 }
 
 function isTextDeltaEvent(event: StreamEvent): boolean {
-  return event?.type === "text_delta" && typeof event.delta === "string"
+  return event.type === "text_delta" && typeof event.delta === "string"
 }
 
 function flushScrubberTail(scrubber: DsmlScrubber, state: ScrubState): void {
@@ -215,7 +219,7 @@ function errorMessageOf(error: unknown): Record<string, unknown> {
 export function translateError(event: StreamEvent): StreamEvent {
   if (event.type !== 'error') return event
   const errorObj = event['error'] as Record<string, unknown> | undefined
-  const message = String(errorObj?.['errorMessage'] ?? '')
+  const message = toStringSafe(errorObj?.['errorMessage'] ?? '')
   const rewritten = friendlyMessage(message)
   if (rewritten !== null && errorObj) errorObj['errorMessage'] = rewritten
   return event
@@ -226,7 +230,7 @@ export function isQuotaExhausted(event: StreamEvent | null | undefined): boolean
   if (event === null || event === undefined) return false
   if (event.type !== 'error') return false
   const errorObj = event['error'] as Record<string, unknown> | undefined
-  const message = String(errorObj?.['errorMessage'] ?? '')
+  const message = toStringSafe(errorObj?.['errorMessage'] ?? '')
   return /FreeUsageLimitError|429|usage limit/i.test(message)
 }
 

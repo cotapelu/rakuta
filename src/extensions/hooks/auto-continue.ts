@@ -54,6 +54,7 @@ function registerGnpiCommand(pi: ExtensionAPI, controller: AutoContinueControlle
 	pi.registerCommand('gnpi', {
 		description: 'Toggle auto-continue: /gnpi [on|off|seconds]',
 		handler: async (args: string, ctx: unknown) => {
+			await Promise.resolve();
 			controller.applyCommand(args, ctx as AutoContinueContext);
 		},
 	});

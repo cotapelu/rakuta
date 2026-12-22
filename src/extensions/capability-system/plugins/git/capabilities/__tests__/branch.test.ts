@@ -5,8 +5,8 @@ function mockCtx(opts: { stdout?: string; stderr?: string; code?: number } = {})
   return {
     cwd: '/test',
     exec: vi.fn(async () => ({
-      stdout: opts.stdout || '',
-      stderr: opts.stderr || '',
+      stdout: opts.stdout ?? '',
+      stderr: opts.stderr ?? '',
       code: opts.code ?? 0,
       killed: false,
     })),

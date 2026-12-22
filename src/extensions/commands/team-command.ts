@@ -14,6 +14,7 @@ export function registerTeamCommand(api: ExtensionAPI): void {
   api.registerCommand("team", {
     description: "Toggle team status widget (show/hide)",
     handler: async (_args: string, ctx: ExtensionContext) => {
+      await Promise.resolve();
       getTeamWidgetEnabled(ctx);
       const after = toggleTeamWidget(ctx);
       const status = after ? "shown" : "hidden";

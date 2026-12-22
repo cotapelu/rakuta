@@ -68,11 +68,11 @@ interface ManifestSignals {
 
 /** Read the dependency and script signals of the package manifest. */
 async function readManifestSignals(cwd: string): Promise<ManifestSignals> {
-  const pkg = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf-8'));
+  const pkg = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf-8')) as { dependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown>; scripts?: Record<string, unknown> };
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   return {
     dependencies: Object.keys(deps).join(' ').toLowerCase(),
-    scripts: JSON.stringify(pkg.scripts || {}),
+    scripts: JSON.stringify(pkg.scripts ?? {}),
   };
 }
 

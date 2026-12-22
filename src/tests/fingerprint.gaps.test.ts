@@ -65,7 +65,7 @@ describe("applyFingerprint — the injection guard", () => {
   const occupying = (params: any, name: string) =>
     (params.tools as any[]).filter((tool) => {
       const flat = typeof tool.name === "string" && tool.name.trim();
-      return (flat || tool.function?.name || "") === name;
+      return (flat || tool.function?.name ?? "") === name;
     });
 
   it("does not inject a second copy of a declaration the caller already carries", () => {

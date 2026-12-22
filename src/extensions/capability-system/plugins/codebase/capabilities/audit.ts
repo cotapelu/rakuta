@@ -104,7 +104,7 @@ interface AuditResult {
 }
 
 export async function execute(_params: { includeTests?: boolean }, ctx: AuditCtx): Promise<AuditResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
   const startTime = Date.now();
 
   const files = await auditSources(cwd);

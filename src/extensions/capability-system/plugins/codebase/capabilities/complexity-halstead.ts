@@ -5,6 +5,10 @@
  * (max-lines-per-function: 20, max-depth: 3).
  */
 
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 import type { AstNode } from "./analyze-ast-handlers.ts";
 import { type HalsteadCounts, HALSTEAD_OPERATORS, HALSTEAD_KEYWORDS, HALSTEAD_BUGS_DIVISOR, MI_BASE, MI_LOG_VOLUME_COEF, MI_CYCLOMATIC_COEF, MI_LOC_COEF } from "./complexity-core.js";
 
@@ -67,7 +71,7 @@ export function handleMemberExpression(node: AstNode, counts: HalsteadCounts): v
 }
 
 export function handleLiteral(node: AstNode, counts: HalsteadCounts): void {
-  const val = node.value !== undefined ? String(node.value) : "<template>";
+  const val = node.value !== undefined ? toStringSafe(node.value) : "<template>";
   addOperand(counts, val);
 }
 
@@ -139,8 +143,8 @@ export function computeHalstead(counts: HalsteadCounts): { n1: number; n2: numbe
 
   const vocabulary = n1 + n2;
   const length = N1 + N2;
-  const volume = length * Math.log2(vocabulary) || 0;
-  const difficulty = (n1 / 2) * (N2 / n2) || 0;
+  const volume = length * Math.log2(vocabulary);
+  const difficulty = (n1 / 2) * (N2 / n2);
   const effort = difficulty * volume;
   const bugs = volume / HALSTEAD_BUGS_DIVISOR;
 
@@ -148,8 +152,8 @@ export function computeHalstead(counts: HalsteadCounts): { n1: number; n2: numbe
 }
 
 export function computeMaintainabilityIndex(volume: number, cyclomatic: number, lines: number): number {
-  const lnVolume = Math.log(volume) || 0;
-  const lnLoc = Math.log(lines) || 0;
+  const lnVolume = Math.log(volume) ?? 0;
+  const lnLoc = Math.log(lines) ?? 0;
   const raw = MI_BASE - MI_LOG_VOLUME_COEF * lnVolume - MI_CYCLOMATIC_COEF * cyclomatic - MI_LOC_COEF * lnLoc;
   return Math.max(0, Math.min(100, raw));
 }

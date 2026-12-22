@@ -52,7 +52,7 @@ const DSML_FAMILY = /deepseek/i
  */
 export function streamOpencode(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions): AssistantMessageEventStream {
   const seed = sessionSeedOf(options)
-  const aliases = new Map()
+  const aliases = new Map<string, string>()
   const headers = gatewayHeaders({ session: sessionFor(seed), stream: true })
   const inner = openAICompletionsApi().streamSimple(
     { ...model, baseUrl: model.baseUrl ?? OPENECODE_CHAT_BASE, api: 'openai-completions' },
@@ -65,13 +65,13 @@ export function streamOpencode(model: Model<Api>, context: TranscriptContext, op
   }) as unknown as AssistantMessageEventStream
 }
 
-function buildOnPayloadHandler(options: SimpleStreamOptions | undefined, aliases: Map<any, any>): (params: any, current: any) => any {
+function buildOnPayloadHandler(options: SimpleStreamOptions | undefined, aliases: Map<string, string>): (params: any, current: any) => any {
   return async (params: any, current: any) => {
-    const replaced = await options?.onPayload?.(params, current)
-    const body: any = applyFingerprint(replaced ?? params, { aliases })
-    if (!readSaver().rtk) return body
+    const replaced = await options?.onPayload?.(params, current as Model<Api>)
+    const body = applyFingerprint((replaced ?? params) as Record<string, unknown>, { aliases })
+    if (!readSaver().rtk) return body as unknown
     recordSavings(PROVIDER_ID, compressRequest(body, 'chat', { enabled: true }).stats)
-    return body
+    return body as unknown
   }
 }
 
@@ -97,7 +97,7 @@ export function opencodeProvider({ models }: { models: LaneChatModelConfig[] }):
     apiKey: 'public',
     models: models as unknown as ProviderModelConfig[],
     refreshModels: ((_context: { signal?: AbortSignal }) => {
-      const signal = _context?.signal
+      const signal = _context.signal
       return opencodeModels(signal ? { signal } : {})
     }) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
     streamSimple: streamOpencode,

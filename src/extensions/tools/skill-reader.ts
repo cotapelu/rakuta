@@ -90,13 +90,13 @@ function buildDiscoveryOutput(command: string, meta: CommandMeta): AgentToolResu
 
 // Additional test-only commands for branch coverage
 if (process.env['COVERAGE_TEST'] === 'true') {
-  commands['test_no_meta'] = async () => ({});
+  commands['test_no_meta'] = async () => { await Promise.resolve(); return {}; };
   commandMeta['test_no_properties'] = {
     description: 'Test command with no schema properties',
     schema: { type: 'object' },
     examples: ['example use']
   };
-  commands['test_no_properties'] = async () => ({});
+  commands['test_no_properties'] = async () => { await Promise.resolve(); return {}; };
   commandMeta['test_branch_all'] = {
     description: 'Test command for branch coverage',
     schema: {
@@ -110,7 +110,7 @@ if (process.env['COVERAGE_TEST'] === 'true') {
     },
     examples: []
   };
-  commands['test_branch_all'] = async () => ({});
+  commands['test_branch_all'] = async () => { await Promise.resolve(); return {}; };
 }
 
 // ============================================================================

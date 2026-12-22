@@ -153,8 +153,8 @@ export class TodoState {
     const filePath = TodoState.getPersistencePath(ctx, "todo.manage");
     try {
       const content = await fs.readFile(filePath, "utf-8");
-      const data = JSON.parse(content);
-      await this.restoreFromData(data);
+      const data = JSON.parse(content) as { phases?: unknown[]; nextTaskId?: number; nextPhaseId?: number };
+      await this.restoreFromData(data as PersistedSnapshot);
       return true;
     } catch {
       // File doesn't exist or parse error - fresh state
@@ -259,7 +259,7 @@ async function handleAdd(state: TodoState, args: TodoManageArgs): Promise<Comman
   return { code: 0, stdout: `✅ Added task #${item.id}: ${item.content}`, stderr: '', data: { action: 'add', item } };
 }
 
-async function handleList(state: TodoState): Promise<CommandResult> {
+function handleList(state: TodoState): Promise<CommandResult> {
   const tasks = state.tasks;
   const pending = tasks.filter(t => !t.done).length;
   const done = tasks.filter(t => t.done).length;
@@ -273,14 +273,15 @@ async function handleList(state: TodoState): Promise<CommandResult> {
       output += `${icon} [${task.id}] ${task.content}\\n`;
     }
   }
-  return { code: 0, stdout: output.trim(), stderr: '', data: { action: 'list', tasks, stats: { total: tasks.length, done, pending } } };
+  return Promise.resolve({ code: 0, stdout: output.trim(), stderr: '', data: { action: 'list', tasks, stats: { total: tasks.length, done, pending } } });
 }
 
 async function handleToggle(state: TodoState, args: TodoManageArgs): Promise<CommandResult> {
   if (args.id === undefined) return { code: 1, stdout: '', stderr: 'id required for toggle action', data: { error: 'validation' } };
   const toggled = await state.toggle(args.id);
   if (!toggled) return { code: 1, stdout: '', stderr: `Task #${args.id} not found`, data: { error: 'not_found' } };
-  const taskAfter = state.tasks.find(t => t.id === args.id)!;
+  const taskAfter = state.tasks.find(t => t.id === args.id)
+  if (!taskAfter) return { code: 1, stdout: '', stderr: `Task #${args.id} not found`, data: { error: 'not_found' } };
   return { code: 0, stdout: `✅ Toggled task #${args.id}: ${taskAfter.done ? 'done' : 'pending'}`, stderr: '', data: { action: 'toggle', id: args.id, done: taskAfter.done } };
 }
 
@@ -379,7 +380,7 @@ function renderRemove(theme: Theme, data: { id: number }): Text {
 }
 
 function renderDefault(result: CommandResult, theme: Theme): Text {
-  return new Text(theme.fg('muted', result.stdout || ''), 0, 0);
+  return new Text(theme.fg('muted', result.stdout ?? ''), 0, 0);
 }
 // ============================================================================
 

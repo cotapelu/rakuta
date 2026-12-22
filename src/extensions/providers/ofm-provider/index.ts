@@ -33,6 +33,7 @@ import { opencodeProvider, PROVIDER_ID as OPENECODE_ID, staticOpencodeModels, op
 import { clampLevel, registerChain, registerChains } from './runtime.js'
 import { createOfmCommand } from './commands.js'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
+import type { LaneChatModelConfig } from './model-config.ts'
 
 /**
  * The live roster of one lane, or the offline snapshot when the listing does
@@ -54,32 +55,36 @@ async function liveOrStatic(live: () => Promise<any[]>, fallback: () => any[]): 
  * are registered against them.
  */
 export default async function (pi: ExtensionAPI): Promise<void> {
-  const [kilo, opencode] = await Promise.all([
+  const [kilo, opencode] = (await Promise.all([
     liveOrStatic(kiloModels, staticKiloModels),
     liveOrStatic(opencodeModels, staticOpencodeModels),
-  ])
+  ])) as [LaneChatModelConfig[], LaneChatModelConfig[]]
   pi.registerProvider(KILO_ID, kiloProvider({ models: kilo }))
   pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: opencode }))
   registerChains(pi, readChains())
-  registerSessionStartHandler(pi)
-  registerBeforeAgentStartHandler(pi)
+  registerSessionStartHandler(pi as { on: (event: string, handler: (_event: any, ctx: SessionStartCtx) => void) => void })
+  registerBeforeAgentStartHandler(pi as { on: (event: string, handler: (event: BeforeAgentStartEvent) => any) => void })
   pi.registerCommand('ofm', createOfmCommand({ pi, chains: readChains() }))
 }
 
-function registerSessionStartHandler(pi: any): void {
-  pi.on('session_start', (_event: any, ctx: any) => {
-    if (ctx?.hasUI !== true || !shouldNotice()) return
+type SessionStartCtx = { ui?: { notify: (text: string, type: string) => void } }
+
+function registerSessionStartHandler(pi: { on: (event: string, handler: (_event: any, ctx: SessionStartCtx) => void) => void }): void {
+  pi.on('session_start', (_event: any, ctx: SessionStartCtx) => {
+    if (!ctx.ui?.notify || !shouldNotice()) return
     writeAck()
     ctx.ui.notify(noticeText(), 'warning')
   })
 }
 
-function registerBeforeAgentStartHandler(pi: any): void {
-  pi.on('before_agent_start', (event: any) => {
+type BeforeAgentStartEvent = { systemPrompt: string }
+
+function registerBeforeAgentStartHandler(pi: { on: (event: string, handler: (event: BeforeAgentStartEvent) => any) => void }): void {
+  pi.on('before_agent_start', (event: BeforeAgentStartEvent) => {
     const saver = readSaver()
     const prompts = activePrompts(saver)
     if (prompts.length === 0) return
-    return { systemPrompt: `${event.systemPrompt}\n\n${prompts.map((entry) => entry.text).join('\n\n')}` }
+    return { systemPrompt: `${event.systemPrompt}\n\n${prompts.map((entry: { text: string }) => entry.text).join('\n\n')}` }
   })
 }
 

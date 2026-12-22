@@ -140,17 +140,19 @@ export class TaskManager {
 
   private findClaimableTask(): number | null {
     for (let i = 0; i < this.pendingIndices.length; i++) {
-      const idx = this.pendingIndices[i]!;
-      const task = this.taskStatuses.get(idx)!;
+      const idx = this.pendingIndices[i]
+      if (idx === undefined) continue
+      const task = this.taskStatuses.get(idx)
       if (!task || task.status !== 'pending') continue;
-      if (task.retryAvailableAt !== undefined && task.retryAvailableAt > Date.now()) continue;
-      return idx;
+      const retryAt = task.retryAvailableAt
+      if (retryAt !== undefined && retryAt > Date.now()) continue;
+      return idx ?? null;
     }
     return null;
   }
 
   private markTaskClaimed(role: string, taskIndex: number): void {
-    const task = this.taskStatuses.get(taskIndex)!;
+    const task = this.taskStatuses.get(taskIndex)
     if (!task) return;
     task.assignee = role;
     task.status = 'in_progress';
@@ -164,8 +166,8 @@ export class TaskManager {
       {
         agent: role,
         taskIndex: taskIndex,
-        taskPreview: this.tasks[taskIndex]!.substring(0, TASK_PREVIEW_LENGTH),
-        retryCount: task.retryCount ?? 0,
+        taskPreview: this.tasks[taskIndex]?.substring(0, TASK_PREVIEW_LENGTH),
+        retryCount: (task as { retryCount?: number }).retryCount ?? 0,
       }
     );
   }
@@ -307,7 +309,7 @@ export class TaskManager {
    * @returns Array of result strings aligned with task order.
    */
   getResults(): string[] {
-    const results: string[] = Array(this.tasks.length).fill('');
+    const results: string[] = Array<string>(this.tasks.length).fill('');
     this.taskStatuses.forEach((task, idx) => {
       results[idx] = task.result;
     });
@@ -320,7 +322,9 @@ export class TaskManager {
     let high = this.pendingIndices.length;
     while (low < high) {
       const mid = (low + high) >>> 1;
-      if (this.pendingIndices[mid]! < idx) low = mid + 1;
+      const midVal = this.pendingIndices[mid]
+      if (midVal === undefined) break
+      if (midVal < idx) low = mid + 1;
       else high = mid;
     }
     // Avoid duplicates
@@ -384,7 +388,7 @@ export class TaskManager {
         this.onUpdate({
           content: [{ type: "text", text: content }],
           details,
-          isError: isError || false
+          isError: isError ?? false
         });
       } catch (e) {
         logger.warn('TaskManager update failed:', e);

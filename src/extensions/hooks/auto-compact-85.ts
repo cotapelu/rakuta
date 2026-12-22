@@ -13,7 +13,7 @@ let lastCompactionTime = 0;
 let isCompacting = false;
 
 export default function (pi: ExtensionAPI): void {
-  pi.on("turn_end", async (_event, ctx) => {
+  pi.on("turn_end", (_event, ctx) => {
     const now = Date.now();
     if (isCompacting) return;
     if (now - lastCompactionTime < COMPACTION_COOLDOWN_MS) return;

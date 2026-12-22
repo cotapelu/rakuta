@@ -21,6 +21,11 @@ import { Text } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
 
 const MAX_SERIALIZATION_DEPTH = 4;
+
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 import { BashActionExecutor } from './bash-executor.js';
 import type { BashAction, BashResult } from './bash-action-types.js';
 
@@ -110,14 +115,14 @@ function toSerializable(value: unknown, depth = 0): unknown {
 /** A clone-safe summary of one action, suitable for tool result `details`. */
 export function serializeAction(action: BashAction): Record<string, unknown> {
   const schema = action.schema as { properties?: Record<string, unknown> } | undefined
-  const props = schema?.properties || {};
+  const props = schema?.properties ?? {};
   return toSerializable({
     name: action.name,
     description: action.description,
     schema: action.schema,
     options: action.options,
     argNames: Object.keys(props),
-    required: (schema as { required?: string[] })?.required || [],
+    required: (schema as { required?: string[] }).required ?? [],
   }) as Record<string, unknown>;
 }
 
@@ -242,10 +247,10 @@ interface BashResultDetails {
 }
 
 function renderBashHeader(result: AgentToolResult<unknown>, theme: Theme): string[] {
-  const details = (result.details || {}) as BashResultDetails;
+  const details = (result.details ?? {}) as BashResultDetails;
   const lines: string[] = [];
   if (details.cached) lines.push(theme.fg('dim', '[CACHED]'));
-  if (details.duration !== undefined) lines.push(theme.fg('dim', `${String(details.duration)}ms`));
+  if (details.duration !== undefined) lines.push(theme.fg('dim', `${toStringSafe(details.duration)}ms`));
   return lines;
 }
 
@@ -255,10 +260,10 @@ function renderBashResult(
   theme: Theme,
   _context?: unknown
 ): Text {
-  const details = (result.details || {}) as BashResultDetails;
+  const details = (result.details ?? {}) as BashResultDetails;
   const action = typeof details.action === 'string' ? details.action : '';
-  if (options.isPartial) return new Text(`Executing ${action || '...'}`);
-  if (result.isError) return new Text(`❌ ${action || 'Error'}: ${String(details.error ?? '')}`);
+  if (options.isPartial) return new Text(`Executing ${action ?? '...'}`);
+  if (result.isError) return new Text(`❌ ${action ?? 'Error'}: ${toStringSafe(details.error ?? '')}`);
   const lines = renderBashHeader(result, theme);
   const first = result.content[0];
   if (first && first.type === 'text' && first.text) lines.push(first.text);

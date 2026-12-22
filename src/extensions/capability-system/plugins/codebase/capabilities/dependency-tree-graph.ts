@@ -59,7 +59,8 @@ function processFileImports(info: FileModuleInfo, nodes: Map<string, NodeInfo>, 
     }
     if (targetId && nodes.has(targetId)) {
       fromNode.imports.set(targetId, symbols);
-      const toNode = nodes.get(targetId)!;
+      const toNode = nodes.get(targetId);
+      if (!toNode) continue;
       toNode.incoming.add(fromId);
     }
   }
@@ -109,7 +110,8 @@ function dfsDetectCycle(nodeId: string, nodes: Map<string, NodeInfo>, visited: S
   stack.push(nodeId);
   onStack.add(nodeId);
 
-  const node = nodes.get(nodeId)!;
+  const node = nodes.get(nodeId);
+  if (!node) return;
   exploreImports(node, nodes, visited, stack, onStack, cycles);
 
   stack.pop();
@@ -150,7 +152,8 @@ export function bfs(startNodes: Set<string>, nodes: Map<string, NodeInfo>): Set<
   const queue: string[] = Array.from(startNodes);
   for (const node of startNodes) reachable.add(node);
   while (queue.length > 0) {
-    const cur = queue.shift()!;
+    const cur = queue.shift();
+    if (!cur) continue;
     enqueueImports(cur, nodes, reachable, queue);
   }
   return reachable;

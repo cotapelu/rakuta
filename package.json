@@ -16,7 +16,7 @@
   ],
   "scripts": {
     "start": "node dist/cli.mjs",
-    "build": "npm run generate-custom-models && npm run prepare-build && vp pack && npm run copy-runtime-assets",
+    "build": "npm run generate-custom-models && npm run prepare-build && npm run typecheck && vp pack && npm run copy-runtime-assets",
     "generate-custom-models": "tsx scripts/generate-custom-models.ts",
     "prepare-build": "rimraf dist && mkdir -p dist/tools/skills dist/extensions dist/extensions/capability-system",
     "copy-runtime-assets": "tsx scripts/copy-runtime-assets.ts",

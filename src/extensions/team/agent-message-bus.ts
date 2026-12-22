@@ -30,7 +30,7 @@ export class AgentMessageBus {
    * @returns Array of messages (oldest first, or last N if limit).
    */
   getMessages(channel: string, limit?: number): Message[] {
-    const msgs = this.bus.get(channel) || [];
+    const msgs = this.bus.get(channel) ?? [];
     return limit ? msgs.slice(-limit) : msgs;
   }
 
@@ -44,7 +44,7 @@ export class AgentMessageBus {
     if (!this.bus.has(channel)) {
       this.bus.set(channel, []);
     }
-    this.bus.get(channel)!.push({ from, content, timestamp: Date.now() });
+    this.bus.get(channel)?.push({ from, content, timestamp: Date.now() });
   }
 
   /**

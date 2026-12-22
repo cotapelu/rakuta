@@ -67,7 +67,7 @@ function unexpectedError(error: unknown): ScriptResult {
 
 export async function execute(params: { action: string; script?: string }, ctx: ScriptsCtx): Promise<ScriptResult> {
   validateContext(ctx);
-  const cwd = ctx.cwd || process.cwd()
+  const cwd = ctx.cwd ?? process.cwd()
 
   try {
     if (params.action === 'list') {

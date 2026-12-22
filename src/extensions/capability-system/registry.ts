@@ -172,7 +172,7 @@ class RegistryImpl implements CapabilityRegistry {
     const summaries: string[] = [];
 
     for (const [key, prop] of Object.entries(props)) {
-      const type = prop.type || 'any';
+      const type = prop.type ?? 'any';
       const required = s.required?.includes(key);
       summaries.push(`${key}: ${type}${required ? '*' : ''}`);
     }
@@ -190,9 +190,9 @@ class RegistryImpl implements CapabilityRegistry {
     const byTag: Record<string, number> = {};
 
     for (const cap of caps) {
-      byPlugin[cap.pluginId] = (byPlugin[cap.pluginId] || 0) + 1;
+      byPlugin[cap.pluginId] = (byPlugin[cap.pluginId] ?? 0) + 1;
       for (const tag of cap.tags) {
-        byTag[tag] = (byTag[tag] || 0) + 1;
+        byTag[tag] = (byTag[tag] ?? 0) + 1;
       }
     }
 
@@ -248,9 +248,7 @@ let globalRegistry: RegistryImpl | null = null;
  * Get or create the global capability registry.
  */
 export function getCapabilityRegistry(): CapabilityRegistry {
-  if (!globalRegistry) {
-    globalRegistry = new RegistryImpl();
-  }
+  globalRegistry ??= new RegistryImpl();
   return globalRegistry;
 }
 

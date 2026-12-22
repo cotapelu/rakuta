@@ -151,7 +151,7 @@ function markSessionDisposed(meta: SessionMetadata): void {
 function generateSessionId(sessionFile: string): string {
   if (sessionFile) {
     const parts = sessionFile.split('/').filter(Boolean);
-    const filename = parts[parts.length - 1] || '';
+    const filename = parts[parts.length - 1] ?? '';
     const base = filename
       .replace(/\.jsonl$/, '')
       .replace(/[^a-zA-Z0-9]/g, '_')

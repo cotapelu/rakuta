@@ -116,7 +116,7 @@ export function extractOutput(result: AgentToolResult<unknown>): string {
   if (!result?.content) return "";
   return result.content
     .filter((c: { type: string; text?: string }) => c.type === "text")
-    .map((c: { type: string; text?: string }) => c.text || "")
+    .map((c: { type: string; text?: string }) => c.text ?? "")
     .join("\n")
     .trim();
 }
@@ -300,7 +300,7 @@ function renderStateRows(
   endedAt: number | undefined,
 ): void {
   if (options.isPartial) renderSpinner(component, theme);
-  if (options.isError || result?.isError) renderErrorHint(component, result, theme);
+  if (result?.isError) renderErrorHint(component, result, theme);
   if (startedAt !== undefined) renderTiming(component, options, theme, startedAt, endedAt);
 }
 

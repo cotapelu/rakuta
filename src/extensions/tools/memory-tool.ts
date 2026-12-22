@@ -14,7 +14,7 @@ class Mutex {
     return await new Promise(resolve => { this.queue.push(() => resolve(() => this.unlock())); });
   }
   private unlock() {
-    if (this.queue.length > 0) { const next = this.queue.shift()!; next(); } else { this.locked = false; }
+    if (this.queue.length > 0) { const next = this.queue.shift(); if (next) next(); } else { this.locked = false; }
   }
 }
 
@@ -244,7 +244,7 @@ function renderAdd(details: MemoryDetails, theme: Theme): Text {
   return new Text(theme.fg("success", "✓ Stored ") + theme.fg("accent", `#${added?.id ?? "?"}`), 0, 0);
 }
 function renderList(details: MemoryDetails, theme: Theme): Text {
-  const count = details.memories?.length || 0;
+  const count = details.memories.length ?? 0;
   if (count === 0) return new Text(theme.fg("dim", "No memories"), 0, 0);
   return new Text(theme.fg("success", `✓ ${count} memories`), 0, 0);
 }

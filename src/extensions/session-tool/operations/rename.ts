@@ -7,7 +7,7 @@ export function operationRename(
 ): { content: { type: string; text: string }[]; details: { operation: string; sessionId: string; newName: string } } {
   const sessionId = resolveSessionId(mgr, params);
   validateName(params.name);
-  const meta = performRename(mgr, sessionId, params.name!);
+  const meta = performRename(mgr, sessionId, params.name ?? '');
   return buildRenameResult(sessionId, meta);
 }
 

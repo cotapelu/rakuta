@@ -216,7 +216,7 @@ describe("prompt integration", () => {
 
     const result = await discovery.execute("call-1", { tag: "vcs" }, undefined, undefined, {} as any);
 
-    expect(result.content?.[0]?.text || "").toContain("git.status");
+    expect(result.content?.[0]?.text ?? "").toContain("git.status");
   });
 });
 

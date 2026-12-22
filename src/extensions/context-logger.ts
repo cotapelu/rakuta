@@ -7,7 +7,7 @@ import { createLogger } from "./utils/logger.js";
 import { homedir } from "node:os";
 
 const AGENT_DIR = getAgentDir();
-const CONFIG_DIR_NAME = dirname(AGENT_DIR).split(/[/\\]/).pop() || ".pi";
+const CONFIG_DIR_NAME = dirname(AGENT_DIR).split(/[/\\]/).pop() ?? ".pi";
 
 /**
  * Context Logger Extension
@@ -56,11 +56,7 @@ function isPiiKey(key: string): boolean {
 function redactObject(obj: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(obj)) {
-    if (isPiiKey(key)) {
-      result[key] = '[REDACTED]'
-    } else {
-      result[key] = redactPII(value)
-    }
+    result[key] = isPiiKey(key) ? '[REDACTED]' : redactPII(value)
   }
   return result
 }

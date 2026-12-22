@@ -123,7 +123,7 @@ function processReimport(node: AnyNode, imports: Map<string, string[]>): void {
   } else {
     importedSymbols.push("*"); // wildcard re-export
   }
-  imports.set(src, (imports.get(src) || []).concat(importedSymbols));
+  imports.set(src, (imports.get(src) ?? []).concat(importedSymbols));
 }
 
 function handleExportNamedDeclaration(node: AnyNode, exports: string[], imports: Map<string, string[]>): void {
@@ -141,7 +141,7 @@ function handleExportDefaultDeclaration(_node: AnyNode, exports: string[]): void
 function handleExportAllDeclaration(node: AnyNode, imports: Map<string, string[]>): void {
   if (node.source) {
     const src = typeof node.source.value === "string" ? node.source.value : "";
-    imports.set(src, (imports.get(src) || []).concat(["*"]));
+    imports.set(src, (imports.get(src) ?? []).concat(["*"]));
   }
 }
 
@@ -162,7 +162,7 @@ function handleImportDeclaration(node: AnyNode, imports: Map<string, string[]>):
       addImportName(s, imported);
     }
   }
-  imports.set(src, (imports.get(src) || []).concat(imported));
+  imports.set(src, (imports.get(src) ?? []).concat(imported));
 }
 
 function addImportName(spec: AnyNode, imported: string[]): void {

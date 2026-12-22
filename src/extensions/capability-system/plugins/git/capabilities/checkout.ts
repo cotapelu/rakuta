@@ -46,9 +46,9 @@ export async function execute(params: { branch: string; create?: boolean }, ctx:
   try {
     const result = await runGit(ctx, buildCheckoutArgs(params));
     if (result.code !== 0) return gitFailure("checkout", result.stderr, result.code);
-    return gitSuccess(result.stdout || `Switched to ${branch}`, {
+    return gitSuccess(result.stdout ?? `Switched to ${branch}`, {
       branch,
-      created: create || false,
+      created: create ?? false,
     });
   } catch (error: unknown) {
     return gitError(errorMessage(error));

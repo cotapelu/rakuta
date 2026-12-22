@@ -27,7 +27,7 @@ interface CleanupSessionManager {
 }
 
 function getSessionDir(sessionManager: CleanupSessionManager): string {
-  const sessionDir = sessionManager.dir || sessionManager.sessionDir;
+  const sessionDir = sessionManager.dir ?? sessionManager.sessionDir;
   if (!sessionDir) {
     throw new Error('Cannot determine session directory');
   }
@@ -193,12 +193,12 @@ async function prepareCleanup(
   return { sessionDir, olderThanDays, keepCount };
 }
 
-async function resolveSessionManager(mgr: MultiSessionManager): Promise<{ sessionManager: unknown }> {
+function resolveSessionManager(mgr: MultiSessionManager): Promise<{ sessionManager: unknown }> {
   const runtime = mgr.getRuntime();
   const services = (runtime as { services?: unknown }).services;
   const sessionManager = (services as { sessionManager?: unknown })?.sessionManager;
   if (!sessionManager) {
     throw new Error('Session manager not available');
   }
-  return { sessionManager };
+  return Promise.resolve({ sessionManager });
 }

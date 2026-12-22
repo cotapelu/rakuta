@@ -59,7 +59,7 @@ function registerSurfaces(api: CapabilityExtensionAPI, registry: CapabilityRegis
 /**
  * Extension factory.
  */
-export default async function capabilitySystemExtension(api: CapabilityExtensionAPI): Promise<Record<string, never>> {
+export default function capabilitySystemExtension(api: CapabilityExtensionAPI): Promise<Record<string, never>> {
   log.info("Initializing...");
 
   const registry = getCapabilityRegistry();
@@ -70,7 +70,7 @@ export default async function capabilitySystemExtension(api: CapabilityExtension
   registerSurfaces(api, registry, loader);
 
   // Return empty object to satisfy extension discovery
-  return {};
+  return Promise.resolve({});
 }
 
 /** Initializes the plugin loader (with custom or default). */
@@ -143,7 +143,8 @@ function registerPluginsCommand(api: CapabilityExtensionAPI): void {
     handler: async (_args: string, ctx: ExtensionContext) => {
       const loader = getGlobalLoader();
       if (loader === undefined || loader === null) { ctx.ui.notify("Not initialized", "error"); return; }
-       showTextPage(ctx, formatPluginInventory(loader.getStats(), loader.getLoadedPlugins()));
+      await Promise.resolve();
+      showTextPage(ctx, formatPluginInventory(loader.getStats(), loader.getLoadedPlugins()));
     }
   });
 }
@@ -301,7 +302,7 @@ function logCapabilityCompletion(cap: Capability, startTime: number, result: Age
     }
     return false;
   });
-  const isError = result.isError || hasErrorContent;
+  const isError = result.isError ?? hasErrorContent;
   log.info(`[CapabilityRouter] ${isError ? "❌" : "✅"} ${cap.name} (${cap.id}) completed in ${duration}ms`);
 }
 

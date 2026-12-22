@@ -56,7 +56,7 @@ interface GateResult {
 }
 
 export async function execute(params: { threshold?: number }, ctx: GateCtx): Promise<GateResult> {
-  const cwd = ctx.cwd || process.cwd();
+  const cwd = ctx.cwd ?? process.cwd();
   const threshold = params.threshold ?? DEFAULT_QUALITY_THRESHOLD;
 
   const loaded = await loadAnalysis(cwd);

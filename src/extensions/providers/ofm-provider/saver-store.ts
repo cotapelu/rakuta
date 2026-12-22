@@ -70,8 +70,8 @@ export function normalizeSaver(raw: unknown): SaverSettings {
  */
 export function readSaver(): SaverSettings {
   try {
-    const parsed = JSON.parse(fs.readFileSync(saverPath(), 'utf8'))
-    return normalizeSaver(parsed?.saver ?? parsed)
+    const parsed = JSON.parse(fs.readFileSync(saverPath(), 'utf8')) as { saver?: SaverSettings } | SaverSettings
+    return normalizeSaver((parsed as { saver?: SaverSettings }).saver ?? parsed)
   } catch {
     return { ...SAVER_DEFAULTS }
   }
@@ -95,15 +95,15 @@ export function writeSaver(patch: Partial<SaverSettings>): SaverSettings {
 }
 
 function buildRtkPatch(patch: Partial<SaverSettings>): Partial<SaverSettings> {
-  return patch?.rtk === undefined ? {} : { rtk: patch.rtk }
+  return patch.rtk === undefined ? {} : { rtk: patch.rtk }
 }
 
 function buildCavemanPatch(patch: Partial<SaverSettings>): Partial<SaverSettings> {
-  return patch?.caveman === undefined ? {} : { caveman: patch.caveman }
+  return patch.caveman === undefined ? {} : { caveman: patch.caveman }
 }
 
 function buildPonytailPatch(patch: Partial<SaverSettings>): Partial<SaverSettings> {
-  return patch?.ponytail === undefined ? {} : { ponytail: patch.ponytail }
+  return patch.ponytail === undefined ? {} : { ponytail: patch.ponytail }
 }
 
 function persistSaver(next: SaverSettings): SaverSettings {

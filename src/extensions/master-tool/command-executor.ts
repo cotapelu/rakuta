@@ -377,7 +377,8 @@ export class CommandExecutor {
     if (!rate.allowed) return this.makeErrorResult(`Rate limit exceeded. Reset in ${rate.resetIn}s`, "rate_limit_exceeded");
     const schema = this.validator.validateWithSchema(args, module.schema, commandName);
     if (!schema.valid) {
-      const errors = schema.errors?.map(e => `${e.path?.join('.') || ''}: ${e.message}`).join('; ') || 'Invalid arguments';
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- errors is optional property
+      const errors = schema.errors?.map(e => `${e.path?.join('.') ?? ''}: ${e.message}`).join('; ') ?? 'Invalid arguments';
       return this.makeErrorResult(`Validation failed: ${errors}`, "validation_failed", { validationErrors: schema.errors });
     }
     const sec = this.validator.validateSecurity(args, module.metadata);
@@ -448,7 +449,7 @@ export class CommandExecutor {
         durationMs: Date.now() - startTime,
         error: result.code !== 0 ? result.stderr : "",
         argsSize: JSON.stringify(args).length,
-        outputSize: (result.stdout?.length ?? 0) + (result.stderr?.length ?? 0)
+        outputSize: (result.stdout.length ?? 0) + (result.stderr.length ?? 0)
       });
     }
   }

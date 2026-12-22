@@ -5,11 +5,15 @@
 import { adaptQualityConfig } from './quality-config.js';
 import type { ProjectProfile } from './types.js';
 
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 /** Renders an evidence value for the report; missing values use the fallback. */
 function evidenceText(value: unknown, fallback = 'N/A'): string {
   if (value === undefined || value === null) return fallback;
   if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  return toStringSafe(value);
 }
 
 /** Size section of the report. */

@@ -47,7 +47,7 @@ const CSI_DATA_INDEX = 1;
 // to an export that is absent from some SDK builds (finding N-100).
 
 // eslint-disable-next-line node/no-sync -- sync fs used for config file reads at module scope
-const CONFIG_DIR_NAME = () => dirname(getAgentDir()).split(/[/\\]/).pop() || ".pi";
+const CONFIG_DIR_NAME = () => dirname(getAgentDir()).split(/[/\\]/).pop() ?? ".pi";
 
 function loadKeybindings(): Record<string, string> {
   const configPath = join(homedir(), CONFIG_DIR_NAME(), "config.json");
@@ -99,7 +99,7 @@ function normalizeSingleChar(data: string): string | null {
 
 function normalizeSS3Key(data: string): string | null {
   const ss3Map: Record<string, string> = { P: 'f1', Q: 'f2', R: 'f3', S: 'f4' };
-  return ss3Map[data[2]!] ?? null;
+  return ss3Map[data[2] ?? ''] ?? null;
 }
 
 function mapFinalToBase(final: string, keyNum: string | undefined): string | null {
@@ -121,7 +121,8 @@ function normalizeCSIKey(csi: string): string | null {
   const keyNum = m[MATCH_KEYNUM_INDEX];
   const mod = m[MATCH_MOD_INDEX];
   const final = m[MATCH_FINAL_INDEX];
-  const base = mapFinalToBase(final!, keyNum);
+  if (final === undefined) return null;
+  const base = mapFinalToBase(final, keyNum);
   if (!base) return null;
 
   const mods = decodeModifiers(mod);
@@ -188,13 +189,13 @@ function executeTerminalCmd(api: ExtensionAPI, ctx: ExtensionContext, cmd: strin
   try {
     api.sendUserMessage(`/${cmd}`);
   } catch (err: unknown) {
-    ctx.ui.notify(`Failed to execute ${cmd}: ${(err as Error)?.message || 'unknown error'}`, 'error');
+    ctx.ui.notify(`Failed to execute ${cmd}: ${(err as Error).message || 'unknown error'}`, 'error');
   }
   return { consume: true };
 }
 
 export function registerKeybindingExtension(api: ExtensionAPI): void {
-  api.on('session_start', async (_event, ctx: ExtensionContext) => {
+  api.on('session_start', (_event, ctx: ExtensionContext) => {
     const bindings = loadKeybindings();
     const keyToCmd = buildKeyToCmdMap(bindings);
 

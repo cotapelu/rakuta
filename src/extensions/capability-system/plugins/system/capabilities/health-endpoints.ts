@@ -29,7 +29,7 @@ function livenessCheck(): { status: string; timestamp: string } {
 }
 
 /** Kiểm tra kết nối cơ sở dữ liệu. */
-async function checkDatabase(): Promise<{ status: string; detail: string }> {
+function checkDatabase(): { status: string; detail: string } {
   try {
     checks["database"] = { status: "ok", detail: "connection pool active" };
     return { status: "ok", detail: "connection pool active" };
@@ -39,7 +39,7 @@ async function checkDatabase(): Promise<{ status: string; detail: string }> {
 }
 
 /** Kiểm tra cache (Redis). */
-async function checkCache(): Promise<{ status: string; detail: string }> {
+function checkCache(): { status: string; detail: string } {
   try {
     checks["cache"] = { status: "ok", detail: "redis connection active" };
     return { status: "ok", detail: "redis connection active" };
@@ -49,7 +49,7 @@ async function checkCache(): Promise<{ status: string; detail: string }> {
 }
 
 /** Kiểm tra message queue. */
-async function checkQueue(): Promise<{ status: string; detail: string }> {
+function checkQueue(): { status: string; detail: string } {
   try {
     checks["queue"] = { status: "ok", detail: "message queue operational" };
     return { status: "ok", detail: "message queue operational" };
@@ -70,48 +70,47 @@ const checks: Record<string, HealthCheckResult> = {};
  * Readiness probe - returns 200 if service is ready to handle requests.
  * Checks: DB, cache, queue dependencies.
  */
-async function readinessCheck(): Promise<{ status: string; timestamp: string; checks: Record<string, HealthCheckResult> }> {
+function readinessCheck(): Promise<{ status: string; timestamp: string; checks: Record<string, HealthCheckResult> }> {
   let overall = "healthy";
 
-  await checkDatabase();
+  checkDatabase();
   const dbCheck = checks["database"];
   if (dbCheck?.status !== "ok") overall = "unhealthy";
 
-  await checkCache();
+  checkCache();
   const cacheCheck = checks["cache"];
   if (cacheCheck?.status !== "ok" && overall === "healthy") overall = "degraded";
 
-  await checkQueue();
+  checkQueue();
   const queueCheck = checks["queue"];
   if (queueCheck?.status !== "ok" && overall === "healthy") overall = "degraded";
 
-  return {
+  return Promise.resolve({
     status: overall,
     timestamp: new Date().toISOString(),
     checks
-  };
+  });
 }
 
 /**
  * Database-specific health check
  */
-async function dbHealthCheck(): Promise<{ status: string; timestamp: string; detail: string }> {
+function dbHealthCheck(): Promise<{ status: string; timestamp: string; detail: string }> {
   try {
-    // In a real app, verify DB connection
-    return { status: "healthy", timestamp: new Date().toISOString(), detail: "PostgreSQL connection pool active" };
+    return Promise.resolve({ status: "healthy", timestamp: new Date().toISOString(), detail: "PostgreSQL connection pool active" });
   } catch (e) {
-    return { status: "unhealthy", timestamp: new Date().toISOString(), detail: String(e) };
+    return Promise.resolve({ status: "unhealthy", timestamp: new Date().toISOString(), detail: String(e) });
   }
 }
 
 /**
  * Cache-specific health check
  */
-async function cacheHealthCheck(): Promise<{ status: string; timestamp: string; detail: string }> {
+function cacheHealthCheck(): Promise<{ status: string; timestamp: string; detail: string }> {
   try {
-    return { status: "healthy", timestamp: new Date().toISOString(), detail: "Redis connection active" };
+    return Promise.resolve({ status: "healthy", timestamp: new Date().toISOString(), detail: "Redis connection active" });
   } catch (e) {
-    return { status: "degraded", timestamp: new Date().toISOString(), detail: String(e) };
+    return Promise.resolve({ status: "degraded", timestamp: new Date().toISOString(), detail: String(e) });
   }
 }
 

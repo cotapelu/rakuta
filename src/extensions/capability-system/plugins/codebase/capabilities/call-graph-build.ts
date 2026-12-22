@@ -45,7 +45,7 @@ function resolveImportedCallee(
 
 function resolveLocalCallee(call: { callerKey: string; calleeLocal: string }, callerPF: ParsedFile): CallGraphNode | null {
   const lk = `${callerPF.fileRel}:${call.calleeLocal}`;
-  return callerPF.funcs.get(lk) || null;
+  return callerPF.funcs.get(lk) ?? null;
 }
 
 /** The one edge a resolved call contributes, or null when filtered out. */

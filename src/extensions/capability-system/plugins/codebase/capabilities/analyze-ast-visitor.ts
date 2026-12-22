@@ -6,9 +6,8 @@
  */
 
 import type { AnalysisResult } from "./analyze-ast-core.js";
-import type { ASTNode } from "./analyze-ast-symbols.js";
+import { type ASTNode, handleFunctionDeclaration, handleClassDeclaration, handleVariableDeclarator, handleTSTypeAlias, handleTSInterface, handleTSEnum } from "./analyze-ast-symbols.js";
 import { handleImport, handleExportNamed, handleExportDefault, handleExportAll } from "./analyze-ast-handlers.js";
-import { handleFunctionDeclaration, handleClassDeclaration, handleVariableDeclarator, handleTSTypeAlias, handleTSInterface, handleTSEnum } from "./analyze-ast-symbols.js";
 
 type AstNode = {
   type: string;

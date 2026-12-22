@@ -28,7 +28,7 @@ function groupByDir(paths: string[]): Map<string, string[]> {
   for (const path of paths) {
     const { dir, basename } = splitPath(path)
     if (!byDir.has(dir)) byDir.set(dir, [])
-    byDir.get(dir)!.push(basename)
+    byDir.get(dir)?.push(basename)
   }
   return byDir
 }
@@ -57,7 +57,7 @@ export function find(input: string): string {
   let out = `${lines.length} files in ${dirs.length} dirs:\n\n`
 
   for (const dir of dirs.slice(0, FIND_TOTAL_DIR_MAX)) {
-    out += renderDirBlock(dir, byDir.get(dir)!)
+    out += renderDirBlock(dir, byDir.get(dir) ?? [])
   }
   if (dirs.length > FIND_TOTAL_DIR_MAX) {
     out += `\n+${dirs.length - FIND_TOTAL_DIR_MAX} more dirs\n`

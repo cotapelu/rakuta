@@ -242,8 +242,8 @@ export interface ActivePrompt {
 export function activePrompts({ caveman, ponytail }: { caveman?: string; ponytail?: string } = {}): ActivePrompt[] {
   const active: ActivePrompt[] = []
   const cavemanText = cavemanPrompt(caveman)
-  if (cavemanText !== null) active.push({ id: 'caveman', level: caveman!, text: cavemanText })
+  if (cavemanText !== null) active.push({ id: 'caveman', level: caveman ?? '', text: cavemanText })
   const ponytailText = ponytailPrompt(ponytail)
-  if (ponytailText !== null) active.push({ id: 'ponytail', level: ponytail!, text: ponytailText })
+  if (ponytailText !== null) active.push({ id: 'ponytail', level: ponytail ?? '', text: ponytailText })
   return active
 }

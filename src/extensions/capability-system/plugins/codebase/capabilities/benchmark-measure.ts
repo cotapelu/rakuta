@@ -10,9 +10,9 @@ import { resolveSecurePath } from "../../../../tools/utils/path-security.js";
 import { BYTES_PER_MB } from "./benchmark-core.ts";
 
 /** Resolve a project-relative `customFile` to an absolute path inside `cwd`. */
-export async function resolveCustomFile(cwd: string, customFile: string | undefined): Promise<string | undefined> {
-  if (!customFile) return undefined;
-  return resolveSecurePath(cwd, customFile);
+export function resolveCustomFile(cwd: string, customFile: string | undefined): Promise<string | undefined> {
+  if (!customFile) return Promise.resolve(undefined);
+  return Promise.resolve(resolveSecurePath(cwd, customFile));
 }
 
 /** Refuse the removed eval path with an actionable message. */

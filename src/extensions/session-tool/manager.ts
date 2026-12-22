@@ -106,11 +106,11 @@ export class MultiSessionManager {
     if (!this.rootSessionId) {
       throw new Error('Parent session not available');
     }
-    await this.switchTo(this.rootSessionId);
+    await this.switchTo(this.rootSessionId ?? '');
   }
 
   async switchToChild(childIdOrIndex: string | number): Promise<void> {
-    const children = this.registry.getChildren(this.rootSessionId!);
+    const children = this.registry.getChildren(this.rootSessionId ?? '');
     if (children.length === 0) {
       throw new Error('No child sessions available');
     }
@@ -121,7 +121,7 @@ export class MultiSessionManager {
   }
 
   async switchToLastChild(): Promise<void> {
-    const children = this.registry.getChildren(this.rootSessionId!);
+    const children = this.registry.getChildren(this.rootSessionId ?? '');
     if (children.length === 0) {
       throw new Error('No child sessions available');
     }
@@ -212,7 +212,7 @@ export class MultiSessionManager {
   }
 
   list(options?: { includeDisposed?: boolean }): SessionMetadata[] {
-    return this.registry.list(options);
+    return this.registry.list(options?.includeDisposed);
   }
 
   getActive(): SessionMetadata | null {

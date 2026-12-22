@@ -177,6 +177,7 @@ export function getTeamWidgetEnabled(ctx: ExtensionContext): boolean {
 
 export function registerTeamWidget(api: ExtensionAPI): void {
   api.on('session_start', async (_event, ctx: ExtensionContext) => {
+    await Promise.resolve();
     const state: TeamWidgetSessionState = { enabled: true, ctx: ctx, intervalId: null };
     (ctx as unknown as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE] = state;
     if (state.enabled) startWidget(ctx);

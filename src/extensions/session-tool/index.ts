@@ -45,6 +45,7 @@ export default function sessionToolExtension(api: ExtensionAPI): void {
     // REJECTION and the session tool would silently never be registered — the
     // failure would have no caller to report it to. Catch it and log at error
     // level (visible at the default `warn` gate) instead.
+    await Promise.resolve();
     try {
       api.registerTool(createSessionTool());
     } catch (error) {

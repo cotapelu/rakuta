@@ -87,7 +87,7 @@ async function buildPrepareChildHandler(_m: MultiSessionManager, p: SessionParam
   }
   return await operationPrepareChild(_m, {
     ...(typeof p['name'] === 'string' ? { name: p['name'] } : {}),
-    ...(Array.isArray(p['tags']) ? { tags: p['tags'] } : {}),
+    ...(Array.isArray(p['tags']) ? { tags: p['tags'] as string[] } : {}),
     contract: contractParams,
   });
 }

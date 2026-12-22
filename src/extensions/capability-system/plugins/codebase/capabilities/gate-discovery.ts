@@ -80,7 +80,7 @@ export const EXCLUDED_FROM_SIZE_PATHS = [
 
 /** True when a path is framework/glue the size and complexity scorers skip. */
 export function excludedFromSizeScoring(path: string): boolean {
-  const filename = path.split("/").pop() || path;
+  const filename = path.split("/").pop() ?? path;
   return (
     EXCLUDED_FROM_SIZE_ANALYSIS.has(filename) ||
     EXCLUDED_FROM_SIZE_PATHS.some((p) => path.includes(p))

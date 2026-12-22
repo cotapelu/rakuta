@@ -54,7 +54,7 @@ export function buildCapabilityMetadata(
     capabilityId,
     capMan.inputSchema,
     capMan.outputSchema,
-    capMan.promptGuidelines || []
+    capMan.promptGuidelines ?? []
   );
   const minimalParams = extractMinimalParams(capMan.inputSchema);
   const promptSnippet = JSON.stringify({ capability: capabilityId, params: minimalParams }, null, 2);

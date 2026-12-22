@@ -160,9 +160,9 @@ function computeCompactResult(
   return computeOverBudgetResult(messages, options);
 }
 
-export async function compactSession(
+export function compactSession(
   messages: { role: string; content: string }[],
   options: CompactionOptions
 ): Promise<CompactionResult> {
-  return computeCompactResult(messages, options, tokensOf(messages));
+  return Promise.resolve(computeCompactResult(messages, options, tokensOf(messages)));
 }

@@ -15,8 +15,7 @@
  * @module pi-extension/ofm/commands.js
  */
 
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionUIContext, ModelRegistry, RegisteredCommand } from "@earendil-works/pi-coding-agent";
-import { createSyntheticSourceInfo } from "@earendil-works/pi-coding-agent";
+import { createSyntheticSourceInfo, type ExtensionAPI, type ExtensionCommandContext, type ExtensionUIContext, type ModelRegistry, type RegisteredCommand } from "@earendil-works/pi-coding-agent";
 import {
   buildChainEdit,
   chainByName,
@@ -339,7 +338,7 @@ type ChainFieldPatch = { strategy?: ChainStrategy; stickyLimit?: number }
 function parseStrategyValue(value: string): { strategy: ChainStrategy; stickyLimit?: number } | null {
   const parsed = /^(fallback|round-robin)(?::([1-9][0-9]{0,3}))?$/i.exec(value.trim())
   if (parsed === null) return null
-  const strategy = parsed[1]!.toLowerCase()
+  const strategy = parsed[1]?.toLowerCase()
   // The regex admits only these two spellings, so the narrowing is total.
   if (strategy !== 'fallback' && strategy !== 'round-robin') return null
   const stickyLimit = parsed[2] === undefined ? undefined : Math.min(MAX_STICKY_LIMIT, Number(parsed[2]))
@@ -360,7 +359,7 @@ function buildChainFieldPatch(
   if (field.toLowerCase() === 'strategy') {
     const parsed = parseStrategyValue(value)
     if (parsed === null) return null
-    return { strategy: parsed.strategy, stickyLimit: parsed.stickyLimit ?? named.stickyLimit }
+    return { strategy: parsed.strategy, stickyLimit: parsed.stickyLimit ?? (named as { stickyLimit?: number }).stickyLimit ?? 0 }
   }
   const parsed = parseStickyValue(value)
   if (parsed === null) return null
@@ -371,9 +370,9 @@ function resolveChainFieldState(
   named: any,
   patch: ChainFieldPatch | null,
 ): { shown: string; sticky: number } {
-  if (!patch) return { shown: named.strategy, sticky: named.stickyLimit }
-  const shown = patch.strategy ?? named.strategy
-  const sticky = patch.stickyLimit ?? named.stickyLimit
+  if (!patch) return { shown: (named as { strategy?: string }).strategy ?? '', sticky: (named as { stickyLimit?: number }).stickyLimit ?? 0 }
+  const shown = patch.strategy ?? (named as { strategy?: string }).strategy ?? ''
+  const sticky = patch.stickyLimit ?? (named as { stickyLimit?: number }).stickyLimit ?? 0
   return { shown, sticky }
 }
 
@@ -518,8 +517,8 @@ function runSaverCommand(state: OfmCommandState, words: string[], notify: (messa
 /** `/ofm` with no recognised verb: what the lanes are carrying right now. */
 function reportStatus(state: OfmCommandState, notify: (message: string) => void) {
   const registry = state.ctx.modelRegistry
-  const kiloCount = registry?.getModelsOfType('chat', KILO_ID).length ?? 0
-  const opencodeCount = registry?.getModelsOfType('chat', OPENECODE_ID).length ?? 0
+  const kiloCount = registry.getModelsOfType('chat', KILO_ID).length ?? 0
+  const opencodeCount = registry.getModelsOfType('chat', OPENECODE_ID).length ?? 0
   notify(`ofm-kilo: ${kiloCount} free models · ofm-opencode: ${opencodeCount} free models · chains: ${state.chains.length}`)
 }
 

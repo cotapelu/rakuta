@@ -29,7 +29,7 @@ export function buildSummary(params: { file: string }, lines: number, language: 
     ...result.imports.map((imp, i) => `  ${i + 1}. ${imp.importClause ? imp.importClause + " " : ""}from "${imp.moduleSpecifier}"`),
     "",
     `📤 Exports (${result.exports.length}):`,
-    ...result.exports.map((exp, i) => `  ${i + 1}. ${exp.type} ${exp.name || ""}${exp.aliases ? " as " + exp.aliases.join(", ") : ""}`),
+    ...result.exports.map((exp, i) => `  ${i + 1}. ${exp.type} ${exp.name ?? ""}${exp.aliases ? " as " + exp.aliases.join(", ") : ""}`),
     "",
     `🔧 Symbols (${result.symbols.length}):`,
     ...result.symbols.map((sym, i) => `  ${i + 1}. ${sym.kind} ${sym.name} (line ${sym.line})`),

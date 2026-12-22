@@ -34,7 +34,7 @@ export function buildQuerySummary(query: AstQuery, file: string, matches: AstQue
 📄 File: ${file}
 ✅ Matches: ${matches.length}
 
-${matches.map((m, i) => `  ${i+1}. ${m.kind} ${m.name || ''} (line ${m.line}${m.column !== undefined ? `, col ${m.column}` : ''}${m.parent ? ` in ${m.parent}` : ''})`).join('\n')}
+${matches.map((m, i) => `  ${i+1}. ${m.kind} ${m.name ?? ''} (line ${m.line}${m.column !== undefined ? `, col ${m.column}` : ''}${m.parent ? ` in ${m.parent}` : ''})`).join('\n')}
 `.trim();
 }
 

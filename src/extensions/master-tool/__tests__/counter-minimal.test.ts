@@ -20,7 +20,7 @@ describe('Counter Minimal', () => {
       maxOutputSize: 1024 * 1024
     });
     expect(result.isError).toBe(false);
-    const text = result.content.find(c => c.type === 'text')?.text || '';
+    const text = result.content.find(c => c.type === 'text')?.text ?? '';
     expect(text).toContain('0');
   });
 });

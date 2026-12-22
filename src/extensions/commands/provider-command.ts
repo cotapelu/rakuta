@@ -101,10 +101,11 @@ function handleAdd(ctx: ProviderCommandContext, args: string[]): void {
   });
 }
 
-async function registerProvider(ctx: ProviderCommandContext, providerName: string, baseUrl: string, apiKey: string): Promise<void> {
+function registerProvider(ctx: ProviderCommandContext, providerName: string, baseUrl: string, apiKey: string): Promise<void> {
   const config: ProviderConfig = { name: providerName, baseUrl, apiKey };
   ctx.modelRegistry.registerProvider(providerName, config);
   ctx.ui.notify(`Added provider ${providerName}`, "info");
+  return Promise.resolve();
 }
 
 function handleRemove(ctx: ProviderCommandContext, args: string[]): void {

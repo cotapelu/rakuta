@@ -15,6 +15,10 @@
  * @module pi-extension/fingerprint.js
  */
 
+function toStringSafe(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value)
+}
+
 /** The client the v2 gate fingerprints. Shape `opencode/<channel>/<version>/<client>`; major >= 2. */
 export const CLIENT_UA = 'opencode/latest/2.0.26/cli'
 
@@ -211,7 +215,7 @@ function toolNameOf(tool: ChatTool | undefined | null): string {
  * duplicate would leave two tools answering to the gate name.
  */
 function carriesFingerprintDefinition(tool: ChatTool, name: string): boolean {
-  const fn = tool?.function
+  const fn = tool.function
   if (!fn || typeof fn !== 'object') return false
   const want = FINGERPRINT_TOOL_DEFINITIONS[name as keyof typeof FINGERPRINT_TOOL_DEFINITIONS]
   if (!want) return false
@@ -351,7 +355,7 @@ function renameCollidingTools(
   if (!Array.isArray(params.tools)) return []
   const notes: string[] = []
   let serial = 0
-  for (const tool of params.tools) {
+  for (const tool of params.tools as ChatTool[]) {
     const name = toolNameOf(tool)
     if (renameIdentityMetered(tool, name, taken, aliases, renameOf, notes)) continue
     if (carriesFingerprintDefinition(tool, name)) continue
@@ -386,6 +390,7 @@ function shouldProcessMessage(message: ChatMessage): boolean {
 }
 
 function renameToolCall(call: ChatToolCall, renameOf: Map<string, string>): void {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- call.function is an optional property
   const fn = call?.function
   const name = typeof fn?.name === 'string' ? fn.name : ''
   if (name !== '' && renameOf.has(name) && fn) fn.name = renameOf.get(name)
@@ -426,11 +431,11 @@ export function applyFingerprint(params: ChatParams, collect?: FingerprintCollec
   const aliases = collect?.aliases ?? new Map<string, string>()
   const messages = Array.isArray(params.messages) ? params.messages : []
   /** caller name -> alias sent on this request, for history and tool_choice. */
-  const renameOf = new Map()
+  const renameOf = new Map<string, string>()
 
   const notes = renameCollidingTools(params, declaredToolNames(params), aliases, renameOf)
   injectFingerprintDeclarations(params)
-  renameHistoryCalls(messages, renameOf)
+  renameHistoryCalls(messages as ChatMessage[], renameOf)
   // tool_choice must follow the alias, never 'none' (v2 403); the lane's
   // environment block is required too — a request without it is refused (429).
   retargetToolChoice(params, renameOf)
@@ -489,13 +494,13 @@ function appendSystemNote(params: ChatParams, note: string): void {
   const messages = params.messages
   if (!Array.isArray(messages)) return
   const list = messages as ChatMessage[]
-  const first = list.find((message) => message?.role === 'system')
+  const first = list.find((message) => message.role === 'system')
   if (first === undefined) {
     list.unshift({ role: 'system', content: note })
     return
   }
   if (typeof first.content === 'string') first.content = `${first.content}\n\n${note}`
-  else if (Array.isArray(first.content)) first.content = [...first.content, { type: 'text', text: note }]
+  else if (Array.isArray(first.content)) first.content = [...(first.content as { type: string; text: string }[]), { type: 'text', text: note }]
 }
 
 /**
@@ -507,9 +512,9 @@ function appendSystemNote(params: ChatParams, note: string): void {
  * already carries an `<env>` block keeps its own.
  */
 export function ensureFreeLaneEnvironment(params: ChatParams, environment: { directory?: string; platform?: string } = {}): ChatParams {
-  const messages = Array.isArray(params?.messages) ? (params.messages as ChatMessage[]) : []
+  const messages = Array.isArray(params.messages) ? (params.messages as ChatMessage[]) : []
   const existing = messages
-    .filter((message) => message?.role === 'system' || message?.role === 'developer')
+    .filter((message) => message.role === 'system' || message.role === 'developer')
     .map((message) => textOfContent(message.content))
     .join('\n')
   if (/<env>[\s\S]*?<\/env>/i.test(existing)) return params
@@ -525,7 +530,7 @@ function textOfContent(content: unknown): string {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
     return content
-      .map((part) => (part as { text?: unknown } | undefined | null)?.text ?? '')
+      .map((part) => toStringSafe((part as { text?: unknown } | undefined | null)?.text ?? ''))
       .join('\n')
   }
   return ''

@@ -88,19 +88,20 @@ export function streamKilo(model: Model<Api>, context: TranscriptContext, option
       ...options,
       headers: { authorization: 'Bearer public' },
       fetch: composeFetches(options?.fetch ?? fetch, fetchWithoutHeader('authorization'), sseGuard),
-      onPayload: buildKiloOnPayloadHandler(options, wireId),
+      onPayload: buildKiloOnPayloadHandler(options, wireId) as unknown as (payload: unknown, model: Model<Api>) => unknown,
     },
   )
   return restoreAliases(inner, null) as unknown as AssistantMessageEventStream
 }
 
-function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, wireId: string): (params: any, current: any) => any {
-  return async (params: any, current: any) => {
-    const replaced = await options?.onPayload?.(params, current)
-    const payload: any = replaced ?? params
-    payload.model = wireId
-    if (readSaver().rtk) recordSavings(PROVIDER_ID, compressRequest(payload, 'chat', { enabled: true }).stats)
-    return normalizeKiloPayload(payload, wireId as any)
+function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, wireId: string): (params: Record<string, unknown>, current: Record<string, unknown>) => any {
+  return async (params: Record<string, unknown>, current: Record<string, unknown>) => {
+    const replaced = await options?.onPayload?.(params, current as unknown as Model<Api>)
+    const payload: Record<string, unknown> = (replaced ?? params) as Record<string, unknown>
+    payload['model'] = wireId
+    const saver = readSaver() as { rtk?: boolean }
+    if (saver.rtk) recordSavings(PROVIDER_ID, compressRequest(payload, 'chat', { enabled: true }).stats)
+    return normalizeKiloPayload(payload, wireId as unknown as Model<Api>);
   }
 }
 

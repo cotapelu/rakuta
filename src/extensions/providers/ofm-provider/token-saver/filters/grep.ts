@@ -23,7 +23,7 @@ function groupByFile(hits: Array<{ file: string; line: string; content: string }
   const byFile = new Map<string, Array<[string, string]>>()
   for (const { file, line: lineNumStr, content } of hits) {
     if (!byFile.has(file)) byFile.set(file, [])
-    byFile.get(file)!.push([lineNumStr, content])
+    byFile.get(file)?.push([lineNumStr, content])
   }
   // Rust: files.sort_by_key(|(f, _)| *f)
   return new Map([...byFile.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))

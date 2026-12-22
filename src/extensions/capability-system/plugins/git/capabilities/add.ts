@@ -53,7 +53,7 @@ export async function execute(params: { files?: string[]; all?: boolean }, ctx: 
   try {
     const result = await runGit(ctx, buildGitAddArgs(params));
     if (result.code !== 0) return gitFailure("add", result.stderr, result.code);
-    const target = params.all ? "all changes" : params.files?.join(", ") || "";
+    const target = params.all ? "all changes" : params.files?.join(", ") ?? "";
     return gitSuccess(`✅ Staged ${target}`, { files: params.files, all: params.all });
   } catch (error: unknown) {
     return gitError(errorMessage(error));
