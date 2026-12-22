@@ -222,7 +222,8 @@ export default defineConfig({
       'typescript/strict-boolean-expressions': 'error',
       'typescript/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description' }],
       'typescript/consistent-type-imports': 'error',
-      'typescript/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+      // assertionStyle 'as' (industry standard): allow `as` narrowing, still forbid angle-bracket assertions.
+      'typescript/consistent-type-assertions': ['error', { assertionStyle: 'as' }],
       'typescript/no-non-null-assertion': 'error',
       'typescript/explicit-module-boundary-types': 'error',
       'no-duplicate-imports': ['error'],

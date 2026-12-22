@@ -30,7 +30,7 @@
  * ============================================================================
  */
 
-import type { ToolDefinition, ExtensionToolContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
+import type { ToolDefinition, ExtensionToolContext, AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type, type TSchema } from "typebox";
 import { schema as exampleSchema } from './tool-template/example-command.js';
 import { schema as anotherSchema } from './tool-template/another-command.js';
@@ -360,7 +360,7 @@ export function createYourTool(): ToolDefinition {
   return buildToolDefinition(commandMeta, commandLoaders, promptGuidelines);
 }
 
-export function registerToolTemplate(api: import("@earendil-works/pi-coding-agent").ExtensionAPI): void {
+export function registerToolTemplate(api: ExtensionAPI): void {
   api.registerTool(createYourTool());
 }
 

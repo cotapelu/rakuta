@@ -1,5 +1,5 @@
 // eslint-disable max-lines
-import { type CliOptions, type SessionAction, parseCliArgs } from "./args.js";
+import { type CliOptions, type SessionAction, type CliCommand, parseCliArgs } from "./args.js";
 import { renderHelp, renderSessionHelp } from "./help.js";
 import { readProgramName } from "../utils/program-name.js";
 import { deleteSession, findSession, listSessions, type SessionSummary } from "./session-store.js";
@@ -28,7 +28,7 @@ export interface CliDependencies {
   sessionOperations?: () => Promise<SessionOperations>;
 }
 
-function handleCliCommand(command: any, deps: CliDependencies): number | Promise<number> {
+function handleCliCommand(command: CliCommand, deps: CliDependencies): number | Promise<number> {
   switch (command.kind) {
     case "help":
       deps.write(renderHelp(programName(deps)));
@@ -117,7 +117,7 @@ function validateSessionId(args: string[], deps: CliDependencies): string | null
   return id;
 }
 
-function findSessionById(args: string[], deps: CliDependencies): { id: string; session: any } | null {
+function findSessionById(args: string[], deps: CliDependencies): { id: string; session: SessionSummary } | null {
   const id = validateSessionId(args, deps);
   if (!id) return null;
   const session = findSession([deps.projectSessionRoot, deps.globalSessionRoot], id);
@@ -128,9 +128,9 @@ function findSessionById(args: string[], deps: CliDependencies): { id: string; s
   return { id, session };
 }
 
-function writeSessionInfo(deps: CliDependencies, session: any): void {
+function writeSessionInfo(deps: CliDependencies, session: SessionSummary): void {
   deps.write(`id:       ${session.id}`);
-  if (session.name) {
+  if (session.name !== undefined && session.name !== "") {
     deps.write(`name:     ${session.name}`);
   }
   if (session.tags.length > 0) {
@@ -163,7 +163,7 @@ function sessionDeleteCommand(args: string[], deps: CliDependencies): number {
   return 0;
 }
 
-function createSessionResultMessage(created: any): string[] {
+function createSessionResultMessage(created: SessionMutationResult): string[] {
   const lines: string[] = [`Created session ${created.id}`, `file:      ${created.filePath}`];
   if (created.tags.length > 0) {
     lines.push(`tags:      ${created.tags.join(", ")}`);
@@ -171,16 +171,17 @@ function createSessionResultMessage(created: any): string[] {
   return lines;
 }
 
-async function createSessionViaOperations(operations: any, args: string[], deps: CliDependencies): Promise<number> {
+async function createSessionViaOperations(operations: SessionOperations, args: string[], deps: CliDependencies): Promise<number> {
   const name = readFlagValue(args, "--name");
   const tags = readFlagValues(args, "--tag");
   try {
-    const created = await operations.create({
+    const createOptions: { cwd: string; sessionDir: string; name?: string; tags?: string[] } = {
       cwd: process.cwd(),
       sessionDir: deps.projectSessionRoot,
-      name,
       tags,
-    });
+    };
+    if (name !== undefined) createOptions.name = name;
+    const created = await operations.create(createOptions);
     for (const line of createSessionResultMessage(created)) {
       deps.write(line);
     }

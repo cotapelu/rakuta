@@ -7,6 +7,7 @@
 
 import type { AstNode } from "./analyze-ast-handlers.ts";
 export type { AstNode };
+import path from "node:path";
 
 type AnyNode = {
   type?: string;
@@ -90,8 +91,8 @@ export function importCandidates(base: string): string[] {
     base + ".tsx",
     base + ".js",
     base + ".jsx",
-    require("path").resolve(base, "index.ts"),
-    require("path").resolve(base, "index.js")
+    path.resolve(base, "index.ts"),
+    path.resolve(base, "index.js")
   ];
 }
 

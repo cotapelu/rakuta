@@ -114,17 +114,17 @@ function buildHttpError(error: unknown): HttpResult {
 }
 
 function buildInit(params: HttpRequestParams): RequestInit {
-  const init: RequestInit = {
-    method: params.method ?? "GET",
-  };
-  if (params.headers !== undefined) {
-    init.headers = params.headers;
-  }
+  // Track headers as a plain record so content-type can be merged without
+  // spreading RequestInit.headers (typed HeadersInit, which may be an array).
+  const headers: Record<string, string> = { ...params.headers };
+  const init: RequestInit = { method: params.method ?? "GET" };
+  if (params.headers !== undefined) init.headers = headers;
   if (params.body !== undefined) {
     const { body, contentType } = parseBody(params.body, params.headers ?? {});
     if (body !== undefined) init.body = body;
     if (contentType !== undefined) {
-      init.headers = { ...init.headers, "content-type": contentType };
+      headers["content-type"] = contentType;
+      init.headers = headers;
     }
   }
   if (params.timeout !== undefined) {

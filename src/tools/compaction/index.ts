@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { ToolDefinition, AgentToolUpdateCallback, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { compactSession, type CompactionResult } from './algorithm.js';
 
 /** The rejected-call result for a missing/empty messages array. */
@@ -17,8 +17,8 @@ function missingMessagesResult(toolCallId: string): {
 const DEFAULT_MAX_TOKENS = 4000;
 
 /** The success line: either what was compacted, or why nothing was. */
-function buildCompactOutput(result: any, budget: number): string {
-  if (result.summary) {
+function buildCompactOutput(result: CompactionResult, budget: number): string {
+  if (result.summary !== "") {
     return `Compacted ${result.removedMessages} older messages into summary.\nOriginal tokens: ~${result.originalTokens}, after: ~${result.compactedTokens}.\n\nSummary:\n${result.summary}`;
   }
   // The budget is what the history was compared against; when nothing
@@ -52,7 +52,7 @@ export const compactContextTool: ToolDefinition = {
       },
     },
   },
-  execute: async (toolCallId: string, params: { messages?: { role: string; content: string }[]; maxTokens?: number; preserveRecent?: boolean; strategy?: 'sliding-window' | 'hierarchical' }, _signal?: AbortSignal, _onUpdate?: any, _ctx?: any) => {
+  execute: async (toolCallId: string, params: { messages?: { role: string; content: string }[]; maxTokens?: number; preserveRecent?: boolean; strategy?: 'sliding-window' | 'hierarchical' }, _signal?: AbortSignal, _onUpdate?: AgentToolUpdateCallback<unknown>, _ctx?: ExtensionContext) => {
     try {
       const messages = params.messages;
       if (!messages || !Array.isArray(messages) || messages.length === 0) {

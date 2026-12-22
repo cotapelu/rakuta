@@ -28,10 +28,13 @@ type SpawnChildParams = {
 };
 
 /** Apply a worker message to the state of a child instance. */
-function applyWorkerMessage(instance: ChildInstance, msg: ChildToParentMessage | unknown): void {
+function applyWorkerMessage(instance: ChildInstance, msg: unknown): void {
   const message = msg as ChildToParentMessage | undefined;
   if (!message) return;
   switch (message.type) {
+    case 'progress':
+      // Progress checkpoints are informational; child state is unchanged.
+      break;
     case 'question':
       instance.status = 'waiting-input';
       break;
@@ -135,7 +138,7 @@ export class MultiAgentRuntime {
     worker.on('exit', (code: number) => this.handleWorkerExit(childId, code));
   }
 
-  private handleWorkerMessage(childId: string, msg: ChildToParentMessage | unknown): void {
+  private handleWorkerMessage(childId: string, msg: unknown): void {
     const instance = this.children.get(childId);
     if (!instance) return;
     applyWorkerMessage(instance, msg);

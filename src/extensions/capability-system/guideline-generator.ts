@@ -105,7 +105,8 @@ function generateParametersSection(schema: SchemaLike): string[] {
 }
 function processProperty(key: string, prop: SchemaLike, required: string[]): string[] {
   const type = prop.type || "any";
-  const description = prop.description || "";
+  // JSON Schema descriptions are strings; non-string values render as empty.
+  const description = typeof prop.description === "string" ? prop.description : "";
   const isRequired = required.includes(key);
   const reqTag = isRequired ? "[Required]" : "[Optional]";
   const typeStr = formatType(type);
@@ -196,8 +197,8 @@ function standardFieldsLines(): string[] {
   ];
 }
 function formatPropertyLine(key: string, prop: SchemaLike): string {
-  const type = prop.type || "any";
-  const description = prop.description || "";
+  const type = prop.type ? String(prop.type) : "any";
+  const description = typeof prop.description === "string" ? prop.description : "";
   return `  • \`${key}\` (${type}): ${description}`;
 }
 // ============================================================================
@@ -286,4 +287,3 @@ export function extractMinimalParams(schema: TSchema): Record<string, unknown> {
 }
 export default generateCapabilityGuidelines;
 export { getExampleValue };
-

@@ -50,7 +50,7 @@ function sendToParent(message: ChildToParentMessage): void {
  * @param params - Progress parameters (checkpoint, details, etc.)
  * @returns Tool result with progress content
  */
-export function reportProgress(params: ReportProgressParams) {
+export function reportProgress(params: ReportProgressParams): { content: { type: 'text'; text: string }[]; details: ReportProgressParams } {
   sendToParent({ type: 'progress', payload: params });
   return { content: [{ type: 'text' as const, text: `Progress: ${params.checkpoint}` }], details: params };
 }
@@ -64,7 +64,7 @@ export function reportProgress(params: ReportProgressParams) {
  * @returns Promise resolving to parent's response text
  * @throws {Error} If not called from within child context
  */
-export function askQuestion(params: AskQuestionParams) {
+export function askQuestion(params: AskQuestionParams): Promise<{ content: { type: 'text'; text: string }[] }> {
   const id = getCurrentChildIdOrThrow();
   sendToParent({ type: 'question', payload: params });
 
@@ -91,7 +91,7 @@ export function askQuestion(params: AskQuestionParams) {
  * @param params - Completion parameters (result, artifacts, status, etc.)
  * @returns Tool result with completion details
  */
-export function complete(params: CompleteParams) {
+export function complete(params: CompleteParams): { content: { type: 'text'; text: string }[]; details: CompleteParams } {
   sendToParent({ type: 'result', payload: params });
   return { content: [{ type: 'text' as const, text: 'Completed' }], details: params };
 }
@@ -104,7 +104,7 @@ export function complete(params: CompleteParams) {
  * @param params - Error parameters (message, error type, stack, etc.)
  * @returns Tool result with error details
  */
-export function error(params: ChildErrorParams) {
+export function error(params: ChildErrorParams): { content: { type: 'text'; text: string }[]; details: ChildErrorParams } {
   sendToParent({ type: 'error', payload: params });
   return { content: [{ type: 'text' as const, text: `Error: ${params.message}` }], details: params };
 }

@@ -18,6 +18,7 @@ import { registerSubToolLoaderExtension } from "./tools/subtool-loader.js";
 import { registerToolTemplate } from "./tools/tool-template.js";
 import capabilitySystemExtension from "./capability-system/extension.js";
 import type { CapabilityExtensionAPI } from "./capability-system/types.js";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerSkillReaderExtension } from "./tools/skill-reader.js";
 import autoContinueExtension from "./hooks/auto-continue.js";
 import autoCompact85Extension from "./hooks/auto-compact-85.js";
@@ -50,8 +51,8 @@ import { bootMark } from "../utils/boot-mark.js";
  */
 async function safeRegister(
   label: string,
-  register: (api: import("@earendil-works/pi-coding-agent").ExtensionAPI) => unknown,
-  api: import("@earendil-works/pi-coding-agent").ExtensionAPI,
+  register: (api: ExtensionAPI) => unknown,
+  api: ExtensionAPI,
 ): Promise<void> {
   try {
     await register(api);
@@ -70,7 +71,7 @@ async function safeRegister(
  */
 interface RegistrationStep {
   label: string;
-  register: (api: import("@earendil-works/pi-coding-agent").ExtensionAPI) => unknown;
+  register: (api: ExtensionAPI) => unknown;
   mark: string;
   groupMark?: string;
 }
@@ -122,7 +123,8 @@ const REGISTRATION_STEPS: readonly RegistrationStep[] = [
  * system.
  */
 export default async function extensionsAggregator(
-  api: import("@earendil-works/pi-coding-agent").ExtensionAPI,
+  api: ExtensionAPI,
+  // eslint-disable-next-line no-explicit-any -- ExtensionFactory requires a void-compatible return type; the resolved {} value is part of the loader contract (asserted by factory-resilience tests).
 ): Promise<any> {
   bootMark('extensionsAggregator-start');
 
@@ -144,7 +146,7 @@ export default async function extensionsAggregator(
  * Returns array of extension factory functions.
  * Used by the extension loader system.
  */
-export function getExtensionFactories() {
+export function getExtensionFactories(): ((api: ExtensionAPI) => Promise<unknown>)[] {
   return [extensionsAggregator];
 }
 

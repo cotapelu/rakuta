@@ -121,7 +121,7 @@ export function refreshWidget(ui: ExtensionUIContext): Promise<void> {
   });
 }
 
-export function startWidget(ctx: ExtensionContext) {
+export function startWidget(ctx: ExtensionContext): void {
   const state = ensureState(ctx);
   // Prevent double start
   if (state.intervalId) return;
@@ -137,7 +137,7 @@ export function startWidget(ctx: ExtensionContext) {
   }, WIDGET_REFRESH_INTERVAL_MS);
 }
 
-export function stopWidget(state: TeamWidgetSessionState) {
+export function stopWidget(state: TeamWidgetSessionState): void {
   if (state.intervalId) {
     clearInterval(state.intervalId);
     state.intervalId = null;

@@ -293,6 +293,7 @@ function renderActionResult(action: string | undefined, details: MemoryDetails, 
     case "delete":
     case "clear":
     case "search": return renderSuccess(action, th);
+    case undefined:
     default: return renderDefault({ content: [{ type: "text", text: "" }], details, isError: false }, th);
   }
 }

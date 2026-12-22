@@ -158,7 +158,7 @@ export class CommandExecutor {
     try {
       return await this.executeCommandFlow(commandName, args, execCtx, entry, startTime);
     } catch (err) {
-      return this.handleExecutionError(err, entry, commandName, execCtx, startTime);
+      return await this.handleExecutionError(err, entry, commandName, execCtx, startTime);
     } finally {
       this.updateCommandStats(commandName, Date.now() - startTime);
     }

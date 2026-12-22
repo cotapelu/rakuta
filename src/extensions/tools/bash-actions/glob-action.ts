@@ -6,6 +6,7 @@
 
 import { Type } from "typebox";
 import { Text } from "@earendil-works/pi-tui";
+import type { Theme } from "@earendil-works/pi-coding-agent";
 
 // ==================== SCHEMA ====================
 export const schema = Type.Object({
@@ -27,7 +28,7 @@ export const buildCommand = (args: Record<string, unknown>): string => {
 };
 
 // ==================== OPTIONAL RENDERER ====================
-export const render = (result: { stdout: string }, theme: any): Text => {
+export const render = (result: { stdout: string }, theme: Theme): Text => {
   const stdout = result.stdout.trim();
   
   if (!stdout) {

@@ -215,10 +215,11 @@ function mergeRosters(base: KiloModelConfig[], live: KiloModelConfig[]): Provide
     const existing = byId.get(lm.id);
     if (existing) {
       mergeExistingEntry(existing, lm);
-    } else {
-      merged.push({ ...lm });
-      byId.set(lm.id, merged[merged.length - 1] as any);
-    }
+      } else {
+        const added = { ...lm };
+        merged.push(added);
+        byId.set(lm.id, added);
+      }
   }
   return merged;
 }
@@ -250,11 +251,11 @@ function buildKiloProviderConfig(): ProviderConfig {
     apiKey: "$KILO_API_KEY",
     api: "openai-completions",
     models: baseModels,
-    refreshModels: buildKiloRefreshModels(baseModels) as any,
+    refreshModels: buildKiloRefreshModels(baseModels),
   };
 }
 
-function buildKiloRefreshModels(baseModels: KiloModelConfig[]): ProviderConfig['refreshModels'] {
+function buildKiloRefreshModels(baseModels: KiloModelConfig[]): NonNullable<ProviderConfig['refreshModels']> {
   return async (context: { signal?: AbortSignal }) => {
     try {
       const liveModels = await fetchKiloModels(context?.signal);
@@ -265,4 +266,3 @@ function buildKiloRefreshModels(baseModels: KiloModelConfig[]): ProviderConfig['
     return baseModels;
   };
 }
-

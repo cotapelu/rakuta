@@ -35,8 +35,12 @@ export function ackPath(dataDir?: string): string {
 /** The stored acknowledgement's version, or 0 when there is none. */
 export function readAck(dataDir?: string): number {
   try {
-    const parsed = JSON.parse(fs.readFileSync(ackPath(dataDir), 'utf8'))
-    return Number.isFinite(parsed?.version) ? parsed.version : 0
+    const parsed: unknown = JSON.parse(fs.readFileSync(ackPath(dataDir), 'utf8'))
+    if (typeof parsed === 'object' && parsed !== null && 'version' in parsed) {
+      const version: unknown = parsed.version
+      return typeof version === 'number' && Number.isFinite(version) ? version : 0
+    }
+    return 0
   } catch {
     return 0
   }

@@ -312,7 +312,7 @@ async function routeAction(state: TodoState, args: TodoManageArgs): Promise<Comm
     case 'list': return await handleList(state);
     case 'toggle': return await handleToggle(state, args);
     case 'remove': return await handleRemove(state, args);
-    default: return { code: 1, stdout: '', stderr: 'Unknown action: ' + args.action, data: { error: 'unknown_action' } };
+    default: return { code: 1, stdout: '', stderr: 'Unknown action: ' + String(args.action), data: { error: 'unknown_action' } };
   }
 }
 
@@ -327,7 +327,7 @@ export async function execute(
   const signalResult = checkSignal(signal);
   if (signalResult) return signalResult;
   try {
-    return routeAction(state, args);
+    return await routeAction(state, args);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     return { code: 1, stdout: '', stderr: 'Error: ' + message, data: { error: message } };

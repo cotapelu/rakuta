@@ -105,6 +105,7 @@ async function analyzeFile(cwd: string, fileRel: string): Promise<MetricResult> 
       case 'ExportNamedDeclaration':
       case 'ExportDefaultDeclaration':
       case 'ExportAllDeclaration': exports++; break;
+      case undefined: break;
     }
   });
   return { file: fileRel, lines, functions, classes, imports, exports };

@@ -4,7 +4,20 @@
  */
 import type { SharedWorkspace } from "./workspace.js";
 
-export function createAgentWorkspace(workspace: SharedWorkspace) {
+/** Facade over the shared workspace scoped to one agent team. */
+export interface AgentWorkspace {
+  clear(): void;
+  set(key: string, value: unknown, owner: string): void;
+  get(key: string): unknown;
+  getEntry(key: string): { value: unknown; owner: string; timestamp: number } | undefined;
+  list(): string[];
+  listByPrefix(prefix: string): string[];
+  delete(key: string): boolean;
+  toObject(): Record<string, unknown>;
+  readonly underlying: SharedWorkspace;
+}
+
+export function createAgentWorkspace(workspace: SharedWorkspace): AgentWorkspace {
   /**
    * Clears the entire workspace.
    */
@@ -83,7 +96,7 @@ export function createAgentWorkspace(workspace: SharedWorkspace) {
     listByPrefix,
     delete: deleteKey,
     toObject,
-    get underlying() {
+    get underlying(): SharedWorkspace {
       return workspace;
     },
   };

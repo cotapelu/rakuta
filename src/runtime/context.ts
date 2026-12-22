@@ -150,6 +150,7 @@ export function getCurrentAgentDir(): string {
 /**
  * Get current model from session (may be undefined if not selected yet).
  */
+// eslint-disable-next-line no-explicit-any -- Model<T> is constrained to `T extends Api`; `any` is the only instantiation that accepts every session model shape without variance risk.
 export function getCurrentModel(): Model<any> | undefined {
   return getCurrentSession().model;
 }

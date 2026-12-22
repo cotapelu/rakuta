@@ -211,8 +211,8 @@ function compressChatPayload(payload: Record<string, unknown>, stats: RtkStats) 
   }
 }
 
-function isToolResultBlock(block: any): boolean {
-  return block && typeof block === 'object' && (block as Record<string, unknown>)['type'] === 'tool_result'
+function isToolResultBlock(block: unknown): boolean {
+  return typeof block === 'object' && block !== null && 'type' in block && block.type === 'tool_result'
 }
 
 function isErroredToolResult(entry: Record<string, unknown>): boolean {

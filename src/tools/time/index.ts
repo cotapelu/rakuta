@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { ToolDefinition, AgentToolUpdateCallback, ExtensionContext } from '@earendil-works/pi-coding-agent';
 
 /**
  * Get Time Tool
@@ -57,8 +57,8 @@ export const getTimeTool: ToolDefinition = {
     _toolCallId: string,
     params: { timezone?: string },
     _signal?: AbortSignal,
-    _onUpdate?: (result: any) => void,
-    _ctx?: any
+    _onUpdate?: AgentToolUpdateCallback<unknown>,
+    _ctx?: ExtensionContext
   ) {
     try {
       const now = new Date();

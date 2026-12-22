@@ -100,10 +100,10 @@ function substituteAllArgs(content: string, args: string[]): string {
 
 /** ${N:-default}: arg N if present and non-empty, else the default. */
 function substituteDefaults(content: string, args: string[]): string {
-  return content.replace(/\$\{(\d+):-(.*?)\}/g, (_match, n, def) => {
-    const index = parseInt(n ?? '', 10) - 1;
+  return content.replace(/\$\{(\d+):-(.*?)\}/g, (_match: string, n: string, def: string) => {
+    const index = parseInt(n, 10) - 1;
     const arg = args[index];
-    return (arg !== undefined && arg !== '') ? arg : (def ?? '');
+    return (arg !== undefined && arg !== '') ? arg : def;
   });
 }
 

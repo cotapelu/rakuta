@@ -14,9 +14,9 @@ interface ResolveError {
   details: { file: string; error: string };
 }
 
-export async function resolveAnalysisTarget(cwd: string, requested: string): Promise<{ filePath: string } | { error: ResolveError }> {
+export function resolveAnalysisTarget(cwd: string, requested: string): { filePath: string } | { error: ResolveError } {
   try {
-    return { filePath: await resolveSecurePath(cwd, requested) };
+    return { filePath: resolveSecurePath(cwd, requested) };
   } catch (err) {
     return {
       error: {

@@ -90,7 +90,7 @@ async function backupFiles(operations: EditOperation[], cwd: string): Promise<Ma
   for (const op of operations) {
     if (!backups.has(op.file)) {
       try {
-        const securePath = await resolveSecurePath(cwd, op.file);
+        const securePath = resolveSecurePath(cwd, op.file);
         backups.set(op.file, await fs.readFile(securePath, 'utf-8'));
       } catch (err) {
         throw new Error(`Cannot read file ${op.file}: ${err instanceof Error ? err.message : String(err)}`);
@@ -117,7 +117,7 @@ function computeFinalContents(opsByFile: Map<string, EditOperation[]>, backups: 
 }
 async function writeFiles(finalContents: Map<string, string>, cwd: string): Promise<void> {
   for (const [file, content] of finalContents) {
-    const securePath = await resolveSecurePath(cwd, file);
+    const securePath = resolveSecurePath(cwd, file);
     await fs.writeFile(securePath, content, 'utf-8');
   }
 }
@@ -138,7 +138,7 @@ async function createTempBackups(backups: Map<string, string>, cwd: string): Pro
   const tempFiles: Array<{ securePath: string; tempPath: string }> = [];
   for (const [f, backup] of backups) {
     try {
-      const securePath = await resolveSecurePath(cwd, f);
+      const securePath = resolveSecurePath(cwd, f);
       const tempPath = securePath + `.rollback.${Date.now()}.${process.pid}.tmp`;
       await fs.writeFile(tempPath, backup, 'utf-8');
       tempFiles.push({ securePath, tempPath });
@@ -182,7 +182,7 @@ async function processSingleFile(
   file: string,
   ctx: ValidationContext,
 ): Promise<EditResult> {
-  const securePath = await resolveSecurePath(ctx.cwd, file);
+  const securePath = resolveSecurePath(ctx.cwd, file);
   await typeCheckFile(ctx.exec, securePath);
   if (ctx.fixImports) await fixFileImports(ctx.exec, securePath);
   if (ctx.format) await formatFile(ctx.exec, securePath);
@@ -229,13 +229,13 @@ async function processAllFiles(
   }
   return results;
 }
-async function validateOperations(operations: EditOperation[], cwd: string): Promise<{ valid: boolean; file?: string; error?: string }> {
+function validateOperations(operations: EditOperation[], cwd: string): { valid: boolean; file?: string; error?: string } {
   for (const op of operations) {
     if ((op.editType === 'replace' || op.editType === 'insert') && op.newCode === undefined) {
       return { valid: false, file: op.file, error: 'newCode is required for replace/insert' };
     }
     try {
-      await resolveSecurePath(cwd, op.file);
+      resolveSecurePath(cwd, op.file);
     } catch (err) {
       return { valid: false, file: op.file, error: `Access denied: ${String(err)}` };
     }
@@ -256,7 +256,7 @@ export async function execute(params: { operations: EditOperation[]; format?: bo
   const format = params.format !== false;
   const fixImports = params.fixImports !== false;
   const { operations } = params;
-  const inputCheck = await validateOperations(operations, cwd);
+  const inputCheck = validateOperations(operations, cwd);
   if (!inputCheck.valid) {
     return { success: false, results: [{ file: inputCheck.file || '', success: false, error: inputCheck.error || 'Invalid input' }] };
   }

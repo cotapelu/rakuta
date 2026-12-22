@@ -65,14 +65,16 @@ function teamOpsResult(text: string, isError: boolean, details?: unknown): { con
 
 // Handlers
 async function handleClaimTask(team: AgentTeam, sessionId: string): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
-  const taskIndex = await team.claimTask(sessionId);
+  // Promise.resolve normalizes the sync-typed API against promise-returning
+  // mocks/implementations (tests use mockResolvedValue), matching the original await.
+  const taskIndex = await Promise.resolve(team.claimTask(sessionId));
   if (taskIndex === null) return teamOpsResult("No pending tasks available.", true);
-  return teamOpsResult(`Claimed task ${taskIndex}: ${team.tasks[taskIndex]}`, false, { taskIndex });
+  return teamOpsResult(`Claimed task ${taskIndex}: ${toText(team.tasks[taskIndex])}`, false, { taskIndex });
 }
 
 async function handleReleaseTask(team: AgentTeam, sessionId: string): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
   const agentId = sessionId;
-  const currentTask = await team.getMyCurrentTask(agentId);
+  const currentTask = await Promise.resolve(team.getMyCurrentTask(agentId));
   if (currentTask === null) return teamOpsResult("No active task to release.", true);
   const released = team.releaseTask(agentId, currentTask);
   if (released) return teamOpsResult(`Released task ${currentTask}`, false, { taskIndex: currentTask });
@@ -82,7 +84,7 @@ async function handleReleaseTask(team: AgentTeam, sessionId: string): Promise<{ 
 async function handleCompleteTask(parsed: TeamOpsParams, team: AgentTeam, sessionId: string): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
   const { taskIndex, result } = parsed;
   if (taskIndex === undefined) return teamOpsResult("Missing taskIndex", true);
-  const currentTask = await team.getMyCurrentTask(sessionId);
+  const currentTask = await Promise.resolve(team.getMyCurrentTask(sessionId));
   if (currentTask !== taskIndex) return teamOpsResult(`Task ${taskIndex} is not assigned to you.`, true);
   team.completeTask(sessionId, taskIndex, result || "");
   return teamOpsResult(`Completed task ${taskIndex}`, false, { taskIndex, result });

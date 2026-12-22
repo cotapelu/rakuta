@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { findPackageRoot } from "../utils/package-root.js";
 import { readProgramName } from "../utils/program-name.js";
 import { type CliOptions } from "./args.js";
+import type { AgentSessionRuntime } from "@earendil-works/pi-coding-agent";
 import { agentDir } from "./agent-dir.js";
 import { type CliDependencies, type SessionOperations } from "./run.js";
 import { findSession, projectSessionRoot } from "./session-store.js";
@@ -43,7 +44,7 @@ function markRunAgent(stage: string): number {
   return 0;
 }
 
-async function selectMode(runtime: any, options: CliOptions, message?: string): Promise<number> {
+async function selectMode(runtime: AgentSessionRuntime, options: CliOptions, message?: string): Promise<number> {
   if (message && (options.print || !process.stdout.isTTY)) {
     const { runPrintMode } = await import("@earendil-works/pi-coding-agent");
     return await runPrintMode(runtime, { mode: options.json ? "json" : "text", initialMessage: message });

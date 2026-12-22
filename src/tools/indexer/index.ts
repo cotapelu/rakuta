@@ -1,5 +1,12 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { scanCodebase } from './ast-scanner.js';
+import type { ToolDefinition, AgentToolUpdateCallback, ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { scanCodebase, type SymbolMatch } from './ast-scanner.js';
+
+/** Params the codebase_index tool accepts, mirroring its TypeBox schema. */
+interface IndexerToolParams {
+  query: string;
+  kind?: string;
+  limit?: number;
+}
 
 // Tool name must follow the OpenAI-compatible function-name rule
 // (a-z, A-Z, 0-9, underscores, dashes). Dotted names such as
@@ -18,7 +25,7 @@ export const codebaseIndexTool: ToolDefinition = {
     },
     required: ['query']
   },
-  execute: async function (toolCallId: string, params: any, _signal?: AbortSignal, _onUpdate?: any, ctx?: any) {
+  execute: async function (toolCallId: string, params: IndexerToolParams, _signal?: AbortSignal, _onUpdate?: AgentToolUpdateCallback<unknown>, ctx?: ExtensionContext) {
     const cwd = ctx?.cwd ?? process.cwd();
     try {
       const { matches } = await scanCodebase(cwd, buildIndexerOptions(params));
@@ -29,8 +36,11 @@ export const codebaseIndexTool: ToolDefinition = {
   },
 };
 
-function buildIndexerOptions(params: any): { query: string; kind?: string; limit?: number } {
-  return { query: params.query, kind: params.kind, limit: params.limit };
+function buildIndexerOptions(params: IndexerToolParams): { query: string; kind?: string; limit?: number } {
+  const options: { query: string; kind?: string; limit?: number } = { query: params.query };
+  if (params.kind !== undefined) options.kind = params.kind;
+  if (params.limit !== undefined) options.limit = params.limit;
+  return options;
 }
 
 function formatMatches(matches: Array<{ file: string; line: number; column: number; kind: string; name: string }>): string {
@@ -39,7 +49,7 @@ function formatMatches(matches: Array<{ file: string; line: number; column: numb
     : 'No symbols found';
 }
 
-function buildIndexerSuccessResult(toolCallId: string, matches: any[]) {
+function buildIndexerSuccessResult(toolCallId: string, matches: SymbolMatch[]) {
   return {
     content: [{ type: 'text' as const, text: formatMatches(matches) }],
     details: { toolCallId, status: 'success', count: matches.length }

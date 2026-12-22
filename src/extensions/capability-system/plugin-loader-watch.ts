@@ -39,7 +39,9 @@ async function attemptPluginLoad(
       log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
     });
   } else if (retries < maxRetries) {
-    setTimeout(() => attemptPluginLoad(loader, pluginFolder, manifestPath, retries + 1, maxRetries, backoffBaseMs * 2).catch(() => {}), backoffBaseMs);
+    setTimeout(() => {
+      attemptPluginLoad(loader, pluginFolder, manifestPath, retries + 1, maxRetries, backoffBaseMs * 2).catch(() => {});
+    }, backoffBaseMs);
   } else {
     log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
   }

@@ -162,7 +162,7 @@ function waitForMessage<T extends string>(
       resolve(null);
     }, timeoutMs);
 
-    const listener = (envelope: any) => {
+    const listener = (envelope: unknown) => {
       const msg = envelope as MessageEnvelope<ParentToChildMessage | ChildToParentMessage>;
       if (msg.from === 'child' && msg.to === 'parent' && msg.type === type) {
         clearTimeout(timer);

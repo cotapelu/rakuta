@@ -101,7 +101,7 @@ export async function detectRisk(cwd: string, evidence: Evidence): Promise<'low'
     // this check made a FAILED scan render as measured zeros (Cycle 50).
     if (failed) {
       logger.warn('[ProjectProfile] Risk keyword scan failed, using the conservative fallback');
-      return detectRiskFallback(cwd);
+      return await detectRiskFallback(cwd);
     }
     evidence["riskKeywordCounts"] = counts;
     if ((counts["high"] ?? 0) > 0) return 'high';

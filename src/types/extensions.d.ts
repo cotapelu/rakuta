@@ -14,6 +14,6 @@ declare module '@earendil-works/pi-coding-agent' {
 
   interface ExtensionContext {
     /** Runtime reference used by extensions (custom addition) */
-    runtime?: any;
+    runtime?: unknown;
   }
 }

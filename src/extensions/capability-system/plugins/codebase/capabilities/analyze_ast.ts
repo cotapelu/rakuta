@@ -36,7 +36,7 @@ export async function execute(params: { file: string }, ctx: AstCtx): Promise<As
   const cwd = ctx.cwd || process.cwd();
 
   // Path traversal protection
-  const target = await resolveAnalysisTarget(cwd, params.file);
+  const target = resolveAnalysisTarget(cwd, params.file);
   if ("error" in target) return target.error;
   if (!(await targetExists(target.filePath))) {
     return { content: [{ type: "text" as const, text: `File not found: ${params.file}` }], isError: true, details: { file: params.file, exists: false } };

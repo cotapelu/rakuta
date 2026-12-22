@@ -56,7 +56,7 @@ function loadKeybindings(): Record<string, string> {
   }
   try {
     const content = readFileSync(configPath, "utf-8"); // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
-    const config = JSON.parse(content);
+    const config = JSON.parse(content) as { keybindings?: Record<string, string> };
     return config.keybindings ?? {};
   } catch (e) {
     log.error("Failed to load config:", e);

@@ -339,20 +339,27 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
 
   private startWatchMode(pluginsDir: string): void {
     // Root watcher to detect new plugin folders and deletions
-    this.rootWatcher = watch(pluginsDir, { recursive: false }, async (event: string, filename: string | null) => {
-      if (!filename) return;
-      if (event !== 'rename') return;
-
-      const pluginPath = join(pluginsDir, filename);
-      const pluginExists = await access(pluginPath).then(() => true).catch(() => false);
-      if (pluginExists) {
-        // New plugin folder created - schedule load with debounce to wait for manifest
-        this.scheduleNewPluginLoad(filename);
-      } else {
-        // Plugin folder was deleted
-        this.unloadPlugin(filename);
-      }
+    this.rootWatcher = watch(pluginsDir, { recursive: false }, (event: string, filename: string | null) => {
+      this.handleRootWatchEvent(pluginsDir, event, filename).catch((err: unknown) => {
+        log.error(`[PluginLoader] Failed to handle watch event for ${filename ?? 'unknown'}:`, err);
+      });
     });
+  }
+
+  /** Handle one root-directory watch event: load new plugin folders, unload deleted ones. */
+  private async handleRootWatchEvent(pluginsDir: string, event: string, filename: string | null): Promise<void> {
+    if (!filename) return;
+    if (event !== 'rename') return;
+
+    const pluginPath = join(pluginsDir, filename);
+    const pluginExists = await access(pluginPath).then(() => true).catch(() => false);
+    if (pluginExists) {
+      // New plugin folder created - schedule load with debounce to wait for manifest
+      this.scheduleNewPluginLoad(filename);
+    } else {
+      // Plugin folder was deleted
+      this.unloadPlugin(filename);
+    }
   }
 
   /**
@@ -371,12 +378,18 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
         });
       } else if (retries < maxRetries) {
         retries++;
-        setTimeout(tryLoad, BACKOFF_BASE_MS * Math.pow(2, retries));
+        setTimeout(() => {
+          tryLoad().catch((err: unknown) => {
+            log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
+          });
+        }, BACKOFF_BASE_MS * Math.pow(2, retries));
       } else {
         log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
       }
     };
-    tryLoad();
+    tryLoad().catch((err: unknown) => {
+      log.error(`[PluginLoader] Initial load failed for ${pluginFolder}:`, err);
+    });
   }
 
   private scheduleNewPluginLoad(pluginFolder: string): void {

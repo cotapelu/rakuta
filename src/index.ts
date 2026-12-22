@@ -5,6 +5,7 @@
 
 import extensionsAggregator from './extensions/index.js';
 import { registerAllBuiltinAndCustomTools } from './tools/index.js';
+import type { InlineExtension, ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 /**
  * ĐĂNG KÝ TẤT CẢ ADD-ON (extensions + tools)
@@ -15,7 +16,7 @@ import { registerAllBuiltinAndCustomTools } from './tools/index.js';
  * USAGE:
  * const { extensions, tools } = registerAllAddon(cwd);
  */
-export function registerAllAddon(cwd: string) {
+export function registerAllAddon(cwd: string): { tools: ToolDefinition[]; extensions: InlineExtension[] } {
   return {
     tools: registerAllBuiltinAndCustomTools(cwd),
     extensions: [extensionsAggregator],
@@ -24,5 +25,3 @@ export function registerAllAddon(cwd: string) {
 
 // Default export
 export default registerAllAddon;
-
-

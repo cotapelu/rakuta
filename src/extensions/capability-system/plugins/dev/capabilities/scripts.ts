@@ -71,12 +71,12 @@ export async function execute(params: { action: string; script?: string }, ctx: 
 
   try {
     if (params.action === 'list') {
-      return listScripts(ctx, cwd)
+      return await listScripts(ctx, cwd)
     }
     if (!params.script) {
       return scriptRequiredError()
     }
-    return runScript(ctx, cwd, params.script)
+    return await runScript(ctx, cwd, params.script)
   } catch (error: unknown) {
     return unexpectedError(error)
   }

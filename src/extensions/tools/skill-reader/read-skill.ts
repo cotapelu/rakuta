@@ -166,7 +166,7 @@ export async function loadSkillFromMap(
     if (skillMap.size === 0) return emptySkillResult(skillsDir);
     if (!skill) return listSkills(skillMap, skillsDir);
 
-    return resolveSkillContent(skill, skillMap, _ctx);
+    return await resolveSkillContent(skill, skillMap, _ctx);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     return buildLoadSkillError(msg);

@@ -111,7 +111,9 @@ async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext
 
   try {
     onUpdate?.({ content: [{ type: "text" as const, text: `🚀 Starting team with ${teamSize || 2} agents for ${tasks.length} tasks` }], details: { teamSize, teamRoles, taskCount: tasks.length }, isError: false });
-    const team = await bootPiclawTeam(parentRuntime, { teamSize, teamRoles });
+    // Promise.resolve normalizes the sync-typed API against promise-returning
+    // mocks/implementations (tests use mockResolvedValue), matching the original await.
+    const team = await Promise.resolve(bootPiclawTeam(parentRuntime, { teamSize, teamRoles }));
     onUpdate?.({ content: [{ type: "text" as const, text: `✅ Team booted: ${team.roles.join(", ")}` }], details: { roles: team.roles, teamId: team.id }, isError: false });
     await executeTeamTasks(team, tasks, onUpdate, {});
     return teamStartedResult(team, tasks);

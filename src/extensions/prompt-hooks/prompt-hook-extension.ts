@@ -73,10 +73,10 @@ export function substitutePromptArgs(content: string, args: string[]): string {
     return index >= 0 && index < args.length && val !== undefined ? val : '';
   });
   result = result.replace(/\$(?:@|ARGUMENTS)/g, () => args.join(' '));
-  result = result.replace(/\$\{([0-9]+):-(.*?)\}/g, (_match, n, def) => {
-    const index = parseInt(n ?? '', 10) - 1;
+  result = result.replace(/\$\{([0-9]+):-(.*?)\}/g, (_match: string, n: string, def: string) => {
+    const index = parseInt(n, 10) - 1;
     const arg = args[index];
-    return (arg !== undefined && arg !== '') ? arg : (def ?? '');
+    return (arg !== undefined && arg !== '') ? arg : def;
   });
   result = result.replace(/\$\{@:([0-9]+)(?::([0-9]+))?\}/g, (_match, startStr, lenStr) => {
     const start = parseInt(startStr ?? '', 10) - 1;

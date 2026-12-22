@@ -131,7 +131,7 @@ function showTextPage(ctx: ExtensionContext, text: string): void {
     const comp: Component = new Text(text);
     Object.assign(comp, { handleInput: (data: string) => { if (data === 'escape' || data === 'ctrl+c') done(undefined); } });
     return comp;
-  });
+  }).catch((err: unknown) => log.error('[Extensions] Failed to show text page:', err));
 }
 
 /** Registers the plugins command in dev mode. */
@@ -521,10 +521,10 @@ export function createCapabilityRouterTool(api: CapabilityExtensionAPI): ToolDef
       const onUpdateCb = typeof onUpdate === 'function' ? onUpdate : undefined;
       return await routeCapability(params, signal, onUpdateCb, ctx, toolCallId, registry, api);
     },
-    renderCall: ((args: unknown, theme: Theme, context: ToolRenderContext<any, unknown>): Component =>
-      renderRouterCall(args as Record<string, unknown>, theme, context as ToolRenderContext<RouterRendererState, unknown>)),
-    renderResult: ((result: AgentToolResult<unknown>, options: ToolRenderResultOptions, theme: Theme, context: ToolRenderContext<any, unknown>): Component =>
-      renderRouterResult(result, options, theme, context as ToolRenderContext<RouterRendererState, unknown>)),
+    renderCall: ((args: unknown, theme: Theme, context: ToolRenderContext<RouterRendererState, unknown>): Component =>
+      renderRouterCall(args as Record<string, unknown>, theme, context)),
+    renderResult: ((result: AgentToolResult<unknown>, options: ToolRenderResultOptions, theme: Theme, context: ToolRenderContext<RouterRendererState, unknown>): Component =>
+      renderRouterResult(result, options, theme, context)),
   };
 }
 
