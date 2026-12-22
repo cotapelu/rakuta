@@ -1,12 +1,13 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import {
   createAgentSessionFromServices,
+  type AgentSession,
   type AgentSessionServices,
   type SessionManager,
 } from '@earendil-works/pi-coding-agent';
-import { messageBus } from '../message-bus.js';
+import { messageBus, type MessageBus } from '../message-bus.js';
 import { setCurrentChildId } from '../child-tools.js';
-import type { ChildConfig } from '../types.js';
+import type { ChildConfig, InputMessage } from '../types.js';
 
 // ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh"
 type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
@@ -38,7 +39,7 @@ function parseModel(modelStr: string): { provider: string; id: string } {
   return { provider: 'anthropic', id: modelStr };
 }
 
-async function handleMessage(port: MessagePort, raw: unknown, session: WorkerSession, mission: string, context: Record<string, unknown>, config: ChildConfig, messageBus: MessageBus): Promise<void> {
+async function handleMessage(port: MessagePort, raw: unknown, session: AgentSession, mission: string, context: Record<string, unknown>, config: ChildConfig, messageBus: MessageBus): Promise<void> {
   const msg = raw as { type: string; payload?: unknown };
   if (msg.type === 'task') {
     try {
@@ -54,14 +55,14 @@ async function handleMessage(port: MessagePort, raw: unknown, session: WorkerSes
     port.postMessage({ type: 'error', payload: { message: 'Cancelled', recoverable: false } });
     process.exit(1);
   } else if (msg.type === 'input') {
-        messageBus.sendToChild(config.id, msg as unknown as WorkerMessage);
+        messageBus.sendToChild(config.id, msg as InputMessage);
   }
 }
 
 async function main() {
   try {
     const { provider, id } = parseModel(model);
-    const resolvedModel = (services as WorkerServices).modelRegistry.find(provider, id);
+    const resolvedModel = (services).modelRuntime.getModel(provider, id);
     if (!resolvedModel) throw new Error(`Model not found: ${model}`);
     const { session } = await createAgentSessionFromServices({
       services,
@@ -78,7 +79,7 @@ async function main() {
   }
 }
 
-function handleError(port: MessagePort, err: Error): void {
+function handleError(port: MessagePort, err: unknown): void {
   port.postMessage({
     type: 'error',
     payload: { message: err instanceof Error ? err.message : String(err), recoverable: false },

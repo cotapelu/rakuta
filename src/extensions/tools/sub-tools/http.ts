@@ -102,7 +102,7 @@ async function runRequest(
   request: HttpRequest,
   cwd: string,
   signal: AbortSignal | undefined,
-  ctx: unknown,
+  ctx: { exec: (cmd: string, args: string[], opts: { cwd: string; signal: AbortSignal | undefined }) => Promise<{ code: number; stdout: string; stderr: string; killed?: boolean }> },
 ): Promise<HttpToolResult> {
   const bodyFile = (await writeBodyFile(request)) as string;
   const { requestId } = correlationHeaders(request.headers);
@@ -111,7 +111,7 @@ async function runRequest(
     return await runCurlRequest(request, bodyFile, requestId, cwd, signal, ctx);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    return buildHttpErrorResult(request, bodyFile, requestId, startTime, message);
+    return buildHttpErrorResult(request, requestId, startTime, message);
   } finally {
     await removeBodyFile(bodyFile);
   }
@@ -123,7 +123,7 @@ async function runCurlRequest(
   requestId: string,
   cwd: string,
   signal: AbortSignal | undefined,
-  ctx: unknown,
+  ctx: { exec: (cmd: string, args: string[], opts: { cwd: string; signal: AbortSignal | undefined }) => Promise<{ code: number; stdout: string; stderr: string; killed?: boolean }> },
 ): Promise<HttpToolResult> {
   const startTime = Date.now();
   const curlArgs = buildCurlArgs(request, bodyFile, requestId);
@@ -158,7 +158,6 @@ function buildHttpToolResult(
 
 function buildHttpErrorResult(
   request: HttpRequest,
-  bodyFile: string,
   requestId: string,
   startTime: number,
   message: string
@@ -177,11 +176,12 @@ export async function executeHttp(
   args: unknown,
   cwd: string,
   signal?: AbortSignal,
-  ctx?: unknown,
+  ctx?: { exec: (cmd: string, args: string[], opts: { cwd: string; signal: AbortSignal | undefined }) => Promise<{ code: number; stdout: string; stderr: string; killed?: boolean }> },
 ): Promise<HttpToolResult> {
   let request: HttpRequest;
   try {
-    request = parseHttpRequest(request);
+    request = parseHttpRequest(args);
+    if (!ctx) throw new Error("HTTP context is required");
     return await runRequest(request, cwd, signal, ctx);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

@@ -65,7 +65,9 @@ export async function executeLs(
   const { path, recursive = false, all = false } = args as { path?: string; recursive?: boolean; all?: boolean };
   try {
     const targetPath = path !== undefined ? path : cwd;
-    const result = await ctx!.exec("ls", lsFlags(all, recursive, path), { cwd: targetPath, signal });
+    const execOpts: { cwd: string; signal?: AbortSignal } = { cwd: targetPath };
+    if (signal !== undefined) execOpts.signal = signal;
+    const result = await ctx!.exec("ls", lsFlags(all, recursive, path), execOpts);
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, path: targetPath },
@@ -128,7 +130,9 @@ export async function executeFind(
     return buildFindErrorResult(`invalid pattern (contains shell metacharacters)`);
   }
   try {
-    const result = await ctx!.exec("find", buildFindArgs(path, pattern, maxDepth), { cwd, signal });
+    const execOpts: { cwd: string; signal?: AbortSignal } = { cwd };
+    if (signal !== undefined) execOpts.signal = signal;
+    const result = await ctx!.exec("find", buildFindArgs(path, pattern, maxDepth), execOpts);
     return buildFindResult(result, pattern, path);
   } catch (error: unknown) {
     return buildFindErrorResult(`find error: ${error instanceof Error ? error.message : String(error)}`);
@@ -168,7 +172,10 @@ function readGrepParams(args: Record<string, unknown>, cwd: string): {
   const { pattern, path = cwd, include, exclude, ignoreCase = false } = args as {
     pattern: string; path?: string; include?: string; exclude?: string; ignoreCase?: boolean;
   };
-  return { pattern, path: path || cwd, include, exclude, ignoreCase };
+  const result: { pattern: string; path: string; include?: string; exclude?: string; ignoreCase: boolean } = { pattern, path: path || cwd, ignoreCase };
+  if (include !== undefined) result.include = include;
+  if (exclude !== undefined) result.exclude = exclude;
+  return result;
 }
 export async function executeRead(
   args: Record<string, unknown>,
@@ -178,7 +185,12 @@ export async function executeRead(
 ): Promise<AgentToolResult<unknown>> {
   try {
     const { pattern, path, include, exclude, ignoreCase } = readGrepParams(args, cwd);
-    const result = await ctx!.exec("grep", buildGrepArgs({ pattern, include, exclude, ignoreCase }), { cwd: path, signal });
+    const execOpts: { cwd: string; signal?: AbortSignal } = { cwd: path };
+    if (signal !== undefined) execOpts.signal = signal;
+    const grepArgs: { pattern: string; include?: string; exclude?: string; ignoreCase: boolean } = { pattern, ignoreCase };
+    if (include !== undefined) grepArgs.include = include;
+    if (exclude !== undefined) grepArgs.exclude = exclude;
+    const result = await ctx!.exec("grep", buildGrepArgs(grepArgs), execOpts);
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, pattern, path },
@@ -231,7 +243,9 @@ export async function executeWrite(
   const { path, offset, limit } = args as { path: string; offset?: unknown; limit?: unknown };
   try {
     // Use bash + cat + tail/head for streaming
-    const result = await ctx!.exec("bash", ["-c", buildReadCommand(path, offset, limit)], { cwd, signal });
+    const execOpts: { cwd: string; signal?: AbortSignal } = { cwd };
+    if (signal !== undefined) execOpts.signal = signal;
+    const result = await ctx!.exec("bash", ["-c", buildReadCommand(path, offset, limit)], execOpts);
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, path, offset, limit },

@@ -19,8 +19,8 @@ export class Mutex {
         }
       }
     }
-    return new Promise<T>((resolve, reject) => {
-      this.waiting.push({ fn, resolve, reject });
+    return await new Promise<T>((resolve, reject) => {
+      this.waiting.push({ fn, resolve: resolve as (value: unknown) => void, reject: reject as (reason?: unknown) => void });
     });
   }
 }

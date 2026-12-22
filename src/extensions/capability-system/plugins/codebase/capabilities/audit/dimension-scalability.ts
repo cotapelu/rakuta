@@ -94,5 +94,5 @@ export async function auditScalability(cwd: string, files: string[]): Promise<Au
     checkBlockingIO,
     checkLargeAllocationsInLoops,
   ];
-  return runChecks(cwd, files, checks);
+  return await runChecks(cwd, files, checks);
 }

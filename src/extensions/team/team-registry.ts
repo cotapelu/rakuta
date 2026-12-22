@@ -15,7 +15,6 @@ import { logger } from "../utils/logger.js";
 export class TeamRegistry {
   private static instance: TeamRegistry | null = null;
   private teams: Map<string, RegisteredTeam> = new Map();
-  private locked = false;
   private autoDisposeTimers: Map<string, NodeJS.Timeout> = new Map();
   private readonly AUTO_DISPOSE_DELAY = 5 * 60 * 1000; // 5 minutes
   // eslint-disable-next-line no-magic-numbers

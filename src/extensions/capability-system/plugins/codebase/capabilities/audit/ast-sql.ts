@@ -23,7 +23,7 @@ const QUERY_METHODS = [
  * fragments. A static string literal is the only safe shape.
  */
 export async function detectSqlInjection(content: string): Promise<{ line: number; column: number } | null> {
-  return detectFirst(content, (node) => {
+  return await detectFirst(content, (node) => {
     if (node.type !== "CallExpression") return false;
     const methodName = calleeMethodName(node);
     if (!methodName || !QUERY_METHODS.includes(methodName)) return false;

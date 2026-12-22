@@ -59,7 +59,7 @@ export function matchCall(node: AstNode): MatchInfo | null {
   if (callee?.type === "Identifier") {
     name = nodeName(callee);
   } else if (callee?.type === "MemberExpression") {
-    name = nodeName(callee.property as AstNode | undefined);
+    name = nodeName(callee.property);
   }
   if (name) return { name, kind: "call" };
   return null;

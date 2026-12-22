@@ -52,7 +52,7 @@ function parseLsLine(line: string): LsRow | null {
   if (beforeParts.length < MIN_BEFORE_PARTS) return null
 
   const perms = beforeParts[0]
-  const fileType = perms.charAt(0)
+  const fileType = perms !== undefined ? perms.charAt(0) : ''
 
   // size = rightmost parseable number before the date
   let size = 0

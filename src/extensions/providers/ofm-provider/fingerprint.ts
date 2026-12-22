@@ -442,7 +442,7 @@ export function applyFingerprint(params: ChatParams, collect?: FingerprintCollec
 
 /** Rename a tool declaration in place, whichever shape it arrived in. */
 function renameToolInPlace(tool: ChatTool, alias: string): void {
-  const body = toolBodyOf(tool) as { name?: unknown }
+  const body = toolBodyOf(tool)
   if (body && typeof body === 'object') body.name = alias
 }
 

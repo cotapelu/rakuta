@@ -24,16 +24,18 @@ export interface SessionMetadata {
 }
 
 /**
- * Session state enumeration
+ * Session state values and type
  */
-export enum SessionState {
+export const SessionState = {
   /** Session is currently active in runtime */
-  ACTIVE = 'active',
+  ACTIVE: 'active',
   /** Session exists but is not currently active */
-  INACTIVE = 'inactive',
+  INACTIVE: 'inactive',
   /** Session has been disposed and should be removed */
-  DISPOSED = 'disposed',
-}
+  DISPOSED: 'disposed',
+} as const;
+
+export type SessionState = typeof SessionState[keyof typeof SessionState];
 
 /**
  * Operations that can be performed on sessions

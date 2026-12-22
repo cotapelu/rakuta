@@ -53,7 +53,7 @@ function walkArrayOrObject(child: unknown, visitor: (n: AnyNode) => void): void 
   if (Array.isArray(child)) {
     for (const entry of child) walk(entry as AnyNode, visitor);
   } else {
-    walk(child as AnyNode, visitor);
+    walk(child, visitor);
   }
 }
 
@@ -74,7 +74,7 @@ function specifierName(node: AnyNode | undefined): string | undefined {
 
 function processVariableDeclaration(declaration: AnyNode, exports: string[]): void {
   for (const d of declaration.declarations ?? []) {
-    const id = d as AnyNode;
+    const id = d;
     if (id && id.type === "Identifier" && typeof id.name === "string") {
       exports.push(id.name);
     }
@@ -88,7 +88,7 @@ function processFunctionDeclaration(node: AnyNode, exports: string[]): void {
 }
 
 function processDeclaration(node: AnyNode, exports: string[]): void {
-  const declaration = node.declaration as AnyNode | undefined;
+  const declaration = node.declaration;
   if (!declaration) return;
   if (declaration.type === "VariableDeclaration") {
     processVariableDeclaration(declaration, exports);
@@ -101,11 +101,11 @@ function processDeclaration(node: AnyNode, exports: string[]): void {
 
 function processExportSpecifiers(node: AnyNode, exports: string[]): void {
   for (const spec of node.specifiers ?? []) {
-    const exported = (spec as AnyNode).exported;
+    const exported = (spec).exported;
     // Both arms read `.name`, so a StringLiteral export name
     // (`export { x as "str-name" }`, valid ES2022) was recorded as undefined.
     // A Literal carries its text in `value`.
-    const name = specifierName(exported as AnyNode);
+    const name = specifierName(exported);
     if (name !== undefined) exports.push(name);
   }
 }
@@ -116,7 +116,7 @@ function processReimport(node: AnyNode, imports: Map<string, string[]>): void {
   const importedSymbols: string[] = [];
   if (node.specifiers) {
     for (const spec of node.specifiers) {
-      const local = (spec as AnyNode).local;
+      const local = (spec).local;
       const name = typeof local?.name === "string" ? local.name : undefined;
       if (name !== undefined) importedSymbols.push(name);
     }
@@ -153,10 +153,10 @@ function handleImportDeclaration(node: AnyNode, imports: Map<string, string[]>):
   const src = typeof node.source?.value === "string" ? node.source.value : "";
   const imported: string[] = [];
   for (const spec of node.specifiers ?? []) {
-    const s = spec as AnyNode;
+    const s = spec;
     if (!s.type || !isImportSpecifierType(s.type)) continue;
     if (s.imported) {
-      const name = specifierName(s.imported as AnyNode);
+      const name = specifierName(s.imported);
       if (name !== undefined) imported.push(name);
     } else {
       addImportName(s, imported);

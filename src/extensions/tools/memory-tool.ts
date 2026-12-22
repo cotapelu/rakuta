@@ -11,7 +11,7 @@ class Mutex {
   private queue: (() => void)[] = [];
   async lock(): Promise<() => void> {
     if (!this.locked) { this.locked = true; return () => this.unlock(); }
-    return new Promise(resolve => { this.queue.push(() => resolve(() => this.unlock())); });
+    return await new Promise(resolve => { this.queue.push(() => resolve(() => this.unlock())); });
   }
   private unlock() {
     if (this.queue.length > 0) { const next = this.queue.shift()!; next(); } else { this.locked = false; }
@@ -91,7 +91,7 @@ function buildError(state: MemoryState, action: string, error: string, extra: Pa
 function executeAdd(state: MemoryState, api: ExtensionAPI, params: MemoryParams): MemoryResult {
   const text = asString(params.text);
   if (!text) return buildError(state, "add", "text required");
-  const mem: Memory = { id: state.nextId++, text, tags: asStringArray(params.tags), created: Date.now() };
+  const mem: Memory = { id: state.nextId++, text, tags: asStringArray(params.tags) ?? [], created: Date.now() };
   state.memories.push(mem);
   api.appendEntry("memory", mem);
   return { content: [{ type: "text", text: `Stored memory #${mem.id}` }], details: { action: "add", memories: [...state.memories], nextId: state.nextId }, isError: false };
@@ -104,7 +104,7 @@ function executeList(state: MemoryState): MemoryResult {
   return { content: [{ type: "text", text: lines.join("\n") }], details, isError: false };
 }
 
-function executeGet(state: MemoryState, api: ExtensionAPI, params: MemoryParams): MemoryResult {
+function executeGet(state: MemoryState, _api: ExtensionAPI, params: MemoryParams): MemoryResult {
   const id = asNumber(params.id);
   if (id === undefined) return buildError(state, "get", "id required");
   const mem = state.memories.find(m => m.id === id);
@@ -142,7 +142,7 @@ function executeSearch(state: MemoryState, params: MemoryParams): MemoryResult {
 
 // --- State Restoration ---
 
-const reconstructState = async (state: MemoryState, api: ExtensionAPI, ctx: ExtensionContext) => {
+const reconstructState = async (state: MemoryState, _api: ExtensionAPI, ctx: ExtensionContext) => {
   const release = await stateMutex.lock();
   try {
     state.memories = [];
@@ -190,8 +190,8 @@ export class MemoryListComponent {
   }
 
   invalidate(): void {
-    this.cachedWidth = undefined;
-    this.cachedLines = undefined;
+    delete this.cachedWidth;
+    delete this.cachedLines;
   }
 }
 

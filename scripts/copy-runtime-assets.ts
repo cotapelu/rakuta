@@ -48,7 +48,7 @@ export async function pathExists(path: string): Promise<boolean> {
  * source, not a stale artifact, is what ships.
  */
 export async function hasTypeScriptSibling(filePath: string): Promise<boolean> {
-  return pathExists(filePath.replace(/\.js$/i, ".ts"));
+  return await pathExists(filePath.replace(/\.js$/i, ".ts"));
 }
 
 /** True for files that must never be copied into the published package. */
@@ -78,8 +78,8 @@ async function collectFiles(root: string): Promise<string[]> {
 }
 
 async function shouldSkipCopyFile(file: string): Promise<boolean> {
-  return (isSkippable(file) || !isRuntimeAsset(file)) ||
-    (extname(file).toLowerCase() === ".js" && hasTypeScriptSibling(file));
+  return await ((isSkippable(file) || !isRuntimeAsset(file)) ||
+    (extname(file).toLowerCase() === ".js" && hasTypeScriptSibling(file)));
 }
 
 export async function collectRuntimeAssets(

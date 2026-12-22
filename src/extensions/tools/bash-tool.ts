@@ -109,14 +109,15 @@ function toSerializable(value: unknown, depth = 0): unknown {
 
 /** A clone-safe summary of one action, suitable for tool result `details`. */
 export function serializeAction(action: BashAction): Record<string, unknown> {
-  const props = (action.schema?.properties || {}) as Record<string, unknown>;
+  const schema = action.schema as { properties?: Record<string, unknown> } | undefined
+  const props = schema?.properties || {};
   return toSerializable({
     name: action.name,
     description: action.description,
     schema: action.schema,
     options: action.options,
     argNames: Object.keys(props),
-    required: action.schema?.required || [],
+    required: (schema as { required?: string[] })?.required || [],
   }) as Record<string, unknown>;
 }
 
@@ -131,11 +132,11 @@ function listActionsResult(executor: BashActionExecutor): AgentToolResult<unknow
 
 /** The result of the `stats` meta command. */
 function statsResult(executor: BashActionExecutor): AgentToolResult<unknown> {
-  const stats = executor.getStats();
+  const stats = (executor.getStats() as { totalActions: number; cacheSize: number; cacheHits: number; cacheMisses: number; cacheHitRate: number }) || {};
   const text = [
     `Bash Action Stats`,
-    `Actions: ${stats.totalActions}`,
-    `Cache: ${stats.cacheSize} (hits ${stats.cacheHits}, miss ${stats.cacheMisses}, rate ${stats.cacheHitRate.toFixed(1)}%)`,
+    `Actions: ${stats['totalActions']}`,
+    `Cache: ${stats['cacheSize']} (hits ${stats['cacheHits']}, miss ${stats['cacheMisses']}, rate ${(stats['cacheHitRate']).toFixed(1)}%)`,
   ].join('\n');
   // Sanitize defensively: stats must survive structuredClone even if metrics grow.
   return { content: [{ type: 'text', text }], details: toSerializable(stats), isError: false };
@@ -211,7 +212,7 @@ function runMetaCommand(
 }
 
 async function executeBashAction(
-  toolCallId: string,
+  _toolCallId: string,
   params: { action: string; args: Record<string, unknown> },
   signal: AbortSignal | undefined,
   onUpdate: AgentToolUpdateCallback<unknown> | undefined,
@@ -299,14 +300,17 @@ function registerBuiltinActions(executor: BashActionExecutor): void {
       command: Type.String({ description: 'Any bash command' }),
       timeout: Type.Optional(Type.Number({ description: 'Override timeout (ms)' })),
     }),
-    buildCommand: (args) => args.command,
+    buildCommand: (args: unknown) => {
+      const a = args as { command?: string };
+      return a.command as string;
+    },
     options: { cache: { ttl: 0 }, rateLimit: { max: 5, windowMs: 60000 }, timeout: 30000 },
   });
   executor.registerAction({
     name: 'glob',
     description: 'Find files by glob pattern (supports **). Cached 10s, timeout 15s.',
     schema: globSchema,
-    buildCommand: globBuildCommand,
+    buildCommand: globBuildCommand as (args: unknown) => string,
     render: globRender,
     options: { cache: { ttl: 10000 }, timeout: 15000 },
   });

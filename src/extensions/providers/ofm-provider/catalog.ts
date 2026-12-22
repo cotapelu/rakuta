@@ -134,7 +134,7 @@ export function effortMap(declared: string[]): Record<string, string | null> {
   for (const level of PI_LEVELS) {
     map[level] = mapSingleLevel(level, set)
   }
-  map.off = mapOffRung(set)
+  map['off'] = mapOffRung(set)
   return map
 }
 
@@ -217,19 +217,19 @@ export function resetListingCache(): void {
 
 /** Fetch the OpenCode free lane's listing, wearing the client fingerprint. */
 export async function fetchOpencodeListing(signal?: AbortSignal): Promise<ListingRow[] | null> {
-  const cached = getCachedListing(OPENECODE_LISTING)
+  const cached = getCachedListing(OPENECODE_LISTING) as ListingRow[] | null
   if (cached) return cached
   const data = await getJson(OPENECODE_LISTING, { headers: gatewayHeaders({ session: sessionFor('listing'), accept: 'application/json' }), signal })
-  setCachedListing(OPENECODE_LISTING, data)
+  setCachedListing(OPENECODE_LISTING, data as unknown)
   return data as ListingRow[] | null
 }
 
 /** Fetch Kilo's public listing. No credential at all: the free pool is anonymous. */
 export async function fetchKiloListing(signal?: AbortSignal): Promise<ListingRow[] | null> {
-  const cached = getCachedListing(KILO_LISTING)
+  const cached = getCachedListing(KILO_LISTING) as ListingRow[] | null
   if (cached) return cached
   const data = await getJson(KILO_LISTING, { headers: { accept: 'application/json' }, signal })
-  setCachedListing(KILO_LISTING, data)
+  setCachedListing(KILO_LISTING, data as unknown)
   return data as ListingRow[] | null
 }
 
@@ -262,14 +262,16 @@ function freeCapabilitiesFor(base: string): ModelCaps {
  * this extension speaks one wire, and an id on the wrong one fails every turn.
  */
 function isValidOpencodeRow(row: unknown): row is ListingRow {
-  return typeof row.id === 'string' && isOpencodeFreeId(row.id)
+  if (typeof row !== 'object' || row === null) return false
+  const id = (row as ListingRow).id
+  return typeof id === 'string' && isOpencodeFreeId(id)
 }
 
 /** The `chat-completions` endpoint a row declares under `api`, if any. */
 function getChatApi(row: ListingRow): { base_url?: unknown } | undefined {
   const api = row.api as { 'chat-completions'?: unknown } | undefined
   const chat = api?.['chat-completions']
-  return chat !== null && typeof chat === 'object' ? (chat as { base_url?: unknown }) : undefined
+  return chat !== null && typeof chat === 'object' ? (chat) : undefined
 }
 
 function getDeclaredEfforts(caps: ModelCaps, row: ListingRow): string[] | undefined {
@@ -298,7 +300,7 @@ function getMaxTokens(caps: ModelCaps, limit: ModelLimit): number {
 
 function buildBaseModel(row: ListingRow, vision: boolean, reasoning: boolean): ChatModelConfig {
   return {
-    id: safeId(String(row.id ?? '')),
+    id: safeId(String((row.id as string | null) ?? '')) || '',
     name: typeof row.name === 'string' && row.name ? row.name : String(row.id ?? ''),
     reasoning,
     input: vision ? ['text', 'image'] : ['text'],
@@ -333,7 +335,7 @@ export function opencodeModel(row: unknown): ChatModelConfig | null {
   if (!row || !isValidOpencodeRow(row)) return null
   const chat = getChatApi(row)
   if (chat === undefined || chat === null) return null
-  const caps = freeCapabilitiesFor(row.id)
+  const caps = freeCapabilitiesFor(String(row.id ?? ''))
   const declared = getDeclaredEfforts(caps, row)
   const reasoning = Array.isArray(declared) && declared.length > 0
   const vision = getVision(caps, row)
@@ -355,7 +357,7 @@ function getKiloVision(row: ListingRow): boolean {
 
 function buildKiloModel(row: ListingRow, map: Record<string, string | null> | undefined, vision: boolean): ChatModelConfig {
   return {
-    id: safeId(String(row.id ?? '')),
+    id: safeId(String(row.id ?? '')) ?? '',
     name: typeof row.name === 'string' && row.name ? row.name : String(row.id ?? ''),
     reasoning: map !== undefined,
     input: vision ? ['text', 'image'] : ['text'],

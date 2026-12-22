@@ -85,7 +85,7 @@ export class TaskManager {
    * Sets an optional callback for updates.
    * @param fn - Update callback receiving AgentToolResult.
    */
-  setOnUpdate(fn: ((update: AgentToolResult<unknown>) => void) | undefined): void {
+  setOnUpdate(fn: ((update: AgentToolResult<unknown>) => void)): void {
     this.onUpdate = fn;
   }
 
@@ -140,10 +140,10 @@ export class TaskManager {
 
   private findClaimableTask(): number | null {
     for (let i = 0; i < this.pendingIndices.length; i++) {
-      const idx = this.pendingIndices[i];
-      const task = this.taskStatuses.get(idx);
+      const idx = this.pendingIndices[i]!;
+      const task = this.taskStatuses.get(idx)!;
       if (!task || task.status !== 'pending') continue;
-      if (task.retryAvailableAt !== undefined && task.retryAvailableAt! > Date.now()) continue;
+      if (task.retryAvailableAt !== undefined && task.retryAvailableAt > Date.now()) continue;
       return idx;
     }
     return null;
@@ -151,17 +151,22 @@ export class TaskManager {
 
   private markTaskClaimed(role: string, taskIndex: number): void {
     const task = this.taskStatuses.get(taskIndex)!;
-    task.retryAvailableAt = undefined;
+    if (!task) return;
     task.assignee = role;
     task.status = 'in_progress';
-    const i = this.pendingIndices.indexOf(taskIndex);
+    const i = this.pendingIndices.indexOf(taskIndex ?? 0);
     if (i !== -1) {
       if (i === 0) this.pendingIndices.shift();
       else this.pendingIndices.splice(i, 1);
     }
     this.notifyUpdate(
       `🔨 Agent ${role} claimed task ${taskIndex}`,
-      { agent: role, taskIndex: taskIndex, taskPreview: this.tasks[taskIndex]!.substring(0, TASK_PREVIEW_LENGTH), retryCount: task.retryCount }
+      {
+        agent: role,
+        taskIndex: taskIndex,
+        taskPreview: this.tasks[taskIndex]!.substring(0, TASK_PREVIEW_LENGTH),
+        retryCount: task.retryCount ?? 0,
+      }
     );
   }
 
@@ -180,11 +185,10 @@ export class TaskManager {
     }
     task.assignee = null;
     task.status = 'pending';
-    task.retryAvailableAt = undefined;
     this.insertPendingIndexSorted(taskIndex);
     this.notifyUpdate(
       `↩️ Agent ${role} released task ${taskIndex}`,
-      { agent: role, taskIndex: taskIndex, retryCount: task.retryCount }
+      { agent: role, taskIndex: taskIndex, retryCount: task.retryCount ?? 0 }
     );
     return true;
   }
@@ -242,9 +246,9 @@ export class TaskManager {
     if (!task || task.assignee !== role) return false;
 
     task.assignee = null;
-    task.retryCount++;
+    task.retryCount = (task.retryCount ?? 0) + 1;
 
-    if (task.retryCount >= this.maxRetries) {
+    if ((task.retryCount ?? 0) >= this.maxRetries) {
       this.handleRetryExceeded(task, role, taskIndex, error);
     } else {
       this.scheduleRetry(task, role, taskIndex);
@@ -257,23 +261,22 @@ export class TaskManager {
     task.status = 'failed';
     // eslint-disable-next-line @typescript-eslint/no-base-to-string
     task.result = error instanceof Error ? error.message : (error ? String(error) : 'Unknown error');
-    task.retryAvailableAt = undefined;
     this.removePendingIndex(taskIndex);
     this.notifyUpdate(
-      `❌ Task ${taskIndex} failed after ${task.retryCount} retries (agent: ${role})`,
-      { agent: role, taskIndex, retryCount: task.retryCount, error: task.result },
+      `❌ Task ${taskIndex} failed after ${task.retryCount ?? 0} retries (agent: ${role})`,
+      { agent: role, taskIndex, retryCount: task.retryCount ?? 0, error: task.result },
       true
     );
   }
 
   private scheduleRetry(task: TaskStatus, role: string, taskIndex: number): void {
-    const delay = calculateRetryDelay(task.retryCount, this.baseRetryDelayMs, this.maxRetryDelayMs);
+    const delay = calculateRetryDelay(task.retryCount ?? 0, this.baseRetryDelayMs, this.maxRetryDelayMs);
     task.status = 'pending';
     task.retryAvailableAt = Date.now() + delay;
     this.insertPendingIndexSorted(taskIndex);
     this.notifyUpdate(
-      `⚠️ Agent ${role} failed task ${taskIndex} (retry ${task.retryCount}/${this.maxRetries}), retry in ${delay}ms`,
-      { agent: role, taskIndex, retryCount: task.retryCount, delay }
+      `⚠️ Agent ${role} failed task ${taskIndex} (retry ${task.retryCount ?? 0}/${this.maxRetries}), retry in ${delay}ms`,
+      { agent: role, taskIndex, retryCount: task.retryCount ?? 0, delay }
     );
   }
 
@@ -317,7 +320,7 @@ export class TaskManager {
     let high = this.pendingIndices.length;
     while (low < high) {
       const mid = (low + high) >>> 1;
-      if (this.pendingIndices[mid] < idx) low = mid + 1;
+      if (this.pendingIndices[mid]! < idx) low = mid + 1;
       else high = mid;
     }
     // Avoid duplicates
@@ -337,8 +340,8 @@ export class TaskManager {
 
   private handleZombieTask(idx: number, task: TaskStatus, role: string, now: number): void {
     task.assignee = null;
-    task.retryCount++;
-    if (task.retryCount >= this.maxRetries) {
+    task.retryCount = (task.retryCount ?? 0) + 1;
+    if ((task.retryCount ?? 0) >= this.maxRetries) {
       this.failZombieTask(idx, task, role);
     } else {
       this.retryZombieTask(idx, task, role, now);
@@ -351,19 +354,19 @@ export class TaskManager {
     this.removePendingIndex(idx);
     this.notifyUpdate(
       `🧟 Zombie agent ${role} detected on task ${idx}, task failed`,
-      { agent: role, taskIndex: idx, status: 'failed', retryCount: task.retryCount },
+      { agent: role, taskIndex: idx, status: 'failed', retryCount: task.retryCount ?? 0 },
       true
     );
   }
 
   private retryZombieTask(idx: number, task: TaskStatus, role: string, now: number): void {
     task.status = 'pending';
-    const delay = calculateRetryDelay(task.retryCount, this.baseRetryDelayMs, this.maxRetryDelayMs);
+    const delay = calculateRetryDelay(task.retryCount ?? 0, this.baseRetryDelayMs, this.maxRetryDelayMs);
     task.retryAvailableAt = now + delay;
     this.insertPendingIndexSorted(idx);
     this.notifyUpdate(
-      `🧟 Zombie agent ${role} detected on task ${idx}, reclaiming (retry ${task.retryCount}/${this.maxRetries})`,
-      { agent: role, taskIndex: idx, status: 'pending', retryCount: task.retryCount, delay },
+      `🧟 Zombie agent ${role} detected on task ${idx}, reclaiming (retry ${task.retryCount ?? 0}/${this.maxRetries})`,
+      { agent: role, taskIndex: idx, status: 'pending', retryCount: task.retryCount ?? 0, delay },
       false
     );
   }

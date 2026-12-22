@@ -186,12 +186,12 @@ export class CommandRegistry {
 
   async initialize(): Promise<void> {
     if (this.isInitialized) return;
-    if (this.initPromise) return this.initPromise;
+    if (this.initPromise) return await this.initPromise;
     this.initPromise = this.initializeOnce().catch(err => {
       logger.error("[CommandRegistry] Failed to initialize:", err);
       throw err;
     });
-    return this.initPromise;
+    return await this.initPromise;
   }
 
   /**

@@ -79,7 +79,7 @@ export class CommandCache {
     const entry = this.cache.get(key);
     if (entry) {
       entry.errorCount++;
-      entry.lastError = error;
+      entry.lastError = error ?? "";
       // Decrease priority by moving to end (will be evicted first)
       this.cache.delete(key);
       this.cache.set(key, entry);
@@ -135,7 +135,7 @@ export class CommandCache {
 }
 
 /** Xây dựng entry thống kê cho một cache item. */
-function buildStatsEntry(key: string, entry: { metadata: { name: string; category: string }; loadCount: number }, now: number) {
+function buildStatsEntry(key: string, entry: CommandRegistryEntry, now: number) {
   return {
     key,
     name: entry.metadata.name,
@@ -143,7 +143,7 @@ function buildStatsEntry(key: string, entry: { metadata: { name: string; categor
     loadCount: entry.loadCount,
     errorCount: entry.errorCount,
     ageMs: now - entry.lastLoaded,
-    lastError: entry.lastError
+    lastError: entry.lastError ?? ""
   };
 }
 

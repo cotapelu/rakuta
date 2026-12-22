@@ -77,14 +77,18 @@ export function validateTimeout(timeout: unknown): number {
 /** Validate and normalize every parameter of an HTTP request. */
 export function parseHttpRequest(args: unknown): HttpRequest {
   const source = (args ?? {}) as Record<string, unknown>;
-  return {
-    method: validateMethod(source.method),
-    url: validateUrl(source.url),
-    headers: normalizeHeaders(source.headers),
-    body: source.body,
-    timeout: validateTimeout(source.timeout),
-    insecure: source.insecure === true,
-    user: typeof source.user === "string" && source.user.length > 0 ? source.user : undefined,
-    verbose: source.verbose === true,
+  const userVal: unknown = source["user"];
+  const result: HttpRequest = {
+    method: validateMethod(source["method"]),
+    url: validateUrl(source["url"]),
+    headers: normalizeHeaders(source["headers"]),
+    body: source["body"],
+    timeout: validateTimeout(source["timeout"]),
+    insecure: source["insecure"] === true,
+    verbose: source["verbose"] === true,
   };
+  if (typeof userVal === "string" && userVal.length > 0) {
+    result.user = userVal;
+  }
+  return result;
 }

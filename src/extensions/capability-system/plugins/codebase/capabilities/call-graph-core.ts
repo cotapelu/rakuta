@@ -163,7 +163,7 @@ export function collectCalls(ast: AstNode, fileRel: string): Array<{ callerKey: 
     if (node.type === "CallExpression" && funcStack.length > 0) {
       const callee = node.callee as AnyNode | undefined;
       if (callee?.type === "Identifier") {
-        const calleeName = (callee as AnyNode)["name"];
+        const calleeName = (callee)["name"];
         if (calleeName) {
           const callerKey = funcStack[funcStack.length - 1];
           if (callerKey) {

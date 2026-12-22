@@ -5,7 +5,7 @@ import { formatSession } from '../utils.js';
 export async function operationCreate(
   mgr: MultiSessionManager,
   params: { name?: string; tags?: string[] }
-): Promise<{ content: { type: string; text: string }[]; details: { operation: string; sessionId: string; name: string; tags: string[]; filePath: string } }> {
+) {
   const meta = await createChildSession(mgr, params);
   return buildCreateResult(meta);
 }
@@ -14,10 +14,10 @@ async function createChildSession(
   mgr: MultiSessionManager,
   params: { name?: string; tags?: string[] }
 ): Promise<SessionMetadata> {
-  return await mgr.createChild({
-    name: params.name,
-    tags: params.tags,
-  });
+  const opts: { name?: string; tags?: string[] } = {};
+  if (params.name !== undefined) opts.name = params.name;
+  if (params.tags !== undefined) opts.tags = params.tags;
+  return await mgr.createChild(opts);
 }
 
 function buildCreateResult(meta: SessionMetadata) {

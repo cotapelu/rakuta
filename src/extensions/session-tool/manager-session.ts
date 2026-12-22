@@ -129,8 +129,11 @@ export async function deactivateActiveSession(
   } else {
     const alternatives = registry.list().filter((entry: SessionMetadata) => entry.id !== targetId);
     if (alternatives.length > 0) {
-      registry.setActive(alternatives[0].id);
-      await switchSession(alternatives[0].filePath);
+      const alt = alternatives[0];
+      if (alt !== undefined) {
+        registry.setActive(alt.id);
+        await switchSession(alt.filePath);
+      }
     }
   }
 }

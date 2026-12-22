@@ -76,7 +76,7 @@ export async function execute(
     return { code: 0, stdout: output, stderr: "", data: info };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    return { code: 1, stdout: "", stderr: `system.info error: ${message}`, data: undefined };
+    return { code: 1, stdout: "", stderr: `system.info error: ${message}` };
   }
 }
 
@@ -158,7 +158,7 @@ function formatUptime(seconds: number): string {
 // Optional custom renderer
 export function renderResult(
   result: { code: number; stdout: string; stderr: string; data?: SystemInfo },
-  options: unknown,
+  _options: unknown,
   theme: Theme,
 ): Text {
   if (result.code !== 0) {

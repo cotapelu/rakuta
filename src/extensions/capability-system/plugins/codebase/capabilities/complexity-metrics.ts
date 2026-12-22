@@ -29,7 +29,7 @@ export function countFunctionsAndCyclomatic(ast: AnyNode): { functions: number; 
     if (typeof type === "string" && isFunctionNode(type)) {
       functions++;
       cyclomatic++;
-      if (node.body) cyclomatic += countDecisions(node.body as AnyNode);
+      if (node.body) cyclomatic += countDecisions(node.body);
     }
   });
   return { functions, cyclomatic };
@@ -69,7 +69,7 @@ export function reportHalstead(h: ReturnType<typeof computeHalstead>): { volume:
 export function analyzeComplexity(file: string, language: AnalysisLanguage, lines: number, ast: AnyNode): ComplexityResult {
   const { functions, cyclomatic } = countFunctionsAndCyclomatic(ast);
   const halsteadCounts: { operators: Map<string, number>; operands: Map<string, number> } = { operators: new Map(), operands: new Map() };
-  collectHalstead(ast as AnyNode, halsteadCounts);
+  collectHalstead(ast, halsteadCounts);
   const halstead = computeHalstead(halsteadCounts);
   const maintainability = computeMaintainabilityIndex(halstead.volume, cyclomatic, lines);
   return {

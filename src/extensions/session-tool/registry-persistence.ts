@@ -13,10 +13,10 @@ export function toMetadata(s: unknown): SessionMetadata {
     id: row.id,
     filePath: row.filePath,
     parentId: row.parentId ?? null,
-    createdAt: new Date(row.createdAt),
-    name: row.name,
+    createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
+    name: row.name ?? '',
     tags: row.tags ?? [],
-    state: row.state ?? SessionState.INACTIVE,
+    state: (row.state as SessionState) ?? SessionState.INACTIVE,
     isActive: row.isActive ?? false,
   };
 }

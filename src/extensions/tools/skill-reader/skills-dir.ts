@@ -37,5 +37,6 @@ export function skillsDirCandidates(): string[] {
  * directory is reported by the reader rather than silently resolved elsewhere.
  */
 export function getSkillsDir(): string {
-  return firstDirWith(skillsDirCandidates(), holdsMarkdown) ?? skillsDirCandidates()[0];
+  const candidates = skillsDirCandidates();
+  return firstDirWith(candidates, holdsMarkdown) ?? candidates[0] ?? process.cwd();
 }

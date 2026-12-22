@@ -32,9 +32,9 @@ function buildSwitchResult(
     details: {
       operation: 'switch',
       sessionId: target.id,
-      name: target.name,
+      name: target.name ?? '',
       filePath: target.filePath,
-      activeSession: mgr.getActive()?.id,
+      activeSession: mgr.getActive()?.id ?? '',
     },
   };
 }

@@ -158,7 +158,7 @@ export function registerMemoryRenderer(api: ExtensionAPI): void {
     return;
   }
 
-  api.registerMessageRenderer("memory_result", (msg: unknown, options: unknown, theme: unknown) => {
+  api.registerMessageRenderer("memory_result", (msg: unknown, _options: unknown, theme: unknown) => {
     const message = asMessage(msg);
     const details = message.details as MemoryDetails | undefined;
     if (!details) {

@@ -292,7 +292,7 @@ export function normalizeChains(raw: unknown): Chain[] {
     .map((entry) => {
       const name = typeof entry.name === 'string' && entry.name.trim() !== '' ? entry.name.trim() : 'unnamed chain'
       const id = typeof entry.id === 'string' && entry.id.trim() !== '' ? entry.id.trim() : chainId(name)
-      const models = entry.models.filter((m): m is string => typeof m === 'string' && validateLink(m))
+      const models = Array.isArray(entry.models) ? entry.models.filter((m): m is string => typeof m === 'string' && validateLink(m)) : []
       const strategy = asStrategy(entry.strategy) ?? 'fallback'
       const stickyLimit = clampStickyLimit(typeof entry.stickyLimit === 'number' ? entry.stickyLimit : 1)
       const enabled = entry.enabled !== false
@@ -324,7 +324,7 @@ function splitStrategyField(links: string[]): { links: string[]; strategy: Chain
   return {
     links: links.slice(0, -1),
     strategy: asStrategy(matched[1]!.toLowerCase()) ?? 'fallback',
-    stickyLimit: matched[2] !== undefined ? clampStickyLimit(Number(matched[2]!)) : 1,
+    stickyLimit: matched[2] !== undefined ? clampStickyLimit(Number(matched[2])) : 1,
   };
 }
 
@@ -343,7 +343,7 @@ export function parseChainAdd(input: string): { name: string; models: string[]; 
   if (rawLinks.length === 0) return { error: 'the chain needs at least one link' }
 
   const bad = rawLinks.find((link) => !validateLink(link))
-  if (bad !== undefined) return { error: `"${bad!}" is not a provider/model link` }
+  if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
 
   return { name, models: [...new Set(rawLinks)], strategy, stickyLimit }
 }
@@ -578,7 +578,7 @@ interface ScoredLink {
 
 function buildScored(members: RoutedModel[], request: RouterRequest, now: number): ScoredLink[] {
   const quotaMap = (request.quota ?? {}) as Record<string, QuotaReading | undefined>
-  const usageMap = (request.usage ?? {}) as Record<string, unknown>
+  const usageMap = (request.usage ?? {})
 
   return members.map((row, index) => {
     const windows = getQuotaReadings(row, quotaMap, now)
@@ -651,7 +651,7 @@ function pickBestLink(chain: Chain, members: RoutedModel[], request: RouterReque
  */
 /** The chain's seed state, with any persisted state layered on. */
 function initialState(request: RouterRequest): MutableChainState {
-  const bare: MutableChainState = { index: 0, cursor: 0, windowTurn: 0, turn: 0, walks: 0, failures: {} as Record<string, number> }
+  const bare: MutableChainState = { index: 0, cursor: 0, windowTurn: 0, turn: 0, walks: 0, failures: {} }
   // A first turn carries no persisted state, so the seed stands alone.
   return request.state ? { ...bare, ...request.state } : bare
 }

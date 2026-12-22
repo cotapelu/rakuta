@@ -64,7 +64,9 @@ function buildCleanupReport(
     cleanup: {
       operations: cleanupStats.operations,
       totalCleaned: cleanupStats.totalCleaned,
-      lastCleanup: cleanupStats.lastCleanup?.toISOString(),
+      ...(cleanupStats.lastCleanup !== undefined
+        ? { lastCleanup: cleanupStats.lastCleanup.toISOString() }
+        : {}),
     },
   };
 }

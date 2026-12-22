@@ -14,9 +14,10 @@ const ACTION_NAME_WIDTH = 15;
 
 /** The argument lines of the help of one action. */
 export function buildActionArguments(action: BashAction): string[] {
-  if (!action.schema?.properties) return [];
-  const props = action.schema.properties as Record<string, unknown>;
-  const required = action.schema.required || [];
+  const schema = action.schema as { properties?: Record<string, unknown>; required?: string[] } | undefined;
+  if (!schema?.properties) return [];
+  const props = schema.properties;
+  const required = schema.required || [];
   const lines = ['\nArguments:'];
   for (const [key, prop] of Object.entries(props)) {
     const req = required.includes(key) ? '*' : '';

@@ -20,11 +20,11 @@ interface GitStatusResult {
 }
 
 function renderError(result: GitStatusResult, theme: Theme): Text {
-  return new Text(theme.fg("error" as ThemeColor, (result.details as GitStatusDetails & { error?: string })?.error || "Unknown error"), 0, 0)
+  return new Text(theme.fg("error", (result.details as GitStatusDetails & { error?: string })?.error || "Unknown error"), 0, 0)
 }
 
 function renderBranch(branch: string | undefined, theme: Theme): string {
-  return `Branch: ${theme.fg("muted" as ThemeColor, branch || "unknown")}`
+  return `Branch: ${theme.fg("muted", branch || "unknown")}`
 }
 
 function renderCategory(

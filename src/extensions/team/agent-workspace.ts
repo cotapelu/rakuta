@@ -4,14 +4,12 @@
  */
 import type { SharedWorkspace } from "./workspace.js";
 
-export class AgentWorkspace {
-  constructor(private readonly workspace: SharedWorkspace) {}
-
+export function createAgentWorkspace(workspace: SharedWorkspace) {
   /**
    * Clears the entire workspace.
    */
-  clear(): void {
-    this.workspace.clear();
+  function clear(): void {
+    workspace.clear();
   }
 
   /**
@@ -20,8 +18,8 @@ export class AgentWorkspace {
    * @param value - Value to store.
    * @param owner - Agent ID that owns this write.
    */
-  set(key: string, value: unknown, owner: string): void {
-    this.workspace.set(key, value, owner);
+  function set(key: string, value: unknown, owner: string): void {
+    workspace.set(key, value, owner);
   }
 
   /**
@@ -29,8 +27,8 @@ export class AgentWorkspace {
    * @param key - Workspace key.
    * @returns The stored value, or undefined if not present.
    */
-  get(key: string): unknown {
-    return this.workspace.get(key);
+  function get(key: string): unknown {
+    return workspace.get(key);
   }
 
   /**
@@ -38,16 +36,16 @@ export class AgentWorkspace {
    * @param key - Workspace key.
    * @returns Entry or undefined.
    */
-  getEntry(key: string): { value: unknown; owner: string; timestamp: number } | undefined {
-    return this.workspace.getEntry(key);
+  function getEntry(key: string): { value: unknown; owner: string; timestamp: number } | undefined {
+    return workspace.getEntry(key);
   }
 
   /**
    * Lists all keys in the workspace.
    * @returns Array of keys.
    */
-  list(): string[] {
-    return this.workspace.list();
+  function list(): string[] {
+    return workspace.list();
   }
 
   /**
@@ -55,8 +53,8 @@ export class AgentWorkspace {
    * @param prefix - Prefix to filter by.
    * @returns Array of matching keys.
    */
-  listByPrefix(prefix: string): string[] {
-    return this.workspace.listByPrefix(prefix);
+  function listByPrefix(prefix: string): string[] {
+    return workspace.listByPrefix(prefix);
   }
 
   /**
@@ -64,24 +62,29 @@ export class AgentWorkspace {
    * @param key - Key to delete.
    * @returns True if key existed and was deleted.
    */
-  delete(key: string): boolean {
-    return this.workspace.delete(key);
+  function deleteKey(key: string): boolean {
+    return workspace.delete(key);
   }
 
   /**
    * Returns the entire workspace as a plain object.
    * @returns Object mapping keys to values.
    */
-  toObject(): Record<string, unknown> {
-    return this.workspace.toObject();
+  function toObject(): Record<string, unknown> {
+    return workspace.toObject();
   }
 
-  /**
-   * Provides direct access to the underlying SharedWorkspace instance.
-   * Used for backward compatibility (e.g., tests that need the raw workspace).
-   * @returns The SharedWorkspace.
-   */
-  get underlying(): SharedWorkspace {
-    return this.workspace;
-  }
+  return {
+    clear,
+    set,
+    get,
+    getEntry,
+    list,
+    listByPrefix,
+    delete: deleteKey,
+    toObject,
+    get underlying() {
+      return workspace;
+    },
+  };
 }

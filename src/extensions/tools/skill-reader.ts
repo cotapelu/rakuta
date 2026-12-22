@@ -89,7 +89,7 @@ function buildDiscoveryOutput(command: string, meta: CommandMeta): AgentToolResu
 }
 
 // Additional test-only commands for branch coverage
-if (process.env.COVERAGE_TEST === 'true') {
+if (process.env['COVERAGE_TEST'] === 'true') {
   commands['test_no_meta'] = async () => ({});
   commandMeta['test_no_properties'] = {
     description: 'Test command with no schema properties',
@@ -231,15 +231,19 @@ async function executeSkillLoader(
   const hasLoader = Object.prototype.hasOwnProperty.call(commands, command);
   if (!hasLoader) return unknownCommand(command, Object.keys(commands));
   const loader = commands[command];
+  if (!loader) return unknownCommand(command, Object.keys(commands));
   if (Object.keys(args).length === 0) {
     return handleDiscovery(command);
   }
-  return executeCommandWithErrorHandling(loader, command, args, ctx, signal);
+  return await executeCommandWithErrorHandling(loader, command, args, ctx, signal);
 }
 
 function handleDiscovery(command: string): AgentToolResult<unknown> {
   const hasMeta = Object.prototype.hasOwnProperty.call(cm, command);
-  if (hasMeta) return buildDiscoveryOutput(command, cm[command]);
+  if (hasMeta) {
+    const meta = cm[command];
+    if (meta) return buildDiscoveryOutput(command, meta);
+  }
   return unknownCommand(command, Object.keys(commands));
 }
 
@@ -269,7 +273,7 @@ async function skillLoaderExecute(
   ctx: ExtensionToolContext,
 ): Promise<AgentToolResult<unknown>> {
   const { command = "", args = {} } = (params ?? {}) as { command?: string; args?: Record<string, unknown> };
-  return executeSkillLoader(command, args, ctx, signal);
+  return await executeSkillLoader(command, args, ctx, signal);
 }
 
 export async function createSkillLoaderTool(): Promise<ToolDefinition> {

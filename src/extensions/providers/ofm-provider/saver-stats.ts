@@ -41,7 +41,7 @@ const FILE_NAME = 'saver-stats.json'
  * module is testable without forking a process or stubbing `homedir()`.
  */
 export function statsFilePath(): string {
-  const dir = process.env.OFM_STATS_DIR ?? process.env.OFM_DATA_DIR ?? join(homedir(), '.piclaw')
+  const dir = process.env['OFM_STATS_DIR'] ?? process.env['OFM_DATA_DIR'] ?? join(homedir(), '.piclaw')
   return join(dir, FILE_NAME)
 }
 
@@ -67,13 +67,13 @@ function isValidParsed(parsed: unknown): boolean {
 function isValidReading(reading: unknown): boolean {
   if (reading === null || typeof reading !== 'object') return false
   const candidate = reading as Record<string, unknown>
-  if (typeof candidate.at !== 'number' || !Number.isFinite(candidate.at)) return false
-  if (candidate.stats === null || typeof candidate.stats !== 'object') return false
+  if (typeof candidate['at'] !== 'number' || !Number.isFinite(candidate['at'])) return false
+  if (candidate['stats'] === null || typeof candidate['stats'] !== 'object') return false
   return true
 }
 
 function extractReading(candidate: Record<string, unknown>): LaneSavings {
-  return { at: candidate.at as number, stats: candidate.stats as RtkStats }
+  return { at: candidate['at'] as number, stats: candidate['stats'] as RtkStats }
 }
 
 export function parseReadings(raw: string): Record<string, LaneSavings> {

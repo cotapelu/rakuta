@@ -29,10 +29,9 @@ export class MultiSessionManager {
   private readonly options: Required<MultiSessionManagerOptions>;
   private rootSessionId: string | null = null;
   private readonly sessionMutex = new Mutex();
-  private cleanupStats = {
+  private cleanupStats: { operations: number; totalCleaned: number; lastCleanup?: Date } = {
     operations: 0,
     totalCleaned: 0,
-    lastCleanup: undefined as Date | undefined,
   };
 
   constructor(runtime: AgentSessionRuntime, options: MultiSessionManagerOptions = {}) {
@@ -86,7 +85,7 @@ export class MultiSessionManager {
   }
 
   async createChild(options: SessionCreationOptions = {}): Promise<SessionMetadata> {
-    return this.sessionMutex.run(() => registerNewChild(
+    return await this.sessionMutex.run(() => registerNewChild(
       this.runtime, this.registry, this.rootSessionId, options,
       () => this.persistRegistry(),
       this.options.maxSessions,
@@ -172,7 +171,7 @@ export class MultiSessionManager {
 
   private checkParentDisposeConstraint(
     meta: SessionMetadata,
-    targetId: string,
+    _targetId: string,
     disposeRuntime: boolean,
   ): void {
     if (meta.id === this.rootSessionId && !disposeRuntime) {
@@ -260,7 +259,11 @@ export class MultiSessionManager {
     if (index < 0 || index >= sorted.length) {
       throw new Error(`Child index out of range: ${index}`);
     }
-    return sorted[index].id;
+    const child = sorted[index];
+    if (child === undefined) {
+      throw new Error(`Child index out of range: ${index}`);
+    }
+    return child.id;
   }
 
   private mostRecentFirst(children: SessionMetadata[]): SessionMetadata[] {
@@ -268,6 +271,14 @@ export class MultiSessionManager {
   }
 
   private mostRecentChild(children: SessionMetadata[]): SessionMetadata {
-    return this.mostRecentFirst(children)[0];
+    const sorted = this.mostRecentFirst(children);
+    if (sorted.length === 0) {
+      throw new Error('No children available');
+    }
+    const child = sorted[0];
+    if (child === undefined) {
+      throw new Error('No children available');
+    }
+    return child;
   }
 }

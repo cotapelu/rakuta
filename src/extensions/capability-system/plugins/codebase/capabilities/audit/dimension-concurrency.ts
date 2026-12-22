@@ -79,5 +79,5 @@ export async function auditConcurrency(cwd: string, files: string[]): Promise<Au
     checkNonAtomicIncrements,
     checkCheckThenAct,
   ];
-  return runChecks(cwd, files, checks);
+  return await runChecks(cwd, files, checks);
 }

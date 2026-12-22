@@ -104,7 +104,7 @@ function setupWorker(workerPath: string, content: string, state: WorkerState, re
 
 export async function parseInWorker(content: string, workerFile?: string): Promise<unknown> {
   const workerPath = await resolveWorkerPath(workerFile);
-  return new Promise((resolve, reject) => {
+  return await new Promise((resolve, reject) => {
     const state: WorkerState = { settled: false };
     setupWorker(workerPath, content, state, resolve, reject);
   });

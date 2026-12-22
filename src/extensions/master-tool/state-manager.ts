@@ -49,11 +49,8 @@ export interface CommandState {
 export class StateManager {
   // Nested WeakMap: ctx → (commandName → state)
   private states = new WeakMap<ExtensionContext, Map<string, CommandState>>();
-  private execCtx: unknown; // Reference to executor for callbacks
 
-  constructor(executorCtx?: unknown) {
-    this.execCtx = executorCtx;
-  }
+  constructor() {}
 
   /**
    * Get or create state cho command trong context
@@ -255,9 +252,9 @@ function createGenericState(): CommandState {
 // Singleton per executor instance
 let globalStateManager: StateManager | null = null;
 
-export function getStateManager(executorCtx?: unknown): StateManager {
+export function getStateManager(_executorCtx?: unknown): StateManager {
   if (!globalStateManager) {
-    globalStateManager = new StateManager(executorCtx);
+    globalStateManager = new StateManager();
   }
   return globalStateManager;
 }

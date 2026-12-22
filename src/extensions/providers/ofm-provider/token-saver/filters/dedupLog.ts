@@ -28,8 +28,11 @@ type RunTracker = {
 class RunTrackerImpl implements RunTracker {
   private prev: string | null = null
   private runCount = 0
+  private out: string[]
 
-  constructor(private out: string[]) {}
+  constructor(out: string[]) {
+    this.out = out
+  }
 
   isDuplicate(line: string): boolean {
     return line === this.prev
@@ -108,7 +111,7 @@ function handleBlankLine(
 
 function handleNonBlankLine(
   line: string,
-  out: string[],
+  _out: string[],
   run: RunTracker,
 ): number {
   if (run.isDuplicate(line)) {

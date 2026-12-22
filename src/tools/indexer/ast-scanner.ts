@@ -145,7 +145,9 @@ async function scanFiles(
     try {
       const sourceText = await readFile(file, 'utf-8');
       const sourceFile = ts.createSourceFile(relative(cwd, file), sourceText, ts.ScriptTarget.Latest, true);
-      walk(sourceFile, sourceFile, cwd, matches, { query, kind, limit });
+      const walkOptions: { query?: string; kind?: string; limit: number } = { kind, limit };
+      if (query !== undefined) walkOptions.query = query;
+      walk(sourceFile, sourceFile, cwd, matches, walkOptions);
     } catch {
       // ignore files that can't be read or parsed
     }

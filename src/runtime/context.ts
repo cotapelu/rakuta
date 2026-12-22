@@ -150,7 +150,7 @@ export function getCurrentAgentDir(): string {
 /**
  * Get current model from session (may be undefined if not selected yet).
  */
-export function getCurrentModel(): Model<unknown> | undefined {
+export function getCurrentModel(): Model<any> | undefined {
   return getCurrentSession().model;
 }
 

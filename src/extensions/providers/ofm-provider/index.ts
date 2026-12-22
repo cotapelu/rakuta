@@ -32,6 +32,7 @@ import { kiloProvider, PROVIDER_ID as KILO_ID, staticKiloModels, kiloModels } fr
 import { opencodeProvider, PROVIDER_ID as OPENECODE_ID, staticOpencodeModels, opencodeModels } from './opencode.js'
 import { clampLevel, registerChain, registerChains } from './runtime.js'
 import { createOfmCommand } from './commands.js'
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
 /**
  * The live roster of one lane, or the offline snapshot when the listing does

@@ -78,7 +78,7 @@ export async function operationPrepareChild(
 }
 
 async function prepareChildBus(
-  mgr: MultiSessionManager,
+  _mgr: MultiSessionManager,
   meta: SessionMetadata,
   params: { name?: string; tags?: string[]; contract: ChildContract },
   contract: ChildContract,
@@ -98,7 +98,7 @@ async function writeChildContract(
 ): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const outputPath = contract.outputPath ?? busPaths.outputFile;
   const contractContent = buildContractContentShort({
-    name: params.name,
+    ...(params.name !== undefined ? { name: params.name } : {}),
     sessionId: meta.id,
     created,
     contract,
@@ -131,19 +131,19 @@ function validateContract(contract: unknown): void {
     throw new Error('contract.mission is required for prepare_child');
   }
   const contractObj = contract as Record<string, unknown>;
-  if (contractObj.mission === undefined || typeof contractObj.mission !== 'string') {
+  if (contractObj['mission'] === undefined || typeof contractObj['mission'] !== 'string') {
     throw new Error('contract.mission is required for prepare_child');
   }
 }
 
 async function createChildWithTags(
-  mgr: MultiSessionManager,
+  _mgr: MultiSessionManager,
   params: { name?: string; tags?: string[]; contract: ChildContract },
 ): Promise<SessionMetadata> {
-  return await mgr.createChild({
-    name: params.name,
-    tags: ['child', 'handoff', ...(params.tags ?? [])],
-  });
+  const opts: { name?: string; tags?: string[] } = {};
+  if (params.name !== undefined) opts.name = params.name;
+  if (params.tags !== undefined) opts.tags = ['child', 'handoff', ...params.tags];
+  return await _mgr.createChild(opts);
 }
 
 async function writeContractFiles(

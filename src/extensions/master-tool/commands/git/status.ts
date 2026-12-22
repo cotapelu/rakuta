@@ -47,7 +47,7 @@ interface GitStatusResult {
 function parseBranch(lines: string[]): string {
   const branchLine = lines.find((l: string) => l.startsWith('## '));
   if (branchLine === undefined) return '(unknown)';
-  return branchLine.slice(FILE_PATH_OFFSET).split('...')[0].trim();
+  return branchLine.slice(FILE_PATH_OFFSET).split('...')[0]?.trim() ?? '(unknown)';
 }
 
 function processEntries(lines: string[]): { staged: string[]; unstaged: string[]; untracked: string[] } {
@@ -76,7 +76,7 @@ async function runGitStatus(
   ctx: ExtensionContext | undefined
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   const exec = (ctx as { exec?: (cmd: string, args: string[], opts: { cwd: string; signal?: AbortSignal }) => Promise<{ code: number; stdout: string; stderr: string }> } | undefined)?.exec;
-  return await exec?.('git', ['status', '--porcelain', '--branch'], { cwd, signal })
+  return await exec?.('git', ['status', '--porcelain', '--branch'], { cwd, ...(signal !== undefined ? { signal } : {}) })
     ?? { code: 0, stdout: "", stderr: "" };
 }
 
@@ -122,7 +122,6 @@ function failedResult(result: { code: number; stdout: string; stderr: string }) 
     code: result.code,
     stdout: result.stdout,
     stderr: result.stderr,
-    data: undefined
   };
 }
 
@@ -132,12 +131,11 @@ function errorResult(message: string) {
     code: 1,
     stdout: "",
     stderr: `git status error: ${message}`,
-    data: undefined
   };
 }
 
 export async function execute(
-  args: { porcelain?: boolean },
+  _args: { porcelain?: boolean },
   cwd: string,
   signal?: AbortSignal,
   ctx?: ExtensionContext
@@ -173,7 +171,7 @@ function renderFileSection(
 }
 
 // Optional: Custom renderer
-export function renderResult(result: { code: number; stdout: string; stderr: string; data?: GitStatusResult }, options: unknown, theme: Theme): Text {
+export function renderResult(result: { code: number; stdout: string; stderr: string; data?: GitStatusResult }, _options: unknown, theme: Theme): Text {
   if (result.code !== 0) return renderResultError(result, theme);
   const data = result.data;
   if (!data) return renderResultNoData(result, theme);

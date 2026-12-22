@@ -64,7 +64,7 @@ export async function parseCliArgs(argv: string[]): Promise<CliCommand> {
   if (fastCommand) {
     return fastCommand;
   }
-  return parseAgentCommand(argv);
+  return await parseAgentCommand(argv);
 }
 
 /** The commands that are answered without loading the SDK. */

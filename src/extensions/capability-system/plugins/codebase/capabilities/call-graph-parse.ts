@@ -8,8 +8,7 @@
 import { promises as fs } from "fs";
 import { resolve, dirname } from "path";
 import { parseInWorker } from "./parser-worker.js";
-import type { AnyNode } from "./call-graph-core.js";
-import { collectFuncs, collectImports, collectCalls, importCandidates, type ParsedFile } from "./call-graph-core.js";
+import { type AnyNode,collectFuncs,collectImports,collectCalls,importCandidates,type ParsedFile } from "./call-graph-core.js";
 
 /** Read and parse one file, or null when it cannot be read or parsed. */
 async function parseSource(fileAbs: string): Promise<AnyNode | null> {

@@ -149,8 +149,9 @@ interface RetryLoop<T> {
   onError: (error: unknown) => Error;
 }
 
-async function runRetryLoop<T>(loop: RetryLoop<T>, maxAttempts: number): Promise<T> {
+async function runRetryLoop<T>(loop: RetryLoop<T>, options: RetryOptions): Promise<T> {
   let lastError: Error | null = null;
+  const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
@@ -158,7 +159,7 @@ async function runRetryLoop<T>(loop: RetryLoop<T>, maxAttempts: number): Promise
     } catch (error: unknown) {
       lastError = loop.onError(error);
 
-      const next = attemptOutcome(attempt, maxAttempts, lastError, { maxAttempts });
+      const next = attemptOutcome(attempt, maxAttempts, lastError, options);
       if (next === null) throw lastError;
 
       await loop.delay(next.delayMs);
@@ -172,20 +173,19 @@ async function retryWithBackoff<T>(
   fn: () => Promise<T>,
   options: RetryOptions = {}
 ): Promise<T> {
-  const { maxAttempts = DEFAULT_MAX_ATTEMPTS } = options;
-
-  return runRetryLoop(
+  return await runRetryLoop(
     {
       attempt: fn,
       delay: waitAsyncMs,
       onError: toError,
     },
-    maxAttempts
+    options
   );
 }
 
-function runSyncRetryLoop<T>(fn: () => T, maxAttempts: number): T {
+function runSyncRetryLoop<T>(fn: () => T, options: RetryOptions): T {
   let lastError: Error | null = null;
+  const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
@@ -193,7 +193,7 @@ function runSyncRetryLoop<T>(fn: () => T, maxAttempts: number): T {
     } catch (error: unknown) {
       lastError = toError(error);
 
-      const next = attemptOutcome(attempt, maxAttempts, lastError, { maxAttempts });
+      const next = attemptOutcome(attempt, maxAttempts, lastError, options);
       if (next === null) throw lastError;
 
       waitSyncMs(next.delayMs);
@@ -207,8 +207,7 @@ function retrySyncWithBackoff<T>(
   fn: () => T,
   options: RetryOptions = {}
 ): T {
-  const { maxAttempts = DEFAULT_MAX_ATTEMPTS } = options;
-  return runSyncRetryLoop(fn, maxAttempts);
+  return runSyncRetryLoop(fn, options);
 }
 
 export { retryWithBackoff, retrySyncWithBackoff, isRetryableError, calculateBackoffDelay };

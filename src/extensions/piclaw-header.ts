@@ -6,7 +6,7 @@ const FETCH_TIMEOUT_MS = 10000;
 const CONNECTION_TIMEOUT_MS = 5000;
 
 /** Where the version check asks for the latest published package. */
-const NPM_LATEST_URL = process.env.PI_NPM_REGISTRY_URL ?? 'https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest';
+const NPM_LATEST_URL = process.env["PI_NPM_REGISTRY_URL"] ?? 'https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest';
 
 const possiblePaths = ["./package.json", "../package.json", "../../package.json"];
 
@@ -40,7 +40,7 @@ if (pkgPath) {
 }
 
 async function checkForUpdate(): Promise<string | undefined> {
-    if (process.env.PI_SKIP_VERSION_CHECK || process.env.PI_OFFLINE) return undefined;
+    if (process.env["PI_SKIP_VERSION_CHECK"] || process.env["PI_OFFLINE"]) return undefined;
     try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -53,7 +53,7 @@ async function checkForUpdate(): Promise<string | undefined> {
         clearTimeout(connectionTimeoutId);
         if (!response.ok) return undefined;
         const data = await response.json();
-        const latestVersion = (data as Record<string, unknown>).version as string | undefined;
+        const latestVersion = (data as Record<string, unknown>)["version"] as string | undefined;
         if (latestVersion && latestVersion !== PI_VERSION) {
             return latestVersion;
         }

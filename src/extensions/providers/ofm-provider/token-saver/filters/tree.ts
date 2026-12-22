@@ -25,7 +25,9 @@ function stripPadding(lines: string[]): string[] {
     out.push(line)
   }
   // Drop trailing blanks
-  while (out.length > 0 && out[out.length - 1].trim() === '') {
+  while (out.length > 0) {
+    const last = out[out.length - 1]
+    if (last === undefined || last.trim() !== '') break
     out.pop()
   }
   return out

@@ -75,8 +75,10 @@ function parsePorcelainLine(raw: string, state: GitStatusState): boolean {
     return true
   }
 
-  handleIndexColumn(raw[0], file, state)
-  handleWorktreeColumn(raw[1], file, state)
+  const idxCol = raw[0]
+  const wtCol = raw[1]
+  if (idxCol !== undefined) handleIndexColumn(idxCol, file, state)
+  if (wtCol !== undefined) handleWorktreeColumn(wtCol, file, state)
   return true
 }
 
@@ -85,13 +87,13 @@ function parseLongFormLine(raw: string, state: GitStatusState): boolean {
   if (!longMatch) return false
 
   const kind = longMatch[1]
-  const path = longMatch[2].trim()
+  const path = longMatch[2]?.trim()
   if (kind === 'both modified') {
     state.conflicts++
-  } else if (kind === 'modified' || kind === 'deleted') {
+  } else if ((kind === 'modified' || kind === 'deleted') && path !== undefined) {
     state.modified++
     state.modifiedFiles.push(path)
-  } else if (kind === 'new file' || kind === 'renamed') {
+  } else if ((kind === 'new file' || kind === 'renamed') && path !== undefined) {
     state.staged++
     state.stagedFiles.push(path)
   }
@@ -102,7 +104,8 @@ function parseBranchLine(raw: string, state: GitStatusState): boolean {
   // Long-form branch detection
   const longBranch = raw.match(/^On branch (\S+)/)
   if (longBranch) {
-    state.branch = longBranch[1]
+    const branch = longBranch[1]
+    if (branch !== undefined) state.branch = branch
     return true
   }
 
@@ -115,7 +118,7 @@ function parseBranchLine(raw: string, state: GitStatusState): boolean {
   return false
 }
 
-function formatFileList(files: string[], maxFiles: number, prefix: string, label: string, count: number): string {
+function formatFileList(files: string[], maxFiles: number, _prefix: string, label: string, count: number): string {
   let out = `${label}: ${count} files\n`
   for (const f of files.slice(0, maxFiles)) out += `   ${f}\n`
   if (files.length > maxFiles) {
@@ -166,7 +169,7 @@ function formatOutput(state: GitStatusState): string {
 
 function isEmptyInput(input: string): boolean {
   const lines = input.split('\n')
-  return lines.length === 0 || (lines.length === 1 && !lines[0].trim())
+  return lines.length === 0 || (lines.length === 1 && lines[0] !== undefined && !lines[0].trim())
 }
 
 function parseLines(lines: string[], state: GitStatusState): void {

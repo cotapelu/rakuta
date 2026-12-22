@@ -20,7 +20,7 @@ const FILE_NAME = 'chains.json'
 
 /** `~/.our-free-model/chains.json`, overridable for tests. */
 export function chainsPath(): string {
-  return path.join(process.env.OFM_DATA_DIR ?? path.join(os.homedir(), '.our-free-model'), FILE_NAME)
+  return path.join(process.env['OFM_DATA_DIR'] ?? path.join(os.homedir(), '.our-free-model'), FILE_NAME)
 }
 
 /** Read the stored chains, or an empty list on a first run or a damaged file. */

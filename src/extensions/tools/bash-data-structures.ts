@@ -31,10 +31,12 @@ export class SimpleLRUCache {
   private cache = new Map<string, CacheEntry>();
   private maxSize: number;
   private defaultTTL: number;
+
   constructor(maxSize: number = DEFAULT_CACHE_MAX_SIZE, defaultTTL: number = DEFAULT_CACHE_TTL_MS) {
     this.maxSize = maxSize;
     this.defaultTTL = defaultTTL;
   }
+
   get(key: string): BashResult | null {
     const entry = this.cache.get(key);
     if (!entry) return null;
@@ -46,6 +48,7 @@ export class SimpleLRUCache {
     this.cache.set(key, entry);
     return entry.result;
   }
+
   set(key: string, result: BashResult, ttl?: number): void {
     if (ttl === 0) return;
     const expires = Date.now() + (ttl ?? this.defaultTTL);
@@ -57,9 +60,11 @@ export class SimpleLRUCache {
     }
     this.cache.set(key, entry);
   }
+
   size(): number {
     return this.cache.size;
   }
+
   clear(): void {
     this.cache.clear();
   }
@@ -70,13 +75,11 @@ export class TokenBucket {
   private lastRefill: number;
   private readonly capacity: number;
   private readonly refillRate: number;
-  private readonly intervalMs: number;
   constructor(capacity: number, tokensPerInterval: number, intervalMs: number) {
     this.capacity = capacity;
     this.tokens = capacity;
     this.lastRefill = Date.now();
     this.refillRate = tokensPerInterval / intervalMs;
-    this.intervalMs = intervalMs;
   }
   private refill(): void {
     const now = Date.now();

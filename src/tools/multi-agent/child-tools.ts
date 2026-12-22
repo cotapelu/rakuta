@@ -1,5 +1,5 @@
 import { messageBus } from './message-bus.js';
-import type { AskQuestionParams, ChildErrorParams, CompleteParams, ReportProgressParams } from './types.js';
+import type { AskQuestionParams, ChildErrorParams, ChildToParentMessage, CompleteParams, ReportProgressParams } from './types.js';
 
 /**
  * Current child agent ID (set by runtime when entering child context)
@@ -38,7 +38,7 @@ function getCurrentChildIdOrThrow(): string {
  * Send a message to the parent agent.
  * @param message - The message to send (type + payload)
  */
-function sendToParent(message: { type: string; payload: unknown }): void {
+function sendToParent(message: ChildToParentMessage): void {
   messageBus.sendToParent(message, getCurrentChildIdOrThrow());
 }
 

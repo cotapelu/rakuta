@@ -5,6 +5,11 @@ import {
   spawnChild,
   terminateChild,
 } from "./parent-tools.js";
+import type {
+  AwaitResultParams,
+  SpawnChildParams,
+  TerminateChildParams,
+} from "./types.js";
 
 /** Parameters accepted by the `multi-agent` tool. */
 export interface MultiAgentOperationParams {
@@ -47,32 +52,37 @@ export function parseOperationParams(params: unknown): MultiAgentOperationParams
 
 async function runSpawnChild(params: MultiAgentOperationParams): Promise<OperationResult> {
   if (!params.mission) throw new Error("mission is required for spawn_child");
-  return spawnChild({
+  const spawnParams: SpawnChildParams = {
     type: params.type ?? "llm",
     mission: params.mission,
-    context: params.context,
-    tools: params.tools,
-  });
+    tools: params.tools ?? [],
+  };
+  if (params.context !== undefined) spawnParams.context = params.context;
+  return await spawnChild(spawnParams);
 }
 
 async function runSendMessage(params: MultiAgentOperationParams): Promise<OperationResult> {
   if (!params.childId) throw new Error("childId is required for send_message");
   if (!params.message) throw new Error("message is required for send_message");
-  return sendMessage({ childId: params.childId, message: params.message as never });
+  return await sendMessage({ childId: params.childId, message: params.message as never });
 }
 
 async function runAwaitResult(params: MultiAgentOperationParams): Promise<OperationResult> {
   if (!params.childId) throw new Error("childId is required for await_result");
-  return awaitResult({ childId: params.childId, timeoutMs: params.timeoutMs });
+  const awaitParams: AwaitResultParams = { childId: params.childId };
+  if (params.timeoutMs !== undefined) awaitParams.timeoutMs = params.timeoutMs;
+  return await awaitResult(awaitParams);
 }
 
 async function runListChildren(params: MultiAgentOperationParams): Promise<OperationResult> {
-  return listChildren({ status: params.status as never });
+  return await listChildren({ status: params.status as never });
 }
 
 async function runTerminateChild(params: MultiAgentOperationParams): Promise<OperationResult> {
   if (!params.childId) throw new Error("childId is required for terminate_child");
-  return terminateChild({ childId: params.childId, force: params.force });
+  const terminateParams: TerminateChildParams = { childId: params.childId };
+  if (params.force !== undefined) terminateParams.force = params.force;
+  return await terminateChild(terminateParams);
 }
 
 /** Every supported operation, keyed by the operation name. */
@@ -90,5 +100,5 @@ export async function executeOperation(
 ): Promise<OperationResult> {
   const handler = OPERATION_HANDLERS[params.operation];
   if (!handler) throw new Error(`Unknown operation: ${params.operation}`);
-  return handler(params);
+  return await handler(params);
 }

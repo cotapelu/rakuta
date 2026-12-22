@@ -53,7 +53,7 @@ export async function runCli(argv: string[], deps: CliDependencies): Promise<num
   bootMark('runCli-start');
   const command = await parseCliArgs(argv);
   bootMark('runCli-after-parseCliArgs');
-  return handleCliCommand(command, deps);
+  return await handleCliCommand(command, deps);
 }
 
 /** The command name to show in messages, resolved once per process. */
@@ -195,7 +195,7 @@ async function sessionCreateCommand(args: string[], deps: CliDependencies): Prom
   if (!operations) {
     return reportError("Session creation is unavailable in this build.", deps);
   }
-  return createSessionViaOperations(operations, args, deps);
+  return await createSessionViaOperations(operations, args, deps);
 }
 
 /** The session a mutating command targets, plus the operations it needs. */

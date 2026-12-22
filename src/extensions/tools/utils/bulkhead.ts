@@ -83,7 +83,7 @@ export class Bulkhead {
   async execute<T>(fn: () => Promise<T>): Promise<T> {
     // Fast path: have capacity
     if (this.semaphore < this.options.maxConcurrency) {
-      return this.runWithSlot(fn);
+      return await this.runWithSlot(fn);
     }
 
     // At capacity - try to queue
@@ -96,7 +96,7 @@ export class Bulkhead {
     }
 
     // Queue the request
-    return this.enqueue(fn);
+    return await this.enqueue(fn);
   }
 
   /** Run under a slot, releasing it on both the success and failure paths. */
@@ -117,7 +117,7 @@ export class Bulkhead {
     return new Promise<T>((resolve, reject) => {
       const queueItem: QueuedTask<T> = {
         fn,
-        resolve,
+        resolve: resolve as (value: unknown) => void,
         reject,
         timeoutId: setTimeout(() => {
           const idx = this.queue.indexOf(queueItem);

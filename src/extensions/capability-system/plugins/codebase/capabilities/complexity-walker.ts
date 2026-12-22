@@ -26,7 +26,7 @@ function walkChildren(obj: AnyNode, visitor: (n: AnyNode, parent?: AnyNode) => v
     if (Array.isArray(child)) {
       for (const entry of child) walk(entry as AnyNode, visitor);
     } else {
-      walk(child as AnyNode, visitor);
+      walk(child, visitor);
     }
   }
 }
@@ -34,12 +34,12 @@ function walkChildren(obj: AnyNode, visitor: (n: AnyNode, parent?: AnyNode) => v
 const DECISION_HANDLERS: Record<string, (node: AnyNode) => number> = {
   IfStatement: () => 1,
   ConditionalExpression: () => 1,
-  SwitchStatement: (n: AnyNode) => Math.max(0, (((n as AnyNode)["cases"] as AnyNode[]) ?? []).length - 1),
+  SwitchStatement: (n: AnyNode) => Math.max(0, (((n)["cases"] as AnyNode[]) ?? []).length - 1),
   ForStatement: () => 1,
   WhileStatement: () => 1,
   DoWhileStatement: () => 1,
   LogicalExpression: (n: AnyNode) => {
-    const op = (n as AnyNode).operator;
+    const op = (n).operator;
     return op === "&&" || op === "||" ? 1 : 0;
   },
   CatchClause: () => 1,

@@ -30,7 +30,7 @@ export class MessageBus extends EventEmitter {
       from,
       to,
       type: message.type,
-      payload: 'payload' in message ? message.payload : undefined,
+      payload: ('payload' in message ? message.payload : undefined) as MessageEnvelope<M>['payload'],
       timestamp: new Date().toISOString(),
       correlationId: this.generateCorrelationId(),
     };
@@ -162,11 +162,12 @@ function waitForMessage<T extends string>(
       resolve(null);
     }, timeoutMs);
 
-    const listener = (envelope: MessageEnvelope<ParentToChildMessage | ChildToParentMessage>) => {
-      if (envelope.from === 'child' && envelope.to === 'parent' && envelope.type === type) {
+    const listener = (envelope: any) => {
+      const msg = envelope as MessageEnvelope<ParentToChildMessage | ChildToParentMessage>;
+      if (msg.from === 'child' && msg.to === 'parent' && msg.type === type) {
         clearTimeout(timer);
         bus.off(eventName, listener);
-        resolve(envelope);
+        resolve(msg as unknown as { type: string } & Record<string, unknown>);
       }
     };
 

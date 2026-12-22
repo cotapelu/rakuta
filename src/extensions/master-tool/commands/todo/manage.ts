@@ -296,7 +296,7 @@ async function handleRemove(state: TodoState, args: TodoManageArgs): Promise<Com
 // ============================================================================
 
 function validateState(ctx?: ExtensionContext & { commandState?: TodoState }): TodoState | null {
-  const state = (ctx)?.commandState as TodoState | undefined;
+  const state = (ctx)?.commandState;
   if (!state) return null;
   return state;
 }
@@ -385,13 +385,13 @@ function renderDefault(result: CommandResult, theme: Theme): Text {
 
 export function renderResult(result: CommandResult, _options: unknown, theme: Theme): Text {
   if (result.code !== 0) return new Text(theme.fg("error", "❌ " + result.stderr), 0, 0);
-  const data = result.data;
+  const data = result.data as { action: string } | undefined;
   if (!data) return new Text(theme.fg("text", result.stdout), 0, 0);
   switch (data.action) {
-    case "add": return renderAdd(theme, data);
-    case "list": return renderList(theme, data);
-    case "toggle": return renderToggle(theme, data);
-    case "remove": return renderRemove(theme, data);
+    case "add": return renderAdd(theme, data as unknown as { item: RenderTask });
+    case "list": return renderList(theme, data as unknown as { tasks: RenderTask[]; stats: { total: number; done: number; pending: number } });
+    case "toggle": return renderToggle(theme, data as unknown as { id: number; done: boolean });
+    case "remove": return renderRemove(theme, data as unknown as { id: number });
     default: return renderDefault(result, theme);
   }
 }

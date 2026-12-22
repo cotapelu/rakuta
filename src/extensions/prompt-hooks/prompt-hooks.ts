@@ -85,9 +85,11 @@ function sanitizePromptArgs(args: string[]): string[] {
 
 /** $1..$N positional args (1-indexed), missing -> empty string. */
 function substitutePositional(content: string, args: string[]): string {
-  return content.replace(/\$(\d+)/g, (_, n) => {
-    const index = parseInt(n, 10) - 1;
-    return index >= 0 && index < args.length ? args[index] : '';
+  return content.replace(/\$(\d+)/g, (_match, n) => {
+    const num = n ?? '';
+    const index = parseInt(num, 10) - 1;
+    const val = args[index];
+    return index >= 0 && index < args.length && val !== undefined ? val : '';
   });
 }
 
@@ -98,17 +100,17 @@ function substituteAllArgs(content: string, args: string[]): string {
 
 /** ${N:-default}: arg N if present and non-empty, else the default. */
 function substituteDefaults(content: string, args: string[]): string {
-  return content.replace(/\$\{(\d+):-(.*?)\}/g, (_, n, def) => {
-    const index = parseInt(n, 10) - 1;
+  return content.replace(/\$\{(\d+):-(.*?)\}/g, (_match, n, def) => {
+    const index = parseInt(n ?? '', 10) - 1;
     const arg = args[index];
-    return (arg !== undefined && arg !== '') ? arg : def;
+    return (arg !== undefined && arg !== '') ? arg : (def ?? '');
   });
 }
 
 /** ${@:N} / ${@:N:L}: slice of the argument list (1-indexed, optional length). */
 function substituteSlices(content: string, args: string[]): string {
-  return content.replace(/\$\{@:(\d+)(?::(\d+))?\}/g, (_, startStr, lenStr) => {
-    const start = parseInt(startStr, 10) - 1;
+  return content.replace(/\$\{@:(\d+)(?::(\d+))?\}/g, (_match, startStr, lenStr) => {
+    const start = parseInt(startStr ?? '', 10) - 1;
     if (start < 0) return '';
     const length = lenStr ? parseInt(lenStr, 10) : undefined;
     const slice = length !== undefined ? args.slice(start, start + length) : args.slice(start);
@@ -151,8 +153,8 @@ async function handlePromptCommand(
   if (argsString.length === 0) {
     return showPromptUsage(ctx, prompts);
   }
-  const promptName = argsString[0];
-  const promptArgs = argsString.slice(1);
+  const promptName = argsString[0] ?? '';
+  const promptArgs = argsString.slice(1).split(/\s+/).filter(Boolean);
   const prompt = getBuiltinPrompt(promptName);
   if (!prompt) {
     return showPromptNotFound(ctx, prompts, promptName);

@@ -192,31 +192,31 @@ function compressTextField(
   for (const part of value as unknown[]) {
     if (!part || typeof part !== 'object') continue
     const block = part as Record<string, unknown>
-    if (block.type !== blockType || typeof block.text !== 'string') continue
-    block.text = compressText(block.text, stats, `${shape}-array`)
+    if (block['type'] !== blockType || typeof block['text'] !== 'string') continue
+    block['text'] = compressText(block['text'], stats, `${shape}-array`)
   }
 }
 
 /** `chat`: OpenAI Chat Completions — `{role:'tool'}` results, string or text blocks. */
 function compressChatPayload(payload: Record<string, unknown>, stats: RtkStats) {
-  const items = Array.isArray(payload.messages) ? payload.messages as unknown[] : []
+  const items = Array.isArray(payload['messages']) ? payload['messages'] as unknown[] : []
   for (const msg of items) {
     if (!msg || typeof msg !== 'object') continue
     const entry = msg as Record<string, unknown>
     // Assistant turns carry the model's own `tool_calls`; those arguments are
     // the model's input to the tool, not its output, and rewriting them would
     // change what the tool was asked to do.
-    if (entry.role !== 'tool') continue
+    if (entry['role'] !== 'tool') continue
     compressTextField(entry, 'content', stats, 'openai-tool')
   }
 }
 
 function isToolResultBlock(block: any): boolean {
-  return block && typeof block === 'object' && (block as Record<string, unknown>).type === 'tool_result'
+  return block && typeof block === 'object' && (block as Record<string, unknown>)['type'] === 'tool_result'
 }
 
 function isErroredToolResult(entry: Record<string, unknown>): boolean {
-  return entry.is_error === true
+  return entry['is_error'] === true
 }
 
 function compressToolResultBlock(
@@ -241,21 +241,21 @@ function compressMessageContent(
 
 /** `messages`: Anthropic — `tool_result` blocks inside a user turn. */
 function compressMessagesPayload(payload: Record<string, unknown>, stats: RtkStats) {
-  const items = Array.isArray(payload.messages) ? payload.messages as unknown[] : []
+  const items = Array.isArray(payload['messages']) ? payload['messages'] as unknown[] : []
   for (const msg of items) {
     if (!msg || typeof msg !== 'object') continue
     const entry = msg as Record<string, unknown>
-    compressMessageContent(entry.content, stats)
+    compressMessageContent(entry['content'], stats)
   }
 }
 
 /** `responses`: OpenAI Responses — `function_call_output` items in `input`. */
 function compressResponsesPayload(payload: Record<string, unknown>, stats: RtkStats) {
-  const items = Array.isArray(payload.input) ? payload.input as unknown[] : []
+  const items = Array.isArray(payload['input']) ? payload['input'] as unknown[] : []
   for (const item of items) {
     if (!item || typeof item !== 'object') continue
     const entry = item as Record<string, unknown>
-    if (entry.type !== 'function_call_output') continue
+    if (entry['type'] !== 'function_call_output') continue
     // The Responses API spells its text block `input_text`, not `text`.
     compressTextField(entry, 'output', stats, 'openai-responses-string', 'input_text')
   }

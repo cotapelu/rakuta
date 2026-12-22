@@ -89,7 +89,7 @@ export class CommandValidator {
       const errors = validator.Errors(args) as { path?: string[]; message?: string; schema?: unknown }[];
       const formatted = errors.map(e => ({
         path: e.path || [],
-        message: e.message,
+        message: e.message ?? "",
         schema: e.schema
       }));
       return { valid: false, errors: formatted };
@@ -119,8 +119,8 @@ export class CommandValidator {
     const visited = new WeakSet<object>();
     const check = (o: unknown): boolean => {
       if (typeof o !== 'object' || o === null) return false;
-      if (visited.has(o as object)) return false;
-      visited.add(o as object);
+      if (visited.has(o)) return false;
+      visited.add(o);
       if (Object.prototype.hasOwnProperty.call(o, '__proto__')) return true;
       if (Object.prototype.hasOwnProperty.call(o, 'constructor')) return true;
       if (Object.prototype.hasOwnProperty.call(o, 'prototype')) return true;

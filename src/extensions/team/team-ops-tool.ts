@@ -230,7 +230,7 @@ async function executeTeamOps(
 export function createTeamOpsTool(team: AgentTeam): ToolDefinition {
   return {
     ...teamOpsToolBase,
-    execute: async (toolCallId, params, signal, onUpdate, ctx) =>
-      executeTeamOps(team, params, ctx),
+    execute: async (_toolCallId, params, _signal, _onUpdate, ctx) =>
+      await executeTeamOps(team, params, ctx),
   };
 }

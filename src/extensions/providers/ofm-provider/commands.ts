@@ -15,7 +15,7 @@
  * @module pi-extension/ofm/commands.js
  */
 
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionUIContext, ModelRegistry, ProviderConfig, RegisteredCommand } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionUIContext, ModelRegistry, RegisteredCommand } from "@earendil-works/pi-coding-agent";
 import { createSyntheticSourceInfo } from "@earendil-works/pi-coding-agent";
 import {
   buildChainEdit,
@@ -268,7 +268,7 @@ async function collectWizardEdits(
   target: Chain,
   notify: (message: string) => void,
 ): Promise<{ stop: true } | { built: Chain }> {
-  const collected = await collectEdits(state.ctx as unknown as WizardContext, target)
+  const collected = await collectEdits(state.ctx, target)
   return buildFromWizard(state, target, collected, notify)
 }
 
@@ -342,10 +342,8 @@ function parseStrategyValue(value: string): { strategy: ChainStrategy; stickyLim
   const strategy = parsed[1]!.toLowerCase()
   // The regex admits only these two spellings, so the narrowing is total.
   if (strategy !== 'fallback' && strategy !== 'round-robin') return null
-  return {
-    strategy,
-    stickyLimit: parsed[2] === undefined ? undefined : Math.min(MAX_STICKY_LIMIT, Number(parsed[2])),
-  }
+  const stickyLimit = parsed[2] === undefined ? undefined : Math.min(MAX_STICKY_LIMIT, Number(parsed[2]))
+  return { strategy, stickyLimit } as { strategy: ChainStrategy; stickyLimit?: number }
 }
 
 function parseStickyValue(value: string): { stickyLimit: number } | null {
@@ -444,7 +442,7 @@ function toggleChain(words: string[], state: OfmCommandState, notify: (message: 
 async function runChainCommand(state: OfmCommandState, words: string[], rest: string, notify: (message: string) => void) {
   const verb = (words[1] ?? 'list').toLowerCase()
   if (verb === 'add') return addChain(state, rest, notify)
-  if (verb === 'edit') return editChain(state, words, notify)
+  if (verb === 'edit') return await editChain(state, words, notify)
   if (verb === 'set') return setChain(rest.replace(/^set\s+/i, '').trim(), state, notify)
   if (verb === 'remove') return removeChain(words, state, notify)
   if (verb === 'enable' || verb === 'disable') return toggleChain(words, state, notify)
@@ -456,8 +454,8 @@ async function refreshLanes(state: OfmCommandState, notify: (message: string) =>
   const [nextKilo, nextOpencode] = await Promise.all([kiloModels(), opencodeModels()])
   state.pi.unregisterProvider(KILO_ID)
   state.pi.unregisterProvider(OPENECODE_ID)
-  state.pi.registerProvider(KILO_ID, kiloProvider({ models: nextKilo }) as unknown as ProviderConfig)
-  state.pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: nextOpencode }) as unknown as ProviderConfig)
+  state.pi.registerProvider(KILO_ID, kiloProvider({ models: nextKilo }))
+  state.pi.registerProvider(OPENECODE_ID, opencodeProvider({ models: nextOpencode }))
   notify(`refreshed: ofm-kilo ${nextKilo.length} models · ofm-opencode ${nextOpencode.length} models`)
 }
 

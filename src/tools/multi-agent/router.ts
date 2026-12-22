@@ -1,4 +1,11 @@
-import type { AgentToolResult, AgentToolUpdateCallback, ExtensionContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type {
+  AgentSessionServices,
+  AgentToolResult,
+  AgentToolUpdateCallback,
+  ExtensionContext,
+  SessionManager,
+  ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
 import { multiAgentRuntime } from './runtime.js';
 import { setRuntime } from './parent-tools.js';
 import { getCurrentRuntime } from '../../runtime/context.js';
@@ -21,17 +28,17 @@ function toResult<T>(value: { content: { type: string; text: string }[]; details
 }
 
 function buildParentConfig(runtime: Record<string, unknown>): ParentConfig | null {
-  const services = runtime.services;
-  const sessionManager = runtime.sessionManager;
-  if (!services && !sessionManager) return null;
+  const services = runtime["services"] as AgentSessionServices;
+  const sessionManager = runtime["sessionManager"] as SessionManager;
+  if (!services || !sessionManager) return null;
   return {
-    cwd: runtime.cwd as string,
-    agentDir: (runtime.agentDir as string) ?? process.cwd(),
+    cwd: runtime["cwd"] as string,
+    agentDir: (runtime["agentDir"] as string) ?? process.cwd(),
     model: 'anthropic/claude-sonnet-4-20250514',
     thinkingLevel: 'medium',
     tools: [],
-    services: services as ParentConfig['services'],
-    sessionManager: sessionManager as ParentConfig['sessionManager'],
+    services,
+    sessionManager,
   };
 }
 
@@ -41,7 +48,7 @@ function ensureParentConfig(): void {
   if (existing?.services) return;
   try {
     const runtime = getCurrentRuntime();
-    const config = buildParentConfig(runtime);
+    const config = buildParentConfig((runtime as unknown) as Record<string, unknown>);
     if (!config) return;
     multiAgentRuntime.setParentConfig(config);
   } catch {
@@ -89,7 +96,7 @@ export function createMultiAgentTool(): ToolDefinition {
 			_onUpdate?: AgentToolUpdateCallback<unknown>,
 			_ctx?: ExtensionContext
 		): Promise<AgentToolResult<unknown>> {
-			return executeMultiAgentOperation(params);
+			return await executeMultiAgentOperation(params);
 		},
 	};
 }

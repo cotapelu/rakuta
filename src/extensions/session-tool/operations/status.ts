@@ -17,16 +17,17 @@ function buildStatusText(
   active: SessionMetadata | null,
   root: SessionMetadata | null,
   children: SessionMetadata[],
-  diagnostics: ReturnType<MultiSessionManager['getDiagnostics']>,
+  diagnostics: unknown,
 ): string {
+  const diag = diagnostics as { totalSessions: number; disposedCount: number; historySize: number };
   return (
     `📊 Session Status:\n` +
     `Active Session: ${active?.id ?? 'none'} ${active?.name ? `("${active.name}")` : ''}\n` +
     `Root Session: ${root?.id ?? 'none'}\n` +
-    `Total Sessions: ${diagnostics.totalSessions}\n` +
+    `Total Sessions: ${diag.totalSessions}\n` +
     `Children: ${children.length}\n` +
-    `Disposed: ${diagnostics.disposedCount}\n` +
-    `History Entries: ${diagnostics.historySize}`
+    `Disposed: ${diag.disposedCount}\n` +
+    `History Entries: ${diag.historySize}`
   );
 }
 
@@ -34,15 +35,15 @@ function buildStatusDetails(
   active: SessionMetadata | null,
   root: SessionMetadata | null,
   children: SessionMetadata[],
-  diagnostics: ReturnType<MultiSessionManager['getDiagnostics']>,
+  diagnostics: unknown,
 ) {
   return {
     operation: 'status',
     diagnostics,
     activeSession: active
-      ? { id: active.id, name: active.name, filePath: active.filePath }
+      ? { id: active.id, name: active.name ?? '', filePath: active.filePath }
       : null,
-    rootSession: root ? { id: root.id, name: root.name, filePath: root.filePath } : null,
-    children: children.map((c) => ({ id: c.id, name: c.name })),
+    rootSession: root ? { id: root.id, name: root.name ?? '', filePath: root.filePath } : null,
+    children: children.map((c) => ({ id: c.id, name: c.name ?? '' })),
   };
 }

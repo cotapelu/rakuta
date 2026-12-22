@@ -1,4 +1,4 @@
-import type { AgentSession, AgentSessionRuntime } from '@earendil-works/pi-coding-agent';
+import type { AgentSession } from '@earendil-works/pi-coding-agent';
 
 /**
  * Create a minimal mock AgentSession

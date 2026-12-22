@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { loadSkillCore, type LoadSkillOptions } from './skill-core.js';
 
 export const skillTool: ToolDefinition = {
@@ -13,8 +13,9 @@ export const skillTool: ToolDefinition = {
     },
     required: ['skill'],
   },
-  async execute(toolCallId, params: { skill: string; legacy?: boolean }, signal, onUpdate, ctx) {
-    const options: LoadSkillOptions = { legacy: params.legacy };
+  async execute(_toolCallId, params: { skill: string; legacy?: boolean }, _signal, _onUpdate, ctx: ExtensionToolContext) {
+    const options: LoadSkillOptions = {};
+    if (params.legacy !== undefined) options.legacy = params.legacy;
     const result = await loadSkillCore(ctx, params.skill, options);
     return { content: result.content, details: {} };
   },

@@ -36,8 +36,8 @@ function buildBasicOps(): OpMap {
     status: { sync: true, handler: (_m, _p: SessionParams) => operationStatus(_m) },
     diagnostics: { sync: true, handler: (_m, _p: SessionParams) => operationDiagnostics(_m) },
     cleanup: { handler: (m, p) => operationCleanup(m, p) },
-    child_read: { handler: (m, p) => operationChildRead(m, { sessionId: p.sessionId as string | undefined }) },
-    complete_child: { handler: (m, p) => operationCompleteChild(m, { sessionId: p.sessionId as string | undefined }) },
+    child_read: { handler: (m, p) => { const sid = p['sessionId']; return operationChildRead(m, typeof sid === 'string' ? { sessionId: sid } : {}); } },
+    complete_child: { handler: (m, p) => { const sid = p['sessionId']; return operationCompleteChild(m, typeof sid === 'string' ? { sessionId: sid } : {}); } },
   };
 }
 
@@ -61,58 +61,71 @@ function buildListOp(mgr: MultiSessionManager): OpDef {
 function buildPrepareChildOp(): OpDef {
   return {
     guard: buildPrepareChildGuard,
-    handler: async (_m, p) => buildPrepareChildHandler(_m, p),
+    handler: async (_m, p) => await buildPrepareChildHandler(_m, p),
   };
 }
 
 function buildPrepareChildGuard(p: SessionParams): void {
-  const contract = p.contract;
+  const contract = p['contract'];
   if (contract === null || typeof contract !== 'object') throw new Error('contract.mission is required for prepare_child');
-  if (typeof (contract as Record<string, unknown>).mission !== 'string') throw new Error('contract.mission is required for prepare_child');
+  if (typeof (contract as Record<string, unknown>)['mission'] !== 'string') throw new Error('contract.mission is required for prepare_child');
 }
 
 async function buildPrepareChildHandler(_m: MultiSessionManager, p: SessionParams): Promise<unknown> {
-  const contract = p.contract as Record<string, unknown> | undefined;
-  return operationPrepareChild(_m, {
-    name: p.name as string | undefined,
-    tags: p.tags as string[] | undefined,
-    contract: {
-      mission: (contract?.mission as string) ?? '',
-      allowedFiles: contract?.allowedFiles as string[] | undefined,
-      outputPath: contract?.outputPath as string | undefined,
-      doneCriteria: contract?.doneCriteria as string[] | undefined,
-    },
+  const contract = p['contract'] as Record<string, unknown> | undefined;
+  const contractParams: { mission: string; allowedFiles?: string[]; outputPath?: string; doneCriteria?: string[] } = {
+    mission: (contract?.[ 'mission'] as string) ?? '',
+  };
+  if (contract?.[ 'allowedFiles'] !== undefined) {
+    contractParams.allowedFiles = contract['allowedFiles'] as string[];
+  }
+  if (contract?.[ 'outputPath'] !== undefined) {
+    contractParams.outputPath = contract['outputPath'] as string;
+  }
+  if (contract?.[ 'doneCriteria'] !== undefined) {
+    contractParams.doneCriteria = contract['doneCriteria'] as string[];
+  }
+  return await operationPrepareChild(_m, {
+    ...(typeof p['name'] === 'string' ? { name: p['name'] } : {}),
+    ...(Array.isArray(p['tags']) ? { tags: p['tags'] } : {}),
+    contract: contractParams,
   });
 }
 
 function buildChildWriteOp(): OpDef {
   return {
     guard: buildChildWriteGuard,
-    handler: async (m, p) => buildChildWriteHandler(m, p),
+    handler: async (m, p) => await buildChildWriteHandler(m, p),
   };
 }
 
 function buildChildWriteGuard(p: SessionParams): void {
-  if (typeof p.content !== 'string') throw new Error('content is required for child_write');
+  if (typeof p['content'] !== 'string') throw new Error('content is required for child_write');
 }
 
 async function buildChildWriteHandler(m: MultiSessionManager, p: SessionParams): Promise<unknown> {
-  return operationChildWrite(m, { sessionId: p.sessionId as string | undefined, content: p.content as string, checkpoint: p.checkpoint as string | undefined });
+  const sessionId = typeof p['sessionId'] === 'string' ? p['sessionId'] : undefined;
+  const content = typeof p['content'] === 'string' ? p['content'] : '';
+  const checkpoint = typeof p['checkpoint'] === 'string' ? p['checkpoint'] : undefined;
+  const params: { sessionId?: string; content: string; checkpoint?: string } = { content };
+  if (sessionId !== undefined) params.sessionId = sessionId;
+  if (checkpoint !== undefined) params.checkpoint = checkpoint;
+  return await operationChildWrite(m, params);
 }
 
 function buildParentReadOp(): OpDef {
   return {
     guard: buildParentReadGuard,
-    handler: async (m, p) => buildParentReadHandler(m, p),
+    handler: async (m, p) => await buildParentReadHandler(m, p),
   };
 }
 
 function buildParentReadGuard(p: SessionParams): void {
-  if (typeof p.sessionId !== 'string') throw new Error('sessionId is required for parent_read');
+  if (typeof p['sessionId'] !== 'string') throw new Error('sessionId is required for parent_read');
 }
 
 async function buildParentReadHandler(m: MultiSessionManager, p: SessionParams): Promise<unknown> {
-  return operationParentRead(m, { sessionId: p.sessionId as string });
+  return await operationParentRead(m, { sessionId: p['sessionId'] as string });
 }
 
 function buildGuardOps(_mgr: MultiSessionManager): OpMap {
@@ -138,7 +151,7 @@ async function runOp(opDef: OpDef, mgr: MultiSessionManager, p: SessionParams): 
 }
 
 function getOperation(p: SessionParams): string {
-  const operation = p.operation;
+  const operation = p['operation'];
   if (typeof operation !== 'string') throw new Error(`Unknown operation: ${String(operation)}`);
   return operation;
 }
@@ -147,7 +160,7 @@ async function executeOperation(ops: OpMap, p: SessionParams, mgr: MultiSessionM
   const operation = getOperation(p);
   const opDef = ops[operation];
   if (opDef === undefined) throw new Error(`Unknown operation: ${operation}`);
-  return runOp(opDef, mgr, p);
+  return await runOp(opDef, mgr, p);
 }
 
 export function createSessionToolRouter(context: SessionToolContext): ToolDefinition {
@@ -164,7 +177,7 @@ export function createSessionToolRouter(context: SessionToolContext): ToolDefini
 
 function createSessionExecute(context: SessionToolContext) {
   return async function execute(
-    toolCallId: string,
+    _toolCallId: string,
     params: unknown,
     _signal?: AbortSignal,
     _onUpdate?: AgentToolUpdateCallback<unknown>,
@@ -173,7 +186,7 @@ function createSessionExecute(context: SessionToolContext) {
     const p: SessionParams = typeof params === 'object' && params !== null ? (params as Record<string, unknown>) : {};
     const mgr = context.initialize();
     const ops = buildOps(mgr);
-    return executeToolCall(ops, p, mgr);
+    return await executeToolCall(ops, p, mgr);
   };
 }
 
@@ -182,7 +195,7 @@ async function executeToolCall(ops: OpMap, p: SessionParams, mgr: MultiSessionMa
     const result = await executeOperation(ops, p, mgr);
     return toResult(result);
   } catch (error) {
-    const operation = typeof p.operation === 'string' ? p.operation : undefined;
+    const operation = typeof p['operation'] === 'string' ? p['operation'] : undefined;
     const message = error instanceof Error ? error.message : String(error);
     return { content: [{ type: 'text', text: `Error: ${message}` }], details: { operation, error: message }, isError: true };
   }

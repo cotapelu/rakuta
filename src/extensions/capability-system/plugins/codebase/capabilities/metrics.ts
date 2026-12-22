@@ -66,7 +66,7 @@ function walk(node: AstNode | null, visitor: (n: AstNode, parent?: AstNode) => v
   visitor(node, parent);
   for (const key in node) {
     const value = (node as Record<string, unknown>)[key];
-    if (value && typeof value === "object") walkChildValue(value as unknown, visitor, node);
+    if (value && typeof value === "object") walkChildValue(value, visitor, node);
   }
 }
 

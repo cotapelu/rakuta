@@ -16,13 +16,13 @@
  */
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/compat'
 import { rotateSession } from './fingerprint.js'
-import { createDsmlScrubber, foldToSse, friendlyMessage, readHead, readRemainder, replayStream, sniffBody, SNIFF_BYTES, transportCause, withIdleTimeout } from './transport.js'
+import { createDsmlScrubber, foldToSse, friendlyMessage, readHead, readRemainder, sniffBody, SNIFF_BYTES, transportCause, withIdleTimeout } from './transport.js'
 
 const DEFAULT_IDLE_MS = 300_000;
 const LANE_ERROR_PREVIEW_LENGTH = 200;
 
 /** How long a stream may go without a `data:`-bearing chunk. 0 disables. */
-const IDLE_MS = Number(process.env.OFM_STREAM_IDLE_MS ?? DEFAULT_IDLE_MS)
+const IDLE_MS = Number(process.env['OFM_STREAM_IDLE_MS'] ?? DEFAULT_IDLE_MS)
 
 /**
  * One assistant-stream event, as the wrapper rewrites it.
@@ -74,14 +74,14 @@ interface HeadBufferLike {
 }
 
 function renameAliasedBlock(block: StreamContentBlock | undefined, aliases: Map<string, string>): void {
-  const name = block?.name
-  if (block !== undefined && name !== undefined && aliases.has(name)) block.name = aliases.get(name)
+  const name = block?.['name']
+  if (block !== undefined && name !== undefined && aliases.has(name)) block['name'] = aliases.get(name)!
 }
 
 function renameAliasedToolCall(event: StreamEvent, aliases: Map<string, string>): void {
   const call = event.toolCall
-  const name = call?.name
-  if (call !== undefined && name !== undefined && aliases.has(name)) call.name = aliases.get(name)
+  const name = call?.['name']
+  if (call !== undefined && name !== undefined && aliases.has(name)) call['name'] = aliases.get(name)!
 }
 
 function isAliasedToolcallEvent(event: StreamEvent, aliases: Map<string, string> | null): boolean {
@@ -214,10 +214,10 @@ function errorMessageOf(error: unknown): Record<string, unknown> {
  */
 export function translateError(event: StreamEvent): StreamEvent {
   if (event.type !== 'error') return event
-  const errorObj = event.error as Record<string, unknown> | undefined
-  const message = String(errorObj?.errorMessage ?? '')
+  const errorObj = event['error'] as Record<string, unknown> | undefined
+  const message = String(errorObj?.['errorMessage'] ?? '')
   const rewritten = friendlyMessage(message)
-  if (rewritten !== null && errorObj) errorObj.errorMessage = rewritten
+  if (rewritten !== null && errorObj) errorObj['errorMessage'] = rewritten
   return event
 }
 
@@ -225,8 +225,8 @@ export function translateError(event: StreamEvent): StreamEvent {
 export function isQuotaExhausted(event: StreamEvent | null | undefined): boolean {
   if (event === null || event === undefined) return false
   if (event.type !== 'error') return false
-  const errorObj = event.error as Record<string, unknown> | undefined
-  const message = String(errorObj?.errorMessage ?? '')
+  const errorObj = event['error'] as Record<string, unknown> | undefined
+  const message = String(errorObj?.['errorMessage'] ?? '')
   return /FreeUsageLimitError|429|usage limit/i.test(message)
 }
 
@@ -260,11 +260,11 @@ function makeFetchWithoutHeader(header: string): (next: typeof fetch) => (input:
       if (input instanceof Request) {
         const headers = new Headers(input.headers)
         headers.delete(name)
-        return next(new Request(input, { headers }))
+        return await next(new Request(input, { headers }))
       }
       const headers = new Headers(init?.headers)
       headers.delete(name)
-      return next(input, { ...init, headers })
+      return await next(input, { ...init, headers })
     }
   }
 }
@@ -285,16 +285,12 @@ function applyIdleGuard(stream: ReadableStream<Uint8Array>, response: Response, 
     : new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
 }
 
-function handleSseBody(head: HeadBufferLike, response: Response): Response {
-  return sseResponse(replayStream(head), response.status, headersToRecord(response.headers))
-}
-
 function handleJsonBody(text: string, response: Response): Response {
   return sseResponse(foldToSse(text), response.status, headersToRecord(response.headers))
 }
 
 function readBodyHead(response: Response, sniffBytes: number, init: RequestInit | undefined, idleMs: number): Promise<HeadBufferLike> {
-  return readHead(response.body as ReadableStream<Uint8Array>, sniffBytes, { signal: init?.signal ?? undefined, timeoutMs: idleMs })
+  return readHead(response.body as ReadableStream<Uint8Array>, sniffBytes, { signal: init?.signal as AbortSignal | undefined, timeoutMs: idleMs } as { signal?: AbortSignal; timeoutMs?: number })
 }
 
 function headersToRecord(headers: Headers): Record<string, string> {
@@ -329,9 +325,9 @@ export function sseGuard(next: typeof fetch): (input: string | Request | URL, in
     // to its end before the first token (issue #6). The head bytes are replayed
     // in front of the still-live reader; a non-stream body is finished and read.
     const head = await readBodyHead(response, SNIFF_BYTES, init, IDLE_MS)
-    const shape = sniffBody(head.text)
-    if (shape === 'sse') return handleSseBody(head, response)
-    const text = head.done ? head.text : await readRemainder(head)
+    const headText = typeof head.text === 'string' ? head.text : String(head.text)
+    const shape = sniffBody(headText)
+    const text = head.done ? headText : String(await readRemainder(head))
     if (shape === 'json') return handleJsonBody(text, response)
     if (shape === 'empty') throw new Error('the gateway answered 200 with an empty body; the request produced no stream')
     const textStr = typeof text === 'string' ? text : String(text)

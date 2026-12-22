@@ -34,10 +34,10 @@ function buildImportInfo(m: RegExpMatchArray): { importClause: string; namedImpo
     return { importClause: `* as ${m[GROUP_STAR_ALIAS]!}`, namedImports: [] };
   }
   if (m[GROUP_NAMED_GROUP]) {
-    return processNamedGroup(m[GROUP_NAMED_GROUP]!);
+    return processNamedGroup(m[GROUP_NAMED_GROUP]);
   }
   if (m[GROUP_DEFAULT_IMPORT]) {
-    return { importClause: m[GROUP_DEFAULT_IMPORT]!, namedImports: [] };
+    return { importClause: m[GROUP_DEFAULT_IMPORT], namedImports: [] };
   }
   return { importClause: '', namedImports: [] };
 }

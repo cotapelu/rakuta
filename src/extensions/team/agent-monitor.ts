@@ -28,17 +28,16 @@ export class AgentMonitor {
   agentStatuses: Map<string, AgentStatus> = new Map();
   agentLastSeen: Map<string, number> = new Map();
   roleByAgentId: Map<string, string> = new Map(); // session.id -> role
-  private taskManager: TaskManager;
   private agentTimeoutMs: number;
-  private onUpdate?: (update: AgentToolResult<unknown>) => void;
+  private taskManager: TaskManager;
 
   constructor(taskManager: TaskManager, options: AgentMonitorOptions = {}) {
     this.taskManager = taskManager;
     this.agentTimeoutMs = options.agentTimeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS;
   }
 
-  setOnUpdate(fn: ((update: AgentToolResult<unknown>) => void) | undefined): void {
-    this.onUpdate = fn;
+  setOnUpdate(_fn: ((update: AgentToolResult<unknown>) => void) | undefined): void {
+    // Placeholder for future use
   }
 
   // Register an agent with a role (called when runtime created)

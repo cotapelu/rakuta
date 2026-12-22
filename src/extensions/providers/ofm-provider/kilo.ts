@@ -52,23 +52,23 @@ const roster = createKiloRoster()
  */
 export function normalizeKiloPayload(params: unknown, model: Model<Api>): unknown {
   const p = params as Record<string, unknown>
-  const effort = p.reasoning_effort
-  delete p.reasoning_effort
+  const effort = p['reasoning_effort']
+  delete p['reasoning_effort']
   const supported = model.reasoning === true
   if (effort === 'off' && supported) {
-    p.reasoning = { enabled: false }
+    p['reasoning'] = { enabled: false }
     return p
   }
   if (supported && typeof effort === 'string' && effort !== '') {
-    p.reasoning = { effort }
-    p.include_reasoning = true
+    p['reasoning'] = { effort }
+    p['include_reasoning'] = true
   }
   // The gateway ignores unknown OpenAI fields; drop the ones no row declares so
   // a strict validation on its side can never 400 the turn.
-  delete p.store
-  delete p.stream_options
-  delete p.prompt_cache_key
-  delete p.prompt_cache_retention
+  delete p['store']
+  delete p['stream_options']
+  delete p['prompt_cache_key']
+  delete p['prompt_cache_retention']
   return p
 }
 
@@ -131,7 +131,7 @@ export function kiloProvider({ models }: { models: LaneChatModelConfig[] }): Pro
     api: 'ofm-free-api',
     apiKey: 'public',
     models: models as unknown as ProviderModelConfig[],
-    refreshModels: ((_context: { signal?: AbortSignal }) => kiloModels({ signal: _context?.signal })) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
+    refreshModels: ((_context: { signal?: AbortSignal }) => kiloModels(_context)) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
     streamSimple: streamKilo,
   }
 }

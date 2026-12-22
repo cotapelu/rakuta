@@ -69,5 +69,5 @@ export async function parseQueryTarget(
 }
 
 async function parseAST(content: string): Promise<unknown> {
-  return parseInWorker(content);
+  return await parseInWorker(content);
 }

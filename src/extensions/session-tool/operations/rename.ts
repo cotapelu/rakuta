@@ -46,6 +46,6 @@ function buildRenameResult(
 ) {
   return {
     content: [{ type: 'text', text: `✏️ Renamed session ${sessionId} to "${meta.name}"` }],
-    details: { operation: 'rename', sessionId: meta.id, newName: meta.name },
+    details: { operation: 'rename', sessionId: meta.id, newName: meta.name ?? '' },
   };
 }

@@ -46,7 +46,7 @@ function markRunAgent(stage: string): number {
 async function selectMode(runtime: any, options: CliOptions, message?: string): Promise<number> {
   if (message && (options.print || !process.stdout.isTTY)) {
     const { runPrintMode } = await import("@earendil-works/pi-coding-agent");
-    return runPrintMode(runtime, { mode: options.json ? "json" : "text", initialMessage: message! });
+    return await runPrintMode(runtime, { mode: options.json ? "json" : "text", initialMessage: message });
   }
   const { InteractiveMode } = await import("@earendil-works/pi-coding-agent");
   await new InteractiveMode(runtime, { initialMessage: message! }).run();

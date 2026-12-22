@@ -146,12 +146,12 @@ interface ChatDocument {
 
 function choiceToDelta(message: ChatMessage, firstChoice: boolean): Record<string, unknown> {
   const delta: Record<string, unknown> = {}
-  if (firstChoice && message.role !== undefined) delta.role = message.role
-  if (typeof message.content === 'string' && message.content !== '') delta.content = message.content
-  const reasoning = message.reasoning_content
-  if (reasoning !== undefined && reasoning !== null && reasoning !== '') delta.reasoning_content = reasoning
-  if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
-    delta.tool_calls = message.tool_calls.map((call, position) => toolCallToSdk(call as ChatToolCall, position))
+  if (firstChoice && message['role'] !== undefined) delta['role'] = message['role']
+  if (typeof message['content'] === 'string' && message['content'] !== '') delta['content'] = message['content']
+  const reasoning = message['reasoning_content']
+  if (reasoning !== undefined && reasoning !== null && reasoning !== '') delta['reasoning_content'] = reasoning
+  if (Array.isArray(message['tool_calls']) && message['tool_calls'].length > 0) {
+    delta['tool_calls'] = message['tool_calls'].map((call, position) => toolCallToSdk(call as ChatToolCall, position))
   }
   return delta
 }
@@ -274,7 +274,7 @@ interface HeadAccumulator {
 /** One read result from a stream reader. */
 interface HeadReadResult {
   done?: boolean;
-  value?: Uint8Array;
+  value: Uint8Array | undefined;
 }
 
 /**
@@ -323,7 +323,7 @@ async function readHeadBuffer(stream: ReadableStream<Uint8Array>, limit: number,
 }
 
 export async function readHead(stream: ReadableStream<Uint8Array>, limit = SNIFF_BYTES, { signal, timeoutMs = DEFAULT_READ_HEAD_TIMEOUT_MS }: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<HeadBuffer> {
-  return readHeadBuffer(stream, limit, signal, timeoutMs)
+  return await readHeadBuffer(stream, limit, signal, timeoutMs)
 }
 
 /**
@@ -376,7 +376,7 @@ export function replayStream(head: HeadBuffer): ReadableStream<Uint8Array> {
 }
 
 /** Finish a body that turned out not to be a stream, continuing the head decoder so a character split over the boundary still decodes. */
-export async function readRemainder(head: HeadBuffer): Promise<Uint8Array> {
+export async function readRemainder(head: HeadBuffer): Promise<string> {
   let text = head.text
   try {
     while (head.done !== true) {
@@ -534,7 +534,8 @@ export function friendlyMessage(message: string): string | null {
 function causeLine(node: unknown): string {
   const cause = node as { code?: unknown; message?: unknown }
   const code = typeof cause.code === 'string' && cause.code !== '' ? cause.code : ''
-  const line = typeof cause.message === 'string' ? cause.message.split('\n')[0].trim() : ''
+  const firstLine = typeof cause.message === 'string' ? cause.message.split('\n')[0] : undefined
+  const line = firstLine !== undefined ? firstLine.trim() : ''
   if (line === '' && code === '') return ''
   if (line === '' || line.includes(code)) return line === '' ? code : line
   return `${line} (${code})`
@@ -543,8 +544,10 @@ function causeLine(node: unknown): string {
 export function transportCause(error: unknown): string | null {
   const parts: string[] = []
   let node: unknown = error
-  for (let depth = 0; depth < TRANSPORT_CAUSE_MAX_DEPTH && (node as { cause?: unknown } | null)?.cause !== undefined; depth += 1) {
-    node = (node as { cause?: unknown }).cause
+  for (let depth = 0; depth < TRANSPORT_CAUSE_MAX_DEPTH; depth += 1) {
+    const current = node as { cause?: unknown } | null
+    if (current === null || current.cause === undefined) break
+    node = current.cause
     if (node === null || typeof node !== 'object') break
     const fact = causeLine(node)
     if (fact === '') continue

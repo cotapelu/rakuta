@@ -6,7 +6,7 @@
  */
 
 import { resolve, dirname, basename, sep } from 'path';
-import { promises as fs } from 'fs';
+import { realpathSync } from 'fs';
 
 /**
  * Normalizes and validates that a user-provided path resolves within the cwd.
@@ -31,20 +31,22 @@ function resolveAbsolutePath(cwd: string, userPath: string): string {
   }
 }
 
-async function resolveRealCwd(absoluteCwd: string): Promise<string> {
+function resolveRealCwd(absoluteCwd: string): string {
   try {
-    return await fs.realpath(absoluteCwd);
+    return realpathSync(absoluteCwd);
   } catch {
     return absoluteCwd;
   }
 }
 
-async function resolveRealPath(absolutePath: string): Promise<string> {
+function resolveRealPath(absolutePath: string): string {
   try {
-    await fs.access(absolutePath);
+    return realpathSync(absolutePath);
+  } catch {}
+  try {
     const parentDir = dirname(absolutePath);
-    await fs.access(parentDir);
-    return resolve(await fs.realpath(parentDir), basename(absolutePath));
+    const realParent = realpathSync(parentDir);
+    return resolve(realParent, basename(absolutePath));
   } catch {}
   return absolutePath;
 }
@@ -70,12 +72,12 @@ function checkParentDirectoryRefs(realPath: string, userPath: string): void {
   }
 }
 
-export async function resolveSecurePath(cwd: string, userPath: string): Promise<string> {
+export function resolveSecurePath(cwd: string, userPath: string): string {
   validateUserPath(userPath);
   const absoluteCwd = resolve(cwd);
   const absolutePath = resolveAbsolutePath(cwd, userPath);
-  const realCwd = await resolveRealCwd(absoluteCwd);
-  const realPath = await resolveRealPath(absolutePath);
+  const realCwd = resolveRealCwd(absoluteCwd);
+  const realPath = resolveRealPath(absolutePath);
   isPathWithinCwd(realPath, realCwd, userPath);
   checkParentDirectoryRefs(realPath, userPath);
   return absolutePath;
@@ -88,6 +90,6 @@ export async function resolveSecurePath(cwd: string, userPath: string): Promise<
  * @param paths - Array of user-provided paths
  * @returns Array of resolved absolute paths
  */
-export async function resolveSecurePaths(cwd: string, paths: string[]): Promise<string[]> {
-  return Promise.all(paths.map(p => resolveSecurePath(cwd, p)));
+export function resolveSecurePaths(cwd: string, paths: string[]): string[] {
+  return paths.map(p => resolveSecurePath(cwd, p));
 }

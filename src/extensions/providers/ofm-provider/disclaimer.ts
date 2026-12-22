@@ -28,7 +28,7 @@ const FILE_NAME = 'notice-ack.json'
 
 /** `<dataDir or $OFM_DATA_DIR or ~/.our-free-model>/notice-ack.json`. */
 export function ackPath(dataDir?: string): string {
-  const root = dataDir ?? process.env.OFM_DATA_DIR ?? path.join(os.homedir(), '.our-free-model')
+  const root = dataDir ?? process.env['OFM_DATA_DIR'] ?? path.join(os.homedir(), '.our-free-model')
   return path.join(root, FILE_NAME)
 }
 

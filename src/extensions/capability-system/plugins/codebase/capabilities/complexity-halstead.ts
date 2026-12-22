@@ -83,16 +83,16 @@ export function visitHalstead(node: AstNode, counts: HalsteadCounts): void {
   const n = node as AnyNode;
   const op = n.operator;
   if (typeof op === "string") addOperator(counts, op);
-  const left = n.left as AnyNode | undefined;
+  const left = n.left;
   if (left?.type === "Identifier" && typeof left.name === "string") {
     addOperand(counts, left.name);
   }
-  const right = n.right as AnyNode | undefined;
+  const right = n.right;
   if (right?.type === "Identifier" && typeof right.name === "string") {
     addOperand(counts, right.name);
   }
 
-  const type = n.type as string | undefined;
+  const type = n.type;
   if (type === "Literal" || type === "TemplateLiteral") {
     handleLiteral(node, counts);
     return;
@@ -119,7 +119,7 @@ function walkChildren(obj: AnyNode, visitor: (n: AstNode) => void): void {
 
 function walkAstOrArray(node: AstNode | AstNode[], visitor: (n: AstNode) => void): void {
   if (Array.isArray(node)) {
-    for (const entry of node) walk(entry as AstNode, visitor);
+    for (const entry of node) walk(entry, visitor);
   } else {
     walk(node, visitor);
   }

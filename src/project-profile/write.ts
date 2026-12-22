@@ -17,10 +17,10 @@ import type { ProjectProfile } from './types.js';
 function hasNoEvidence(profile: ProjectProfile): boolean {
   const evidence = profile.evidence ?? {};
   return (
-    evidence.loc === undefined &&
-    evidence.fileCount === undefined &&
-    evidence.testCount === undefined &&
-    evidence.riskKeywordCounts === undefined
+    evidence["loc"] === undefined &&
+    evidence["fileCount"] === undefined &&
+    evidence["testCount"] === undefined &&
+    evidence["riskKeywordCounts"] === undefined
   );
 }
 

@@ -74,11 +74,11 @@ function isJsonFormat(): boolean {
 /** Render one logged value for the JSON channel (Errors are flattened). */
 function renderErrorValue(value: Error): Record<string, unknown> {
   const rendered: Record<string, unknown> = { name: value.name, message: value.message };
-  if (value.stack) rendered.stack = value.stack;
+  if (value.stack) rendered["stack"] = value.stack;
   const code = (value as NodeJS.ErrnoException)["code"];
-  if (code !== undefined) rendered.code = code;
+  if (code !== undefined) rendered["code"] = code;
   const cause = (value as { cause?: unknown })["cause"];
-  if (cause !== undefined) rendered.cause = toJsonValue(cause);
+  if (cause !== undefined) rendered["cause"] = toJsonValue(cause);
   return rendered;
 }
 

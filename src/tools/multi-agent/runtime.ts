@@ -52,11 +52,10 @@ function applyWorkerMessage(instance: ChildInstance, msg: ChildToParentMessage |
 export class MultiAgentRuntime {
   children = new Map<string, ChildInstance>();
   private childCounter = 0;
-  private parentAgent: unknown = null;
   parentConfig: ParentConfig | null = null;
 
-  setParentAgent(agent: unknown): void {
-    this.parentAgent = agent;
+  setParentAgent(_agent: unknown): void {
+    // parent agent reference not currently used
   }
 
   setParentConfig(config: ParentConfig): void {
@@ -178,17 +177,18 @@ export class MultiAgentRuntime {
     const instance = this.children.get(childId);
     if (!instance) return null;
 
-    return {
+    const childInfo: ChildInfo = {
       id: instance.config.id,
       type: instance.config.type,
       status: instance.status,
       mission: instance.config.mission,
       createdAt: instance.config.createdAt,
-      startedAt: instance.startedAt,
-      completedAt: instance.completedAt,
-      error: instance.error,
       result: instance.result,
     };
+    if (instance.startedAt !== undefined) childInfo.startedAt = instance.startedAt;
+    if (instance.completedAt !== undefined) childInfo.completedAt = instance.completedAt;
+    if (instance.error !== undefined) childInfo.error = instance.error;
+    return childInfo;
   }
 
   listChildren(status?: ChildStatus): ChildInfo[] {

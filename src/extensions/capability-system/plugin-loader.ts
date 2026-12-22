@@ -79,9 +79,9 @@ export class PluginLoader {
       return this.getStats();
     }
     if (this.loadPromise) {
-      return this.loadPromise;
+      return await this.loadPromise;
     }
-    return this.startLoad();
+    return await this.startLoad();
   }
 
   /** Run the one-shot load, dropping the cached promise so a failure may retry. */
@@ -203,7 +203,7 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
     return {
       reload: async () => {
         this.unloadPlugin(manifest.id);
-        return this.loadPlugin(pluginFolder);
+        return await this.loadPlugin(pluginFolder);
       },
       unload: () => this.unloadPlugin(manifest.id)
     };

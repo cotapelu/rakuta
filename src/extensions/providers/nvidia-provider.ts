@@ -80,7 +80,7 @@ function displayName(id: string): string {
     .split("/")
     .pop()!
     .split("-")
-    .map((part) => (part === "" ? part : part[0].toUpperCase() + part.slice(1)))
+    .map((part) => (part === "" ? part : part[0]!.toUpperCase() + part.slice(1)))
     .join(" ");
 }
 

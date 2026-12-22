@@ -11,16 +11,16 @@ function sizeSection(profile: ProjectProfile): string {
   return `## Size
 - Category: **${profile.size.toUpperCase()}**
 - Evidence:
-  - LOC: ${evidence.loc ?? 'N/A'}
-  - Files: ${evidence.fileCount ?? 'N/A'}
-  - Tests: ${evidence.testCount ?? 'N/A'}
-  - Dependencies: ${evidence.dependencyCount ?? 'N/A'}
+  - LOC: ${evidence["loc"] ?? 'N/A'}
+  - Files: ${evidence["fileCount"] ?? 'N/A'}
+  - Tests: ${evidence["testCount"] ?? 'N/A'}
+  - Dependencies: ${evidence["dependencyCount"] ?? 'N/A'}
 `;
 }
 
 /** Risk section of the report. */
 function riskSection(profile: ProjectProfile): string {
-  const counts = (profile.evidence.riskKeywordCounts as { high?: number; medium?: number; low?: number }) ?? {};
+  const counts = (profile.evidence["riskKeywordCounts"] as { high?: number; medium?: number; low?: number }) ?? {};
   const warning = profile.risk === 'high'
     ? '- ⚠️ High-risk keywords detected – full compliance scanning enabled\n'
     : '';
@@ -37,11 +37,11 @@ ${warning}`;
 function deploymentSection(profile: ProjectProfile): string {
   const { deployment, evidence } = profile;
   const details = deployment === 'cloud'
-    ? `- Cloud provider: ${evidence.cloudProvider ?? 'detected'}\n`
+    ? `- Cloud provider: ${evidence["cloudProvider"] ?? 'detected'}\n`
     : deployment === 'serverless'
-      ? `- Platform: ${evidence.serverlessPlatform ?? 'detected'}\n`
+      ? `- Platform: ${evidence["serverlessPlatform"] ?? 'detected'}\n`
       : deployment === 'edge'
-        ? `- Platform: ${evidence.edgePlatform ?? 'detected'}\n`
+        ? `- Platform: ${evidence["edgePlatform"] ?? 'detected'}\n`
         : '';
   const cost = deployment === 'cloud' ? 'Required' : 'Not applicable';
   return `## Deployment
@@ -61,10 +61,10 @@ function teamSection(profile: ProjectProfile): string {
   return `## Team
 - Category: **${team.toUpperCase()}**
 - Evidence:
-  - Authors (30d): ${evidence.authorCount30d ?? 'N/A'}
-  - Commits (30d): ${evidence.commits30d ?? 'N/A'}
-  - PR estimate: ${evidence.prCountEstimate ?? 'N/A'}
-  - CODEOWNERS: ${evidence.hasCODEOWNERS ? 'Yes' : 'No'}
+  - Authors (30d): ${evidence["authorCount30d"] ?? 'N/A'}
+  - Commits (30d): ${evidence["commits30d"] ?? 'N/A'}
+  - PR estimate: ${evidence["prCountEstimate"] ?? 'N/A'}
+  - CODEOWNERS: ${evidence["hasCODEOWNERS"] ? 'Yes' : 'No'}
 - Process: ${process}
 `;
 }

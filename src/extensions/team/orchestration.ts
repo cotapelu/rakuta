@@ -15,6 +15,7 @@ import type { AgentToolResult, AgentSessionRuntime } from "@earendil-works/pi-co
 // only inside function bodies).
 import { AgentTeam, validateOptions } from "./team-manager.js";
 import { TeamRegistry } from "./registry.js";
+import type { RegisteredTeam } from "./team-types.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger('team-orchestration');
@@ -51,7 +52,7 @@ function createAndBootTeam(parentRuntime: AgentSessionRuntime, allRoles: string[
   createTeamBase(team, allRoles);
 
   team.setupChildRuntimes(parentRuntime, agentCwd);
-  TeamRegistry.getInstance().register(team.id, team);
+  TeamRegistry.getInstance().register(team.id, team as unknown as RegisteredTeam);
 
   return team;
 }

@@ -75,5 +75,5 @@ export async function auditCaching(cwd: string, files: string[]): Promise<AuditI
     checkCacheStampede,
     checkCacheInvalidation,
   ];
-  return runChecks(cwd, files, checks);
+  return await runChecks(cwd, files, checks);
 }

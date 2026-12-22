@@ -30,7 +30,7 @@ function buildTreeDetails(
 ): { operation: string; rootId: string | null; totalNodes: number } {
   return {
     operation: 'tree',
-    rootId: rootInfo?.id,
+    rootId: rootInfo?.id ?? null,
     totalNodes: tree.roots.reduce((acc, n) => acc + countNodes(n), 0),
   };
 }

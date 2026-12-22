@@ -51,11 +51,19 @@ export class AgentTeam {
     this.id = id;
   }
 
+  async dispose(): Promise<void> {
+    if (this.monitorInterval) {
+      clearInterval(this.monitorInterval);
+      this.monitorInterval = null;
+    }
+    this.childPromises = [];
+  }
+
   setupChildRuntimes(_parentRuntime: unknown, _agentCwd: string | ((role: string) => string) | undefined): void {}
 
   /** Serialize a mutation against the team. Resolves once the lock is free. */
   async withLock<T>(fn: () => T | Promise<T>): Promise<T> {
-    return fn();
+    return await fn();
   }
 
   reclaimZombieAgents(): void {}
@@ -111,7 +119,7 @@ export class AgentTeam {
 export const MAX_TEAM_SIZE = 10;
 export const DEFAULT_MAX_RETRIES = 3;
 
-export function validateOptions(teamSize: number, teamRoles: string[]): { roles: string[]; allRoles: string[] } {
+export function validateOptions(_teamSize: number, teamRoles: string[]): { roles: string[]; allRoles: string[] } {
   return { roles: teamRoles, allRoles: ["parent", ...teamRoles] };
 }
 

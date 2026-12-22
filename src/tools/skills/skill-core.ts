@@ -1,4 +1,5 @@
 import { getCurrentResourceLoader } from '../../runtime/context.js';
+import type { ExtensionAPI, Skill } from '@earendil-works/pi-coding-agent';
 import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'node:url';
@@ -31,22 +32,16 @@ function findSkillInSdk(skills: Array<{ name: string; filePath: string }>, skill
 
 /** Phase 1: SDK discovery — read through the context's own read tool. */
 async function loadFromSdk(
-  ctx: unknown,
+  _ctx: ExtensionAPI,
   skill: { name: string; filePath: string },
   skillName: string
-): Promise<SkillLoadResult> {
-  const readTool = ctx.tools.get('read');
-  if (!readTool) {
-    return { content: [{ type: 'text', text: 'Read tool not available in context' }], source: 'sdk', skillName };
+): Promise<SkillLoadResult | null> {
+  try {
+    const content = await readFile(skill.filePath, 'utf-8');
+    return { content: [{ type: 'text', text: content }], source: 'sdk', skillName };
+  } catch {
+    return null;
   }
-  const result = await readTool.execute(
-    `skill-core-${skillName}`,
-    { path: skill.filePath },
-    undefined,
-    undefined,
-    ctx
-  );
-  return { content: result.content, source: 'sdk', skillName };
 }
 
 /** Phase 2: legacy filesystem fallback (opt-in), first readable path wins. */
@@ -90,11 +85,11 @@ async function tryLegacyFallback(
 }
 
 async function trySdkDiscovery(ctx: unknown, skillName: string): Promise<SkillLoadResult | null> {
-  const loader = getCurrentResourceLoader();
+  const loader = (getCurrentResourceLoader()) as { getSkills: () => { skills: Skill[]; diagnostics: unknown[] } };
   const { skills } = loader.getSkills();
   const skill = findSkillInSdk(skills, skillName);
   if (!skill) return null;
-  return await loadFromSdk(ctx, skill, skillName);
+  return await loadFromSdk(ctx as ExtensionAPI, skill, skillName);
 }
 
 export async function loadSkillCore(
@@ -109,7 +104,7 @@ export async function loadSkillCore(
     const legacy = await tryLegacyFallback(skillName, options);
     if (legacy) return legacy;
 
-    const loader = getCurrentResourceLoader();
+    const loader = (getCurrentResourceLoader()) as { getSkills: () => { skills: Skill[]; diagnostics: unknown[] } };
     const { skills } = loader.getSkills();
     return notFoundResult(skills, skillName);
   } catch (error) {

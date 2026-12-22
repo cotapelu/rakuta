@@ -97,7 +97,7 @@ function renderTodosResultBody(details: TodoDetails, theme: Theme): Text {
 }
 
 function renderTodosResult(msg: unknown, _options: unknown, theme: Theme): Text {
-  const details = msg.details as TodoDetails | undefined;
+  const details = (msg as { details?: TodoDetails }).details;
   if (!details) {
     return new Text("📋 Todo operation completed");
   }

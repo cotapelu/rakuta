@@ -108,10 +108,10 @@ function getMaxTokens(row: KiloGatewayRow): number {
 
 function buildCost(pricing: Record<string, unknown> | undefined): { input: number; output: number; cacheRead: number; cacheWrite: number } {
   return {
-    input: perMillion(pricing?.prompt),
-    output: perMillion(pricing?.completion),
-    cacheRead: perMillion(pricing?.input_cache_read),
-    cacheWrite: perMillion(pricing?.input_cache_write),
+    input: perMillion(pricing?.["prompt"]),
+    output: perMillion(pricing?.["completion"]),
+    cacheRead: perMillion(pricing?.["input_cache_read"]),
+    cacheWrite: perMillion(pricing?.["input_cache_write"]),
   };
 }
 
@@ -147,8 +147,8 @@ function buildKiloRowModel(rowId: string, row: KiloGatewayRow): KiloModelConfig 
 function buildKiloRowProps(row: KiloGatewayRow): {
   name: string;
   reasoning: boolean;
-  input: unknown;
-  cost: unknown;
+  input: ("image" | "text")[];
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
   contextWindow: number;
   maxTokens: number;
 } {
@@ -167,23 +167,23 @@ function buildKiloRowProps(row: KiloGatewayRow): {
 function buildKiloRowPropsResult(
   name: string,
   reasoning: boolean,
-  input: unknown,
-  cost: unknown,
+  input: ("image" | "text")[],
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number },
   contextWindow: number,
   maxTokens: number,
 ): {
   name: string;
   reasoning: boolean;
-  input: unknown;
-  cost: unknown;
+  input: ("image" | "text")[];
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
   contextWindow: number;
   maxTokens: number;
 } {
   return { name, reasoning, input, cost, contextWindow, maxTokens };
 }
 
-function visionInput(vision: boolean): string[] {
-  return vision ? ['text', 'image'] : ['text'];
+function visionInput(vision: boolean): ("image" | "text")[] {
+  return vision ? ["text", "image"] : ["text"];
 }
 
 /** Fetch the paid roster live from Kilo's gateway. Throws on failure. */
@@ -208,7 +208,7 @@ export async function fetchKiloModels(signal?: AbortSignal): Promise<KiloModelCo
 }
 
 /** Merge build-time roster with live rows: add new ids, update existing ones. */
-function mergeRosters(base: KiloModelConfig[], live: KiloModelConfig[]): KiloModelConfig[] {
+function mergeRosters(base: KiloModelConfig[], live: KiloModelConfig[]): ProviderModelConfig[] {
   const merged = base.map((m) => ({ ...m, ...(m.cost ? { cost: { ...m.cost } } : {}) }));
   const byId = new Map(merged.map((m) => [m.id, m]));
   for (const lm of live) {
@@ -217,7 +217,7 @@ function mergeRosters(base: KiloModelConfig[], live: KiloModelConfig[]): KiloMod
       mergeExistingEntry(existing, lm);
     } else {
       merged.push({ ...lm });
-      byId.set(lm.id, merged[merged.length - 1]);
+      byId.set(lm.id, merged[merged.length - 1] as any);
     }
   }
   return merged;
@@ -240,7 +240,7 @@ export async function registerKiloProvider(api: ExtensionAPI): Promise<void> {
 }
 
 function buildKiloProviderConfig(): ProviderConfig {
-  const baseModels: KiloModelConfig[] = (KILO_MODELS_ALL ?? []).map((m: KiloModelConfig) => ({
+  const baseModels: KiloModelConfig[] = (KILO_MODELS_ALL as KiloModelConfig[]).map((m) => ({
     ...m,
     baseUrl: m.baseUrl || "https://api.kilo.ai/api/gateway",
   }));
@@ -250,7 +250,7 @@ function buildKiloProviderConfig(): ProviderConfig {
     apiKey: "$KILO_API_KEY",
     api: "openai-completions",
     models: baseModels,
-    refreshModels: buildKiloRefreshModels(baseModels),
+    refreshModels: buildKiloRefreshModels(baseModels) as any,
   };
 }
 

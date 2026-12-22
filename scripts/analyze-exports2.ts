@@ -1,5 +1,4 @@
 import * as ts from "typescript";
-import * as fs from "fs";
 import * as path from "path";
 
 /**
@@ -12,7 +11,7 @@ const TS_CONFIG = path.resolve("tsconfig.json");
 
 // Read tsconfig properly
 const configResult = ts.readConfigFile(TS_CONFIG, ts.sys.readFile);
-if (configResult.error) {
+if ("error" in configResult) {
   console.error("Failed to read tsconfig:", configResult.error);
   process.exit(1);
 }
@@ -30,8 +29,7 @@ const options: ts.CompilerOptions = {
 // Create full program with all root files
 const program = ts.createProgram(parsed.fileNames, options);
 const checker = program.getTypeChecker();
-const sourceFile = program.getSourceFile(SOURCE_FILE)!;
-
+const sourceFile = program.getSourceFile(SOURCE_FILE);
 if (!sourceFile) {
   console.error("Cannot find source file in program");
   process.exit(1);
@@ -49,7 +47,7 @@ const exports: ExportInfo[] = [];
 
 function visit(node: ts.Node) {
   if (ts.isExportDeclaration(node)) {
-    const moduleSpecifier = node.moduleSpecifier?.text;
+    const moduleSpecifier = node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : undefined;
     if (!moduleSpecifier || !node.exportClause) return;
     if (!ts.isNamedExports(node.exportClause)) return;
 
@@ -74,7 +72,6 @@ function visit(node: ts.Node) {
         if (flags & ts.SymbolFlags.Class) isValue = true;
         if (flags & ts.SymbolFlags.Method) isValue = true;
         if (flags & ts.SymbolFlags.Variable) isValue = true;
-        if (flags & ts.SymbolFlags.Const) isValue = true;
         if (flags & ts.SymbolFlags.EnumMember) isValue = true;
         // Class is both type and value
         if (flags & ts.SymbolFlags.Class) {
@@ -85,25 +82,27 @@ function visit(node: ts.Node) {
       // If symbol not found directly, try resolving via the module
       if (!symbol) {
         // Try to resolve the external module and find the export
-        const moduleSymbol = checker.getSymbolAtLocation(node.moduleSpecifier!);
-        if (moduleSymbol) {
-          const exportsSymbol = checker.getExportsOfModule(moduleSymbol);
-          const found = exportsSymbol.find((s) => s.name === name);
-          if (found) {
-            const flags = found.getFlags();
-            if (flags & ts.SymbolFlags.Type) isType = true;
-            if (flags & ts.SymbolFlags.Interface) isType = true;
-            if (flags & ts.SymbolFlags.TypeAlias) isType = true;
-            if (flags & ts.SymbolFlags.Enum) isType = true;
-            if (flags & ts.SymbolFlags.Value) isValue = true;
-            if (flags & ts.SymbolFlags.Function) isValue = true;
-            if (flags & ts.SymbolFlags.Class) isValue = true;
-            if (flags & ts.SymbolFlags.Method) isValue = true;
-            if (flags & ts.SymbolFlags.Variable) isValue = true;
-            if (flags & ts.SymbolFlags.Const) isValue = true;
-            if (flags & ts.SymbolFlags.EnumMember) isValue = true;
-            if (flags & ts.SymbolFlags.Class) {
-              isType = true;
+        const moduleSpecifier = node.moduleSpecifier;
+        if (moduleSpecifier && ts.isStringLiteral(moduleSpecifier)) {
+          const moduleSymbol = checker.getSymbolAtLocation(moduleSpecifier);
+          if (moduleSymbol) {
+            const exportsSymbol = checker.getExportsOfModule(moduleSymbol);
+            const found = exportsSymbol.find((s) => s.name === name);
+            if (found) {
+              const flags = found.getFlags();
+              if (flags & ts.SymbolFlags.Type) isType = true;
+              if (flags & ts.SymbolFlags.Interface) isType = true;
+              if (flags & ts.SymbolFlags.TypeAlias) isType = true;
+              if (flags & ts.SymbolFlags.Enum) isType = true;
+              if (flags & ts.SymbolFlags.Value) isValue = true;
+              if (flags & ts.SymbolFlags.Function) isValue = true;
+              if (flags & ts.SymbolFlags.Class) isValue = true;
+              if (flags & ts.SymbolFlags.Method) isValue = true;
+              if (flags & ts.SymbolFlags.Variable) isValue = true;
+              if (flags & ts.SymbolFlags.EnumMember) isValue = true;
+              if (flags & ts.SymbolFlags.Class) {
+                isType = true;
+              }
             }
           }
         }
@@ -114,26 +113,36 @@ function visit(node: ts.Node) {
         isType,
         isValue,
         moduleSpecifier,
-        line: sourceFile.getLineAndCharacterOfPosition(elem.name.getStart(sourceFile)).line + 1,
+        line: sourceFile
+          ? sourceFile.getLineAndCharacterOfPosition(elem.name.getStart(sourceFile)).line + 1
+          : 0,
       });
     }
   }
   ts.forEachChild(node, visit);
 }
 
-visit(sourceFile);
+if (sourceFile) {
+  visit(sourceFile);
+}
 
 // Group by module specifier + line
 const blocks: Map<string, ExportInfo[]> = new Map();
 for (const exp of exports) {
   const key = `${exp.moduleSpecifier}|${exp.line}`;
-  if (!blocks.has(key)) blocks.set(key, []);
-  blocks.get(key)!.push(exp);
+  const existing = blocks.get(key);
+  if (existing) {
+    existing.push(exp);
+  } else {
+    blocks.set(key, [exp]);
+  }
 }
 
 console.log("=== BLOCKS WITH TYPE-ONLY EXPORTS (need export type) ===\n");
 for (const [key, block] of blocks) {
-  const [moduleSpec, line] = key.split("|");
+  const parts = key.split("|");
+  const moduleSpec = parts[0];
+  const line = parts[1];
   const typeOnly = block.filter((e) => e.isType && !e.isValue).map((e) => e.name);
   const valueOnly = block.filter((e) => e.isValue && !e.isType).map((e) => e.name);
   const both = block.filter((e) => e.isType && e.isValue).map((e) => e.name);
@@ -149,7 +158,9 @@ for (const [key, block] of blocks) {
 
 console.log("=== BLOCKS NEEDING SPLIT (mixed type+value) ===\n");
 for (const [key, block] of blocks) {
-  const [moduleSpec, line] = key.split("|");
+  const parts = key.split("|");
+  const moduleSpec = parts[0];
+  const line = parts[1];
   const typeOnly = block.filter((e) => e.isType && !e.isValue);
   const valueOnly = block.filter((e) => e.isValue && !e.isType);
   if (typeOnly.length > 0 && valueOnly.length > 0) {

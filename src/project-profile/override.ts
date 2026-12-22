@@ -11,7 +11,11 @@ function parseYaml(yamlStr: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const line of yamlStr.split('\n')) {
     const match = line.match(/^(\w+):\s*(.+)$/);
-    if (match) result[match[1]] = match[2].toLowerCase();
+    if (match) {
+      const key = match[1] ?? '';
+      const val = match[2] ?? '';
+      result[key] = val.toLowerCase();
+    }
   }
   return result;
 }
@@ -19,7 +23,7 @@ function parseYaml(yamlStr: string): Record<string, string> {
 /** Extract the override block, either from front matter or from the whole file. */
 function extractOverrideBlock(content: string): string | null {
   const frontMatter = content.match(/^---\n([\s\S]*?)\n---/);
-  if (frontMatter) return frontMatter[1];
+  if (frontMatter) return frontMatter[1] ?? null;
   return /^(\w+):\s*(.+)$/m.test(content) ? content : null;
 }
 

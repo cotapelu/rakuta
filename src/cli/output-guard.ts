@@ -1,4 +1,4 @@
-import { EventEmitter } from "node:events";
+import type { EventEmitter } from "node:events";
 
 /** A writable stream that can emit errors (process.stdout / process.stderr). */
 export interface OutputStreamLike extends EventEmitter {

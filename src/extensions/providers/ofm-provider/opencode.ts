@@ -96,7 +96,10 @@ export function opencodeProvider({ models }: { models: LaneChatModelConfig[] }):
     // The pooled public credential this lane publishes; not a per-user secret.
     apiKey: 'public',
     models: models as unknown as ProviderModelConfig[],
-    refreshModels: ((_context: { signal?: AbortSignal }) => opencodeModels({ signal: _context?.signal })) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
+    refreshModels: ((_context: { signal?: AbortSignal }) => {
+      const signal = _context?.signal
+      return opencodeModels(signal ? { signal } : {})
+    }) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
     streamSimple: streamOpencode,
   }
 }

@@ -82,5 +82,5 @@ export async function auditDatabaseIntegrity(cwd: string, files: string[]): Prom
     checkMissingForeignKeys,
     checkUnboundedResults,
   ];
-  return runChecks(cwd, files, checks);
+  return await runChecks(cwd, files, checks);
 }

@@ -30,13 +30,13 @@ export interface Match {
 // --- AST walking utility with parent pointer ---
 export function walk(node: AstNode | null, visitor: (n: AstNode, parent?: AstNode) => void, parent?: AstNode): void {
   if (!node || typeof node !== 'object') return;
-  (node as AstNode)["_parent"] = parent;
-  visitor(node as AstNode, parent);
+  (node)["_parent"] = parent;
+  visitor(node, parent);
   for (const key in node) {
     if (key === '_parent') continue;
     const child = (node as Record<string, unknown>)[key];
     if (child && typeof child === 'object') {
-      walkAstOrArray(child, visitor, node as AstNode);
+      walkAstOrArray(child, visitor, node);
     }
   }
 }

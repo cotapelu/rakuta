@@ -128,7 +128,7 @@ async function resolveSkillContent(
   ctx: unknown,
 ): Promise<SkillResult> {
   const filePath = skillMap.get(skill);
-  if (filePath !== undefined) return readSkillFile(filePath);
+  if (filePath !== undefined) return await readSkillFile(filePath);
   const resourceResult = await tryResourceLoader(skill, ctx);
   if (resourceResult) return resourceResult;
   return skillNotFoundError(skill, skillMap);

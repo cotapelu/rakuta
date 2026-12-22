@@ -53,10 +53,6 @@ type BashToolDefinitionLike = {
 };
 
 /** Validation error as `validateArgs` reports it. */
-interface ValidationIssue {
-  path?: string;
-  message: string;
-}
 
 // ============================================================================
 // BASH ACTION EXECUTOR (Class)
@@ -120,7 +116,7 @@ export class BashActionExecutor {
     onUpdate?: AgentToolUpdateCallback<unknown>
   ): Promise<unknown> {
     this.enforceRateLimit(actionName);
-    this.validateArgsOrThrow(args, action.schema);
+    this.validateArgsOrThrow(args, action.schema as ActionArgs);
     const command = this.buildCommand(action, args);
     const timeoutMs = action.options?.timeout || DEFAULT_TIMEOUT_MS;
     return await this.executeCommand(actionName, command, signal, onUpdate, timeoutMs);
@@ -180,16 +176,6 @@ export class BashActionExecutor {
       if (limiter && !limiter.tryRemoveTokens(1)) {
         throw new Error(`Rate limit exceeded for action "${actionName}"`);
       }
-    }
-  }
-
-  private validateArgsOrThrow(args: ActionArgs, schema: ActionArgs): void {
-    const validationResult = validateArgs(args, schema);
-    if (!validationResult.valid) {
-      const errors = (validationResult.errors || [])
-        .map((e: { path?: string; message: string }) => `${e.path || ''}: ${e.message}`)
-        .join('; ');
-      throw new Error(`Validation failed: ${errors}`);
     }
   }
 
@@ -283,7 +269,7 @@ export class BashActionExecutor {
     m.avgDuration = m.count > 0 ? m.totalDuration / m.count : 0;
     if (isError) {
       m.errors++;
-      m.lastError = errorMsg;
+      if (errorMsg !== undefined) m.lastError = errorMsg;
     }
     m.lastRun = Date.now();
   }
@@ -330,8 +316,14 @@ export class BashActionExecutor {
   }
 
   /** The validation verdict; kept as a method because tests exercise it directly. */
-  private validateArgs(args: ActionArgs, schema: unknown): { valid: boolean; errors?: ValidationIssue[] } {
-    return validateArgs(args, schema);
+  private validateArgsOrThrow(args: ActionArgs, schema: ActionArgs): void {
+    const validationResult = validateArgs(args, schema);
+    if (!validationResult.valid) {
+      const errors = (validationResult.errors || [])
+        .map((e: { path?: string; message: string }) => `${e.path || ''}: ${e.message}`)
+        .join('; ');
+      throw new Error(`Validation failed: ${errors}`);
+    }
   }
 
   getHelp(actionName?: string): string {
@@ -358,5 +350,5 @@ async function executeOrchestrationAction(
   if (cached) return cached;
 
   const result = await self.runAction(action, actionName, args, signal, onUpdate);
-  return self.handleResult(action, cacheKey ?? '', startTime ?? 0, result as unknown as BashToolOutcome);
+  return self.handleResult(action, cacheKey ?? '', startTime ?? 0, result as BashToolOutcome);
 }

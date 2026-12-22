@@ -89,8 +89,8 @@ function buildTestResult(result: { code: number; stdout: string; stderr: string 
   return { code: result.code, stdout: result.stdout, stderr: result.stderr, data: stats };
 }
 
-function buildTestExecutionError(message: string): { code: number; stdout: string; stderr: string; data: undefined } {
-  return { code: 1, stdout: "", stderr: `Test execution error: ${message}`, data: undefined };
+function buildTestExecutionError(message: string): { code: number; stdout: string; stderr: string } {
+  return { code: 1, stdout: "", stderr: `Test execution error: ${message}` };
 }
 
 /** Xây dựng danh sách arguments cho lệnh test. */
@@ -115,7 +115,7 @@ function buildTestCmdArgs(args: {
 
 /** Chạy lệnh test qua npm exec. */
 async function runTestCommand(ctx: CapabilityContext, cwd: string, signal: AbortSignal | undefined, cmdArgs: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  return await ctx?.exec?.('npm', cmdArgs, { cwd, signal }) ?? { code: 0, stdout: "", stderr: "" };
+  return await ctx?.exec?.('npm', cmdArgs, { cwd, ...(signal !== undefined ? { signal } : {}) }) ?? { code: 0, stdout: "", stderr: "" };
 }
 
 // Simple parser for test output (customize based on your test runner)
@@ -138,7 +138,7 @@ function countTestMatches(stdout: string, pattern: RegExp): number {
 function extractDuration(stdout: string): number {
   const durationMatch = stdout.match(/\(\s*(\d+)\s*(ms|s)\s*\)/);
   if (!durationMatch) return 0;
-  const value = parseInt(durationMatch[1], 10);
+  const value = parseInt(durationMatch[1] ?? '0', 10);
   return durationMatch[2] === 's' ? value * 1000 : value;
 }
 function buildTestResultLines(data: TestResult, theme: Theme): string[] {
@@ -181,11 +181,11 @@ function formatTestCounts(data: TestResult, theme: Theme): string[] {
 }
 
 // Optional custom renderer
-export function renderResult(result: { code: number; stderr: string; data?: TestResult }, options: unknown, theme: Theme): TestResult {
+export function renderResult(result: { code: number; stdout: string; stderr: string; data?: TestResult }, _options: unknown, theme: Theme): unknown {
   if (result.code !== 0) {
     return new Text(theme.fg("error", `❌ Tests failed\n\n${result.stderr?.slice(0, STDERR_PREVIEW_LENGTH) || ''}`));
   }
-  const data = result.data as TestResult | undefined;
+  const data = result.data;
   if (!data) {
     return new Text(theme.fg("text", result.stdout));
   }

@@ -68,7 +68,7 @@ export function searchList(input: string): string {
   return buildSearchResult(lines, header, paths)
 }
 
-function buildSearchResult(lines: string[], header: string, paths: string[]): string {
+function buildSearchResult(_lines: string[], header: string, paths: string[]): string {
   const byDir = groupByDir(paths)
   const dirs = Array.from(byDir.keys()).sort()
   let out = `${header}\n${paths.length} files in ${dirs.length} dirs:\n\n`

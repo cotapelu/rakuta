@@ -103,12 +103,12 @@ export async function detectRisk(cwd: string, evidence: Evidence): Promise<'low'
       logger.warn('[ProjectProfile] Risk keyword scan failed, using the conservative fallback');
       return detectRiskFallback(cwd);
     }
-    evidence.riskKeywordCounts = counts;
-    if (counts.high > 0) return 'high';
-    if (counts.medium > 0) return 'medium';
+    evidence["riskKeywordCounts"] = counts;
+    if ((counts["high"] ?? 0) > 0) return 'high';
+    if ((counts["medium"] ?? 0) > 0) return 'medium';
     return 'low';
   } catch (error) {
     logger.warn('[ProjectProfile] Risk detection failed', { error: String(error) });
-    return detectRiskFallback(cwd);
+    return await detectRiskFallback(cwd);
   }
 }

@@ -46,14 +46,14 @@ interface TeamStatus {
 }
 
 function getState(ctx: ExtensionContext): TeamWidgetSessionState | undefined {
-  return (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE];
+  return (ctx as unknown as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE];
 }
 
 export function ensureState(ctx: ExtensionContext): TeamWidgetSessionState {
   let state = getState(ctx);
   if (!state) {
     state = { enabled: true, ctx: ctx, intervalId: null };
-    (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE] = state;
+    (ctx as unknown as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE] = state;
   }
   return state;
 }
@@ -105,7 +105,7 @@ export function refreshWidget(ui: ExtensionUIContext): Promise<void> {
   return new Promise((resolve) => {
     try {
       const registry = TeamRegistry.getInstance();
-      const teams = registry.getAll();
+      const teams = registry.getAll() as Map<string, RegisteredTeam>;
       const lines: string[] = [...buildHeaderLines(ui.theme)];
       if (teams.size === 0) {
         // No active teams — the header alone is not a widget, so the slot is
@@ -178,11 +178,11 @@ export function getTeamWidgetEnabled(ctx: ExtensionContext): boolean {
 export function registerTeamWidget(api: ExtensionAPI): void {
   api.on('session_start', async (_event, ctx: ExtensionContext) => {
     const state: TeamWidgetSessionState = { enabled: true, ctx: ctx, intervalId: null };
-    (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE] = state;
+    (ctx as unknown as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE] = state;
     if (state.enabled) startWidget(ctx);
     api.on('session_shutdown', () => {
       stopWidget(state);
-      delete (ctx as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE];
+      delete (ctx as unknown as Record<symbol, TeamWidgetSessionState>)[TEAM_WIDGET_STATE];
     });
   });
 }

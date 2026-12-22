@@ -59,8 +59,8 @@ export class PluginLoader {
 
   async loadAll(): Promise<PluginLoaderStats> {
     if (this.isLoaded) return this.getStats();
-    if (this.loadPromise) return this.loadPromise;
-    return this.startLoad();
+    if (this.loadPromise) return await this.loadPromise;
+    return await this.startLoad();
   }
 
   private startLoad(): Promise<PluginLoaderStats> {
@@ -127,7 +127,7 @@ export class PluginLoader {
 
   private finalizePlugin(pluginFolder: string, _pluginPath: string, manifest: PluginManifest, capabilities: Capability[]): LoadedPlugin {
     const loaded: LoadedPlugin = { manifest, capabilities,
-      reload: async () => { this.unloadPlugin(manifest.id); return this.loadPlugin(pluginFolder); },
+      reload: async () => { this.unloadPlugin(manifest.id); return await this.loadPlugin(pluginFolder); },
       unload: () => this.unloadPlugin(manifest.id)
     };
     this.loadedPlugins.set(manifest.id, loaded);

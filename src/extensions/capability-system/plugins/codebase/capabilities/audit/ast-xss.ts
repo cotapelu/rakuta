@@ -49,7 +49,7 @@ function xssSinkArgument(node: AstNode): AstNode | null {
 
 // Detect XSS via innerHTML, document.write, res.send with unsanitized user input
 export async function detectXSS(content: string): Promise<{ line: number; column: number } | null> {
-  return detectFirst(content, (node) => {
+  return await detectFirst(content, (node) => {
     const target = xssSinkArgument(node);
     if (!target) return false;
     // Unsafe when the echoed value is built from fragments, or is a variable.

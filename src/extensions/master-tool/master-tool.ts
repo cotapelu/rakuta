@@ -176,8 +176,8 @@ async function ensureRegistryInitialized(registry: CommandRegistry): Promise<Age
 
 function validateMasterParams(params: CommandArgs): { command: string; args: CommandArgs } | null {
   if (!params || typeof params !== 'object') return null;
-  const command = params.command;
-  const _args = params.args;
+  const command = params["command"];
+  const _args = params["args"];
   if (typeof command !== "string" || !command) return null;
   return { command, args: asCommandArgs(_args) };
 }
@@ -330,9 +330,9 @@ function renderMasterResult(
 
 function renderMasterCall(args: unknown, theme: Theme): Text {
   const params = asCommandArgs(args);
-  const command = typeof params.command === "string" && params.command ? params.command : "master_tool";
+  const command = typeof params["command"] === "string" && params["command"] ? params["command"] : "master_tool";
   const commandPart = theme.fg("accent", command);
-  const callArgs = asCommandArgs(params.args);
+  const callArgs = asCommandArgs(params["args"]);
   const argCount = Object.keys(callArgs).length;
   const argsPreview = argCount > 0 ? theme.fg("dim", `(${argCount} args)`) : "";
 
@@ -414,8 +414,8 @@ function buildGrepOutput(filtered: CommandListEntry[], query?: string, category?
 }
 
 function handleGrepCommand(registry: CommandRegistry, args: CommandArgs): AgentToolResult<unknown> {
-  const query = typeof args.query === "string" ? args.query : undefined;
-  const category = typeof args.category === "string" ? args.category : undefined;
+  const query = typeof args["query"] === "string" ? args["query"] : undefined;
+  const category = typeof args["category"] === "string" ? args["category"] : undefined;
   const commands = registry.getCommandList();
   const filtered = commands.filter(cmd => {
     const matchesQuery = query ? matchQuery(cmd, query) : true;
@@ -430,7 +430,7 @@ function handleGrepCommand(registry: CommandRegistry, args: CommandArgs): AgentT
   };
 }
 function handleHelpCommand(registry: CommandRegistry, args: CommandArgs): AgentToolResult<unknown> {
-  const command = typeof args.command === "string" ? args.command : "";
+  const command = typeof args["command"] === "string" ? args["command"] : "";
   if (!command) return { content: [{ type: "text", text: "❌ Missing command parameter. Usage: master_tool({ command: 'help', args: { command: 'name' } })" }], details: { error: "missing_command" }, isError: true };
   const helpText = registry.getCommandHelp(command);
   if (!helpText) return { content: [{ type: "text", text: `❌ Command not found: ${command}` }], details: { error: "command_not_found" }, isError: true };
@@ -452,7 +452,7 @@ interface MasterToolStatsShape {
 
 function handleStatsCommand(registry: CommandRegistry): AgentToolResult<unknown> {
   const stats = registry.getStats() as MasterToolStatsShape;
-  const cacheStats = stats.cacheStats as unknown as CacheStatsShape;
+  const cacheStats = stats.cacheStats;
   const lines = [`📊 Master Tool Statistics`, ``, `Registered commands: ${stats.registeredCommands}`, `Total executions: ${stats.totalExecutions}`, `Success rate: ${stats.successRate}%`, ``, `Cache:`, `  Size: ${cacheStats.size} entries`, `  Entries:`];
   for (const e of cacheStats.entries.slice(0, CACHE_STATS_DISPLAY_LIMIT)) lines.push(`    - ${e.name} (hits: ${e.loadCount}, age: ${Math.round(e.ageMs/1000)}s)`);
   if (stats.recentErrors.length > 0) {

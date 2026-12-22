@@ -46,7 +46,7 @@ function createSkillReaderExecute(): ToolDefinition['execute'] {
       return unknownCommandError(params.command);
     }
 
-    return handleReadSkill(params.args.skill, _ctx);
+    return await handleReadSkill(params.args.skill, _ctx);
   };
 }
 

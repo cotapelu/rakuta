@@ -20,7 +20,7 @@ function notifyReadError(ctx: ExtensionContext, err: unknown): void {
  * `/goal` — send the content of `GOAL.md` from the project root to the
  * conversation.
  */
-export function createGoalCommand(pi: ExtensionAPI): void {
+export function createGoalCommand(pi: ExtensionAPI): { description: string; handler: (_argsString: string, ctx: ExtensionContext) => Promise<void> } {
   return {
     description: "Send GOAL.md content to the conversation",
     handler: async (_argsString: string, ctx: ExtensionContext) => {

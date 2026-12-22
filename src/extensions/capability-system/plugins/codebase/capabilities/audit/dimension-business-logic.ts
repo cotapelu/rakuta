@@ -94,5 +94,5 @@ export async function auditBusinessLogicIntegrity(cwd: string, files: string[]):
     checkMagicConstants,
     checkClientSideTrust,
   ];
-  return runChecks(cwd, files, checks);
+  return await runChecks(cwd, files, checks);
 }

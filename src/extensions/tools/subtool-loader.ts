@@ -157,7 +157,7 @@ async function handleHttpSubtool(tool: SubToolExecute, toolCallId: string, args:
     request = parseHttpRequest(args);
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : String(error);
-    return { isError: true, content: [{ type: "text", text: reason }], details: undefined };
+    return { isError: true, content: [{ type: "text", text: reason }] };
   }
   const command = `curl ${buildLoaderCurlArgs(request).map((a) => JSON.stringify(a)).join(" ")}`;
   const result = await tool.execute(toolCallId, { command }, signal, onUpdate, ctx);
@@ -167,7 +167,7 @@ async function handleHttpSubtool(tool: SubToolExecute, toolCallId: string, args:
     content: outcome.content && outcome.content.length > 0
       ? outcome.content
       : [{ type: "text", text: outcome.output ?? "No output" }],
-    details: { ...outcome.details, url: request.url, method: request.method, headers: request.headers },
+    ...(outcome.details !== undefined ? { details: { ...outcome.details, url: request.url, method: request.method, headers: request.headers } } : {}),
   };
 }
 
@@ -180,7 +180,7 @@ async function handleGenericSubtool(tool: SubToolExecute, toolCallId: string, ar
   return {
     isError: outcome.isError ?? false,
     content: outcome.content ?? [],
-    details: outcome.details,
+    ...(outcome.details !== undefined ? { details: outcome.details } : {}),
   };
 }
 
@@ -224,11 +224,11 @@ function buildToolCallId(subtool: string): string {
 }
 
 function buildMissingSubtoolResult(): SubToolResult {
-  return { isError: true, content: [{ type: "text", text: "Missing required parameter: subtool" }], details: undefined };
+  return { isError: true, content: [{ type: "text", text: "Missing required parameter: subtool" }] };
 }
 
 function buildUnknownSubtoolResult(subtool: string): SubToolResult {
-  return { isError: true, content: [{ type: "text", text: `Unknown sub-tool: ${subtool}. Valid: ${VALID_SUBTOOLS.join(", ")}` }], details: undefined };
+  return { isError: true, content: [{ type: "text", text: `Unknown sub-tool: ${subtool}. Valid: ${VALID_SUBTOOLS.join(", ")}` }] };
 }
 
 async function dispatchSubtool(

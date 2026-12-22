@@ -50,7 +50,7 @@ const CSI_DATA_INDEX = 1;
 const CONFIG_DIR_NAME = () => dirname(getAgentDir()).split(/[/\\]/).pop() || ".pi";
 
 function loadKeybindings(): Record<string, string> {
-  const configPath = join(homedir(), CONFIG_DIR_NAME()!, "config.json");
+  const configPath = join(homedir(), CONFIG_DIR_NAME(), "config.json");
   if (!existsSync(configPath)) { // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
     return {};
   }
@@ -107,7 +107,7 @@ function mapFinalToBase(final: string, keyNum: string | undefined): string | nul
   if (simpleArrow[final]) return simpleArrow[final];
   if (final === 'H') return 'home';
   if (final === 'F') return 'end';
-  if (final === '~' && keyNum && TILDE_KEY_MAP[keyNum!]) return TILDE_KEY_MAP[keyNum!] ?? null;
+  if (final === '~' && keyNum && TILDE_KEY_MAP[keyNum]) return TILDE_KEY_MAP[keyNum] ?? null;
   return null;
 }
 

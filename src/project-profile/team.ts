@@ -74,10 +74,10 @@ async function collectTeamEvidence(cwd: string, evidence: Evidence): Promise<Tea
   const prCount = await countPullRequests(cwd);
   const codeowners = await hasCodeowners(cwd);
 
-  evidence.authorCount30d = authorCount;
-  evidence.commits30d = commitCount;
-  evidence.prCountEstimate = prCount;
-  evidence.hasCODEOWNERS = codeowners;
+  evidence["authorCount30d"] = authorCount;
+  evidence["commits30d"] = commitCount;
+  evidence["prCountEstimate"] = prCount;
+  evidence["hasCODEOWNERS"] = codeowners;
 
   return { authorCount, commitCount, prCount, codeowners };
 }

@@ -61,7 +61,9 @@ function selectFilesToDelete(
   const toDelete: string[] = [];
 
   for (let i = 0; i < fileStats.length; i++) {
-    const { file, mtime } = fileStats[i];
+    const stat = fileStats[i];
+    if (stat === undefined) continue;
+    const { file, mtime } = stat;
     if (fileStats.length - i > keepCount) {
       toDelete.push(file);
     } else if (mtime.getTime() < cutoff) {
@@ -90,7 +92,7 @@ function buildCleanupResult(
   deletedFiles: string[],
   olderThanDays: number,
   keepCount: number,
-): { content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesToDelete?: number; filesDeleted?: number } } {
+) {
   const isDryRun = operation === 'dry-run';
   const { verb, emoji, action } = getCleanupLabels(isDryRun);
   return {
@@ -110,14 +112,16 @@ function buildCleanupDetails(
   isDryRun: boolean,
   filesConsidered: number,
   filesAffected: number,
-  deletedFiles: string[],
-): { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesDeleted?: number; filesToDelete?: number } {
+  _deletedFiles: string[],
+): { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number } & (
+  | { filesToDelete: number }
+  | { filesDeleted: number }
+) {
   return {
     operation: 'cleanup',
     dryRun: isDryRun,
     filesConsidered,
     filesAffected,
-    deletedFiles,
     ...(isDryRun ? { filesToDelete: filesAffected } : { filesDeleted: filesAffected }),
   };
 }
@@ -147,7 +151,7 @@ function buildDryRunResult(
   uniqueDelete: string[],
   olderThanDays: number,
   keepCount: number,
-): { content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesToDelete: number } } {
+) {
   return buildCleanupResult(
     'dry-run',
     fileStats.length,
@@ -164,7 +168,7 @@ async function performCleanup(
   uniqueDelete: string[],
   olderThanDays: number,
   keepCount: number,
-): Promise<{ content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesDeleted: number } }> {
+) {
   await deleteFiles(uniqueDelete);
   recordCleanupStats(mgr, uniqueDelete.length);
 

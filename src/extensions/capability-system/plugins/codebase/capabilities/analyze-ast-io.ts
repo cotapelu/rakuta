@@ -37,7 +37,7 @@ export function buildSummary(params: { file: string }, lines: number, language: 
 }
 
 export async function parseAST(content: string): Promise<unknown> {
-  return parseInWorker(content);
+  return await parseInWorker(content);
 }
 
 export async function executeInternal(filePath: string, file: string, language: "ts" | "tsx" | "js" | "jsx" | "unknown"): Promise<{ result: AnalysisResult; summary: string }> {

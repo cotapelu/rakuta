@@ -60,7 +60,7 @@ function schemaArgsSection(schema: TSchema | Record<string, unknown> | undefined
   const lines: string[] = ["\nArguments:"];
   const props = schema["properties"] as Record<string, unknown>;
   if (!isObj(props)) return lines;
-  const requiredRaw = (schema as Record<string, unknown>)["required"];
+  const requiredRaw = (schema)["required"];
   const required = Array.isArray(requiredRaw) ? requiredRaw : [];
   for (const [key, prop] of Object.entries(props)) {
     const requiredFlag = required.includes(key);
@@ -94,12 +94,12 @@ function buildCommandMeta(): Record<string, CommandMeta> {
   return {
     example_command: {
       description: "Mô tả ngắn về command này",
-      schema: exampleSchema as TSchema | Record<string, unknown>,
+      schema: exampleSchema,
       examples: ["your_tool_name({ command: 'example_command', args: { input: 'data.txt' } })"],
     },
     another_command: {
       description: "Một command khác",
-      schema: anotherSchema as TSchema | Record<string, unknown>,
+      schema: anotherSchema,
       examples: ["your_tool_name({ command: 'another_command', args: { files: ['a.txt', 'b.txt'] } })"],
     },
     empty_meta_cmd: {
@@ -207,7 +207,7 @@ async function executeCommand(
 
   return {
     content: [{ type: "text", text: result.stdout }],
-    details: result as Record<string, unknown>,
+    details: result,
     isError: false
   };
 }

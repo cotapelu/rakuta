@@ -91,5 +91,5 @@ export async function auditFailureScenarios(cwd: string, files: string[]): Promi
     checkMissingCircuitBreaker,
     checkUnhandledRejections,
   ];
-  return runChecks(cwd, files, checks);
+  return await runChecks(cwd, files, checks);
 }

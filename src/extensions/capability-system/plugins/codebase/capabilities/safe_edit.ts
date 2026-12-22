@@ -211,7 +211,7 @@ async function validateAllAndDiff(
   const results: EditResult[] = [];
   const exec = createExecWithCircuitBreaker(ctx, cwd);
   const vctx: ValidationContext = { exec, backups, cwd, format, fixImports };
-  return processAllFiles(finalContents, vctx, results);
+  return await processAllFiles(finalContents, vctx, results);
 }
 async function processAllFiles(
   finalContents: Map<string, string>,

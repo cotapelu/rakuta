@@ -48,5 +48,5 @@ function checkWebhookSignature(content: string, relPath: string): AuditIssue | n
 /** Dimension 6: Idempotency */
 export async function auditIdempotency(cwd: string, files: string[]): Promise<AuditIssue[]> {
   const checks: FileCheck<AuditIssue>[] = [checkMutationIdempotency, checkWebhookSignature];
-  return runChecks(cwd, files, checks);
+  return await runChecks(cwd, files, checks);
 }

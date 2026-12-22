@@ -83,13 +83,13 @@ function classifyPlatform(
 ): 'cloud' | 'serverless' | null {
   const cloud = matchIndicator(CLOUD_INDICATORS, signals.dependencies);
   if (cloud) {
-    evidence.cloudProvider = cloud;
+    evidence["cloudProvider"] = cloud;
     return 'cloud';
   }
 
   const serverless = matchIndicator(SERVERLESS_INDICATORS, `${signals.dependencies} ${signals.scripts}`);
   if (serverless) {
-    evidence.serverlessPlatform = serverless;
+    evidence["serverlessPlatform"] = serverless;
     return 'serverless';
   }
 
@@ -106,7 +106,7 @@ function classifyFromManifest(
 
   const edge = matchIndicator(EDGE_INDICATORS, signals.dependencies);
   if (edge) {
-    evidence.edgePlatform = edge;
+    evidence["edgePlatform"] = edge;
     return 'edge';
   }
 
@@ -126,7 +126,7 @@ export async function detectDeployment(
     if (await isOnPrem(cwd)) return 'on-prem';
 
     const infrastructureDirectory = await findInfrastructureDirectory(cwd);
-    if (infrastructureDirectory) evidence.infrastructureDirectory = infrastructureDirectory;
+    if (infrastructureDirectory) evidence["infrastructureDirectory"] = infrastructureDirectory;
     return 'cloud';
   } catch (error) {
     logger.warn('[ProjectProfile] Deployment detection failed', { error: String(error) });

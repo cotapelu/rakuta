@@ -82,10 +82,10 @@ export async function detectSize(cwd: string, evidence: Evidence): Promise<'smal
     const testCount = await countTests(cwd);
     const dependencyCount = await countDependencies(cwd);
 
-    evidence.fileCount = fileCount;
-    evidence.loc = loc;
-    evidence.testCount = testCount;
-    evidence.dependencyCount = dependencyCount;
+    evidence["fileCount"] = fileCount;
+    evidence["loc"] = loc;
+    evidence["testCount"] = testCount;
+    evidence["dependencyCount"] = dependencyCount;
 
     return classify(loc, fileCount, testCount, dependencyCount);
   } catch (error) {

@@ -4,6 +4,7 @@
  * Extracted from manager.ts to satisfy quality gate (max-lines: 300).
  */
 
+import type { AgentSessionRuntime } from '@earendil-works/pi-coding-agent';
 import type { SessionRegistry, SessionMetadata } from './registry.js';
 
 export function resolveParentId(
@@ -21,14 +22,16 @@ export function checkSessionLimit(maxSessions: number, count: number): void {
 }
 
 export async function createChildSession(
-  runtime: { newSession: (opts: { parentSession?: string }) => Promise<{ cancelled: boolean; session: { sessionFile: string } }> },
+  runtime: AgentSessionRuntime,
   parentFilePath: string | undefined,
 ): Promise<{ sessionFile: string }> {
-  const result = await runtime.newSession({ parentSession: parentFilePath });
+  const result = await runtime.newSession(
+    parentFilePath !== undefined ? { parentSession: parentFilePath } : {},
+  );
   if (result.cancelled) {
     throw new Error('Session creation was cancelled');
   }
-  return runtime.session;
+  return { sessionFile: runtime.session.sessionFile ?? '' };
 }
 
 export function registerChildMetadata(

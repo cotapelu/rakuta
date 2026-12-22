@@ -8,6 +8,7 @@
 
 import { bootPiclawTeam, executeTeamTasks, TeamRegistry } from "./team-manager.js";
 import type { ToolDefinition, AgentToolUpdateCallback, AgentToolResult, ExtensionContext, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { RegisteredTeam } from "./team-types.js";
 
 interface TeamToolParams {
   teamId?: string;
@@ -37,7 +38,7 @@ function parseTeamToolParams(params: unknown): { parsed?: TeamToolParams; error?
       return { error: { content: [{ type: "text" as const, text: `❌ Error: Invalid JSON string: ${message}` }], isError: true, details: { error: "Invalid JSON" } } };
     }
   } else if (typeof params === "object" && params !== null) {
-    return { parsed: params as TeamToolParams };
+    return { parsed: params };
   }
   return { error: { content: [{ type: "text" as const, text: "Invalid parameters: expected object or JSON string" }], isError: true, details: { error: "Invalid parameters" } } };
 }
@@ -62,7 +63,7 @@ async function handleTeamQuery(teamId: string): Promise<AgentToolResult> {
     return { content: [{ type: "text" as const, text: `Error: Team with ID ${teamId} not found` }], isError: true, details: { error: "Team not found" } };
   }
   registry.resetAutoDisposeTimer(teamId);
-  const status = await team.getTeamStatus();
+  const status = await (team as RegisteredTeam).getTeamStatus();
   return { content: [{ type: "text" as const, text: `📊 Team ${teamId} status: ${status.completedTasks}/${status.totalTasks} tasks completed, ${status.agents.length} agents` }], details: { teamId, status, running: status.completedTasks < status.totalTasks }, isError: false };
 }
 
@@ -129,11 +130,11 @@ async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext
  * @param ctx - Extension context
  * @returns Promise resolving to tool result
  */
-async function executeTeamTool(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext): Promise<AgentToolResult> {
+async function executeTeamTool(_toolCallId: string, params: unknown, _signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionContext): Promise<AgentToolResult> {
   const parseResult = parseTeamToolParams(params);
   if (parseResult.error) return parseResult.error;
   const parsed = parseResult.parsed!;
-  const wrappedOnUpdate = wrapTeamOnUpdate(onUpdate);
+  const wrappedOnUpdate = wrapTeamOnUpdate(_onUpdate);
   if (parsed.teamId) {
     return await handleTeamQuery(parsed.teamId);
   }

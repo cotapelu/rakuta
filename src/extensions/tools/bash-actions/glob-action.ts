@@ -18,8 +18,8 @@ export const schema = Type.Object({
 })
 
 export const buildCommand = (args: Record<string, unknown>): string => {
-  const basePath = args.path || '.';
-  const pattern = args.pattern;
+  const basePath = (args['path'] as string) || '.';
+  const pattern = args['pattern'] as string;
   
   // Use bash with globstar for ** support
   // nullglob: if no matches, return empty string (not pattern literal)
@@ -27,7 +27,7 @@ export const buildCommand = (args: Record<string, unknown>): string => {
 };
 
 // ==================== OPTIONAL RENDERER ====================
-export const render = (result: { stdout: string }, theme: Theme): Text => {
+export const render = (result: { stdout: string }, theme: any): Text => {
   const stdout = result.stdout.trim();
   
   if (!stdout) {

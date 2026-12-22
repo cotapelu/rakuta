@@ -10,5 +10,5 @@ import { parseInWorker } from "./parser-worker.js";
 /** Parse AST — off-thread: a syntax error or a very large file must not stall
  * the event loop (and the TUI with it) while the parser runs on it. */
 export async function parseAST(content: string, _filename: string): Promise<unknown> {
-  return parseInWorker(content);
+  return await parseInWorker(content);
 }

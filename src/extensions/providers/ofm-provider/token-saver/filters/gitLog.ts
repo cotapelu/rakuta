@@ -75,7 +75,8 @@ function processOnelineOrGraphLine(
 ): boolean {
   const graphMatch = tryGraphMatch(stripped);
   if (graphMatch) {
-    pushLine(graphMatch[1]);
+    const line = graphMatch[1];
+    if (line !== undefined) pushLine(line);
     return true;
   }
 
@@ -112,7 +113,7 @@ function newGitLogState(): GitLogState {
 
 function handleCommitHeader(
   stripped: string,
-  raw: string,
+  _raw: string,
   state: GitLogState,
   pushLine: (l: string) => void,
 ): void {

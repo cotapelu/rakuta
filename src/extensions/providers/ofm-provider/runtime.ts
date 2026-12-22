@@ -84,10 +84,12 @@ export function clampLevel(level: unknown, model: ChainLink): ThinkingLevel {
   if (levelIsHonored(map, levelStr as ThinkingLevel)) return levelStr as ThinkingLevel
   const wanted = LEVEL_ORDER.indexOf(levelStr as ThinkingLevel)
   for (let step = wanted + 1; step < LEVEL_ORDER.length; step += 1) {
-    if (levelIsHonored(map, LEVEL_ORDER[step])) return LEVEL_ORDER[step]
+    const lvl = LEVEL_ORDER[step]
+    if (lvl !== undefined && levelIsHonored(map, lvl)) return lvl
   }
   for (let step = wanted - 1; step >= 0; step -= 1) {
-    if (levelIsHonored(map, LEVEL_ORDER[step])) return LEVEL_ORDER[step]
+    const lvl = LEVEL_ORDER[step]
+    if (lvl !== undefined && levelIsHonored(map, lvl)) return lvl
   }
   return 'off'
 }
@@ -140,9 +142,10 @@ function routeChain(
   }
   const { index, state } = decideLink({ chain, members: links, request: request as unknown as RouterRequest })
   const model = links[index]
+  if (!model) throw new Error(`no chain link at index ${index}`)
   return {
     model,
-    thinkingLevel: clampLevel(request.thinkingLevel, model),
+    thinkingLevel: clampLevel(request.thinkingLevel ?? 'off', model),
     state,
   }
 }

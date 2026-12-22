@@ -185,7 +185,7 @@ export async function execute(
   signal?: AbortSignal,
   ctx?: ExtensionContext & { commandState?: CounterState }
 ): Promise<CommandResult> {
-  const state = (ctx)?.commandState as CounterState | undefined;
+  const state = (ctx)?.commandState;
   if (!state) return buildStateMissingResult();
   if (signal?.aborted) return buildCancelledResult();
 
@@ -259,8 +259,8 @@ export function renderResult(result: CommandResult, _options: unknown, theme: Th
     return new Text(theme.fg("text", result.stdout));
   }
   switch ((data as CounterData).action) {
-    case "inc": return renderInc(data, theme);
-    case "get": return renderGet(data, theme);
+    case "inc": return renderInc(data as CounterData, theme);
+    case "get": return renderGet(data as CounterData, theme);
     case "reset": return renderReset(theme);
     default: return new Text(theme.fg("text", result.stdout));
   }

@@ -32,7 +32,7 @@ export class Mutex {
       this.armTimeout(timeoutMs);
       return () => this.unlock();
     }
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         const idx = this.queue.indexOf(wrapped);
         if (idx >= 0) this.queue.splice(idx, 1);

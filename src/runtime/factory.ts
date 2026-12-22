@@ -63,14 +63,15 @@ function buildServicesOptions(
   agentDir: string | undefined,
   addonExtensions: ExtensionFactories
 ): CreateAgentSessionServicesOptions {
-  return {
+  const options: CreateAgentSessionServicesOptions = {
     cwd,
-    agentDir,
     resourceLoaderOptions: {
       promptsOverride: () => ({ prompts: [defaultAssistantPrompt], diagnostics: [] }),
       extensionFactories: [...addonExtensions],
     },
   };
+  if (agentDir !== undefined) options.agentDir = agentDir;
+  return options;
 }
 
 /** The services returned by the SDK. */
@@ -83,12 +84,13 @@ function buildSessionOptions(
   sessionStartEvent: CreateAgentSessionFromServicesOptions['sessionStartEvent'],
   tools: CreateAgentSessionFromServicesOptions['customTools']
 ): CreateAgentSessionFromServicesOptions {
-  return {
+  const options: CreateAgentSessionFromServicesOptions = {
     services,
     sessionManager,
-    sessionStartEvent,
-    customTools: tools,
   };
+  if (sessionStartEvent !== undefined) options.sessionStartEvent = sessionStartEvent;
+  if (tools !== undefined) options.customTools = tools;
+  return options;
 }
 
 /** Assemble the runtime result of the factory. */
@@ -104,7 +106,9 @@ function assembleRuntime(result: CreateAgentSessionResult, services: AgentServic
     services,
     extensionsResult: result.extensionsResult,
     diagnostics,
-    modelFallbackMessage: result.modelFallbackMessage,
+    ...(result.modelFallbackMessage !== undefined
+      ? { modelFallbackMessage: result.modelFallbackMessage }
+      : {}),
   };
 }
 
