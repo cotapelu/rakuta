@@ -41,9 +41,6 @@ function isObj(val: unknown): val is Record<string, unknown> {
   return typeof val === "object" && val !== null && !Array.isArray(val);
 }
 
-function isTaskInputArray(val: unknown): val is TodoTaskInput[] {
-  return Array.isArray(val) && val.every((t): t is TodoTaskInput => isObj(t));
-}
 
 /** Get a string property from a params object, or undefined when absent/wrong type. */
 function getStr(obj: Record<string, unknown>, key: string): string | undefined {
@@ -393,11 +390,13 @@ function applyAddPhaseOp(file: TodoFile, op: ParamsObject): { file: TodoFile; er
   const name = getStr(op, "name");
   if (name === undefined) { errors.push("add_phase.name must be a string"); return { file, errors }; }
   const tasksRaw = getArr(op, "tasks");
-  if (!Array.isArray(tasksRaw)) {
+  const tasksList = parseTasks(tasksRaw);
+  if (tasksList === null) {
     errors.push("add_phase.tasks must be an array of objects");
     return { file, errors };
   }
-  const tasksList = tasksRaw ? (isTaskInputArray(tasksRaw) ? tasksRaw : []) : [];
+  const nextPhaseId = getNextIds(file.phases).nextPhaseId;
+  const phaseId = `phase-${nextPhaseId}`;
   const { phase, nextTaskId } = buildPhaseFromInput({ name, tasks: tasksList }, phaseId, file.nextTaskId);
   file.phases.push(phase);
   file.nextTaskId = nextTaskId;
