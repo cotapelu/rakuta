@@ -273,11 +273,8 @@ export class CommandRegistry {
     return async () => {
       const fileUrl = `file://${await resolveRuntimeModulePath(filePath)}`;
       const mod = await import(fileUrl) as CommandModule;
-      if (
-        mod.metadata === undefined ||
-        mod.schema === undefined ||
-        mod.execute === undefined
-      ) {
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- mod fields nullish guard intentional
+      if (!mod.metadata || !mod.schema || !mod.execute) {
         throw new Error(`Invalid command module: ${commandName}. Must export metadata, schema, execute`);
       }
       if (!mod.metadata.name) mod.metadata.name = commandName;

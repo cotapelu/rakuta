@@ -166,6 +166,7 @@ export class TodoState {
   private async restoreFromData(data: PersistedSnapshot): Promise<void> {
     const release = await this.mutex.lock();
     try {
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- data.tasks nullish fallback intentional
       this._tasks = data.tasks?.map((t: TodoItem) => ({ ...t, createdAt: t.createdAt ?? Date.now() })) ?? [];
       this._nextId = data.nextId ?? 1;
       this.markClean();
@@ -380,7 +381,7 @@ function renderRemove(theme: Theme, data: { id: number }): Text {
 }
 
 function renderDefault(result: CommandResult, theme: Theme): Text {
-  return new Text(theme.fg('muted', result.stdout ?? ''), 0, 0);
+  return new Text(theme.fg('muted', result.stdout), 0, 0);
 }
 // ============================================================================
 

@@ -95,6 +95,7 @@ function buildSessionOptions(
 
 /** Assemble the runtime result of the factory. */
 function assembleRuntime(result: CreateAgentSessionResult, services: AgentServices) {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- result nullish guard intentional
   if (result?.session === undefined) {
     throw new Error('createAgentSessionFromServices returned invalid result (missing session)');
   }

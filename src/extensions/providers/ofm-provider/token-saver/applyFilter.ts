@@ -35,6 +35,7 @@ export function safeApply(fn: RtkFilter, text: string): string {
     return out
   } catch (err) {
     // Rust: eprintln!("[rtk] warning: filter panicked — passing through raw output")
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- name nullish fallback intentional
     const name = fn.filterName ?? fn.name ?? 'anonymous'
     logger.warn(`[rtk] warning: filter '${name}' panicked — passing through raw output: ${err instanceof Error ? err.message : String(err)}`)
     return text

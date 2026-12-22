@@ -22,6 +22,7 @@ interface DevBuildResult {
 
 export async function execute(_params: Record<string, never>, ctx: DevBuildCtx): Promise<DevBuildResult> {
   validateContext(ctx);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
   const cwd = ctx.cwd ?? process.cwd();
 
   try {

@@ -107,6 +107,7 @@ export function visitHalstead(node: AstNode, counts: HalsteadCounts): void {
 }
 
 function walk(n: AstNode, visitor: (n: AstNode) => void): void {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- n nullish guard intentional
   if (!n || typeof n !== "object") return;
   visitor(n);
   walkChildren(n as AnyNode, visitor);
@@ -152,8 +153,8 @@ export function computeHalstead(counts: HalsteadCounts): { n1: number; n2: numbe
 }
 
 export function computeMaintainabilityIndex(volume: number, cyclomatic: number, lines: number): number {
-  const lnVolume = Math.log(volume) ?? 0;
-  const lnLoc = Math.log(lines) ?? 0;
+  const lnVolume = Math.log(volume);
+  const lnLoc = Math.log(lines);
   const raw = MI_BASE - MI_LOG_VOLUME_COEF * lnVolume - MI_CYCLOMATIC_COEF * cyclomatic - MI_LOC_COEF * lnLoc;
   return Math.max(0, Math.min(100, raw));
 }

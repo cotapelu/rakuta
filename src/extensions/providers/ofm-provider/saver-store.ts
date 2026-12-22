@@ -95,14 +95,17 @@ export function writeSaver(patch: Partial<SaverSettings>): SaverSettings {
 }
 
 function buildRtkPatch(patch: Partial<SaverSettings>): Partial<SaverSettings> {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- rtk nullish guard intentional
   return patch.rtk === undefined ? {} : { rtk: patch.rtk }
 }
 
 function buildCavemanPatch(patch: Partial<SaverSettings>): Partial<SaverSettings> {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- caveman nullish guard intentional
   return patch.caveman === undefined ? {} : { caveman: patch.caveman }
 }
 
 function buildPonytailPatch(patch: Partial<SaverSettings>): Partial<SaverSettings> {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- ponytail nullish guard intentional
   return patch.ponytail === undefined ? {} : { ponytail: patch.ponytail }
 }
 

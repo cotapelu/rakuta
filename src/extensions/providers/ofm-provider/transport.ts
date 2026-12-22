@@ -178,10 +178,12 @@ function usageFrame(document: ChatDocument): string {
 
 /** The frames one choice contributes to the folded stream. */
 function choiceFrames(document: ChatDocument, index: number, choice: ChatChoice): string[] {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- message nullish fallback intentional
   const message = choice.message ?? choice.delta ?? {}
   const delta = choiceToDelta(message, index === 0)
   const frames = []
   if (Object.keys(delta).length > 0 || index === 0) frames.push(deltaFrame(document, index, delta))
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- choice nullish guard intentional
   const finish = choice?.finish_reason
   if (finish !== undefined && finish !== null) frames.push(finishFrame(document, index, finish))
   return frames
@@ -290,6 +292,7 @@ function absorbHeadChunk(
 ): boolean {
   if (row.value !== undefined) {
     acc.chunks.push(row.value)
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- byteLength nullish fallback intentional
     acc.size += row.value.byteLength ?? 0
     acc.text += decoder.decode(row.value, { stream: true })
   }
@@ -310,6 +313,7 @@ async function readHeadBuffer(stream: ReadableStream<Uint8Array>, limit: number,
   const deadline = Date.now() + timeoutMs
   try {
     while (acc.size < limit && !done) {
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- signal nullish guard intentional
       if (signal?.aborted === true) throw abortError()
       const row = await readOneChunk(reader, signal, deadline, timeoutMs)
       if (row.done === true) { done = true; break }
@@ -382,6 +386,7 @@ export async function readRemainder(head: HeadBuffer): Promise<string> {
     while (head.done !== true) {
       const row = await head.reader.read()
       if (row.done === true) break
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- row.value nullish guard intentional
       if (row.value !== undefined) text += head.decoder.decode(row.value, { stream: true })
     }
   } catch (error) {

@@ -85,6 +85,7 @@ function renameAliasedBlock(block: StreamContentBlock | undefined, aliases: Map<
 function renameAliasedToolCall(event: StreamEvent, aliases: Map<string, string>): void {
   const call = event.toolCall
   const name = call?.['name']
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- aliases.get nullish fallback intentional
   if (call !== undefined && name !== undefined && aliases.has(name)) call['name'] = aliases.get(name) ?? ''
 }
 

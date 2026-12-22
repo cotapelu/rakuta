@@ -54,6 +54,7 @@ export function buildCapabilityMetadata(
     capabilityId,
     capMan.inputSchema,
     capMan.outputSchema,
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- promptGuidelines nullish fallback intentional
     capMan.promptGuidelines ?? []
   );
   const minimalParams = extractMinimalParams(capMan.inputSchema);
@@ -66,6 +67,7 @@ function buildCapabilityTags(pluginMan: { tags?: unknown[] }): unknown[] {
 }
 
 function buildCapabilityDependencies(capMan: CapabilityManifest): unknown[] {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- dependencies nullish fallback intentional
   return capMan.dependencies ?? [];
 }
 

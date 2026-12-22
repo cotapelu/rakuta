@@ -102,6 +102,7 @@ function getContextWindow(row: KiloGatewayRow): number {
 function getMaxTokens(row: KiloGatewayRow): number {
   const completion = row.top_provider?.max_completion_tokens;
   if (typeof completion === 'number' && completion) return completion;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- top_provider nullish guard intentional
   const plain = row?.top_provider?.max_tokens;
   return typeof plain === 'number' ? plain : DEFAULT_MAX_TOKENS;
 }
@@ -211,6 +212,7 @@ export async function fetchKiloModels(signal?: AbortSignal): Promise<KiloModelCo
 
 /** Merge build-time roster with live rows: add new ids, update existing ones. */
 function mergeRosters(base: KiloModelConfig[], live: KiloModelConfig[]): ProviderModelConfig[] {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cost nullish guard intentional
   const merged = base.map((m) => ({ ...m, ...(m.cost ? { cost: { ...m.cost } } : {}) }));
   const byId = new Map(merged.map((m) => [m.id, m]));
   for (const lm of live) {

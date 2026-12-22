@@ -241,10 +241,11 @@ function renderDefault(result: MemoryResult, theme: Theme): Text {
 }
 function renderAdd(details: MemoryDetails, theme: Theme): Text {
   const added = details.memories && details.memories[details.memories.length - 1];
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- added nullish fallback intentional
   return new Text(theme.fg("success", "✓ Stored ") + theme.fg("accent", `#${added?.id ?? "?"}`), 0, 0);
 }
 function renderList(details: MemoryDetails, theme: Theme): Text {
-  const count = details.memories.length ?? 0;
+  const count = details.memories.length;
   if (count === 0) return new Text(theme.fg("dim", "No memories"), 0, 0);
   return new Text(theme.fg("success", `✓ ${count} memories`), 0, 0);
 }

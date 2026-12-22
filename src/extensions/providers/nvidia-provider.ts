@@ -152,9 +152,11 @@ function buildNvidiaConfig(baseModels: Model<"openai-completions">[], baseIds: S
     headers: { ...NVIDIA_MODEL_HEADERS },
     models: [...baseModels],
     refreshModels: async (context: RefreshModelsContext): Promise<RosterModel[]> => {
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- context nullish guard intentional
       if (!context?.allowNetwork) return lastModels;
 
       try {
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- context nullish guard intentional
         const rows = await fetchNvidiaListing(context?.signal);
         const fresh = rows
           .filter((row) => isChatModelId(row.id) && !baseIds.has(row.id))

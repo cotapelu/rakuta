@@ -223,7 +223,7 @@ function getExampleValue(prop: SchemaLike, parentDescription: string = ""): unkn
     object: (p, d) => p.properties ? getObjectExample(p, d) : undefined,
   };
   const handler = typeof type === "string" ? typeHandlers[type] : undefined;
-  return handler ? handler(prop, typeof description === "string" ? description : JSON.stringify(description ?? "")) : undefined;
+  return handler ? handler(prop, typeof description === "string" ? description : JSON.stringify(description)) : undefined;
 }
 const STRING_EXAMPLE_PATTERNS: Array<{ pattern: RegExp; example: string }> = [
   { pattern: /file|path|\.ts|\.js/i, example: "src/example.test.ts" },

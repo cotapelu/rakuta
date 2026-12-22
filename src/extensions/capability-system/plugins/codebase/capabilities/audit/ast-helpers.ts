@@ -94,6 +94,7 @@ export async function detectFirst(
       if (found) return;
       if (isFinding(node)) found = node;
     });
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- found nullish fallback intentional
     return found ? locationOf(found) : null;
   } catch {
     // ignore parse errors

@@ -46,6 +46,7 @@ function isReqUserProperty(object: AstNode | null | undefined, property: AstNode
 }
 
 export function isReqUserRef(node: AstNode): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- node nullish guard intentional
   if (node?.type !== "MemberExpression") return false;
   return isReqUserMember(node.object, node.property) || isReqUserProperty(node.object, node.property);
 }
@@ -70,6 +71,7 @@ function propertiesOf(node: AstNode | undefined): AstNode[] {
 
 /** True when `where.userId` inside the options argument is a req.user reference. */
 export function optionsWhereTiesToUser(optionsArg: AstNode): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- optionsArg nullish guard intentional
   if (optionsArg?.type !== "ObjectExpression") return false;
   for (const prop of propertiesOf(optionsArg)) {
     if (hasWhereUserIdReqRef(prop)) return true;
@@ -103,6 +105,7 @@ function hasUserIdReqRef(properties: AstNode[]): boolean {
  * a req.user reference, or SQL that already binds the caller's id.
  */
 export function firstArgTiesToUser(firstArg: AstNode): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- firstArg nullish guard intentional
   if (firstArg?.type === "ObjectExpression") return hasUserIdProp(firstArg);
   if (isUserIdSqlLiteral(firstArg)) return true;
   return false;
@@ -117,6 +120,7 @@ function hasUserIdProp(firstArg: AstNode): boolean {
 }
 
 function isUserIdSqlLiteral(firstArg: AstNode): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- firstArg nullish guard intentional
   if (firstArg?.type !== "Literal" || typeof firstArg.value !== "string") return false;
   return (
     firstArg.value.includes("user_id") &&

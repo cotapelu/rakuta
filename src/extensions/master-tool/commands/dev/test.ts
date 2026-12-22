@@ -115,7 +115,7 @@ function buildTestCmdArgs(args: {
 
 /** Chạy lệnh test qua npm exec. */
 async function runTestCommand(ctx: CapabilityContext, cwd: string, signal: AbortSignal | undefined, cmdArgs: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  return await ctx.exec('npm', cmdArgs, { cwd, ...(signal !== undefined ? { signal } : {}) }) ?? { code: 0, stdout: "", stderr: "" };
+  return await ctx.exec('npm', cmdArgs, { cwd, ...(signal !== undefined ? { signal } : {}) });
 }
 
 // Simple parser for test output (customize based on your test runner)
@@ -183,7 +183,7 @@ function formatTestCounts(data: TestResult, theme: Theme): string[] {
 // Optional custom renderer
 export function renderResult(result: { code: number; stdout: string; stderr: string; data?: TestResult }, _options: unknown, theme: Theme): unknown {
   if (result.code !== 0) {
-    return new Text(theme.fg("error", `❌ Tests failed\n\n${result.stderr.slice(0, STDERR_PREVIEW_LENGTH) ?? ''}`));
+    return new Text(theme.fg("error", `❌ Tests failed\n\n${result.stderr.slice(0, STDERR_PREVIEW_LENGTH)}`));
   }
   const data = result.data;
   if (!data) {

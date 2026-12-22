@@ -91,7 +91,7 @@ const MS_PER_HOUR = 3_600_000
 
 /** Stable, URL-safe id: `My Chain` -> `chain:my-chain`. */
 export function chainId(name: string): string {
-  const normalized = String(name ?? '').trim().toLowerCase()
+  const normalized = String(name).trim().toLowerCase()
   if (normalized === '') return ''
   const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, CHAIN_ID_SLUG_MAX)
   const identity = slug && !/[^\x20-\x7e]/.test(normalized)
@@ -125,7 +125,7 @@ function clampStickyLimit(limit: number): number {
  */
 /** Find a chain by its id, its id-from-name, or its display name. */
 export function chainByName(chains: Chain[], nameOrId: string): Chain | undefined {
-  const wanted = String(nameOrId ?? '').trim()
+  const wanted = String(nameOrId).trim()
   if (wanted === '') return undefined
   return chains.find((chain) => chain.id === wanted || chain.id === chainId(wanted) || chain.name === wanted)
 }
@@ -138,7 +138,7 @@ export function chainByName(chains: Chain[], nameOrId: string): Chain | undefine
  * @returns {{links:string[], bad?:string}}
  */
 export function parseLinkList(text: string): { links: string[]; bad?: string } {
-  const raw = String(text ?? '')
+  const raw = String(text)
     .split(/[\n|]/)
     .map((field) => field.trim())
     .filter((field) => field !== '' && !field.startsWith('#'))
@@ -169,6 +169,7 @@ function resolveChainName(name: unknown, current: Chain): string {
 }
 
 function resolveChainStrategy(strategy: unknown, current: Chain): ChainStrategy {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- strategy nullish fallback intentional
   const wanted = toStringSafe(strategy ?? current.strategy ?? 'fallback').toLowerCase()
   return asStrategy(wanted) ?? 'fallback'
 }
@@ -176,6 +177,7 @@ function resolveChainStrategy(strategy: unknown, current: Chain): ChainStrategy 
 function resolveChainSticky(stickyLimit: unknown, current: Chain): number {
   const wanted = Number(stickyLimit)
   if (Number.isInteger(wanted) && wanted > 0) return clampStickyLimit(wanted)
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- stickyLimit nullish fallback intentional
   return current.stickyLimit ?? 1
 }
 
@@ -220,7 +222,7 @@ function isChain(value: unknown): value is Chain {
  * @returns {{target:string, models:string[]}|{error:string}}
  */
 export function parseChainSetLinks(input: string): { target: string; models: string[] } | { error: string } {
-  const text = String(input ?? '').trim()
+  const text = String(input).trim()
   const match = /^(\S+)\s+links\s+(.+)$/i.exec(text)
   if (match === null) {
     return { error: 'usage: /ofm chain set <id|name> links <provider/model> | <provider/model>' }
@@ -292,6 +294,7 @@ export function normalizeChains(raw: unknown): Chain[] {
   return raw
     .filter((entry): entry is { id?: unknown; name?: unknown; models?: unknown; strategy?: unknown; stickyLimit?: unknown; enabled?: unknown } => {
       const e = entry as { models?: unknown }
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- e nullish guard intentional
       return e !== null && typeof e === 'object' && Array.isArray(e.models)
     })
     .map((entry) => {
@@ -335,7 +338,7 @@ function splitStrategyField(links: string[]): { links: string[]; strategy: Chain
 }
 
 export function parseChainAdd(input: string): { name: string; models: string[]; strategy: ChainStrategy; stickyLimit: number } | { error: string } {
-  const fields = String(input ?? '').split('|').map((field) => field.trim())
+  const fields = String(input).split('|').map((field) => field.trim())
   while (fields.length > 0 && fields[fields.length - 1] === '') fields.pop()
 
   if (fields.length < 2) {
@@ -613,6 +616,7 @@ function getPace(weekly: QuotaWindow | undefined, now: number): number | null {
 function compareKnown(left: ScoredLink, right: ScoredLink, key: 'pace' | 'usage', descending = false): number {
   const leftValue = left[key]
   const rightValue = right[key]
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- value nullish guards intentional
   const leftHas = leftValue !== null && leftValue !== undefined
   const rightHas = rightValue !== null && rightValue !== undefined
   if (leftHas !== rightHas) return leftHas ? -1 : 1

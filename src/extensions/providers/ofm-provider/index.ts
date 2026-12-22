@@ -71,6 +71,7 @@ type SessionStartCtx = { ui?: { notify: (text: string, type: string) => void } }
 
 function registerSessionStartHandler(pi: { on: (event: string, handler: (_event: any, ctx: SessionStartCtx) => void) => void }): void {
   pi.on('session_start', (_event: any, ctx: SessionStartCtx) => {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- ctx.ui nullish guard intentional
     if (!ctx.ui?.notify || !shouldNotice()) return
     writeAck()
     ctx.ui.notify(noticeText(), 'warning')

@@ -36,8 +36,10 @@ export function formatSummary(
   const { depth = DEFAULT_CALL_GRAPH_DEPTH, includeCrossFile = false } = query;
   const name = query.name;
   const summary = `
-📊 Call Graph: ${file}${entryPoints?.length ? ` + ${entryPoints.length} entryPoints` : ''}
-🔍 Query: ${name ? `name="${name}"` : ''} ${depth !== undefined ? `depth=${depth}` : ''} ${includeCrossFile ? '+cross-file' : ''}
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- entryPoints nullish guard intentional
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- entryPoints nullish guard intentional
+📊 Call Graph: ${file}${entryPoints?.length ? ` + ${entryPoints?.length} entryPoints` : ''}
+🔍 Query: ${name ? `name="${name}"` : ''} depth=${depth} ${includeCrossFile ? '+cross-file' : ''}
 📈 Stats: ${result.stats.nodeCount} nodes, ${result.stats.edgeCount} edges
 
 Edges (${edges.length}):

@@ -46,6 +46,7 @@ export async function execute(params: { branch: string; create?: boolean }, ctx:
   try {
     const result = await runGit(ctx, buildCheckoutArgs(params));
     if (result.code !== 0) return gitFailure("checkout", result.stderr, result.code);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- stdout nullish fallback intentional
     return gitSuccess(result.stdout ?? `Switched to ${branch}`, {
       branch,
       created: create ?? false,

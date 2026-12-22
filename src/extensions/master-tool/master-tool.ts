@@ -173,7 +173,7 @@ async function ensureRegistryInitialized(registry: CommandRegistry): Promise<Age
 }
 
 function validateMasterParams(params: CommandArgs): { command: string; args: CommandArgs } | null {
-  if (!params || typeof params !== 'object') return null;
+  if (typeof params !== 'object') return null;
   const command = params["command"];
   const _args = params["args"];
   if (typeof command !== "string" || !command) return null;

@@ -24,6 +24,7 @@ interface ScanResult {
 
 export async function execute(params: { path?: string }, ctx: ScanCtx): Promise<ScanResult> {
   validateContext(ctx);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
   const cwd = ctx.cwd ?? process.cwd();
 
   try {

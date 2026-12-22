@@ -196,6 +196,7 @@ async function prepareCleanup(
 function resolveSessionManager(mgr: MultiSessionManager): Promise<{ sessionManager: unknown }> {
   const runtime = mgr.getRuntime();
   const services = (runtime as { services?: unknown }).services;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- sessionManager nullish guard intentional
   const sessionManager = (services as { sessionManager?: unknown })?.sessionManager;
   if (!sessionManager) {
     throw new Error('Session manager not available');

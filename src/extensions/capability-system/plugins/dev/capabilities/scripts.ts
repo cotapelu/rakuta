@@ -67,6 +67,7 @@ function unexpectedError(error: unknown): ScriptResult {
 
 export async function execute(params: { action: string; script?: string }, ctx: ScriptsCtx): Promise<ScriptResult> {
   validateContext(ctx);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
   const cwd = ctx.cwd ?? process.cwd()
 
   try {

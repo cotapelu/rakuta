@@ -41,10 +41,12 @@ function applyWorkerMessage(instance: ChildInstance, msg: unknown): void {
     case 'result':
       instance.status = 'completed';
       instance.completedAt = new Date().toISOString();
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- payload nullish fallback intentional
       instance.result = message.payload?.output;
       break;
     case 'error':
       instance.status = 'error';
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- payload nullish fallback intentional
       instance.error = message.payload?.message;
       break;
     default:

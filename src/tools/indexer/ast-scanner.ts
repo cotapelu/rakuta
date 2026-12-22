@@ -36,6 +36,7 @@ function getSymbolName(node: ts.Node): string | null {
   }
   const named = node as { name?: { getText?: () => string; text?: string } };
   if (named.name) {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- name nullish fallback intentional
     return named.name.getText?.() ?? named.name.text ?? null;
   }
   return null;

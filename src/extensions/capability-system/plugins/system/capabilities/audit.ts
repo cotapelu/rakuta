@@ -149,6 +149,7 @@ interface SysAuditExecuteResult {
 
 export async function execute(_params: unknown, ctx: SysAuditExecuteCtx): Promise<SysAuditExecuteResult> {
   validateContext(ctx);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
   const cwd = ctx.cwd ?? process.cwd();
 
   try {

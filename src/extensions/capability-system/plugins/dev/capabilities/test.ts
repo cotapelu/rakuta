@@ -25,6 +25,7 @@ interface TestResult {
 
 export async function execute(params: { files?: string[]; watch?: boolean } = {}, ctx: TestCtx): Promise<TestResult> {
   validateContext(ctx);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
   const cwd = ctx.cwd ?? process.cwd();
 
   try {

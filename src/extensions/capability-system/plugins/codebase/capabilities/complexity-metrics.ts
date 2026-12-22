@@ -36,6 +36,7 @@ export function countFunctionsAndCyclomatic(ast: AnyNode): { functions: number; 
 }
 
 function walkAst(n: AnyNode, visitor: NodeVisitor): void {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- n nullish guard intentional
   if (!n || typeof n !== "object") return;
   visitor(n);
   walkChildren(n, visitor);

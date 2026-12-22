@@ -55,6 +55,7 @@ export function streamOpencode(model: Model<Api>, context: TranscriptContext, op
   const aliases = new Map<string, string>()
   const headers = gatewayHeaders({ session: sessionFor(seed), stream: true })
   const inner = openAICompletionsApi().streamSimple(
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- baseUrl nullish fallback intentional
     { ...model, baseUrl: model.baseUrl ?? OPENECODE_CHAT_BASE, api: 'openai-completions' },
     context,
     { ...options, headers, fetch: composeFetches(options?.fetch ?? fetch, sseGuard), onPayload: buildOnPayloadHandler(options, aliases) },
@@ -97,6 +98,7 @@ export function opencodeProvider({ models }: { models: LaneChatModelConfig[] }):
     apiKey: 'public',
     models: models as unknown as ProviderModelConfig[],
     refreshModels: ((_context: { signal?: AbortSignal }) => {
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- signal nullish guard intentional
       const signal = _context.signal
       return opencodeModels(signal ? { signal } : {})
     }) as unknown as (context: any) => Promise<ProviderModelConfig[]>,

@@ -54,6 +54,7 @@ export class TeamRegistry {
   resetAutoDisposeTimer(teamId: string): void {
     this.clearAutoDisposeTimer(teamId);
     const team = this.teams.get(teamId);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- team nullish guard intentional
     if (team) {
       const timer = setTimeout(() => {
         // Timer-driven cleanup: already late by definition, so a rejection here
@@ -78,6 +79,7 @@ export class TeamRegistry {
 
   private async autoDisposeTeam(teamId: string): Promise<void> {
     const team = this.teams.get(teamId);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- team nullish guard intentional
     if (team) {
       try {
         await team.dispose();

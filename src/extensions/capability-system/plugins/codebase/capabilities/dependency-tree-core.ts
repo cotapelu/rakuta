@@ -75,6 +75,7 @@ function specifierName(node: AnyNode | undefined): string | undefined {
 function processVariableDeclaration(declaration: AnyNode, exports: string[]): void {
   for (const d of declaration.declarations ?? []) {
     const id = d;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- id nullish guard intentional
     if (id && id.type === "Identifier" && typeof id.name === "string") {
       exports.push(id.name);
     }

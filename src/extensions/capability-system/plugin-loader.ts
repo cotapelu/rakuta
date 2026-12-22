@@ -433,6 +433,7 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
     if (!manifest.name) throw new Error("Missing 'name'");
     if (!manifest.description) throw new Error("Missing 'description'");
     if (!manifest.version) throw new Error("Missing 'version'");
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- capabilities nullish guard intentional
     if (!manifest.capabilities) throw new Error("Missing 'capabilities'");
   }
 
@@ -580,6 +581,7 @@ function buildCapabilityMetadata(
     capabilityId,
     capMan.inputSchema,
     capMan.outputSchema,
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- promptGuidelines nullish fallback intentional
     capMan.promptGuidelines ?? []
   );
   const minimalParams = extractMinimalParams(capMan.inputSchema);

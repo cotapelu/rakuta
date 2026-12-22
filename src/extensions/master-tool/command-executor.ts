@@ -421,7 +421,7 @@ export class CommandExecutor {
 
   private async invokeExecute(module: CommandModule, args: CommandArgs, execCtx: ExecutionContext, ctx: CommandContext): Promise<CommandResult> {
     try {
-      return await module.execute(args, execCtx.ctx.cwd ?? process.cwd(), execCtx.signal, ctx);
+      return await module.execute(args, execCtx.ctx.cwd, execCtx.signal, ctx);
     } catch (err) {
       return { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err), data: undefined };
     }
@@ -449,7 +449,7 @@ export class CommandExecutor {
         durationMs: Date.now() - startTime,
         error: result.code !== 0 ? result.stderr : "",
         argsSize: JSON.stringify(args).length,
-        outputSize: (result.stdout.length ?? 0) + (result.stderr.length ?? 0)
+        outputSize: result.stdout.length + result.stderr.length
       });
     }
   }

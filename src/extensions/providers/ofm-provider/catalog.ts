@@ -133,6 +133,7 @@ function mapOffRung(set: Set<string>): string | null {
 }
 
 export function effortMap(declared: string[]): Record<string, string | null> {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- declared nullish fallback intentional
   const set = new Set(declared ?? [])
   const map: Record<string, string | null> = {}
   for (const level of PI_LEVELS) {
@@ -338,6 +339,7 @@ function buildOpencodeModel(
 export function opencodeModel(row: unknown): ChatModelConfig | null {
   if (!row || !isValidOpencodeRow(row)) return null
   const chat = getChatApi(row) as { base_url?: string } | undefined
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- chat nullish guard intentional
   if (chat === undefined || chat === null) return null
   const caps = freeCapabilitiesFor(toStringSafe(row.id ?? ''))
   const declared = getDeclaredEfforts(caps, row)
@@ -350,6 +352,7 @@ export function opencodeModel(row: unknown): ChatModelConfig | null {
 
 /** One Kilo listing row -> pi chat model config, `null` when the row is not free. */
 function isValidKiloRow(row: ListingRow): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- row nullish guard intentional
   return !!row && row.isFree === true && typeof row.id === 'string' && row.id.trim() !== ''
 }
 

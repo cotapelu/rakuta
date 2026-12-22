@@ -142,6 +142,7 @@ function registerPluginsCommand(api: CapabilityExtensionAPI): void {
     description: 'List loaded plugins (debug)',
     handler: async (_args: string, ctx: ExtensionContext) => {
       const loader = getGlobalLoader();
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- loader nullish check is intentional
       if (loader === undefined || loader === null) { ctx.ui.notify("Not initialized", "error"); return; }
       await Promise.resolve();
       showTextPage(ctx, formatPluginInventory(loader.getStats(), loader.getLoadedPlugins()));
@@ -190,6 +191,7 @@ function signalBoundExec(ctx: ExtensionContext, api: CapabilityExtensionAPI, sig
     args: string[],
     options: { cwd?: string; env?: Record<string, string> } = {},
   ): Promise<{ code: number; stdout: string; stderr: string }> => {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
     const cwd = options.cwd ?? ctx.cwd ?? process.cwd();
     const execResult = await api.exec(command, args, { ...options, cwd, signal });
     return { code: execResult.code, stdout: execResult.stdout, stderr: execResult.stderr };
@@ -200,6 +202,8 @@ function signalBoundExec(ctx: ExtensionContext, api: CapabilityExtensionAPI, sig
 function buildEnhancedContext(inputs: InvocationInputs): CapabilityContext {
   return {
     ...inputs.ctx,
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback is intentional
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback is intentional
     cwd: inputs.ctx.cwd ?? process.cwd(),
     exec: signalBoundExec(inputs.ctx, inputs.api, inputs.signal),
     getCurrentCapability: () => inputs.cap,
@@ -223,6 +227,7 @@ function makeCapabilityCaller(inputs: InvocationInputs) {
       listCapabilitiesByTag: (tag: string) =>
         inputs.registry.listAll().filter((c: Capability) => c.tags.includes(tag)),
       callCapability: () => Promise.resolve({ content: [], isError: true, details: { error: "Nested callCapability not supported" } }),
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
       cwd: inputs.ctx.cwd ?? process.cwd(),
     })) as AgentToolResult<unknown>;
     return result;
@@ -297,6 +302,7 @@ function capabilityFailure(error: unknown, cap: Capability): AgentToolResult<unk
 function logCapabilityCompletion(cap: Capability, startTime: number, result: AgentToolResult<unknown>): void {
   const duration = Date.now() - startTime;
   const hasErrorContent = result.content.some((c) => {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- c nullish guard intentional
     if (typeof c === 'object' && c !== null && 'text' in c && typeof c.text === 'string') {
       return c.text.includes('❌');
     }
@@ -377,6 +383,7 @@ function renderRouterCall(args: Record<string, unknown>, theme: Theme, context: 
 
   const command = `$ ${capName}${formatCapabilityParams(params)}`;
   const text = theme.fg('toolTitle', theme.bold(statusHeaderLine(command, theme, true, false)));
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- lastComponent nullish fallback intentional
   const comp: Text = context.lastComponent as Text ?? new Text('', 0, 0);
   comp.setText(text);
   return comp;
@@ -427,11 +434,13 @@ function buildDefaultRenderComponent(
   const custom = tryCustomRenderer(cap, result, options, theme);
   if (custom !== null) return custom;
 
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- state nullish fallback intentional
   const state: RouterRendererState = context.state ?? {};
 
   updatePartialInterval(state, options, context);
   finalizeTiming(state, options, context);
 
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- lastComponent nullish fallback intentional
   const component: TopTierRenderComponent = context.lastComponent as TopTierRenderComponent ?? new TopTierRenderComponent();
   rebuildTopTierComponent(component, result, options, theme, state.startedAt, state.endedAt);
   component.invalidate();

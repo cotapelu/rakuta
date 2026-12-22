@@ -13,6 +13,7 @@ function validateRequiredFields(manifest: PluginManifest): void {
   if (!manifest.name) throw new Error("Missing 'name'");
   if (!manifest.description) throw new Error("Missing 'description'");
   if (!manifest.version) throw new Error("Missing 'version'");
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- capabilities nullish check intentional
   if (!manifest.capabilities) throw new Error("Missing 'capabilities'");
 }
 

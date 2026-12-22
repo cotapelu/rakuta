@@ -50,6 +50,7 @@ const DEFAULT_RETRYABLE_ERRORS = [
  */
 function isRetryableError(error: unknown, retryableErrors: string[]): boolean {
   const errorStr = error instanceof Error ? error.message : String(error);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- code nullish fallback intentional
   const errorCode = (error as Record<string, unknown>)["code"] as string | undefined ?? '';
   return retryableErrors.some((pattern) =>
     errorStr.includes(pattern) || errorCode === pattern || (errorCode !== '' && errorCode.includes(pattern))

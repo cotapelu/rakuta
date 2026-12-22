@@ -48,6 +48,7 @@ function parseTeamOpsParams(params: unknown): { parsed?: TeamOpsParams; error?: 
 }
 
 function ensureTeamContext(ctx: ExtensionContext): { sessionId: string } | { error: { content: { type: "text"; text: string }[]; isError: boolean; details: { error: string } } } {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- session nullish guard intentional
   if (!('session' in ctx) || !(ctx as TeamContext).session?.sessionId) {
     return { error: { content: [{ type: "text" as const, text: "Team context missing session" }], isError: true, details: { error: "Missing session" } } };
   }

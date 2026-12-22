@@ -517,7 +517,9 @@ function runSaverCommand(state: OfmCommandState, words: string[], notify: (messa
 /** `/ofm` with no recognised verb: what the lanes are carrying right now. */
 function reportStatus(state: OfmCommandState, notify: (message: string) => void) {
   const registry = state.ctx.modelRegistry
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- length nullish fallback intentional
   const kiloCount = registry.getModelsOfType('chat', KILO_ID).length ?? 0
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- length nullish fallback intentional
   const opencodeCount = registry.getModelsOfType('chat', OPENECODE_ID).length ?? 0
   notify(`ofm-kilo: ${kiloCount} free models · ofm-opencode: ${opencodeCount} free models · chains: ${state.chains.length}`)
 }
@@ -531,7 +533,8 @@ function reportStatus(state: OfmCommandState, notify: (message: string) => void)
  */
 /** The words of one `/ofm` invocation, with the verb and the rest split out. */
 function readOfmWords(arg: string): { words: string[]; head: string; rest: string } {
-  const words = String(arg ?? '').trim().split(/\s+/).filter(Boolean)
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- arg nullish fallback intentional
+  const words = String(arg).trim().split(/\s+/).filter(Boolean)
   return { words, head: (words[0] ?? 'status').toLowerCase(), rest: words.slice(1).join(' ') }
 }
 

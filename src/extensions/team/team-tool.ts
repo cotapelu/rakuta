@@ -76,9 +76,11 @@ function validateTeamCreation(
   ctx: ExtensionContext,
 ): { error: AgentToolResult } | { input: TeamCreationInput } {
   const { tasks } = parsed;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- tasks nullish guard intentional
   if (!tasks || !Array.isArray(tasks) || tasks.length === 0) {
     return { error: { content: [{ type: "text" as const, text: "Error: tasks must be a non-empty array of strings when creating a new team" }], isError: true, details: { error: "Invalid tasks parameter" } } };
   }
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- ctx nullish guard intentional
   const parentRuntime = ctx?.runtime;
   if (!parentRuntime) {
     return { error: { content: [{ type: "text" as const, text: "No runtime context available. team_run must be called from an active agent session." }], isError: true, details: { error: "No runtime context" } } };

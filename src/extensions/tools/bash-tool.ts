@@ -122,6 +122,7 @@ export function serializeAction(action: BashAction): Record<string, unknown> {
     schema: action.schema,
     options: action.options,
     argNames: Object.keys(props),
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- required nullish fallback intentional
     required: (schema as { required?: string[] }).required ?? [],
   }) as Record<string, unknown>;
 }

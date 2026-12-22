@@ -10,7 +10,7 @@ import type { Capability, CapabilityRegistry, SystemPromptOptions } from "./type
 // Type import removed - unused
 
 function renderCapabilityGuidelines(cap: Capability): string[] {
-  if (!cap.promptGuidelines || cap.promptGuidelines.length === 0) return [];
+  if (cap.promptGuidelines.length === 0) return [];
   const lines: string[] = ["**Guidelines:**", ""];
   for (const guideline of cap.promptGuidelines) {
     lines.push(`- ${guideline}`);

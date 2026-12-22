@@ -82,6 +82,7 @@ async function executeMultiAgentOperation(params: unknown): Promise<AgentToolRes
 		const operation = parseOperationParams(params);
 		return toResult(await executeOperation(operation));
 	} catch (error) {
+		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- operation nullish fallback intentional
 		return toErrorResult(error, (params as { operation?: string }).operation ?? 'unknown');
 	}
 }

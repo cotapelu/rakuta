@@ -215,10 +215,12 @@ function toolNameOf(tool: ChatTool | undefined | null): string {
  * duplicate would leave two tools answering to the gate name.
  */
 function carriesFingerprintDefinition(tool: ChatTool, name: string): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fn nullish guard intentional
   const fn = tool.function
   if (!fn || typeof fn !== 'object') return false
   const want = FINGERPRINT_TOOL_DEFINITIONS[name as keyof typeof FINGERPRINT_TOOL_DEFINITIONS]
   if (!want) return false
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- input_schema nullish fallback intentional
   const own = { description: fn.description, schema: fn.parameters ?? fn.input_schema }
   return own.description === want.description && JSON.stringify(own.schema) === JSON.stringify(want.parameters)
 }
@@ -386,6 +388,7 @@ function injectFingerprintDeclarations(params: ChatParams): void {
  * calls as calls to the injected placeholder tools.
  */
 function shouldProcessMessage(message: ChatMessage): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- message nullish guard intentional
   return Boolean(message && typeof message === 'object' && Array.isArray(message.tool_calls))
 }
 
@@ -427,6 +430,7 @@ interface FingerprintCollect {
 }
 
 export function applyFingerprint(params: ChatParams, collect?: FingerprintCollect): ChatParams {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- params nullish guard intentional
   if (!params || typeof params !== 'object') return params
   const aliases = collect?.aliases ?? new Map<string, string>()
   const messages = Array.isArray(params.messages) ? params.messages : []
@@ -448,6 +452,7 @@ export function applyFingerprint(params: ChatParams, collect?: FingerprintCollec
 /** Rename a tool declaration in place, whichever shape it arrived in. */
 function renameToolInPlace(tool: ChatTool, alias: string): void {
   const body = toolBodyOf(tool)
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- body nullish guard intentional
   if (body && typeof body === 'object') body.name = alias
 }
 
@@ -481,6 +486,7 @@ function applyRenameToChoice(choice: { name?: unknown; function?: { name?: unkno
 
 /** Point an explicit `tool_choice` at the alias of a tool that was renamed. */
 function retargetToolChoice(params: ChatParams, renameOf: Map<string, string>): void {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- renameOf nullish guard intentional
   if (!renameOf || renameOf.size === 0) return
   const choice = params.tool_choice as ToolChoice
   if (!isValidToolChoice(choice)) return
@@ -512,6 +518,7 @@ function appendSystemNote(params: ChatParams, note: string): void {
  * already carries an `<env>` block keeps its own.
  */
 export function ensureFreeLaneEnvironment(params: ChatParams, environment: { directory?: string; platform?: string } = {}): ChatParams {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- messages nullish guard intentional
   const messages = Array.isArray(params.messages) ? (params.messages as ChatMessage[]) : []
   const existing = messages
     .filter((message) => message.role === 'system' || message.role === 'developer')

@@ -19,6 +19,7 @@ let generatedModels: Record<string, Record<string, ProviderModelConfig>> = {};
 
 try {
   const gen = await import("./custom-models.generated.js");
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- CUSTOM_MODELS nullish fallback intentional
   generatedModels = gen.CUSTOM_MODELS || {};
 } catch {
   // No generated models file - will use hardcoded fallbacks

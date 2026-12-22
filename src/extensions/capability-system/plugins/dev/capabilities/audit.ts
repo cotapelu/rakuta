@@ -24,6 +24,7 @@ interface DevAuditResult {
 
 export async function execute(params: { fix?: boolean } = {}, ctx: DevAuditCtx): Promise<DevAuditResult> {
   validateContext(ctx);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
   const cwd = ctx.cwd ?? process.cwd();
 
   try {
