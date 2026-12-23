@@ -98,7 +98,7 @@ function applyMetadata(opened: ReturnType<typeof SessionManager.open>, name: str
 }
 
 /** Rename a session by appending a session-info entry (the SDK keeps the latest). */
-export function renameSession(filePath: string, name: string): Promise<SessionMutationResult> {
+export async function renameSession(filePath: string, name: string): Promise<SessionMutationResult> {
   const trimmed = name.trim();
   if (!trimmed) {
     throw new Error("Session name must not be empty");
@@ -109,7 +109,7 @@ export function renameSession(filePath: string, name: string): Promise<SessionMu
 }
 
 /** Add or remove persistent tags on a session. */
-export function tagSession(options: TagSessionOptions): Promise<SessionMutationResult> {
+export async function tagSession(options: TagSessionOptions): Promise<SessionMutationResult> {
   if (!existsSync(options.filePath)) {
     throw new Error(`Session file not found: ${options.filePath}`);
   }
@@ -121,7 +121,7 @@ export function tagSession(options: TagSessionOptions): Promise<SessionMutationR
 }
 
 /** Make a session the most recent one of its project. */
-export function switchSession(filePath: string): Promise<SessionMutationResult> {
+export async function switchSession(filePath: string): Promise<SessionMutationResult> {
   if (!existsSync(filePath)) {
     throw new Error(`Session file not found: ${filePath}`);
   }

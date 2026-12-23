@@ -30,8 +30,8 @@ export const WORKER_FILENAME = "parserWorker.js";
  */
 export const CAPABILITY_WORKER_SUBPATH = "extensions/capability-system/plugins/codebase/capabilities";
 
-/** First successful resolution, so the candidate scan runs at most once. */
-let resolvedWorkerPath: string | undefined;
+/** First successful resolution per worker file. */
+let resolvedWorkerPath: Map<string, string> | undefined;
 
 /** State of a running parser worker. */
 interface WorkerState {
@@ -39,10 +39,9 @@ interface WorkerState {
   timeout?: ReturnType<typeof setTimeout>;
 }
 
-function workerCandidates(workerFile: string): string[] {
-  const base = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = [path.join(base, workerFile)];
-  for (let dir = base; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+export function workerCandidates(baseDir: string, workerFile: string = WORKER_FILENAME): string[] {
+  const candidates = [path.join(baseDir, workerFile)];
+  for (let dir = baseDir; dir !== path.dirname(dir); dir = path.dirname(dir)) {
     candidates.push(path.join(dir, CAPABILITY_WORKER_SUBPATH, workerFile));
   }
   return candidates;
@@ -58,12 +57,14 @@ async function candidateExists(candidate: string): Promise<boolean> {
 }
 
 export async function resolveWorkerPath(workerFile: string = WORKER_FILENAME): Promise<string> {
-  if (resolvedWorkerPath) return resolvedWorkerPath;
+  if (resolvedWorkerPath?.has(workerFile)) return resolvedWorkerPath.get(workerFile)!;
 
-  const candidates = workerCandidates(workerFile);
+  const baseDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = workerCandidates(baseDir, workerFile);
   for (const candidate of candidates) {
     if (await candidateExists(candidate)) {
-      resolvedWorkerPath = candidate;
+      if (!resolvedWorkerPath) resolvedWorkerPath = new Map();
+      resolvedWorkerPath.set(workerFile, candidate);
       return candidate;
     }
   }

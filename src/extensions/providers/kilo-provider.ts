@@ -206,7 +206,7 @@ export async function fetchKiloModels(signal?: AbortSignal): Promise<KiloModelCo
   } catch {
     throw new Error(`listing was not JSON: ${text.slice(0, LISTING_ERROR_PREVIEW_LENGTH)}`);
   }
-  const data = payload.data
+  const data = payload?.data
   const rows: KiloGatewayRow[] = Array.isArray(data) ? (data as KiloGatewayRow[]) : []
   return rows.map(kiloRowToModel).filter((model): model is KiloModelConfig => model !== null);
 }

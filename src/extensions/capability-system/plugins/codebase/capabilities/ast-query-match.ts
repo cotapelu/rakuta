@@ -159,52 +159,56 @@ export function recordMatch(
 ): void {
   if (isMethodBodyExpression(node, directParent)) return;
 
-  // Handle ImportDeclaration: each specifier is a separate import match
+  // Handle ImportDeclaration: name = module source
   if (node.type === "ImportDeclaration") {
     if (query.kind !== "import") return;
     const source = node.source;
     if (!source) return;
     const src = typeof source.value === "string" ? source.value : "";
-    for (const spec of node.specifiers ?? []) {
-      const s = spec as AstNode;
-      let name: string | undefined;
-      if (s.type === "ImportDefaultSpecifier") {
-        name = typeof s.local?.name === "string" ? s.local.name : "default";
-      } else if (s.type === "ImportNamespaceSpecifier") {
-        name = typeof s.local?.name === "string" ? s.local.name : "*";
-      } else if (s.type === "ImportSpecifier") {
-        name = typeof s.local?.name === "string" ? s.local.name : undefined;
-      }
-      if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
-      matches.push(toMatch(node, "import", name, src));
-    }
+    if (query.name && !nameMatches(src, query.name)) return;
+    matches.push(toMatch(node, "import", src, undefined));
     return;
   }
 
-  // Handle ExportNamedDeclaration: each specifier is a separate export match
+  // Handle ExportAllDeclaration: export * from './m'  -> name is "*"
+  if (node.type === "ExportAllDeclaration") {
+    if (query.kind !== "export") return;
+    if (query.name && !nameMatches("*", query.name)) return;
+    matches.push(toMatch(node, "export", "*", undefined));
+    return;
+  }
+
+  // Handle ExportNamedDeclaration: re-export or local named exports
   if (node.type === "ExportNamedDeclaration") {
     if (query.kind !== "export") return;
     const source = node.source;
     if (source) {
       // Re-export: export { x } from './m'
-      const src = typeof source.value === "string" ? source.value : "";
-      for (const spec of node.specifiers ?? []) {
-        const s = spec as AstNode;
-        let name: string | undefined;
-        if (s.type === "ExportSpecifier") {
-          name = typeof s.local?.name === "string" ? s.local.name : undefined;
-        }
-        if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
-        matches.push(toMatch(node, "export", name, src));
-      }
+      const src = typeof source.value === "string" ? source.value : "*";
+      if (query.name && !nameMatches(src, query.name)) return;
+      matches.push(toMatch(node, "export", src, undefined));
       return;
     }
-    // Local exports: export function fn() {}, export const x = 1
-    for (const spec of node.specifiers ?? []) {
-      const s = spec as AstNode;
+    // Export a declaration: export function fn() {}, export class Cls {}, export const x = 1
+    const decl = node.declaration as AstNode | undefined;
+    if (decl) {
       let name: string | undefined;
-      if (s.type === "ExportSpecifier") {
-        name = typeof s.exported?.name === "string" ? s.exported.name : typeof s.local?.name === "string" ? s.local.name : undefined;
+      if (decl.type === "VariableDeclaration") {
+        const decs = (decl as Record<string, unknown>)["declarations"] as AstNode[] | undefined;
+        const firstId = decs?.[0]?.id as AstNode | undefined;
+        name = typeof firstId?.name === "string" ? firstId.name : undefined;
+      } else {
+        name = typeof decl.id?.name === "string" ? decl.id.name : undefined;
+      }
+      if (name !== undefined && query.name && !nameMatches(name, query.name)) return;
+      if (name !== undefined) matches.push(toMatch(node, "export", name, undefined));
+      return;
+    }
+    // Local named exports: export { local as aliased }
+    for (const spec of (node.specifiers ?? []) as AstNode[]) {
+      let name: string | undefined;
+      if (spec.type === "ExportSpecifier") {
+        name = typeof spec.exported?.name === "string" ? spec.exported.name : typeof spec.local?.name === "string" ? spec.local.name : undefined;
       }
       if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
       matches.push(toMatch(node, "export", name, undefined));

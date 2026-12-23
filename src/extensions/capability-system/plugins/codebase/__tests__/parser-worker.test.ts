@@ -53,9 +53,8 @@ describe("workerCandidates", () => {
 });
 
 describe("resolveWorkerPath", () => {
-  it("resolves the real worker in the source tree", () => {
-    const resolved = resolveWorkerPath();
-
+  it("resolves the real worker in the source tree", async () => {
+    const resolved = await resolveWorkerPath();
     expect(existsSync(resolved)).toBe(true);
     expect(resolved.endsWith(WORKER_FILENAME)).toBe(true);
   });
@@ -66,10 +65,10 @@ describe("resolveWorkerPath", () => {
     vi.resetModules();
     const fresh = await import("../capabilities/parser-worker.js");
 
-    expect(() => fresh.resolveWorkerPath("definitely-missing-worker.js")).toThrow(
+    await expect(fresh.resolveWorkerPath("definitely-missing-worker.js")).rejects.toThrow(
       /Parser worker not found \(looked for definitely-missing-worker\.js\)/,
     );
-    expect(() => fresh.resolveWorkerPath("definitely-missing-worker.js")).toThrow(
+    await expect(fresh.resolveWorkerPath("definitely-missing-worker.js")).rejects.toThrow(
       /copy-runtime-assets/,
     );
   });

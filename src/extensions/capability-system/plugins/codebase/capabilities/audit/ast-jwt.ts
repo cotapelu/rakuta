@@ -63,10 +63,16 @@ function findAlgorithmsProperty(optionsArg: AstNode | undefined): AstNode | unde
   return undefined;
 }
 
-/** The `algorithms` array of a jwt options argument, or [] when absent. */
+/** The `algorithms` array elements of a jwt options argument, or [] when absent. */
 export function declaredAlgorithms(optionsArg: AstNode): AstNode[] {
   const found = findAlgorithmsProperty(optionsArg);
-  return found ? [found] : [];
+  if (!found) return [];
+  if (found.type === "ArrayExpression") {
+    return ((found["elements"] as (AstNode | null | undefined)[]) ?? []).filter(
+      (el): el is AstNode => el !== undefined,
+    );
+  }
+  return [found];
 }
 
 /** True when one of the declared algorithm literals equals `value`. */
@@ -123,6 +129,14 @@ function findFirstJwtMethodCall(jwtCalls: AstNode[]): AstNode | null {
   return null;
 }
 
+/** Find the first jwt.decode call, or null. */
+function findFirstJwtDecodeCall(jwtCalls: AstNode[]): AstNode | null {
+  for (const node of jwtCalls) {
+    if (calleeMethodName(node) === "decode") return node;
+  }
+  return null;
+}
+
 /** Detect JWT verification issues: sign with HS256, missing verify with RS256, and use of decode. */
 export async function detectJwtVerification(content: string): Promise<{ line: number; column: number } | null> {
   try {
@@ -135,6 +149,10 @@ export async function detectJwtVerification(content: string): Promise<{ line: nu
     const hmacSign = findHmacSignCall(jwtCalls);
     if (hmacSign) return locationOf(hmacSign);
     if (!hasProperRs256Verify(jwtCalls)) {
+      // Prefer the decode site (earliest usage) when a decode is present;
+      // otherwise report the first sign/verify/decode call.
+      const decode = findFirstJwtDecodeCall(jwtCalls);
+      if (decode) return locationOf(decode);
       const first = findFirstJwtMethodCall(jwtCalls);
       if (first) return locationOf(first);
     }
@@ -142,4 +160,10 @@ export async function detectJwtVerification(content: string): Promise<{ line: nu
   } catch {
     return null;
   }
+}
+
+/** Find the first jwt.* call in the AST, or null. */
+export function findJwtCall(ast: AstNode): AstNode | null {
+  const calls = findJwtCalls(ast);
+  return calls[0] ?? null;
 }

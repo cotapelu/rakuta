@@ -73,8 +73,10 @@ export class AgentTeam {
   id = '';
   monitorInterval: ReturnType<typeof setInterval> | null = null;
   childPromises: Promise<unknown>[] = [];
+  disposed = false;
   tasks: TeamTaskSnapshot[] = [];
   childControllers = new Map<string, unknown>();
+  runtimes: any[] = [];
 
   private taskManager = new TaskManager();
   private agentMonitor = new AgentMonitor(this.taskManager);
@@ -134,6 +136,7 @@ export class AgentTeam {
     this.agentWorkspace = createAgentWorkspace(this.workspace);
     this.messageBus = new AgentMessageBus();
     this.taskStatusMap.clear();
+    this.disposed = true;
     await Promise.resolve();
   }
 
