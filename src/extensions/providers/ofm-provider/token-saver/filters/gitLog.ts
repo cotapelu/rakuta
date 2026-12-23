@@ -161,7 +161,7 @@ function processLine(
   state: GitLogState,
   pushLine: (l: string) => void,
 ): void {
-  const { stripped } = parseLine(raw)
+  const { stripped, strippedNoTrim } = parseLine(raw)
 
   if (isCommitHeader(stripped, raw)) {
     handleCommitHeader(stripped, raw, state, pushLine)
@@ -169,18 +169,18 @@ function processLine(
   }
 
   if (state.inCommit) {
-    handleInCommitLine(stripped, stripped, state, pushLine)
+    handleInCommitLine(stripped, strippedNoTrim, state, pushLine)
     return
   }
 
   handleNonCommitLine(stripped, pushLine)
 }
 
-function parseLine(raw: string): { line: string; stripped: string } {
+function parseLine(raw: string): { line: string; stripped: string; strippedNoTrim: string } {
   const line = raw.trimEnd()
   const strippedNoTrim = stripGraphDecoration(line)
   const stripped = strippedNoTrim.trim()
-  return { line, stripped }
+  return { line, stripped, strippedNoTrim }
 }
 
 /** Fold every input line into the output: headers, commit bodies, prose. */

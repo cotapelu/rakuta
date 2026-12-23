@@ -100,7 +100,7 @@ function executeAdd(state: MemoryState, api: ExtensionAPI, params: MemoryParams)
 function executeList(state: MemoryState): MemoryResult {
   const details = { action: "list", memories: [...state.memories], nextId: state.nextId };
   if (state.memories.length === 0) return { content: [{ type: "text", text: "No memories stored." }], details, isError: false };
-  const lines = state.memories.map(m => `#${m.id}: ${m.text.length > MEMORY_TEXT_PREVIEW_LENGTH ? m.text.substring(0, MEMORY_TEXT_PREVIEW_LENGTH) + "..." : m.text}${m.tags ? ` [${m.tags.join(", ")}]` : ""}`);
+  const lines = state.memories.map(m => `#${m.id}: ${m.text.length > MEMORY_TEXT_PREVIEW_LENGTH ? m.text.substring(0, MEMORY_TEXT_PREVIEW_LENGTH) + "..." : m.text}${m.tags?.length ? ` [${m.tags.join(", ")}]` : ""}`);
   return { content: [{ type: "text", text: lines.join("\n") }], details, isError: false };
 }
 
@@ -135,7 +135,7 @@ function executeSearch(state: MemoryState, params: MemoryParams): MemoryResult {
   if (!query) return buildError(state, "search", "query required");
   const q = query.toLowerCase();
   const results = state.memories.filter(m => m.text.toLowerCase().includes(q) || (m.tags?.some(t => t.toLowerCase().includes(q))));
-  const lines = results.map(m => `#${m.id}: ${m.text}${m.tags ? ` [${m.tags.join(", ")}]` : ""}`);
+  const lines = results.map(m => `#${m.id}: ${m.text}${m.tags?.length ? ` [${m.tags.join(", ")}]` : ""}`);
   const summary = `Found ${results.length} of ${state.memories.length} memories:\n` + lines.join("\n");
   return { content: [{ type: "text", text: summary }], details: { action: "search", memories: results, nextId: state.nextId }, isError: false };
 }
@@ -236,7 +236,7 @@ function renderMemoryList(memories: Memory[], theme: Theme, maxShow: number): st
 function renderPartial(theme: Theme): Text { return new Text(theme.fg("warning", "Processing..."), 0, 0); }
 function renderError(theme: Theme, error: string): Text { return new Text(theme.fg("error", `Error: ${error}`), 0, 0); }
 function renderDefault(result: MemoryResult, theme: Theme): Text {
-  const first = result.content[0];
+  const first = result?.content?.[0];
   return new Text(theme.fg("muted", first && first.type === "text" ? first.text ?? "" : ""), 0, 0);
 }
 function renderAdd(details: MemoryDetails, theme: Theme): Text {
@@ -245,7 +245,8 @@ function renderAdd(details: MemoryDetails, theme: Theme): Text {
   return new Text(theme.fg("success", "✓ Stored ") + theme.fg("accent", `#${added?.id ?? "?"}`), 0, 0);
 }
 function renderList(details: MemoryDetails, theme: Theme): Text {
-  const count = details.memories.length;
+  const memories = details.memories ?? [];
+  const count = memories.length;
   if (count === 0) return new Text(theme.fg("dim", "No memories"), 0, 0);
   return new Text(theme.fg("success", `✓ ${count} memories`), 0, 0);
 }
@@ -286,7 +287,7 @@ function getAction(details?: MemoryDetails): string | undefined {
   return details?.action;
 }
 
-function renderActionResult(action: string | undefined, details: MemoryDetails, th: Theme): Text {
+function renderActionResult(result: MemoryResult, action: string | undefined, details: MemoryDetails, th: Theme): Text {
   switch (action) {
     case "add": return renderAdd(details, th);
     case "list": return renderList(details, th);
@@ -295,7 +296,8 @@ function renderActionResult(action: string | undefined, details: MemoryDetails, 
     case "clear":
     case "search": return renderSuccess(action, th);
     case undefined:
-    default: return renderDefault({ content: [{ type: "text", text: "" }], details, isError: false }, th);
+    case "":
+    default: return renderDefault(result, th);
   }
 }
 
@@ -306,7 +308,7 @@ function memoryRenderResult(result: MemoryResult, options: { expanded: boolean; 
   const errorResult = renderErrorResult(th, details);
   if (errorResult) return errorResult;
   const action = getAction(details);
-  return renderActionResult(action, details, th);
+  return renderActionResult(result, action, details, th);
 }
 
 // --- Tool Metadata (module-level constant) ---

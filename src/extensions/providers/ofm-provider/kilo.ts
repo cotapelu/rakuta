@@ -16,6 +16,7 @@
  * @module pi-extension/kilo.js
  */
 import type { LaneChatModelConfig } from "./model-config.ts"
+import type { GatewayRow } from "./model-config.ts"
 import { openAICompletionsApi, type Api, type AssistantMessageEventStream, type Model, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai/compat'
 import type { ProviderConfig, ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import { KILO_BASE, createKiloRoster, fetchKiloListing, staticKiloModels } from './catalog.js'
@@ -117,8 +118,8 @@ function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, wir
 export async function kiloModels({ signal }: { signal?: AbortSignal } = {}): Promise<LaneChatModelConfig[]> {
   try {
     const listing = await fetchKiloListing(signal)
-    const rows = listing ?? []
-    return roster.accept(rows)
+    const rows = Array.isArray(listing) ? listing : (listing !== null && typeof listing === 'object' && Array.isArray((listing as { data?: unknown }).data) ? (listing as { data: unknown }).data as unknown[] : [])
+    return roster.accept(rows as unknown as GatewayRow[])
   } catch {
     return roster.degrade()
   }

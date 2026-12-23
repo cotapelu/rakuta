@@ -226,7 +226,7 @@ function makeCapabilityCaller(inputs: InvocationInputs) {
       getCapability: (cid: string) => inputs.registry.get(cid),
       listCapabilitiesByTag: (tag: string) =>
         inputs.registry.listAll().filter((c: Capability) => c.tags.includes(tag)),
-      callCapability: () => Promise.resolve({ content: [], isError: true, details: { error: "Nested callCapability not supported" } }),
+      callCapability: async () => { throw new Error("Nested callCapability not supported"); },
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
       cwd: inputs.ctx.cwd ?? process.cwd(),
     })) as AgentToolResult<unknown>;
@@ -286,9 +286,7 @@ function buildGuidelines(registry: CapabilityRegistry): string[] {
 /** Stamp a capability result with the capability that produced it. */
 function tagCapabilityResult(result: AgentToolResult<unknown>, capabilityId: string): AgentToolResult<unknown> {
   const details = result.details as Record<string, unknown> | undefined;
-  if (details !== undefined) {
-    details['capabilityId'] = capabilityId;
-  }
+  result.details = { ...(details ?? {}), capabilityId };
   return result;
 }
 
@@ -399,7 +397,7 @@ function updatePartialInterval(state: RouterRendererState, options: ToolRenderRe
 /** Clears the timer interval and records end time. */
 function finalizeTiming(state: RouterRendererState, options: ToolRenderResultOptions, context: ToolRenderContext<RouterRendererState>): void {
   if (!options.isPartial || context.isError) {
-    delete state.endedAt;
+    state.endedAt = Date.now();
     if (state.interval) {
       clearInterval(state.interval);
       delete state.interval;

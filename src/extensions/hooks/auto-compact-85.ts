@@ -12,8 +12,8 @@ const COMPACTION_COOLDOWN_MS = 5 * 60 * 1000; // 5 min cooldown
 let lastCompactionTime = 0;
 let isCompacting = false;
 
-export default function (pi: ExtensionAPI): void {
-  pi.on("turn_end", (_event, ctx) => {
+export default function (pi: ExtensionAPI): {} {
+  pi.on("turn_end", (_event: unknown, ctx: any) => {
     const now = Date.now();
     if (isCompacting) return;
     if (now - lastCompactionTime < COMPACTION_COOLDOWN_MS) return;
@@ -28,4 +28,5 @@ export default function (pi: ExtensionAPI): void {
       }
     }
   });
+  return {};
 }

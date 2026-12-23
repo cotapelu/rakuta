@@ -128,7 +128,7 @@ function buildDiscoveryResponse(capabilities: Capability[], filterTag: string | 
   }));
   return {
     content: [{ type: "text", text: JSON.stringify(list, null, 2) }],
-    details: { capabilities: list, filterTag },
+    details: { capabilities: list, count: list.length, filter: filterTag },
     isError: false
   };
 }

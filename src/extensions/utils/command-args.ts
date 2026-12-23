@@ -44,5 +44,6 @@ export function requireArgs(parsed: ParsedArgs, minArgs: number, usage?: string)
  * Get a specific argument by index, with optional default.
  */
 export function getArg(parsed: ParsedArgs, index: number, defaultValue?: string): string | undefined {
+  if (index < 0) return undefined;
   return parsed.args[index] ?? defaultValue;
 }

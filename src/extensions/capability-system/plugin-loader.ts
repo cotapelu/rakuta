@@ -183,10 +183,10 @@ export class PluginLoader {
     pluginPath: string,
     manifest: PluginManifest
   ): Promise<Capability[]> {
-    console.error("DEBUG loadCapabilities pluginPath:", pluginPath, "caps:", JSON.stringify(manifest.capabilities));
+    log.error("DEBUG loadCapabilities pluginPath: %s, caps: %o", pluginPath, manifest.capabilities);
     const capabilities: Capability[] = [];
     for (const capMan of manifest.capabilities) {
-      console.error("DEBUG loadCapabilities loop capMan.execute:", capMan.execute, "join:", join(pluginPath, capMan.execute));
+      log.error("DEBUG loadCapabilities loop capMan.execute: %o, join: %s", capMan.execute, join(pluginPath, capMan.execute));
       try {
         const capability = await this.createCapability(pluginFolder, pluginPath, capMan, manifest);
         capabilities.push(capability);

@@ -1,0 +1,216 @@
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.branch-coverage.test.ts > codebase.ast_query branch coverage > excludes functions when parent does not match container (nested function case) 917ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.branch-coverage.test.ts > codebase.ast_query branch coverage > excludes a function whose enclosing container is not the requested one 901ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/benchmark-dispatch.test.ts > benchmark capability — dispatch and guards > runs the analyze_file scenario and reports benchmark statistics 2892ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.branch-coverage.test.ts > codebase.ast_query branch coverage > returns empty matches for unknown kind 859ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.branch-coverage.test.ts > codebase.ast_query branch coverage > includes class methods when parent matches class name 806ms
+ × src/extensions/providers/ofm-provider/__tests__/index.test.ts > factory > serves live rosters when the listings answer 65ms
+ × src/extensions/providers/ofm-provider/__tests__/index.test.ts > factory > stays silent on a session without UI 21ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/parser-worker.test.ts > workerCandidates > tries the sibling first, because the source tree always resolves there 8ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/parser-worker.test.ts > workerCandidates > includes the module's own directory for the hoisted dist chunk 5ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/parser-worker.test.ts > workerCandidates > keeps walking upward for chunks hoisted deeper than the output root 5ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/parser-worker.test.ts > workerCandidates > honours an explicit worker file name 1ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/parser-worker.test.ts > resolveWorkerPath > resolves the real worker in the source tree 13ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/parser-worker.test.ts > resolveWorkerPath > throws an actionable error instead of a bare path reference 6ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query > should find imports 809ms
+ × src/cli/__tests__/run-agent.test.ts > runAgent > creates the runtime without a session file when none was requested 1694ms
+ × src/cli/__tests__/run-agent.test.ts > runAgent > ignores a path-like session that does not exist 3ms
+ × src/cli/__tests__/run-agent.test.ts > runAgent > treats a relative path with separators as a path, not an id 3ms
+ × src/cli/__tests__/run-agent.test.ts > runAgent > starts a fresh session when the id is unknown 2ms
+ × src/cli/__tests__/run-agent.test.ts > runAgent > forwards the resume flag 3ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query > should filter by parent (functions inside class) 790ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > detectJwtVerification > accepts a verify that names RS256 25ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > detectJwtVerification > accepts sign plus a proper RS256 verify 14ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > detectJwtVerification — the signing policy > accepts a signing key that is not a symmetric algorithm 4ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > detectJwtVerification — the signing policy > does not treat a non-algorithm string as an HMAC key 6ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > detectJwtVerification — the signing policy > ignores a computed algorithm (no literal to judge) 6ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > detectJwtVerification — the signing policy > accepts RS256 wherever it appears in the declared list 3ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > detectJwtVerification — the unverified fallback > flags at the decode site when both a decode and a sign exist 10ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > findJwtCall — the raw reference finder > finds a call made through a property as well as a bare identifier 5ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > findJwtCall — the raw reference finder > finds the FIRST jwt call 2ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast-detectors.test.ts > findJwtCall — the raw reference finder > returns null when no call references the library 2ms
+ × src/extensions/team/__tests__/team-manager.setup-child-runtimes.test.ts > AgentTeam setupChildRuntimes edge cases > throws after team disposed 12ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query coverage gaps > should find ExportAllDeclaration 797ms
+ × src/extensions/providers/ofm-provider/__tests__/opencode.test.ts > opencodeModels > maps a live listing 23ms
+ × src/extensions/providers/ofm-provider/__tests__/kilo.test.ts > streamKilo > translates reasoning_effort onto the gateway vocabulary 27ms
+ × src/extensions/providers/ofm-provider/__tests__/kilo.test.ts > streamKilo > lets a caller onPayload replace the body before normalisation 16ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/codebase.test.ts > codebase.analyze > should parse named export with alias 35ms
+ × src/extensions/master-tool/__tests__/command-registry-loader.integration.test.ts > CommandRegistry loader integration > should load and execute valid command 127ms
+ × src/extensions/master-tool/__tests__/command-registry-loader.integration.test.ts > CommandRegistry loader integration > should handle invalid command execution gracefully 27ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/analyze-coverage.test.ts > codebase.analyze coverage > parses import * as ns 25ms
+ × src/extensions/master-tool/__tests__/master-tool.coverage.test.ts > MasterTool Coverage Gaps > execute() validation > returns error when command param missing 36ms
+ × src/extensions/__tests__/piclaw-header.test.ts > module-level manifest scan > renders the discovered package name and version in the header 27ms
+ × src/extensions/__tests__/piclaw-header.test.ts > module-level manifest scan > skips a manifest that is not valid JSON and keeps looking 7ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query coverage gaps > handles unknown kind gracefully (no matches) 782ms
+ × src/extensions/master-tool/__tests__/master-tool.unit.test.ts > MasterTool (Unit) > execute() > returns error if command parameter missing 20ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > catches exceptions during schema.required access 7ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > enforces type string 3ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > enforces type number 2ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > enforces type boolean 1ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > enforces type integer 1ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > enforces enum 1ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > enforces minimum 1ms
+ × src/extensions/tools/__tests__/bash-actions.coverage.test.ts > bash-actions coverage gaps > validateArgs > enforces maximum 1ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > setupChildRuntimes > should create correct number of child runtimes (teamSize=4) 24ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > setupChildRuntimes > should subscribe to child session events 4ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > setupChildRuntimes > should map role to runtime session.id 26ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > handleAgentEvent > should forward agent_start event with role prefix 5ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > handleAgentEvent > should forward agent_end event with error flag 6ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > handleAgentEvent > should forward message_start with correct content truncation 4ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > handleAgentEvent > should ignore message_update events (streaming) 2ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > handleAgentEvent > should handle unknown event types gracefully 2ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > agent loop integration > should create runtimes (loops started separately) 3ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > agent loop integration > should dispose child runtimes on team.dispose 2ms
+ × src/extensions/team/__tests__/team-multi-runtime.test.ts > AgentTeam Multi-Runtime > concurrent event forwarding > should handle multiple events from different agents concurrently 3ms
+ × src/extensions/tools/__tests__/bash-actions.gaps.test.ts > bash-actions gaps (Cycle 129) > getHelp branches > falls back to "any" type when prop.type missing 18ms
+ × src/extensions/tools/__tests__/bash-actions.gaps.test.ts > bash-actions gaps (Cycle 129) > renderResult edge cases > renders error with missing details fields 4ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > writes a redacted JSON line to the configured file 34ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > logs the provider request params as context (never null) 3ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > redacts emails, SSNs, phone numbers and quoted secret values 2ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > redacts values of keys named like secrets 3ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > redacts secret values inside strings, quoted and unquoted 2ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > redacts nested structures recursively, keeping other values 1ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > treats a missing payload as an empty object 1ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > does not write when the flag is "false" or empty 2ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > creates the log directory when missing 2ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > logs to the user config directory by default (N-93 fixed) 1ms
+ × src/tests/extensions/context-logger.test.ts > contextLogger > swallows a write failure without breaking the request 2ms
+ × src/extensions/session-tool/__tests__/operations-read.test.ts > operationInfo > renders the human block and the structured payload 59ms
+ × src/extensions/session-tool/__tests__/operations-read.test.ts > operationTree > omits the root header when there is no root session 7ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — query kinds > finds functions, classes, variables, imports, exports and calls 3566ms
+ × src/tests/session-cli.test.ts > session operations against the real SDK > rejects an empty session name 12ms
+ × src/tests/session-cli.test.ts > session operations against the real SDK > reports a missing session file 2ms
+ × src/extensions/master-tool/__tests__/command-executor.test.ts > CommandExecutor > execute() > getStats() > should return stats 12ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > kiloRowToModel > rejects a row with no usable id 13ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > fetchKiloModels > drops the rows that map to null 4ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > fetchKiloModels > returns an empty list when the payload carries no data array 3ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > registers the kilo provider with the build-time roster and no network call 5ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > backfills a missing baseUrl on the build-time roster 2ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > merges live rows on top of the roster: updates existing, appends new 1ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > keeps the build-time baseUrl when a live row carries none 1ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > falls back to the roster when the live fetch fails 1ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > falls back to the roster when the live listing is empty 2ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > does not mutate the build-time roster it was given 1ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > forwards the refresh signal to the fetch 1ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > tolerates a refresh context with no signal 1ms
+ × src/extensions/providers/__tests__/kilo-provider.test.ts > registerKiloProvider > registers even when the generated roster is empty 2ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — query kinds > filters by name as a regex pattern 881ms
+ × src/extensions/prompt-hooks/prompt-hooks.test.ts > prompt-hook-extension > /prompt command (built-in prompt execution) > handler with unknown prompt shows error and uses available list 19ms
+ × src/extensions/prompt-hooks/prompt-hooks.test.ts > prompt-hook-extension > /prompt command (built-in prompt execution) > handler executes known prompt with no args 3ms
+ × src/extensions/prompt-hooks/prompt-hooks.test.ts > prompt-hook-extension > /prompt command (built-in prompt execution) > handler executes prompt with argument substitution 2ms
+ × src/extensions/prompt-hooks/prompt-hooks.test.ts > prompt-hook-extension > /prompt command (built-in prompt execution) > handler handles error from sendUserMessage 3ms
+ × src/extensions/prompt-hooks/prompt-hooks.test.ts > prompt-hook-extension > additional error handling > prompt: handles non-Error throw from sendUserMessage 3ms
+ × src/extensions/team/__tests__/team-ops-tool.test.ts > Team Ops Tool > Execute > should fail workspace_write missing key/value 14ms
+ × src/extensions/team/__tests__/team-ops-tool.test.ts > Team Ops Tool > Execute > should handle get_messages 4ms
+ × src/extensions/team/__tests__/team-ops-tool.test.ts > Team Ops Tool > Execute > should handle get_messages empty 4ms
+ × src/extensions/prompt-hooks/prompt-hook-extension.test.ts > prompt-hook-extension > /prompt command (built-in prompt execution) > should register /prompt command with autocomplete 28ms
+ × src/extensions/prompt-hooks/prompt-hook-extension.test.ts > prompt-hook-extension > /prompt command (built-in prompt execution) > getArgumentCompletions returns prompts starting with prefix 2ms
+ × src/extensions/prompt-hooks/prompt-hook-extension.test.ts > prompt-hook-extension > /prompt command (built-in prompt execution) > handler with no args shows usage 4ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/safe-edit-edittypes.test.ts > safe_edit editType branches > should return error for unknown editType 15ms
+ × src/extensions/team/__tests__/team-manager.gaps.test.ts > AgentTeam uncovered branches > handleAgentFailure early-return cases > should return false when agent is not the assignee 13ms
+ × src/extensions/team/__tests__/team-manager.gaps.test.ts > AgentTeam uncovered branches > reportResult edge cases > should not throw when agent status is missing 7ms
+ × src/extensions/team/__tests__/team-manager.gaps.test.ts > AgentTeam uncovered branches > shouldTerminate branches > should return true when all tasks completed 4ms
+ × src/extensions/team/__tests__/team-manager.gaps.test.ts > AgentTeam uncovered branches > shouldTerminate branches > should return true when max turns reached 3ms
+ × src/extensions/team/__tests__/team-manager.gaps.test.ts > AgentTeam uncovered branches > executeAgentPrompt ternary branches > should call getBootstrapPrompt when turnCount is 0 4ms
+ × src/extensions/team/__tests__/team-manager.gaps.test.ts > AgentTeam uncovered branches > executeAgentPrompt ternary branches > should call getContinuationPrompt when turnCount > 0 2ms
+ × src/extensions/tools/utils/__tests__/circuit-breaker.test.ts > CircuitBreaker > initial state should be closed 20ms
+ × src/extensions/tools/utils/__tests__/circuit-breaker.test.ts > CircuitBreaker > opens after reaching failureThreshold 2ms
+ × src/extensions/tools/utils/__tests__/circuit-breaker.test.ts > CircuitBreaker > reset clears state 2ms
+ × src/extensions/master-tool/__tests__/command-registry-edge-cases.test.ts > CommandRegistry - Edge Cases > execute returns error when loader throws 51ms
+ × src/tools/multi-agent/__tests__/parent-tools.test.ts > parentTools — the runtime guard > refuses every operation before a runtime is installed 18ms
+ × src/tools/multi-agent/__tests__/parent-tools.test.ts > parentTools.sendMessage > rejects an unknown child by id, not by silence 2ms
+ × src/tools/multi-agent/__tests__/parent-tools.test.ts > parentTools.sendMessage > does not put a message on the bus for an unknown child 2ms
+ × src/extensions/tools/__tests__/branch-coverage.test.ts > skill-reader branch coverage > covers if(meta) false branch (command without commandMeta) 24ms
+ × src/extensions/team/__tests__/team-manager.test.ts > AgentTeam remaining branches > handleAgentFailure > should increment retry and schedule backoff 19ms
+ × src/extensions/team/__tests__/team-manager.test.ts > AgentTeam remaining branches > handleAgentFailure > should mark task failed after reaching max retries 9ms
+ × src/extensions/team/__tests__/team-manager.test.ts > AgentTeam remaining branches > reclaimZombieAgents > should reclaim zombie task with retry 3ms
+ × src/extensions/team/__tests__/team-manager.test.ts > AgentTeam remaining branches > reclaimZombieAgents > should fail zombie task after max retries 3ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should notify for agent_start event 16ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should notify for agent_end with non-error stopReason 3ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should notify for agent_end with error stopReason (isError=true) 2ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should notify for message_start with user role 3ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should notify for message_start with assistant role 2ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should notify for tool_execution_start with toolName 2ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should notify for tool_execution_end with toolName 3ms
+ × src/extensions/team/__tests__/team-manager-handleagentevent-notify.test.ts > AgentTeam handleAgentEvent notify branches > should handle message_start with content array (multiple parts) 1ms
+ × src/extensions/master-tool/__tests__/dev-test-coverage.test.ts > DevTest Execute Argument Branches > handles missing ctx.exec by returning default 17ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — query kinds > reports an export specifier by its exported name 1377ms
+ × src/extensions/team/__tests__/team-manager-execute-edge-cases.test.ts > AgentTeam executeTeamTasks edge cases > should catch onUpdate throwing during sendImmediateStartUpdate 19ms
+ × src/extensions/team/__tests__/team-manager-execute-edge-cases.test.ts > AgentTeam executeTeamTasks edge cases > should handle initialize throwing 3ms
+ × src/extensions/team/__tests__/team-manager-execute-edge-cases.test.ts > AgentTeam executeTeamTasks edge cases > should handle childPromises rejection with wait=true 2ms
+ × src/extensions/team/__tests__/team-manager-execute-edge-cases.test.ts > AgentTeam executeTeamTasks edge cases > should clear monitorInterval even if childPromises reject (finally) 4ms
+ × src/extensions/team/__tests__/team-manager-execute-edge-cases.test.ts > AgentTeam executeTeamTasks edge cases > should call onUpdate with completion message after wait resolves 3ms
+ × src/extensions/commands/__tests__/provider-command.test.ts > /providers > redacts the api key from a failure message (security contract) 17ms
+ × src/extensions/commands/__tests__/provider-command.test.ts > /providers > handles a non-Error throw from the registry 1ms
+ × src/extensions/team/__tests__/team-claim-performance.test.ts > AgentTeam Claim Performance Optimization > handleAgentFailure should reinsert task into pendingIndices with backoff 18ms
+ × src/extensions/team/__tests__/team-claim-performance.test.ts > AgentTeam Claim Performance Optimization > claimTask should skip tasks with retryAvailableAt in the future 3ms
+ × src/extensions/team/__tests__/team-claim-performance.test.ts > AgentTeam Claim Performance Optimization > pendingIndices should not contain duplicates after repeated release/failure 12ms
+ × src/tests/tools/skills/skill-tool.test.ts > Skill Loader Tool > execute - SDK Discovery > should load skill via SDK discovery and delegate to read tool 12ms
+ × src/tests/tools/skills/skill-tool.test.ts > Skill Loader Tool > execute - SDK Discovery > should return error content when read tool fails 6ms
+ × src/tests/tools/skills/skill-tool.test.ts > Skill Loader Tool > execute - Edge Cases > should return error when read tool not available in context 3ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — query kinds > reports a default export by its name, or as `default` when anonymous 2080ms
+ × src/extensions/keybinding/__tests__/keybinding.test.ts > registerKeybindingExtension > tolerates a damaged config file 19ms
+ × src/extensions/tools/skill-reader.test.ts > skill-reader extension tool > execute - SDK Discovery > should load skill via SDK and delegate to read tool 16ms
+ × src/extensions/tools/skill-reader.test.ts > skill-reader extension tool > execute - SDK Discovery > should return error content if skill not found 6ms
+ × src/extensions/tools/skill-reader.test.ts > skill-reader extension tool > execute - Legacy Fallback > should fallback to legacy paths when legacy=true and SDK not found 2ms
+ × src/extensions/tools/skill-reader.test.ts > skill-reader extension tool > execute - Legacy Fallback > should NOT use legacy when legacy=false 4ms
+ × src/extensions/tools/skill-reader.test.ts > skill-reader extension tool > Error Handling > should handle read tool rejection 4ms
+ × src/extensions/tools/skill-reader.test.ts > skill-reader extension tool > Error Handling > should handle missing read tool in context 2ms
+ × src/tests/team-tool.test.ts > Team Tool > should create team successfully 25ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — the parent container filter > attributes a call inside a method to its class 951ms
+ × src/extensions/team/__tests__/team-failure-recovery.test.ts > AgentTeam Failure Recovery > should re-queue task with increased retry count after failure 20ms
+ × src/extensions/team/__tests__/team-failure-recovery.test.ts > AgentTeam Failure Recovery > should respect exponential backoff delay before task becomes claimable again 4ms
+ × src/extensions/team/__tests__/team-failure-recovery.test.ts > AgentTeam Failure Recovery > monitorInterval should not dispose team with pending or failed tasks 2ms
+ × src/extensions/team/__tests__/team-failure-recovery.test.ts > AgentTeam Failure Recovery > getTeamStatus should include failure metrics 2ms
+ × src/extensions/team/__tests__/startCompletionMonitor.coverage.test.ts > startCompletionMonitor Coverage > should schedule periodic monitor 17ms
+ × src/extensions/team/__tests__/startCompletionMonitor.coverage.test.ts > startCompletionMonitor Coverage > should handle reclaimZombieAgents rejection 9ms
+ × src/extensions/team/__tests__/startCompletionMonitor.coverage.test.ts > startCompletionMonitor Coverage > should handle getTeamStatus rejection 3ms
+ × src/extensions/team/__tests__/startCompletionMonitor.coverage.test.ts > startCompletionMonitor Coverage > should not clear interval when team not complete 3ms
+ × src/extensions/team/__tests__/startCompletionMonitor.coverage.test.ts > startCompletionMonitor Coverage > should clear interval and call resetAutoDisposeTimer when team complete 4ms
+ × src/extensions/team/__tests__/startCompletionMonitor.coverage.test.ts > startCompletionMonitor Coverage > should NOT clear interval when isComplete true but totalTasks is zero 3ms
+ × src/extensions/team/__tests__/startCompletionMonitor.coverage.test.ts > startCompletionMonitor Coverage > should handle exception from resetAutoDisposeTimer and still clear interval 3ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — the parent container filter > attributes a local variable inside a method to its class 866ms
+ × src/extensions/session-tool/__tests__/status.operation.test.ts > operationStatus > handles active session without name 29ms
+ × src/tools/multi-agent/__tests__/router.test.ts > router — ensureParentConfig > sets parent config when the runtime has services 12ms
+ × src/tools/multi-agent/__tests__/router.test.ts > router — ensureParentConfig > sets parent config when the runtime has sessionManager only 2ms
+ × src/extensions/team/__tests__/team-manager-monitor.test.ts > AgentTeam - Retry & Event Coverage > handleAgentFailure - retry vs fail > should retry when retryCount < max 21ms
+ × src/extensions/team/__tests__/team-manager-monitor.test.ts > AgentTeam - Retry & Event Coverage > handleAgentFailure - retry vs fail > should mark as failed after max retries 5ms
+ × src/extensions/team/__tests__/team-manager-monitor.test.ts > AgentTeam - Retry & Event Coverage > retry backoff expiry > should allow re-claim after retryAvailableAt passes 6ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — the parent container filter > attributes a method to its class 884ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > accepts the alternative sessionDir property 33ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > only considers .jsonl files, never directories 7ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > dry-run reports what it would delete without unlinking 3ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > keepCount protects the most recent files 2ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > olderThanDays deletes an aged file even inside the keepCount window 2ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > deletes and records the stats when not a dry run 1ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > never deletes the same file twice (deduplicated selection) 2ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > survives an unlink failure and still reports the selection 2ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > skips recordCleanup when the manager does not implement it 9ms
+ × src/extensions/session-tool/__tests__/cleanup.operation.test.ts > operationCleanup > uses the documented defaults (30 days, keep 100) 1ms
+ × src/tests/multi-agent-router.test.ts > multi-agent operations > spawns a child with the default type 45ms
+ × src/tests/multi-agent-router.test.ts > multi-agent tool > reports invalid parameters as an error result 2ms
+ × src/extensions/team/agent-behavior.test.ts > AgentTeam branches > getTeamStatus > should report zero tasks when tasks empty 12ms
+ × src/extensions/team/agent-behavior.test.ts > AgentTeam branches > getTeamStatus > should report isComplete true when all tasks are done 4ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — the parent container filter > attributes a call and a variable inside a function to that function 912ms
+ × src/extensions/team/__tests__/team-manager-startcompletionmonitor-coverage.test.ts > startCompletionMonitor coverage > should log error when getTeamStatus rejects 24ms
+ × src/extensions/team/__tests__/team-manager-startcompletionmonitor-coverage.test.ts > startCompletionMonitor coverage > should log error when withLock rejects 4ms
+ × src/extensions/team/__tests__/team-manager.runAgentLoop-prompt-catch.test.ts > AgentTeam runAgentLoop prompt error catch > catches prompt error each iteration and eventually exits on MAX_TURNS 15ms
+ × src/extensions/team/__tests__/team-manager-execute-wait.test.ts > AgentTeam executeTeamTasks wait option > should not wait when wait=false (default) 19ms
+ × src/extensions/team/__tests__/team-manager.backoff.test.ts > AgentTeam Backoff & Retry > should apply backoff when task is released with retry 19ms
+ × src/extensions/team/__tests__/team-manager.backoff.test.ts > AgentTeam Backoff & Retry > should increment retryCount on each failure (manual backoff expiry) 9ms
+ × src/extensions/team/__tests__/team-manager.backoff.test.ts > AgentTeam Backoff & Retry > should reclaim zombie task and increment retry 5ms
+ × src/extensions/team/__tests__/team-manager-lock-order.test.ts > AgentTeam lock ordering > queues and executes withLock calls in FIFO order 28ms
+ × src/extensions/team/__tests__/team-manager-getmycurrenttask-coverage.test.ts > AgentTeam getTeamStatus edge cases > should return zero counts and isComplete false when no tasks 11ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > clear() clears underlying workspace 11ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > set() writes to workspace 2ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > get() reads value from workspace 1ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > getEntry() returns metadata 1ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > list() returns all keys 1ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > listByPrefix() filters keys 1ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > delete() removes key and returns true 1ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > delete() returns false if key missing 1ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > toObject() returns copy of data 1ms
+ × src/extensions/team/__tests__/agent-workspace-coverage.test.ts > AgentWorkspace coverage > underlying returns the SharedWorkspace instance 1ms
+ × src/utils/__tests__/to-text.test.ts > toText > renders numbers, booleans and bigint as String() would 7ms
+ × src/extensions/session-tool/__tests__/index.test.ts > session tool singleton > registers the tool on session_start 11ms
+ × src/extensions/capability-system/plugins/codebase/__tests__/ast_query.test.ts > codebase.ast_query — the parent container filter > never changes the unfiltered result (the filter is additive) 974ms
+ × src/extensions/team/__tests__/team-manager.runAgentLoop.test.ts > AgentTeam runAgentLoop completion > exits immediately if controller already aborted 7ms

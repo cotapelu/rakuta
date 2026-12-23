@@ -191,32 +191,35 @@ async function collectEdits(ctx: WizardContext, target: Chain): Promise<EditDraf
   const picked = await ctx.ui.select('Strategy for this chain', ['fallback', 'round-robin'])
   if (picked === undefined) return { cancelled: true } as const
   const strategy: ChainStrategy = picked === 'round-robin' ? 'round-robin' : 'fallback'
-  return { name, links: parsedLinks.links, strategy, stickyLimit: await collectStickyLimit(ctx, strategy, target.stickyLimit) }
+  const sticky = await collectStickyLimit(ctx, strategy, target.stickyLimit)
+  if ('cancelled' in sticky) return { cancelled: true } as const
+  return { name, links: parsedLinks.links, strategy, stickyLimit: sticky.limit }
 }
 
-async function collectStickyLimit(ctx: WizardContext, strategy: ChainStrategy, currentLimit: number): Promise<number> {
-  if (strategy !== 'round-robin') return currentLimit
+async function collectStickyLimit(ctx: WizardContext, strategy: ChainStrategy, currentLimit: number): Promise<{ cancelled: true } | { limit: number }> {
+  if (strategy !== 'round-robin') return { limit: currentLimit }
   const answer = await ctx.ui.input('Sticky turns per link (1-16)', String(currentLimit))
-  if (answer === undefined) return currentLimit
+  if (answer === undefined) return { cancelled: true }
   const parsed = Number(answer)
-  return Number.isInteger(parsed) && parsed >= MIN_STICKY_LIMIT && parsed <= MAX_STICKY_LIMIT ? parsed : currentLimit
+  return Number.isInteger(parsed) && parsed >= MIN_STICKY_LIMIT && parsed <= MAX_STICKY_LIMIT ? { limit: parsed } : { limit: currentLimit }
 }
 
 /** Run the wizard and build the next chain, or report why it stopped. */
 /** Turn one wizard round into either a built chain edit or the reason it stopped. */
-type ChainEditDraft = { name: string; links: string[]; strategy: ChainStrategy; stickyLimit: number }
+type ChainEditDraft = { name: string; links: string[]; strategy: ChainStrategy; stickyLimit: number } | { cancelled: true }
 
 function buildFromWizardEdit(
   _state: OfmCommandState,
   target: Chain,
   collected: ChainEditDraft,
 ): { error: string } | { chain: Chain } {
+  const draft = collected as { name: string; links: string[]; strategy: ChainStrategy; stickyLimit: number }
   const outcome = buildChainEdit({
     current: target,
-    name: collected.name,
-    links: collected.links,
-    strategy: collected.strategy,
-    stickyLimit: collected.stickyLimit,
+    name: draft.name,
+    links: draft.links,
+    strategy: draft.strategy,
+    stickyLimit: draft.stickyLimit,
   })
   if ('error' in outcome) {
     return outcome

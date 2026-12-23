@@ -263,6 +263,7 @@ export class TaskManager {
     task.status = 'failed';
     // eslint-disable-next-line @typescript-eslint/no-base-to-string
     task.result = error instanceof Error ? error.message : (error ? String(error) : 'Unknown error');
+    delete task.retryAvailableAt;
     this.removePendingIndex(taskIndex);
     this.notifyUpdate(
       `❌ Task ${taskIndex} failed after ${task.retryCount ?? 0} retries (agent: ${role})`,

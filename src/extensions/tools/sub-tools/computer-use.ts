@@ -164,9 +164,6 @@ function buildGrepArgs(options: { pattern: string; include?: string; exclude?: s
   return grepArgs;
 }
 
-/**
- * Search file contents (grep)
- */
 /** One grep call's parameters, read from the raw tool arguments. */
 function readGrepParams(args: Record<string, unknown>, cwd: string): {
   pattern: string; path: string; include?: string; exclude?: string; ignoreCase: boolean
@@ -179,7 +176,11 @@ function readGrepParams(args: Record<string, unknown>, cwd: string): {
   if (exclude !== undefined) result.exclude = exclude;
   return result;
 }
-export async function executeRead(
+
+/**
+ * Search file contents (grep)
+ */
+export async function executeGrep(
   args: Record<string, unknown>,
   cwd: string,
   signal?: AbortSignal,
@@ -189,11 +190,11 @@ export async function executeRead(
     const { pattern, path, include, exclude, ignoreCase } = readGrepParams(args, cwd);
     const execOpts: { cwd: string; signal?: AbortSignal } = { cwd: path };
     if (signal !== undefined) execOpts.signal = signal;
-    const grepArgs: { pattern: string; include?: string; exclude?: string; ignoreCase: boolean } = { pattern, ignoreCase };
-    if (include !== undefined) grepArgs.include = include;
-    if (exclude !== undefined) grepArgs.exclude = exclude;
     if (!ctx) throw new Error('Context not available');
-    const result = await ctx.exec("grep", buildGrepArgs(grepArgs), execOpts);
+    const grepOpts: { pattern: string; include?: string; exclude?: string; ignoreCase: boolean } = { pattern, ignoreCase };
+    if (include !== undefined) grepOpts.include = include;
+    if (exclude !== undefined) grepOpts.exclude = exclude;
+    const result = await ctx.exec("grep", buildGrepArgs(grepOpts), execOpts);
     return {
       content: [{ type: "text", text: result.stdout || result.stderr }],
       details: { exitCode: result.code, killed: result.killed, pattern, path },
@@ -201,6 +202,44 @@ export async function executeRead(
     } as const;
   } catch (error: unknown) {
     return { content: [{ type: "text", text: `grep error: ${error instanceof Error ? error.message : String(error)}` }], details: undefined, isError: true } as const;
+  }
+}
+
+/**
+ * Read file contents with optional offset/limit
+ */
+/** The `cat` pipeline for one read: escaped path, then tail/head for offset+limit. */
+function buildReadCommand(path: string, offset?: unknown, limit?: unknown): string {
+  // Escape single quotes in path to prevent command injection
+  const safePath = path.replace(/'/g, "'\\''");
+  let cmd = `cat '${safePath}'`;
+  const lineNumber = toPositiveInteger(offset);
+  if (lineNumber !== undefined) cmd += ` | tail -n +${lineNumber}`;
+  const lineCount = toPositiveInteger(limit);
+  if (lineCount !== undefined) cmd += ` | head -n ${lineCount}`;
+  return cmd;
+}
+
+export async function executeRead(
+  args: Record<string, unknown>,
+  cwd: string,
+  signal?: AbortSignal,
+  ctx?: CapabilityContext,
+): Promise<AgentToolResult<unknown>> {
+  try {
+    const { path, offset, limit } = args as { path: string; offset?: unknown; limit?: unknown };
+    // Use bash + cat + tail/head for streaming
+    const execOpts: { cwd: string; signal?: AbortSignal } = { cwd };
+    if (signal !== undefined) execOpts.signal = signal;
+    if (!ctx) throw new Error('Context not available');
+    const result = await ctx.exec("bash", ["-c", buildReadCommand(path, offset, limit)], execOpts);
+    return {
+      content: [{ type: "text", text: result.stdout || result.stderr }],
+      details: { exitCode: result.code, killed: result.killed, path, offset, limit },
+      isError: result.code !== 0,
+    } as const;
+  } catch (error: unknown) {
+    return { content: [{ type: "text", text: `read error: ${error instanceof Error ? error.message : String(error)}` }], details: undefined, isError: true } as const;
   }
 }
 
@@ -223,20 +262,6 @@ function toPositiveInteger(value: unknown): number | undefined {
   return undefined;
 }
 
-/**
- * Read file contents with optional offset/limit
- */
-/** The `cat` pipeline for one read: escaped path, then tail/head for offset+limit. */
-function buildReadCommand(path: string, offset?: unknown, limit?: unknown): string {
-  // Escape single quotes in path to prevent command injection
-  const safePath = path.replace(/'/g, "'\\''");
-  let cmd = `cat '${safePath}'`;
-  const lineNumber = toPositiveInteger(offset);
-  if (lineNumber !== undefined) cmd += ` | tail -n +${lineNumber}`;
-  const lineCount = toPositiveInteger(limit);
-  if (lineCount !== undefined) cmd += ` | head -n ${lineCount}`;
-  return cmd;
-}
 export async function executeWrite(
   args: Record<string, unknown>,
   cwd: string,

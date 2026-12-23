@@ -29,7 +29,7 @@ export function matchFunction(node: AstNode): MatchInfo | null {
     return { name: nodeName(node.id) ?? "<anonymous>", kind: "function" };
   }
   if (node.type === "ArrowFunctionExpression") {
-    return { name: "<arrow>", kind: "function" };
+    return { name: "<arrow>", kind: "arrow" };
   }
   return null;
 }
@@ -45,7 +45,7 @@ export function matchMethod(node: AstNode): MatchInfo | null {
   if (node.type === "MethodDefinition") {
     const key = node.key as { name?: unknown; value?: unknown } | undefined;
     const named = typeof key?.name === "string" ? key.name : key?.value;
-    const matchInfo: MatchInfo = { kind: "function" };
+    const matchInfo: MatchInfo = { kind: "method" };
     if (typeof named === "string") matchInfo.name = named;
     return matchInfo;
   }
@@ -119,10 +119,15 @@ export function getMatchInfo(node: AstNode): MatchInfo | null {
   );
 }
 
-/** The name of the enclosing declaration, when there is one. */
+/** The name of the enclosing declaration, walking up the ancestor chain. */
 function containerName(parent: AstNode | undefined): string | undefined {
-  const value = parent?.id?.name
-  return typeof value === "string" ? value : undefined
+  let node: AstNode | undefined = parent;
+  while (node) {
+    const value = node.id?.name;
+    if (typeof value === "string") return value;
+    node = (node as { _parent?: AstNode })._parent;
+  }
+  return undefined;
 }
 
 export function getParentContainer(_node: AstNode, directParent: AstNode | undefined): string | undefined {
@@ -133,6 +138,19 @@ function parentMatches(parent: AstNode | undefined, parentName: string): boolean
   return containerName(parent) === parentName;
 }
 
+/** Map query kind to the match-info kinds it should match. */
+function queryKindToMatchKinds(queryKind: string): string[] {
+  const kindMap: Record<string, string[]> = {
+    function: ["function", "method"],
+    class: ["class"],
+    call: ["call"],
+    symbol: ["function", "class", "variable", "type", "interface", "enum"],
+    import: ["import"],
+    export: ["export"],
+  };
+  return kindMap[queryKind] ?? [];
+}
+
 export function recordMatch(
   node: AstNode,
   query: { kind: string; name?: string; parent?: string },
@@ -141,8 +159,74 @@ export function recordMatch(
 ): void {
   if (isMethodBodyExpression(node, directParent)) return;
 
+  // Handle ImportDeclaration: each specifier is a separate import match
+  if (node.type === "ImportDeclaration") {
+    if (query.kind !== "import") return;
+    const source = node.source;
+    if (!source) return;
+    const src = typeof source.value === "string" ? source.value : "";
+    for (const spec of node.specifiers ?? []) {
+      const s = spec as AstNode;
+      let name: string | undefined;
+      if (s.type === "ImportDefaultSpecifier") {
+        name = typeof s.local?.name === "string" ? s.local.name : "default";
+      } else if (s.type === "ImportNamespaceSpecifier") {
+        name = typeof s.local?.name === "string" ? s.local.name : "*";
+      } else if (s.type === "ImportSpecifier") {
+        name = typeof s.local?.name === "string" ? s.local.name : undefined;
+      }
+      if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
+      matches.push(toMatch(node, "import", name, src));
+    }
+    return;
+  }
+
+  // Handle ExportNamedDeclaration: each specifier is a separate export match
+  if (node.type === "ExportNamedDeclaration") {
+    if (query.kind !== "export") return;
+    const source = node.source;
+    if (source) {
+      // Re-export: export { x } from './m'
+      const src = typeof source.value === "string" ? source.value : "";
+      for (const spec of node.specifiers ?? []) {
+        const s = spec as AstNode;
+        let name: string | undefined;
+        if (s.type === "ExportSpecifier") {
+          name = typeof s.local?.name === "string" ? s.local.name : undefined;
+        }
+        if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
+        matches.push(toMatch(node, "export", name, src));
+      }
+      return;
+    }
+    // Local exports: export function fn() {}, export const x = 1
+    for (const spec of node.specifiers ?? []) {
+      const s = spec as AstNode;
+      let name: string | undefined;
+      if (s.type === "ExportSpecifier") {
+        name = typeof s.exported?.name === "string" ? s.exported.name : typeof s.local?.name === "string" ? s.local.name : undefined;
+      }
+      if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
+      matches.push(toMatch(node, "export", name, undefined));
+    }
+    return;
+  }
+
+  // Handle ExportDefaultDeclaration: single export match
+  if (node.type === "ExportDefaultDeclaration") {
+    if (query.kind !== "export") return;
+    const decl = node.declaration as AstNode | undefined;
+    const name = typeof decl?.id?.name === "string" ? decl.id.name : "default";
+    if (query.name && !nameMatches(name, query.name)) return;
+    matches.push(toMatch(node, "export", name, undefined));
+    return;
+  }
+
   const matchInfo = getMatchInfo(node);
   if (!matchInfo) return;
+
+  // Kind filter: only record nodes whose kind matches the query kind
+  if (!queryKindToMatchKinds(query.kind).includes(matchInfo.kind)) return;
 
   const container = getParentContainer(node, directParent);
 

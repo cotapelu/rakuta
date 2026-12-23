@@ -300,22 +300,16 @@ function normalizeInProgress(phases: TodoPhase[]): void {
 // Input normalization helpers (extracted)
 // ============================================================================
 
-function parseJsonField(obj: Record<string, unknown>, key: string, fieldName?: string): void {
-  const v = obj[key];
-  if (typeof v === "string") {
-    try {
-      obj[key] = JSON.parse(v);
-    } catch (e) {
-      throw new Error(`${fieldName ?? key} must be an object, not a string. Error parsing: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-}
-
 function parseAddPhase(normalized: Record<string, unknown>): void {
-  const addPhaseRaw = normalized["add_phase"];
+  let addPhaseRaw = normalized["add_phase"];
+  // The whole operation payload, or a single operation value, may arrive as a
+  // JSON string; decode it so the rest of the pipeline sees an object.
+  if (typeof addPhaseRaw === "string") {
+    try { addPhaseRaw = JSON.parse(addPhaseRaw); } catch { return; }
+    normalized["add_phase"] = addPhaseRaw;
+  }
   if (!isObj(addPhaseRaw)) return;
   const addPhase = addPhaseRaw;
-  parseJsonField(addPhase, "name");
   const name = getStr(addPhase, "name");
   if (name !== undefined && name.startsWith("{")) {
     try { addPhase["name"] = JSON.parse(name); } catch {}
@@ -389,8 +383,7 @@ function applyAddPhaseOp(file: TodoFile, op: ParamsObject): { file: TodoFile; er
   if (!isObj(op)) { errors.push("add_phase must be an object"); return { file, errors }; }
   const name = getStr(op, "name");
   if (name === undefined) { errors.push("add_phase.name must be a string"); return { file, errors }; }
-  const tasksRaw = getArr(op, "tasks");
-  const tasksList = parseTasks(tasksRaw);
+  const tasksList = parseTasks(op["tasks"]);
   if (tasksList === null) {
     errors.push("add_phase.tasks must be an array of objects");
     return { file, errors };
@@ -509,7 +502,7 @@ function applyRemoveTaskOp(file: TodoFile, op: ParamsObject): { file: TodoFile; 
   const errors: string[] = [];
   if (!isObj(op)) { errors.push("remove_task must be an object"); return { file, errors }; }
   const id = getStr(op, "id");
-  if (id === undefined) { errors.push("remove_task.id must be a string (e.g., 'task-1')"); return { file, errors }; }
+  if (id === undefined || id === "") { errors.push("remove_task.id must be a string (e.g., 'task-1')"); return { file, errors }; }
   let removed = false;
   for ( const phase of file.phases) {
     const idx = phase.tasks.findIndex((t) => t.id === id);
@@ -608,6 +601,7 @@ export function getLatestTodoPhasesFromEntries(entries: SessionEntry[]): TodoPha
     const m = e.message;
     // A stored entry may predate the message field, or carry a non-message
     // payload; reconstruction must skip it rather than assume its shape.
+    if (!m || typeof m.role !== 'string') continue;
     if (m.role !== 'toolResult') continue;
     if (m.toolName !== 'todos' && m.toolName !== 'todo_write') continue;
     if (m.isError) continue;

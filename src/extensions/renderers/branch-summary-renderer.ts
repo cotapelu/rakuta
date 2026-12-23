@@ -64,8 +64,8 @@ export function registerBranchSummaryRenderer(api: ExtensionAPI): void {
     return;
   }
 
-  api.registerMessageRenderer("branch_summary", (msg: unknown, _options: unknown, theme: Theme) => {
-    const details = msg as BranchSummaryDetails | undefined;
+  api.registerMessageRenderer("branch_summary", (_msg: unknown, _options: unknown, theme: Theme) => {
+    const details = (_msg as { details?: unknown }).details as BranchSummaryDetails | undefined;
     if (!details) {
       return new Text("🌿 Branch point");
     }

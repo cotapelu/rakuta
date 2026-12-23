@@ -74,7 +74,7 @@ function specifierName(node: AnyNode | undefined): string | undefined {
 
 function processVariableDeclaration(declaration: AnyNode, exports: string[]): void {
   for (const d of declaration.declarations ?? []) {
-    const id = d;
+    const id = d.id;
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- id nullish guard intentional
     if (id && id.type === "Identifier" && typeof id.name === "string") {
       exports.push(id.name);
@@ -140,10 +140,10 @@ function handleExportDefaultDeclaration(_node: AnyNode, exports: string[]): void
 }
 
 function handleExportAllDeclaration(node: AnyNode, imports: Map<string, string[]>): void {
-  if (node.source) {
-    const src = typeof node.source.value === "string" ? node.source.value : "";
-    imports.set(src, (imports.get(src) ?? []).concat(["*"]));
-  }
+  const source = node.source;
+  if (!source) return;
+  const src = typeof source.value === "string" ? source.value : "";
+  imports.set(src, (imports.get(src) ?? []).concat(["*"]));
 }
 
 function isImportSpecifierType(type: string): boolean {
@@ -151,7 +151,9 @@ function isImportSpecifierType(type: string): boolean {
 }
 
 function handleImportDeclaration(node: AnyNode, imports: Map<string, string[]>): void {
-  const src = typeof node.source?.value === "string" ? node.source.value : "";
+  const source = node.source;
+  if (!source) return;
+  const src = typeof source.value === "string" ? source.value : "";
   const imported: string[] = [];
   for (const spec of node.specifiers ?? []) {
     const s = spec;
@@ -190,8 +192,8 @@ export function moduleNodeHandlers(
 export async function parseModule(filePath: string, source: string): Promise<FileModuleInfo> {
   let ast: unknown;
   try {
-    // Off-thread: a syntax error or a very large file must not stall the event
-    // loop (and the TUI with it) while the parser runs on it.
+    // Off-thread: a syntax error or a very large file must not stall the
+    // event loop (and the TUI with it) while the parser runs on it.
     ast = await parseInWorker(source);
   } catch (err) {
     throw new Error(`Parse error in ${filePath}: ${err instanceof Error ? err.message : String(err)}`);

@@ -16,7 +16,7 @@
  */
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/compat'
 import { rotateSession } from './fingerprint.js'
-import { createDsmlScrubber, foldToSse, friendlyMessage, readHead, readRemainder, sniffBody, SNIFF_BYTES, transportCause, withIdleTimeout } from './transport.js'
+import { createDsmlScrubber, foldToSse, friendlyMessage, readHead, readRemainder, replayStream, sniffBody, SNIFF_BYTES, transportCause, withIdleTimeout } from './transport.js'
 
 function toStringSafe(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value)
@@ -332,6 +332,7 @@ export function sseGuard(next: typeof fetch): (input: string | Request | URL, in
     const head = await readBodyHead(response, SNIFF_BYTES, init, IDLE_MS)
     const headText = typeof head.text === 'string' ? head.text : String(head.text)
     const shape = sniffBody(headText)
+    if (shape === 'sse') return sseResponse(replayStream(head), response.status, headersToRecord(response.headers))
     const text = head.done ? headText : String(await readRemainder(head))
     if (shape === 'json') return handleJsonBody(text, response)
     if (shape === 'empty') throw new Error('the gateway answered 200 with an empty body; the request produced no stream')

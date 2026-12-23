@@ -91,6 +91,7 @@ const MS_PER_HOUR = 3_600_000
 
 /** Stable, URL-safe id: `My Chain` -> `chain:my-chain`. */
 export function chainId(name: string): string {
+  if (name == null) return ''
   const normalized = String(name).trim().toLowerCase()
   if (normalized === '') return ''
   const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, CHAIN_ID_SLUG_MAX)
@@ -112,7 +113,7 @@ function asStrategy(value: unknown): ChainStrategy | null {
 }
 
 function clampStickyLimit(limit: number): number {
-  return Math.min(STICKY_LIMIT_MAX, Math.trunc(limit))
+  return Math.max(1, Math.min(STICKY_LIMIT_MAX, Math.trunc(limit)))
 }
 
 /**
@@ -138,6 +139,7 @@ export function chainByName(chains: Chain[], nameOrId: string): Chain | undefine
  * @returns {{links:string[], bad?:string}}
  */
 export function parseLinkList(text: string): { links: string[]; bad?: string } {
+  if (text == null) return { links: [] }
   const raw = String(text)
     .split(/[\n|]/)
     .map((field) => field.trim())
@@ -276,7 +278,7 @@ function classifyModels(
 }
 
 export function evaluateAdd(parsed: { models?: unknown }, resolves: (address: string) => boolean): AddVerdict {
-  const models: unknown[] = Array.isArray(parsed.models) ? parsed.models : []
+  const models: unknown[] = parsed && typeof parsed === 'object' && Array.isArray(parsed.models) ? parsed.models : []
   const { live, dead } = classifyModels(models, resolves)
 
   if (live.length === 0) {
@@ -298,15 +300,23 @@ export function normalizeChains(raw: unknown): Chain[] {
       return e !== null && typeof e === 'object' && Array.isArray(e.models)
     })
     .map((entry) => {
-      const name = typeof entry.name === 'string' && entry.name.trim() !== '' ? entry.name.trim() : 'unnamed chain'
-      const id = typeof entry.id === 'string' && entry.id.trim() !== '' ? entry.id.trim() : chainId(name)
-      const models = Array.isArray(entry.models) ? entry.models.filter((m): m is string => typeof m === 'string' && validateLink(m)) : []
+      const rawName = typeof entry.name === 'string' ? entry.name.trim() : ''
+      const rawId = typeof entry.id === 'string' ? entry.id.trim() : ''
+      const hasStoredName = rawName !== ''
+      const hasStoredId = rawId !== ''
+      // A chain with neither an addressable id nor a name cannot be routed to;
+      // drop it rather than keep an unaddressable entry.
+      if (!hasStoredName && !hasStoredId) return null
+      const name = hasStoredName ? rawName : (rawId.slice(CHAIN_PREFIX.length) || 'unnamed chain')
+      const id = hasStoredId ? rawId : chainId(name)
+      const models = [...new Set((Array.isArray(entry.models) ? entry.models : []).filter((m): m is string => typeof m === 'string' && validateLink(m)))]
       const strategy = asStrategy(entry.strategy) ?? 'fallback'
       const stickyLimit = clampStickyLimit(typeof entry.stickyLimit === 'number' ? entry.stickyLimit : 1)
       const enabled = entry.enabled !== false
       return { id, name, models, strategy, stickyLimit, enabled }
     })
-    .filter((chain) => chain.models.length > 0)
+    .filter((chain): chain is Chain => chain !== null && chain.models.length > 0)
+    .filter((chain, index, self) => index === self.findIndex((c) => c.id === chain.id))
 }
 
 /**
@@ -807,10 +817,14 @@ export function decideLink({
 /** Decide continuation when the previous model answered. */
 function continuationPick(
   members: RoutedModel[],
-  _turn: RouterRequest,
+  turn: RouterRequest,
   previousAddress: string | undefined,
   state: MutableChainState,
 ): { index: number; state: MutableChainState } | null {
+  // Only a genuine continuation may stay put; a user turn names a previous
+  // answer but must still take its strategy's own rule (counting the dead pick,
+  // or advancing the round-robin cursor).
+  if (turn.reason !== 'continuation') return null
   if (!previousAddress) return null
   const index = members.findIndex((m) => address(m) === previousAddress)
   return index >= 0 ? { index, state } : null

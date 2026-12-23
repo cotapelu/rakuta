@@ -140,13 +140,14 @@ export async function registerNvidiaProvider(api: ExtensionAPI): Promise<void> {
   const baseModels = base.getModels();
   const baseIds = new Set(baseModels.map((model: Model<"openai-completions">) => model.id));
 
-  const config: ProviderConfig = buildNvidiaConfig(baseModels as Model<"openai-completions">[], baseIds);
+  const config = buildNvidiaConfig(baseModels as Model<"openai-completions">[], baseIds);
   api.registerProvider("nvidia", config);
 }
 
-let lastModels: RosterModel[] = [];
-
 function buildNvidiaConfig(baseModels: Model<"openai-completions">[], baseIds: Set<string>): ProviderConfig {
+  // Per-registration roster state: a refresh keeps the last roster it learned,
+  // seeded with the built-in models so an offline refresh still answers them.
+  let lastModels: RosterModel[] = [...baseModels];
   return {
     api: "openai-completions",
     headers: { ...NVIDIA_MODEL_HEADERS },

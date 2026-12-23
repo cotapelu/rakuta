@@ -33,7 +33,8 @@ async function countWith(cwd: string, command: string): Promise<number> {
   // non-zero exit on a repository without git history must not be mistaken
   // for a detection failure.
   const { stdout } = await execAsync(command, { cwd, maxBuffer: GREP_MAX_BUFFER });
-  return parseInt(stdout.trim(), 10) ?? 0;
+  const n = parseInt(stdout.trim(), 10);
+  return Number.isFinite(n) ? n : 0;
 }
 
 /** Number of TypeScript/JavaScript files below `src`. */

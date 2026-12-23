@@ -69,7 +69,7 @@ async function hasCodeowners(cwd: string): Promise<boolean> {
 
 /** Collect the team evidence. */
 async function collectTeamEvidence(cwd: string, evidence: Evidence): Promise<TeamEvidence> {
-  const authorCount = (await countAuthors(cwd)) ?? 1;
+  const authorCount = Math.max(1, await countAuthors(cwd));
   const commitCount = await countCommits(cwd);
   const prCount = await countPullRequests(cwd);
   const codeowners = await hasCodeowners(cwd);

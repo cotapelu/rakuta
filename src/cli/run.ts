@@ -67,12 +67,12 @@ function reportError(message: string, deps: CliDependencies): number {
   return 1;
 }
 
-function handleSessionInfoOrHelp(action: SessionAction, deps: CliDependencies): number | null {
+function handleSessionInfoOrHelp(action: SessionAction, args: string[], deps: CliDependencies): number | null {
   if (action === "help") {
     deps.write(renderSessionHelp(programName(deps)));
     return 0;
   }
-  if (action === "info") return sessionInfoCommand([], deps);
+  if (action === "info") return sessionInfoCommand(args, deps);
   return null;
 }
 
@@ -87,7 +87,7 @@ async function handleSessionAction(action: SessionAction, args: string[], deps: 
 }
 
 async function runSessionCommand(action: SessionAction, args: string[], deps: CliDependencies): Promise<number> {
-  return handleSessionInfoOrHelp(action, deps) ?? (await handleSessionAction(action, args, deps) ?? 0);
+  return handleSessionInfoOrHelp(action, args, deps) ?? (await handleSessionAction(action, args, deps) ?? 0);
 }
 
 function listSessionsCommand(args: string[], deps: CliDependencies): number {

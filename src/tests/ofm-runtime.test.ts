@@ -61,9 +61,9 @@ describe("resolveLink", () => {
 
   it("splits on the FIRST separator, so a model id containing one survives", () => {
     const nested = {
-      modelRegistry: { find: (p: string, id: string) => `${p}/${id}` },
+      modelRegistry: { find: (p: string, id: string) => ({ provider: p, id }) },
     } as any;
-    expect(resolveLink(nested, "provider/model:tag")).toBe("provider/model:tag");
+    expect(resolveLink(nested, "provider/model:tag")).toEqual({ provider: "provider", id: "model:tag" });
   });
 
   it("returns undefined when the registry has no such model", () => {

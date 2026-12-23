@@ -127,6 +127,7 @@ function buildCost(pricing: Record<string, unknown> | undefined): { input: numbe
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function kiloRowToModel(row: KiloGatewayRow): KiloModelConfig | null {
+  if (!row) return null
   const rowId = row.id
   if (typeof rowId !== 'string' || rowId.trim() === '') return null
   if (row.isFree === true) return null
