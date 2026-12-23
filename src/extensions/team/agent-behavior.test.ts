@@ -5,7 +5,7 @@ describe('AgentTeam branches', () => {
   describe('claimTask', () => {
     it('should return null when no pending tasks', async () => {
       const team = new AgentTeam();
-      const result = await team.claimTask('agent-1');
+      const result = await team.claimNextTask('agent-1');
       expect(result).toBeNull();
     });
   });
@@ -39,7 +39,7 @@ describe('AgentTeam branches', () => {
       const team = new AgentTeam();
       // Simulate one completed task
       team.tasks = ['task1'];
-      team.taskStatuses.set(0, { assignee: 'agent-1', status: 'completed', result: '', retryCount: 0 });
+      (team as any).taskStatusMap.set(0, { assignee: 'agent-1', status: 'completed', result: '', retryCount: 0 });
       const status = await team.getTeamStatus();
       expect(status.totalTasks).toBe(1);
       expect(status.completedTasks).toBe(1);

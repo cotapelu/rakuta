@@ -57,7 +57,7 @@ describe("multi-agent operations", () => {
       type: "llm",
       mission: "do it",
       context: undefined,
-      tools: undefined,
+      tools: [],
     });
     expect(result.content[0].text).toBe("Spawned child c1");
   });

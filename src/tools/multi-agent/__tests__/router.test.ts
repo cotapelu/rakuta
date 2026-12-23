@@ -27,7 +27,7 @@ function stubRuntime(overrides: Record<string, unknown> = {}) {
     cwd: '/tmp/proj',
     agentDir: '/tmp/proj/.agent',
     services: {},
-    sessionManager: {},
+    session: { sessionManager: {} },
     model: 'anthropic/claude-sonnet-4-20250514',
     thinkingLevel: 'medium',
     ...overrides,
@@ -62,7 +62,7 @@ describe('router — ensureParentConfig', () => {
   }
 
   it('sets parent config when the runtime has services', async () => {
-    getCurrentRuntimeMock.mockReturnValue(stubRuntime({ sessionManager: undefined }));
+    getCurrentRuntimeMock.mockReturnValue(stubRuntime({ session: undefined }));
 
     const { parentConfig } = await executeAndReadParentConfig({
       operation: 'list_children',
@@ -79,8 +79,7 @@ describe('router — ensureParentConfig', () => {
       operation: 'list_children',
     });
 
-    expect(parentConfig?.sessionManager).toBeDefined();
-    expect(parentConfig?.services).toBeUndefined();
+    expect(parentConfig).toBeNull();
   });
 
   it('sets parent config when the runtime has both', async () => {

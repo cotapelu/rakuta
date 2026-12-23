@@ -37,7 +37,7 @@ describe('AgentTeam Claim Performance Optimization', () => {
     team.tasks = ['task0', 'task1', 'task2'];
     await team.initialize(team.tasks);
 
-    const claimed = await team.claimTask('agent-1');
+    const claimed = await team.claimNextTask('agent-1');
     expect(claimed).toBe(0);
 
     const pendingIndices = (any(team)).pendingIndices;
@@ -49,7 +49,7 @@ describe('AgentTeam Claim Performance Optimization', () => {
     await team.initialize(team.tasks);
 
     // Claim task 0
-    await team.claimTask('agent-1');
+    await team.claimNextTask('agent-1');
     let pending = (any(team)).pendingIndices;
     expect(pending).toEqual([1, 2]);
 
@@ -64,9 +64,9 @@ describe('AgentTeam Claim Performance Optimization', () => {
     await team.initialize(team.tasks);
 
     // Claim all tasks
-    await team.claimTask('agent-1'); // 0
-    await team.claimTask('agent-1'); // 1
-    await team.claimTask('agent-1'); // 2
+    await team.claimNextTask('agent-1'); // 0
+    await team.claimNextTask('agent-1'); // 1
+    await team.claimNextTask('agent-1'); // 2
     let pending = (any(team)).pendingIndices;
     expect(pending).toEqual([3, 4]);
 
@@ -91,7 +91,7 @@ describe('AgentTeam Claim Performance Optimization', () => {
     await team.initialize(team.tasks);
 
     // Claim task
-    await team.claimTask('agent-1');
+    await team.claimNextTask('agent-1');
     let pending = (any(team)).pendingIndices;
     expect(pending).toEqual([]); // claimed
 
@@ -110,11 +110,11 @@ describe('AgentTeam Claim Performance Optimization', () => {
     await team.initialize(team.tasks);
 
     // Claim task 0, then failure with backoff
-    await team.claimTask('agent-1');
+    await team.claimNextTask('agent-1');
     await team.handleAgentFailure('agent-1', 0, new Error('fail'));
 
     // Try to claim - should skip task 0 and claim task 1
-    const claimed = await team.claimTask('agent-1');
+    const claimed = await team.claimNextTask('agent-1');
     expect(claimed).toBe(1);
 
     const pending = (any(team)).pendingIndices;
@@ -132,7 +132,7 @@ describe('AgentTeam Claim Performance Optimization', () => {
     const iterations = 100;
     const start = Date.now();
     for (let i = 0; i < iterations; i++) {
-      await team.claimTask('agent-1');
+      await team.claimNextTask('agent-1');
     }
     const elapsed = Date.now() - start;
 
@@ -148,7 +148,7 @@ describe('AgentTeam Claim Performance Optimization', () => {
 
     // Claim and release multiple times
     for (let i = 0; i < 5; i++) {
-      await team.claimTask('agent-1');
+      await team.claimNextTask('agent-1');
       await team.releaseTask('agent-1', 0);
     }
 
@@ -157,7 +157,7 @@ describe('AgentTeam Claim Performance Optimization', () => {
     expect(count0).toBe(1); // no duplicates
 
     // Failure cycle
-    await team.claimTask('agent-1');
+    await team.claimNextTask('agent-1');
     await team.handleAgentFailure('agent-1', 0, new Error('fail'));
     pending = (any(team)).pendingIndices;
     const count0After = pending.filter((idx: number) => idx === 0).length;

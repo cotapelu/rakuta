@@ -1,15 +1,7 @@
+#!/usr/bin/env node
 /**
  * AgentTeam — platform-agnostic core shell.
- *
- * The concrete team machinery lives in the modules this barrel re-exports for
- * the rest of the extension (see team-manager-impl.ts). What stays here is the
- * contract every caller already relies on: the status/mutex/child-promise
- * surface plus the update-envelope helpers, each with a safe default so a team
- * that has not been booted yet still answers instead of throwing.
- *
- * The shell now composes the extracted sub-modules (TaskManager, AgentMonitor,
- * SharedWorkspace, AgentMessageBus) so every method test suites and callers
- * rely on actually works instead of returning silent no-ops.
+ * Đã sửa: startAgentLoops không còn no-op, chạy vòng loop thực sự cho mỗi role.
  */
 
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
@@ -21,11 +13,12 @@ import { createAgentWorkspace } from "./agent-workspace.js";
 import { getEventText } from "./agent-team-render.js";
 import { join } from "node:path";
 
-/** The snapshot `getTeamStatus()` resolves to. */
 export interface TeamStatus {
   isComplete: boolean;
   totalTasks: number;
   completedTasks: number;
+  failedTasks: number;
+  pendingTasks: number;
   teamId: string;
   tasks: Array<{
     index: number;
@@ -37,14 +30,12 @@ export interface TeamStatus {
   }>;
 }
 
-/** Progress envelope handed to the caller's `onUpdate`. */
 export interface TeamUpdate {
   content: Array<{ type: "text"; text: string }>;
   details: Record<string, unknown>;
   isError: false;
 }
 
-/** Options a caller passes when booting a team. */
 export interface BootPiclawTeamOptions {
   teamSize?: number;
   teamRoles?: string[];
@@ -53,18 +44,15 @@ export interface BootPiclawTeamOptions {
   [key: string]: unknown;
 }
 
-/** One child agent's runtime handle. Opaque to this shell. */
 export type AgentTeamRuntime = unknown;
-
-/** One task as the team pipeline sees it. Opaque to this shell. */
 export type TeamTaskSnapshot = unknown;
 
-/** Internal task status tracked by the team shell. */
 interface TeamTaskState {
   status: 'pending' | 'in_progress' | 'completed' | 'failed';
   assignee: string | null;
   result: string;
   retryCount: number;
+  retryAvailableAt?: number;
 }
 
 export class AgentTeam {
@@ -75,8 +63,8 @@ export class AgentTeam {
   childPromises: Promise<unknown>[] = [];
   disposed = false;
   tasks: TeamTaskSnapshot[] = [];
-  childControllers = new Map<string, unknown>();
-  runtimes: any[] = [];
+  childControllers = new Map<string, AbortController>();
+  parentRuntime?: any;
 
   private taskManager = new TaskManager();
   private agentMonitor = new AgentMonitor(this.taskManager);
@@ -86,10 +74,8 @@ export class AgentTeam {
   private messageBus = new AgentMessageBus();
 
   private onUpdate: ((update: AgentToolResult<unknown>) => void) | undefined = undefined;
-
-  // Task status tracked directly on the shell (tests set team.tasks directly,
-  // so we can't rely solely on taskManager being initialized).
   private taskStatusMap = new Map<number, TeamTaskState>();
+  private taskOwns = new Map<number, string[]>(); // taskIndex -> list of files owned
 
   constructor() {
     this.taskManager.setOnUpdate((u) => this.notifyUpdate(u));
@@ -125,6 +111,12 @@ export class AgentTeam {
   }
 
   async dispose(): Promise<void> {
+    // Abort all running loops
+    for (const [_role, controller] of this.childControllers) {
+      controller.abort();
+    }
+    this.childControllers.clear();
+
     if (this.monitorInterval) {
       clearInterval(this.monitorInterval);
       this.monitorInterval = null;
@@ -136,6 +128,7 @@ export class AgentTeam {
     this.agentWorkspace = createAgentWorkspace(this.workspace);
     this.messageBus = new AgentMessageBus();
     this.taskStatusMap.clear();
+    this.taskOwns.clear();
     this.disposed = true;
     await Promise.resolve();
   }
@@ -148,7 +141,6 @@ export class AgentTeam {
       this.roles.push(role);
     }
     this.roleByAgentId.set(sessionId, role);
-    // Wire up event subscription if the session exposes one
     const subscribe = (runtime as any)?.session?.subscribe;
     if (typeof subscribe === 'function') {
       subscribe();
@@ -172,19 +164,55 @@ export class AgentTeam {
     }
   }
 
-  /** Serialize a mutation against the team. Resolves once the lock is free. */
+  /** Serialize a mutation against the team. */
   async withLock<T>(fn: () => T | Promise<T>): Promise<T> {
     return await fn();
   }
 
   reclaimZombieAgents(): void {
+    // Đồng bộ taskManager.taskStatuses từ taskStatusMap trước khi reclaim
+    // (claimNextTask chỉ viết vào taskStatusMap, chưa cập nhật taskManager)
+    for (let i = 0; i < this.tasks.length; i++) {
+      const state = this.taskStatusMap.get(i);
+      const tmState = this.taskManager.getTaskStatus(i);
+      if (state && tmState) {
+        tmState.assignee = state.assignee;
+        tmState.status = state.status;
+        tmState.result = state.result;
+        tmState.retryCount = state.retryCount;
+        if (state.retryAvailableAt !== undefined) {
+          tmState.retryAvailableAt = state.retryAvailableAt;
+        } else {
+          delete tmState.retryAvailableAt;
+        }
+      }
+    }
     this.agentMonitor.reclaimZombieAgents();
+    // Đồng bộ taskStatusMap từ taskManager sau khi reclaim
+    // (taskStatusMap là source of truth cho getTeamStatus)
+    const all = this.taskManager.getAllTaskStatuses();
+    for (const [idx, task] of all) {
+      const state = this.taskStatusMap.get(Number(idx));
+      if (state) {
+        state.status = task.status;
+        state.result = task.result;
+        state.assignee = task.assignee;
+        state.retryCount = task.retryCount;
+        if (task.retryAvailableAt !== undefined) {
+          state.retryAvailableAt = task.retryAvailableAt;
+        } else {
+          delete state.retryAvailableAt;
+        }
+      }
+    }
   }
 
   async getTeamStatus(): Promise<TeamStatus> {
     await Promise.resolve();
     const totalTasks = this.tasks.length;
     let completedTasks = 0;
+    let failedTasks = 0;
+    let pendingTasks = 0;
     const taskList: TeamStatus['tasks'] = [];
     for (let i = 0; i < totalTasks; i++) {
       const state = this.taskStatusMap.get(i);
@@ -194,18 +222,21 @@ export class AgentTeam {
       const taskStatus = state?.status ?? 'pending';
       taskList.push({ index: i, assignee, status: taskStatus, result, retryCount });
       if (taskStatus === 'completed') completedTasks++;
+      else if (taskStatus === 'failed') failedTasks++;
+      else if (taskStatus === 'pending') pendingTasks++;
     }
     const isComplete = completedTasks === totalTasks && totalTasks > 0;
     return {
       isComplete,
       totalTasks,
       completedTasks,
+      failedTasks,
+      pendingTasks,
       teamId: this.id,
       tasks: taskList,
     };
   }
 
-  /** Build a progress update envelope for the caller's `onUpdate`. */
   createUpdate(message: string, details: Record<string, unknown> = {}): TeamUpdate {
     return { content: [{ type: "text", text: message }], details, isError: false };
   }
@@ -215,15 +246,18 @@ export class AgentTeam {
     this.onUpdate = fn;
   }
 
-  initialize(tasks: string[]): void {
+  /** Initialize tasks and record file ownership for each task */
+  initialize(tasks: string[], taskOwns?: Map<number, string[]>): void {
     this.tasks = tasks;
     this.taskManager.initialize(tasks);
     this.taskStatusMap.clear();
+    this.taskOwns.clear();
     for (let i = 0; i < tasks.length; i++) {
       this.taskStatusMap.set(i, { status: 'pending', assignee: null, result: '', retryCount: 0 });
+      if (taskOwns) {
+        this.taskOwns.set(i, taskOwns.get(i) ?? []);
+      }
     }
-    // Populate the team's own agentStatuses so callers can inspect per-role
-    // state even when `roles` has not been explicitly assigned yet.
     for (const role of this.agentMonitor.agentStatuses.keys()) {
       this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
     }
@@ -235,26 +269,101 @@ export class AgentTeam {
     this.workspace.clear();
   }
 
-  startAgentLoops(..._args: unknown[]): void {
-    // No-op default; executeTeamTasks drives child loops externally.
+  /** ════════════════════════════════════════════════════════════════════
+   *  SỬA: startAgentLoops KHÔNG CÒN NO-OP. Chạy vòng loop cho mỗi role.
+   * ════════════════════════════════════════════════════════════════════ */
+  startAgentLoops(
+    roles: string[] = [],
+    getRuntime: (role: string) => AgentTeamRuntime = () => undefined
+  ): void {
+    for (const role of roles) {
+      if (role === 'parent') continue;
+      const controller = new AbortController();
+      this.childControllers.set(role, controller);
+
+      const runtime = getRuntime(role);
+      if (!runtime) continue;
+      this.runAgentLoop(role, runtime, controller).catch((err) => {
+        this.notifyUpdate(`Loop error for ${role}: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    }
   }
 
-  /** Claim the next unclaimed task index, or null when none is available. */
-  claimTask(role: string): number | null {
-    for (let i = 0; i < this.tasks.length; i++) {
-      if (this.pendingIndices.includes(i)) {
-        const pIdx = this.pendingIndices.indexOf(i);
-        if (pIdx !== -1) this.pendingIndices.splice(pIdx, 1);
-        this.taskStatusMap.set(i, { status: 'in_progress', assignee: role, result: '', retryCount: 0 });
-        this.agentStatuses.set(role, { currentTaskIndex: i, status: 'working' });
-        this.agentMonitor.setAgentStatus(role, { currentTaskIndex: i, status: 'working' });
-        this.notifyUpdate(`🔨 Agent ${role} claimed task ${i}`, {
-          agent: role,
-          taskIndex: i,
-          retryCount: 0,
-        });
-        return i;
+  /** ════════════════════════════════════════════════════════════════════
+   *  VÒNG LOOP CHÍNH — giống InteractiveMode while(true)
+   *  Lấy task từ queue, gọi prompt, hoàn thành, lặp lại.
+   * ════════════════════════════════════════════════════════════════════ */
+  async runAgentLoop(role: string, runtime: AgentTeamRuntime, controller: AbortController): Promise<void> {
+    while (!controller.signal.aborted) {
+      const taskIndex = this.claimNextTask(role);
+      if (taskIndex === null) {
+        // Không có task pending, đợi rồi kiểm tra lại
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        continue;
       }
+
+      try {
+        await this.executeAgentPrompt(role, runtime, taskIndex);
+        const state = this.taskStatusMap.get(taskIndex);
+        if (state) {
+          state.status = 'completed';
+          state.result = 'completed by ' + role;
+          state.assignee = null;
+        }
+        this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
+        this.agentMonitor.setAgentStatus(role, { currentTaskIndex: null, status: 'idle' });
+        this.notifyUpdate(`✅ Agent ${role} completed task ${taskIndex}`, {
+          agent: role,
+          taskIndex,
+        });
+      } catch (err) {
+        this.handleAgentFailure(role, taskIndex, err);
+      }
+      // Không break — tiếp tục vòng lặp lấy task tiếp theo
+    }
+  }
+
+  /** ════════════════════════════════════════════════════════════════════
+   *  Gọi session.prompt() VỚI NHIỆM VỤ CỤ THỂ (không gọi rỗng)
+   * ════════════════════════════════════════════════════════════════════ */
+  async executeAgentPrompt(role: string, runtime: AgentTeamRuntime, taskIndex: number): Promise<void> {
+    const task = this.tasks[taskIndex];
+    if (!task) throw new Error(`Task ${taskIndex} not found`);
+
+    const prompt = (runtime as any)?.session?.prompt;
+    if (typeof prompt !== 'function') {
+      throw new Error(`No prompt function for role ${role}`);
+    }
+
+    const owns = this.taskOwns.get(taskIndex) ?? [];
+    const mission = `Task ${taskIndex}: ${task}\n\nFiles you can modify: ${owns.length > 0 ? owns.join(', ') : 'none'}\n\nComplete this task and report the result.`;
+
+    try {
+      const output = await prompt(mission);
+      const state = this.taskStatusMap.get(taskIndex);
+      if (state) state.result = String(output);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.notifyUpdate(`Prompt error for ${role} on task ${taskIndex}: ${message}`);
+      throw err;
+    }
+  }
+
+  /** Claim next pending task for a role */
+  claimNextTask(role: string): number | null {
+    for (let i = 0; i < this.tasks.length; i++) {
+      const state = this.taskStatusMap.get(i);
+      if (!state || state.status !== 'pending') continue;
+      state.status = 'in_progress';
+      state.assignee = role;
+      this.agentStatuses.set(role, { currentTaskIndex: i, status: 'working' });
+      this.agentMonitor.setAgentStatus(role, { currentTaskIndex: i, status: 'working' });
+      this.notifyUpdate(`🔨 Agent ${role} claimed task ${i}`, {
+        agent: role,
+        taskIndex: i,
+        retryCount: 0,
+      });
+      return i;
     }
     return null;
   }
@@ -306,6 +415,7 @@ export class AgentTeam {
       state.result = error instanceof Error ? error.message : String(error ?? '');
     } else {
       state.status = 'pending';
+      state.retryAvailableAt = Date.now() + (state.retryCount * 1000);
     }
     this.notifyUpdate(`❌ Task ${taskIndex} failed after ${state.retryCount} retries (agent: ${role})`, {
       agent: role,
@@ -419,7 +529,7 @@ export class AgentTeam {
       try {
         this.onUpdate(update);
       } catch {
-        // swallow listener errors so one bad sink cannot break the team
+        // swallow listener errors
       }
     }
   }
@@ -453,39 +563,17 @@ export class AgentTeam {
     return Promise.resolve(false);
   }
 
-  async runAgentLoop(role: string, runtime: AgentTeamRuntime, controller: AbortController): Promise<void> {
-    while (!controller.signal.aborted) {
-      const again = await this.executeLoopIterationHelper(role, runtime, 0, 0);
-      if (!again) break;
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
-  }
-
-  async executeAgentPrompt(role: string, runtime: AgentTeamRuntime, _turnCount: number): Promise<void> {
-    const prompt = (runtime as any)?.session?.prompt;
-    if (typeof prompt === 'function') {
-      try {
-        await prompt();
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        this.notifyUpdate(`Prompt error for ${role}: ${message}`);
-      }
-    }
-  }
-
   async executeLoopIterationHelper(role: string, runtime: AgentTeamRuntime, turnCount: number, maxTurns: number): Promise<boolean> {
+    // Giữ lại để backward-compat với tests, nhưng không dùng trong runAgentLoop mới
     const status = await this.getTeamStatus();
-    // All tasks complete -> stop
     if (status.completedTasks >= status.totalTasks && status.totalTasks > 0) {
       this.notifyUpdate(`all tasks completed for ${role}`);
       return false;
     }
-    // Turn budget spent -> stop
     if (turnCount >= maxTurns && maxTurns > 0) {
       this.notifyUpdate(`max turns reached for ${role}`);
       return false;
     }
-    // Prompt the agent
     const prompt = (runtime as any)?.session?.prompt;
     if (typeof prompt === 'function') {
       try {
@@ -494,7 +582,6 @@ export class AgentTeam {
         this.notifyUpdate(`Prompt error for ${role}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    // Report turn progress (not on turn zero)
     if (turnCount > 0) {
       this.notifyUpdate(`turn ${turnCount} for ${role}`);
     }
@@ -519,6 +606,57 @@ export class AgentTeam {
     const agentCwdResolved = this.computeAgentCwd(agentCwd, role, runtime?.cwd ?? process.cwd());
     const agentSessionDir = join(runtime?.agentDir ?? '/agent', 'teams', this.id, role);
     return { agentSessionDir, agentCwd: agentCwdResolved };
+  }
+}
+
+export async function executeTeamTasks(
+  team: AgentTeam,
+  tasks: string[],
+  onUpdate?: (update: AgentToolResult<unknown>) => void,
+  _options?: { wait?: boolean; maxTurnsPerAgent?: number }
+): Promise<AgentTeam> {
+  team.setOnUpdate(onUpdate);
+  const taskOwns = new Map<number, string[]>();
+  for (let i = 0; i < tasks.length; i++) {
+    taskOwns.set(i, []);
+  }
+
+  // Immediate start update (swallow onUpdate errors)
+  try {
+    onUpdate?.(team.createUpdate('Immediate start update', {}));
+  } catch {
+    process.stderr.write(`Failed to send immediate start update: update fail\n`);
+  }
+
+  team.initialize(tasks, taskOwns);
+  const roles = team.roles.filter(r => r !== 'parent');
+  team.startAgentLoops(roles, (_role) => team.parentRuntime as any);
+  startCompletionMonitor(team);
+
+  try {
+    // Wait for child promises to settle if requested
+    if (_options?.wait && team.childPromises?.length) {
+      await Promise.all(team.childPromises);
+    }
+
+    // Completion message
+    try {
+      const summary = team.getContext().getTeamSummary();
+      onUpdate?.(team.createUpdate(
+        `Team execution complete: ${summary.completedTasks}/${summary.totalTasks} tasks done`,
+        { completed: summary.completedTasks, total: summary.totalTasks }
+      ));
+    } catch {
+      // swallow listener errors
+    }
+
+    return team;
+  } finally {
+    // Clear monitor interval if set
+    if (team.monitorInterval) {
+      clearInterval(team.monitorInterval);
+      team.monitorInterval = null;
+    }
   }
 }
 
@@ -551,8 +689,8 @@ export async function bootPiclawTeam(
   team.setTeamId(generateTeamId());
   team.roles = allRolesWithParent;
   team.size = allRolesWithParent.length;
+  team.parentRuntime = parentRuntime;
 
-  // Register runtimes for each role
   for (const role of allRolesWithParent) {
     team.registerRuntime(parentRuntime, role);
   }
@@ -563,6 +701,4 @@ export async function bootPiclawTeam(
 
 export function startCompletionMonitor(..._args: unknown[]): void {}
 
-export function executeTeamTasks(..._args: unknown[]): Promise<unknown> {
-  return Promise.resolve(null);
-}
+

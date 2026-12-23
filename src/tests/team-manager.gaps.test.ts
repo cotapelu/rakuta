@@ -135,14 +135,13 @@ describe("getContext — the summary team-tool reads", () => {
   });
 
   it("counts a task as completed only once an agent claimed it", async () => {
-    // Pinned as measured: completeTask goes through the task manager, which
-    // needs a claim first -- a completion for a still-pending index is not
-    // recorded. Claiming is what binds an agent to a task, so a result reported
-    // without one has nowhere to land.
     const team = bareTeam();
     team.tasks = ["a", "b"];
     team.pendingIndices = [0, 1];
-    await team.claimTask("agent-1");
+    // Initialize taskStatusMap so claimNextTask works
+    team.taskStatusMap.set(0, { status: 'pending', assignee: null, result: '', retryCount: 0 });
+    team.taskStatusMap.set(1, { status: 'pending', assignee: null, result: '', retryCount: 0 });
+    await team.claimNextTask("agent-1");
     await team.completeTask("agent-1", 0, "done");
 
     const summary = team.getContext().getTeamSummary();
@@ -154,6 +153,8 @@ describe("getContext — the summary team-tool reads", () => {
     const team = bareTeam();
     team.tasks = ["a", "b"];
     team.pendingIndices = [0, 1];
+    team.taskStatusMap.set(0, { status: 'pending', assignee: null, result: '', retryCount: 0 });
+    team.taskStatusMap.set(1, { status: 'pending', assignee: null, result: '', retryCount: 0 });
     await team.completeTask("agent-1", 0, "done");
 
     expect(team.getContext().getTeamSummary().completedTasks).toBe(0);

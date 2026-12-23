@@ -36,7 +36,7 @@ describe('AgentTeam executeTeamTasks edge cases', () => {
   });
 
   it('should handle initialize throwing', async () => {
-    const initSpy = vi.spyOn(team, 'initialize').mockRejectedValue(new Error('init fail'));
+    const initSpy = vi.spyOn(team, 'initialize').mockImplementation(() => { throw new Error('init fail'); });
     const startSpy = vi.spyOn(team, 'startAgentLoops').mockImplementation(() => {});
 
     await expect(executeTeamTasks(team, ['t1'], undefined, { wait: false })).rejects.toThrow('init fail');

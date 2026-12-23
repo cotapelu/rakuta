@@ -68,7 +68,7 @@ function teamOpsResult(text: string, isError: boolean, details?: unknown): { con
 async function handleClaimTask(team: AgentTeam, sessionId: string): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
   // Promise.resolve normalizes the sync-typed API against promise-returning
   // mocks/implementations (tests use mockResolvedValue), matching the original await.
-  const taskIndex = await Promise.resolve(team.claimTask(sessionId));
+  const taskIndex = await Promise.resolve(team.claimNextTask(sessionId));
   if (taskIndex === null) return teamOpsResult("No pending tasks available.", true);
   return teamOpsResult(`Claimed task ${taskIndex}: ${toText(team.tasks[taskIndex])}`, false, { taskIndex });
 }

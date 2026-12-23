@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-23T11:30:36.107Z
+// Generated: 2026-12-23T21:32:00.761Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -106,7 +106,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.03,
         cacheWrite: 1.25,
       },
-      contextWindow: 1048568,
+      contextWindow: 1048576,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "amazon/ergo-1.0:tee": {
@@ -536,7 +536,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "anthropic/claude-sonnet-5.6": {
       id: "anthropic/claude-sonnet-5.6",
-      name: "Anthropic: Claude Sonnet 5.6",
+      name: "Anthropic: Claude Sonnet 5.6 (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -668,7 +668,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 256000,
-      maxTokens: 8192,
+      maxTokens: 8000,
     } satisfies Model<"openai-completions">,
     "cohere/command-a-plus": {
       id: "cohere/command-a-plus",
@@ -752,8 +752,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0,
         cacheWrite: 0,
       },
-      contextWindow: 128000,
-      maxTokens: 16000,
+      contextWindow: 163840,
+      maxTokens: 16384,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-chat-v3-0324": {
       id: "deepseek/deepseek-chat-v3-0324",
@@ -855,7 +855,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 163840,
-      maxTokens: 64000,
+      maxTokens: 8000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v3.2-exp": {
       id: "deepseek/deepseek-v3.2-exp",
@@ -888,7 +888,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0,
         cacheWrite: 0,
       },
-      contextWindow: 128000,
+      contextWindow: 163842,
       maxTokens: 8000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4-flash": {
@@ -906,7 +906,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4-flash-0731": {
       id: "deepseek/deepseek-v4-flash-0731",
@@ -974,7 +974,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4.1-flash": {
       id: "deepseek/deepseek-v4.1-flash",
@@ -1008,7 +1008,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4.1-flash-1017-fast": {
       id: "deepseek/deepseek-v4.1-flash-1017-fast",
@@ -1076,7 +1076,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4.1-flash-1214-fast": {
       id: "deepseek/deepseek-v4.1-flash-1214-fast",
@@ -1093,11 +1093,11 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 262144,
+      maxTokens: 1048576,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4.1-flash-1214-ultrafast": {
       id: "deepseek/deepseek-v4.1-flash-1214-ultrafast",
-      name: "DeepSeek: DeepSeek V4.1 Flash 1214 Ultrafast",
+      name: "DeepSeek: DeepSeek V4.1 Flash 1214 Ultrafast (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -1127,7 +1127,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4.1-flash-fast": {
       id: "deepseek/deepseek-v4.1-flash-fast",
@@ -1160,8 +1160,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.06,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 256000,
+      contextWindow: 220000,
+      maxTokens: 4096,
     } satisfies Model<"openai-completions">,
     "fireworks/ember-1": {
       id: "fireworks/ember-1",
@@ -1296,8 +1296,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.03,
         cacheWrite: 0.083333,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 65000,
     } satisfies Model<"openai-completions">,
     "google/gemini-3.1-flash-lite-preview": {
       id: "google/gemini-3.1-flash-lite-preview",
@@ -1330,8 +1330,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.2,
         cacheWrite: 0.375,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "google/gemini-3.1-pro-preview-customtools": {
       id: "google/gemini-3.1-pro-preview-customtools",
@@ -1364,8 +1364,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.15,
         cacheWrite: 0.083333,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "google/gemini-3.5-flash-lite": {
       id: "google/gemini-3.5-flash-lite",
@@ -1381,8 +1381,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.03,
         cacheWrite: 0.083333,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 65000,
     } satisfies Model<"openai-completions">,
     "google/gemini-3.6-flash": {
       id: "google/gemini-3.6-flash",
@@ -1398,8 +1398,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.075,
         cacheWrite: 0.041667,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "google/gemini-3.7-flash": {
       id: "google/gemini-3.7-flash",
@@ -1415,8 +1415,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.075,
         cacheWrite: 0.041667,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 65535,
     } satisfies Model<"openai-completions">,
     "google/gemini-3.8-flash": {
       id: "google/gemini-3.8-flash",
@@ -1432,8 +1432,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.075,
         cacheWrite: 0.041667,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 65535,
     } satisfies Model<"openai-completions">,
     "google/gemini-4-argon": {
       id: "google/gemini-4-argon",
@@ -1449,8 +1449,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.2,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "google/gemini-4-carbon": {
       id: "google/gemini-4-carbon",
@@ -1466,8 +1466,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.2,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "google/gemini-4-hydrogen": {
       id: "google/gemini-4-hydrogen",
@@ -1483,8 +1483,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.075,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "google/gemini-4-neon": {
       id: "google/gemini-4-neon",
@@ -1500,8 +1500,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.15,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1000000,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "google/gemini-4-neon-fast": {
       id: "google/gemini-4-neon-fast",
@@ -1522,7 +1522,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "google/gemini-helium": {
       id: "google/gemini-helium",
-      name: "Google: Gemini Helium",
+      name: "Google: Gemini Helium (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -1620,7 +1620,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 32768,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "google/gemma-4-26b-a4b-it:tee": {
       id: "google/gemma-4-26b-a4b-it:tee",
@@ -1654,7 +1654,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 16384,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "google/gemma-4-31b-it:tee": {
       id: "google/gemma-4-31b-it:tee",
@@ -1789,8 +1789,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.06,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 262144,
+      contextWindow: 262144,
+      maxTokens: 32768,
     } satisfies Model<"openai-completions">,
     "inclusionai/ling-3.1-flash-1019": {
       id: "inclusionai/ling-3.1-flash-1019",
@@ -2096,7 +2096,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 131072,
-      maxTokens: 32768,
+      maxTokens: 128000,
     } satisfies Model<"openai-completions">,
     "meta-llama/llama-4-maverick": {
       id: "meta-llama/llama-4-maverick",
@@ -2129,8 +2129,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0,
         cacheWrite: 0,
       },
-      contextWindow: 327680,
-      maxTokens: 16384,
+      contextWindow: 1310720,
+      maxTokens: 8192,
     } satisfies Model<"openai-completions">,
     "meta/llama-4-maverick": {
       id: "meta/llama-4-maverick",
@@ -2163,7 +2163,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0,
         cacheWrite: 0,
       },
-      contextWindow: 128000,
+      contextWindow: 131072,
       maxTokens: 8192,
     } satisfies Model<"openai-completions">,
     "meta/muse-ember": {
@@ -2232,7 +2232,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 131072,
-      maxTokens: 16384,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "meta/muse-spark-1.1": {
       id: "meta/muse-spark-1.1",
@@ -2351,7 +2351,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 65536,
-      maxTokens: 65536,
+      maxTokens: 8192,
     } satisfies Model<"openai-completions">,
     "minimax/minimax-m2.7": {
       id: "minimax/minimax-m2.7",
@@ -2384,8 +2384,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.06,
         cacheWrite: 0,
       },
-      contextWindow: 524288,
-      maxTokens: 512000,
+      contextWindow: 1048576,
+      maxTokens: 524288,
     } satisfies Model<"openai-completions">,
     "minimax/minimax-m3.1-flash": {
       id: "minimax/minimax-m3.1-flash",
@@ -2525,7 +2525,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "mistralai/mistral-5-flash": {
       id: "mistralai/mistral-5-flash",
-      name: "Mistral: Mistral 5 Flash",
+      name: "Mistral: Mistral 5 Flash (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -2542,7 +2542,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "mistralai/mistral-5-nano": {
       id: "mistralai/mistral-5-nano",
-      name: "Mistral: Mistral 5 Nano",
+      name: "Mistral: Mistral 5 Nano (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -2623,7 +2623,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 131072,
-      maxTokens: 16384,
+      maxTokens: 128000,
     } satisfies Model<"openai-completions">,
     "mistralai/mistral-small": {
       id: "mistralai/mistral-small",
@@ -2741,8 +2741,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.1,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 262144,
+      contextWindow: 256000,
+      maxTokens: 235929,
     } satisfies Model<"openai-completions">,
     "moonshotai/kimi-k2.6": {
       id: "moonshotai/kimi-k2.6",
@@ -2775,8 +2775,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.19,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 262144,
+      contextWindow: 256000,
+      maxTokens: 32768,
     } satisfies Model<"openai-completions">,
     "moonshotai/kimi-k2.7-code-highspeed": {
       id: "moonshotai/kimi-k2.7-code-highspeed",
@@ -2844,7 +2844,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 1048576,
+      maxTokens: 1048575,
     } satisfies Model<"openai-completions">,
     "moonshotai/kimi-k3.1-pro-highspeed": {
       id: "moonshotai/kimi-k3.1-pro-highspeed",
@@ -2916,7 +2916,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "nex-agi/nex-ic": {
       id: "nex-agi/nex-ic",
-      name: "Nex AGI: Nex-IC",
+      name: "Nex AGI: Nex-IC (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -2962,7 +2962,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
+      contextWindow: 256000,
       maxTokens: 16384,
     } satisfies Model<"openai-completions">,
     "nvidia/nemotron-3-ultra-550b-a55b": {
@@ -3014,7 +3014,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 262144,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "nvidia/nemotron-3.5-lightning:free": {
       id: "nvidia/nemotron-3.5-lightning:free",
@@ -3031,7 +3031,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1000000,
-      maxTokens: 65536,
+      maxTokens: 65000,
     } satisfies Model<"openai-completions">,
     "nvidia/nemotron-3.5-super-vl": {
       id: "nvidia/nemotron-3.5-super-vl",
@@ -3048,7 +3048,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 8192,
+      maxTokens: 1048575,
     } satisfies Model<"openai-completions">,
     "nvidia/nemotron-3.5-super-vl:free": {
       id: "nvidia/nemotron-3.5-super-vl:free",
@@ -3710,7 +3710,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.5,
         cacheWrite: 0,
       },
-      contextWindow: 1050000,
+      contextWindow: 1000000,
       maxTokens: 128000,
     } satisfies Model<"openai-completions">,
     "openai/gpt-5.5-fast": {
@@ -3744,7 +3744,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0,
         cacheWrite: 0,
       },
-      contextWindow: 1050000,
+      contextWindow: 1000000,
       maxTokens: 128000,
     } satisfies Model<"openai-completions">,
     "openai/gpt-5.6-luna": {
@@ -4374,7 +4374,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 131072,
-      maxTokens: 131072,
+      maxTokens: 32768,
     } satisfies Model<"openai-completions">,
     "openai/gpt-oss-safeguard-120b": {
       id: "openai/gpt-oss-safeguard-120b",
@@ -4548,7 +4548,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "prime-intellect/intellect-4": {
       id: "prime-intellect/intellect-4",
-      name: "Prime Intellect: INTELLECT-4",
+      name: "Prime Intellect: INTELLECT-4 (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -4798,7 +4798,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0,
         cacheWrite: 0,
       },
-      contextWindow: 40960,
+      contextWindow: 128000,
       maxTokens: 16384,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3-coder": {
@@ -4833,7 +4833,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 65536,
+      maxTokens: 8192,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3-coder-flash": {
       id: "qwen/qwen3-coder-flash",
@@ -4866,8 +4866,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.07,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 65536,
+      contextWindow: 256000,
+      maxTokens: 235929,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3-next-80b-a3b-instruct": {
       id: "qwen/qwen3-next-80b-a3b-instruct",
@@ -4884,7 +4884,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 16384,
+      maxTokens: 32768,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3-vl-235b-a22b-instruct": {
       id: "qwen/qwen3-vl-235b-a22b-instruct",
@@ -4969,7 +4969,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 81920,
+      maxTokens: 65536,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.5-27b:tee": {
       id: "qwen/qwen3.5-27b:tee",
@@ -5020,7 +5020,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 81920,
+      maxTokens: 65536,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.5-9b": {
       id: "qwen/qwen3.5-9b",
@@ -5037,7 +5037,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 40960,
+      maxTokens: 65536,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.5-flash": {
       id: "qwen/qwen3.5-flash",
@@ -5138,8 +5138,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.1,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 32768,
+      contextWindow: 256000,
+      maxTokens: 235929,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.6-27b:tee": {
       id: "qwen/qwen3.6-27b:tee",
@@ -5207,7 +5207,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0.625,
       },
       contextWindow: 1000000,
-      maxTokens: 65536,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.7-flash": {
       id: "qwen/qwen3.7-flash",
@@ -5223,8 +5223,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.006,
         cacheWrite: 0.038,
       },
-      contextWindow: 1000000,
-      maxTokens: 65536,
+      contextWindow: 991000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.7-max": {
       id: "qwen/qwen3.7-max",
@@ -5240,8 +5240,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.5,
         cacheWrite: 3.125,
       },
-      contextWindow: 1000000,
-      maxTokens: 131072,
+      contextWindow: 991000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.7-plus": {
       id: "qwen/qwen3.7-plus",
@@ -5258,7 +5258,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0.5,
       },
       contextWindow: 1000000,
-      maxTokens: 131072,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-2.4t-a95b": {
       id: "qwen/qwen3.8-2.4t-a95b",
@@ -5274,7 +5274,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.25,
         cacheWrite: 0,
       },
-      contextWindow: 1000000,
+      contextWindow: 262144,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-27b": {
@@ -5291,8 +5291,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.1,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 131072,
+      contextWindow: 1000000,
+      maxTokens: 262144,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-27b:tee": {
       id: "qwen/qwen3.8-27b:tee",
@@ -5325,8 +5325,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.016,
         cacheWrite: 0.2,
       },
-      contextWindow: 1000000,
-      maxTokens: 131072,
+      contextWindow: 991000,
+      maxTokens: 128000,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-max": {
       id: "qwen/qwen3.8-max",
@@ -5359,8 +5359,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.25,
         cacheWrite: 2.5,
       },
-      contextWindow: 1000000,
-      maxTokens: 131072,
+      contextWindow: 991000,
+      maxTokens: 128000,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-max-prime": {
       id: "qwen/qwen3.8-max-prime",
@@ -5410,8 +5410,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.003,
         cacheWrite: 0,
       },
-      contextWindow: 500000,
-      maxTokens: 65536,
+      contextWindow: 1048576,
+      maxTokens: 262144,
     } satisfies Model<"openai-completions">,
     "qwen/qwen4-35b-a3b:tee": {
       id: "qwen/qwen4-35b-a3b:tee",
@@ -5427,8 +5427,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.00145,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 262144,
+      contextWindow: 1048576,
+      maxTokens: 235929,
     } satisfies Model<"openai-completions">,
     "qwen/qwen4-max": {
       id: "qwen/qwen4-max",
@@ -5631,7 +5631,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.3,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
+      contextWindow: 256000,
       maxTokens: 65536,
     } satisfies Model<"openai-completions">,
     "scaledown/toolcall": {
@@ -5650,6 +5650,23 @@ export const CUSTOM_MODELS = {
       },
       contextWindow: 1000000,
       maxTokens: 4096,
+    } satisfies Model<"openai-completions">,
+    "scaledown/toolcall-fast": {
+      id: "scaledown/toolcall-fast",
+      name: "ScaleDown: Toolcall Fast",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: false,
+      input: ["text"],
+      cost: {
+        input: 0.04,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      contextWindow: 100000,
+      maxTokens: 90000,
     } satisfies Model<"openai-completions">,
     "scaledown/toolcall:free": {
       id: "scaledown/toolcall:free",
@@ -5734,7 +5751,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1000000,
-      maxTokens: 1000000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "subquadratic/subq-savant-1.4": {
       id: "subquadratic/subq-savant-1.4",
@@ -5755,7 +5772,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "subquadratic/subq-savant-1.5": {
       id: "subquadratic/subq-savant-1.5",
-      name: "Subquadratic: SubQ Savant 1.5",
+      name: "Subquadratic: SubQ Savant 1.5 (new)",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -5818,8 +5835,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.003,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 65536,
+      contextWindow: 1024000,
+      maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "tencent/hy4-preview": {
       id: "tencent/hy4-preview",
@@ -6277,8 +6294,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.03,
         cacheWrite: 0,
       },
-      contextWindow: 131072,
-      maxTokens: 98304,
+      contextWindow: 128000,
+      maxTokens: 96000,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-4.5v": {
       id: "z-ai/glm-4.5v",
@@ -6396,8 +6413,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.12,
         cacheWrite: 0,
       },
-      contextWindow: 198000,
-      maxTokens: 128000,
+      contextWindow: 202800,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5-turbo": {
       id: "z-ai/glm-5-turbo",
@@ -6430,8 +6447,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.26,
         cacheWrite: 0,
       },
-      contextWindow: 200000,
-      maxTokens: 128000,
+      contextWindow: 204800,
+      maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5.1:tee": {
       id: "z-ai/glm-5.1:tee",
@@ -6464,8 +6481,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.26,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 131072,
+      contextWindow: 1024000,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5.2-fast": {
       id: "z-ai/glm-5.2-fast",
@@ -6566,7 +6583,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.075,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
+      contextWindow: 1000000,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5.3-flashx-legal": {
@@ -6583,7 +6600,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.075,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
+      contextWindow: 1000000,
       maxTokens: 131072,
     } satisfies Model<"openai-completions">,
     "z-ai/glm-5.3-prime": {
@@ -6651,8 +6668,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.24,
         cacheWrite: 0,
       },
-      contextWindow: 202752,
-      maxTokens: 131072,
+      contextWindow: 200000,
+      maxTokens: 128000,
     } satisfies Model<"openai-completions">,
     "~anthropic/claude-fable-latest": {
       id: "~anthropic/claude-fable-latest",
@@ -6737,7 +6754,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~deepseek/deepseek-flash-latest:tee": {
       id: "~deepseek/deepseek-flash-latest:tee",
@@ -6754,7 +6771,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~deepseek/deepseek-pro-latest": {
       id: "~deepseek/deepseek-pro-latest",
@@ -6771,7 +6788,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~deepseek/deepseek-v4-flash-latest": {
       id: "~deepseek/deepseek-v4-flash-latest",
@@ -6788,7 +6805,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 384000,
+      maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~google/gemini-carbon-latest": {
       id: "~google/gemini-carbon-latest",
@@ -6804,7 +6821,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.2,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
+      contextWindow: 1000000,
       maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~google/gemini-flash-latest": {
@@ -6855,7 +6872,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.15,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
+      contextWindow: 1000000,
       maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~google/gemini-pro-latest": {
@@ -6872,7 +6889,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.2,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
+      contextWindow: 1000000,
       maxTokens: 943718,
     } satisfies Model<"openai-completions">,
     "~moonshotai/kimi-latest": {
@@ -6924,7 +6941,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 943718,
+      maxTokens: 1048575,
     } satisfies Model<"openai-completions">,
     "~moonshotai/kimi-pro-latest:tee": {
       id: "~moonshotai/kimi-pro-latest:tee",

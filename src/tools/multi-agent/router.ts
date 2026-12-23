@@ -1,9 +1,8 @@
 import type {
-  AgentSessionServices,
+  AgentSessionRuntime,
   AgentToolResult,
   AgentToolUpdateCallback,
   ExtensionContext,
-  SessionManager,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import { multiAgentRuntime } from './runtime.js';
@@ -20,22 +19,21 @@ import {
 
 setRuntime(multiAgentRuntime);
 
-function toResult<T>(value: { content: { type: string; text: string }[]; details?: T }): AgentToolResult<unknown> {
+function toResult<T>(value: { content: { type: string; text: string }[]; details?: T; isError?: boolean }): AgentToolResult<unknown> {
 	return {
 		content: value.content.map((c) => ({ type: 'text' as const, text: c.text })),
 		details: value.details,
+		isError: value.isError ?? false,
 	};
 }
 
-function buildParentConfig(runtime: Record<string, unknown>): ParentConfig | null {
-  const services = runtime["services"] as AgentSessionServices;
-  const sessionManager = runtime["sessionManager"] as SessionManager;
-  if (!services || !sessionManager) return null;
+function buildParentConfig(runtime: AgentSessionRuntime): ParentConfig | null {
+  const services = runtime.services;
+  if (!services) return null;
+  const sessionManager = runtime.session?.sessionManager;
   return {
-    cwd: runtime["cwd"] as string,
-    agentDir: (runtime["agentDir"] as string) ?? process.cwd(),
-    model: 'anthropic/claude-sonnet-4-20250514',
-    thinkingLevel: 'medium',
+    cwd: runtime.cwd,
+    agentDir: runtime.services.agentDir ?? process.cwd(),
     tools: [],
     services,
     sessionManager,
@@ -48,7 +46,7 @@ function ensureParentConfig(): void {
   if (existing?.services) return;
   try {
     const runtime = getCurrentRuntime();
-    const config = buildParentConfig((runtime as unknown) as Record<string, unknown>);
+    const config = buildParentConfig(runtime as AgentSessionRuntime);
     if (!config) return;
     multiAgentRuntime.setParentConfig(config);
   } catch {
@@ -62,6 +60,7 @@ function toErrorResult(error: unknown, operation: string): AgentToolResult<unkno
 	return toResult({
 		content: [{ type: 'text', text: `Error: ${message}` }],
 		details: { operation, error: message },
+		isError: true,
 	});
 }
 
@@ -82,8 +81,11 @@ async function executeMultiAgentOperation(params: unknown): Promise<AgentToolRes
 		const operation = parseOperationParams(params);
 		return toResult(await executeOperation(operation));
 	} catch (error) {
-		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- operation nullish fallback intentional
-		return toErrorResult(error, (params as { operation?: string }).operation ?? 'unknown');
+		const operationName =
+			params && typeof params === 'object' && !Array.isArray(params)
+				? (params as { operation?: string }).operation
+				: undefined;
+		return toErrorResult(error, operationName ?? 'unknown');
 	}
 }
 

@@ -28,8 +28,8 @@ import type { AgentSessionServices, SessionManager } from '@earendil-works/pi-co
 export interface ParentConfig {
   cwd: string;
   agentDir: string;
-  model: string;
-  thinkingLevel: string;
+  model?: string;
+  thinkingLevel?: string;
   authStoragePath?: string;
   tools: string[];
   services?: AgentSessionServices;

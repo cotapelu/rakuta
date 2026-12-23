@@ -38,7 +38,7 @@ describe('AgentTeam Failure Recovery', () => {
     // Setup: 1 task, 1 agent
     team.tasks = ['task1'];
     const internal = getInternal(team);
-    internal.taskStatuses.set(0, {
+    internal.taskStatusMap.set(0, {
       assignee: 'agent-1',
       status: 'in_progress',
       result: '',
@@ -59,7 +59,7 @@ describe('AgentTeam Failure Recovery', () => {
   test('should re-queue task with increased retry count after failure', async () => {
     team.tasks = ['task1'];
     const internal = getInternal(team);
-    internal.taskStatuses.set(0, {
+    internal.taskStatusMap.set(0, {
       assignee: 'agent-1',
       status: 'in_progress',
       result: '',
@@ -118,16 +118,16 @@ describe('AgentTeam Failure Recovery', () => {
     expect(status1.tasks[0].retryAvailableAt).toBeGreaterThan(Date.now());
 
     // Try to claim - should be skipped because not yet available
-    const claimResult = await team.claimTask('agent-2');
+    const claimResult = await team.claimNextTask('agent-2');
     expect(claimResult).toBeNull(); // no task claimed
 
     // Fast-forward time (we can't really in Jest without fake timers, but we can verify the timestamp)
     // For real test, would use jest.advanceTimersByTime, but relying on real delay is flaky
     // Instead, we'll manually clear retryAvailableAt to simulate time passing
-    getInternal(team).taskStatuses.get(0)!.retryAvailableAt = Date.now() - 1000;
+    getInternal(team).taskStatusMap.get(0)!.retryAvailableAt = Date.now() - 1000;
 
     // Now claiming should work
-    const claimResult2 = await team.claimTask('agent-2');
+    const claimResult2 = await team.claimNextTask('agent-2');
     expect(claimResult2).toBe(0);
     const status2 = await team.getTeamStatus();
     expect(status2.tasks[0].status).toBe('in_progress');
@@ -137,8 +137,8 @@ describe('AgentTeam Failure Recovery', () => {
   test('monitorInterval should not dispose team with pending or failed tasks', async () => {
     team.tasks = ['task1', 'task2'];
     const internal = getInternal(team);
-    internal.taskStatuses.set(0, { assignee: null, status: 'completed', result: 'done', retryCount: 0 });
-    internal.taskStatuses.set(1, { assignee: null, status: 'failed', result: 'error', retryCount: 3 });
+    internal.taskStatusMap.set(0, { assignee: null, status: 'completed', result: 'done', retryCount: 0 });
+    internal.taskStatusMap.set(1, { assignee: null, status: 'failed', result: 'error', retryCount: 3 });
 
     // Team should not auto-dispose until all tasks are either completed or failed?
     // Actually: team completes when all tasks are either completed OR failed?
@@ -156,9 +156,9 @@ describe('AgentTeam Failure Recovery', () => {
   test('getTeamStatus should include failure metrics', async () => {
     team.tasks = ['task1', 'task2', 'task3'];
     const internal = getInternal(team);
-    internal.taskStatuses.set(0, { assignee: null, status: 'completed', result: 'done', retryCount: 0 });
-    internal.taskStatuses.set(1, { assignee: null, status: 'failed', result: 'error', retryCount: 2 });
-    internal.taskStatuses.set(2, { assignee: 'agent-2', status: 'in_progress', result: '', retryCount: 0 });
+    internal.taskStatusMap.set(0, { assignee: null, status: 'completed', result: 'done', retryCount: 0 });
+    internal.taskStatusMap.set(1, { assignee: null, status: 'failed', result: 'error', retryCount: 2 });
+    internal.taskStatusMap.set(2, { assignee: 'agent-2', status: 'in_progress', result: '', retryCount: 0 });
 
     const status = await team.getTeamStatus();
     expect(status.failedTasks).toBeDefined();

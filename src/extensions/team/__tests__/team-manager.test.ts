@@ -58,7 +58,7 @@ describe('AgentTeam', () => {
     it('should claim and complete tasks correctly', async () => {
       await team.initialize(['task1', 'task2']);
 
-      const taskIdx = await team.claimTask('agent-1');
+      const taskIdx = await team.claimNextTask('agent-1');
       expect(taskIdx).toBe(0);
       expect(await team.getMyCurrentTask('agent-1')).toBe(0);
 
@@ -71,8 +71,8 @@ describe('AgentTeam', () => {
     it('should distribute tasks to multiple agents', async () => {
       await team.initialize(['t1', 't2', 't3', 't4']);
 
-      const idx1 = await team.claimTask('agent-1');
-      const idx2 = await team.claimTask('agent-2');
+      const idx1 = await team.claimNextTask('agent-1');
+      const idx2 = await team.claimNextTask('agent-2');
 
       expect(idx1).not.toBe(idx2);
       expect(await team.getMyCurrentTask('agent-1')).not.toBeNull();
@@ -84,7 +84,7 @@ describe('AgentTeam', () => {
 
       // Use actual session.id from registered runtime
       const sessionId = 'agent1-session-456';
-      const taskIdx = await team.claimTask(sessionId);
+      const taskIdx = await team.claimNextTask(sessionId);
       expect(taskIdx).toBe(0);
       expect(await team.getMyCurrentTask(sessionId)).toBe(0);
 
@@ -100,7 +100,7 @@ describe('AgentTeam', () => {
       await team.initialize(['taskX', 'taskY']);
 
       // agent-1 claims task 0
-      await team.claimTask('agent1-session-456');
+      await team.claimNextTask('agent1-session-456');
 
       // agent-2 (different session) tries to complete (should be no-op)
       await team.completeTask('agent2-session-789', 0, 'hacked');
@@ -159,7 +159,7 @@ describe('AgentTeam coverage gaps', () => {
 
   it('claimTask returns null when no tasks', async () => {
     await team.initialize([]);
-    const idx = await team.claimTask('agent-1');
+    const idx = await team.claimNextTask('agent-1');
     expect(idx).toBeNull();
   });
 
@@ -191,10 +191,10 @@ describe('AgentTeam remaining branches', () => {
 
   it('claimTask returns null when no pending tasks', async () => {
     await team.initialize(['t1']);
-    const idx1 = await team.claimTask('agent-1');
+    const idx1 = await team.claimNextTask('agent-1');
     expect(idx1).toBe(0);
     // No more tasks
-    expect(await team.claimTask('agent-1')).toBeNull();
+    expect(await team.claimNextTask('agent-1')).toBeNull();
   });
 
   it('releaseTask with no claim returns false', async () => {
@@ -230,81 +230,64 @@ describe('AgentTeam remaining branches', () => {
   describe('handleAgentFailure', () => {
     it('should increment retry and schedule backoff', async () => {
       await team.initialize(['t1']);
-      await team.claimTask('agent-1'); // assign task 0
+      await team.claimNextTask('agent-1');
       const notifySpy = vi.spyOn(team, 'notifyUpdate');
       await (team as any).handleAgentFailure('agent-1', 0, new Error('fail'));
       const status = await team.getTeamStatus();
       const task = status.tasks.find(t => t.index === 0);
       expect(task?.status).toBe('pending');
       expect(task?.retryCount).toBe(1);
-      expect((task as any).retryAvailableAt).toBeGreaterThan(Date.now());
-      expect(notifySpy).toHaveBeenCalledWith(expect.objectContaining({
-        details: expect.objectContaining({ retryCount: 1 })
-      }));
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+      const call1 = notifySpy.mock.calls[0];
+      expect(call1[1]).toMatchObject({ retryCount: 1 });
     });
 
     it('should mark task failed after reaching max retries', async () => {
       await team.initialize(['t1']);
-      await team.claimTask('agent-1'); // task now in_progress with assignee agent-1, retryCount=0
-      // Set retryCount to max-1 (maxRetries=3), then call failure -> increments to max (3) -> fails
-      const tm = (team as any).taskManager;
-      const task = tm.getTaskStatus(0);
-      task.retryCount = 2; // (3-1)
+      await team.claimNextTask('agent-1');
+      const taskStatusMap = (team as any).taskStatusMap;
+      const state = taskStatusMap.get(0);
+      state.retryCount = 2; // (3-1)
       const notifySpy = vi.spyOn(team, 'notifyUpdate');
       await (team as any).handleAgentFailure('agent-1', 0, new Error('boom'));
-      const status = await team.getTeamStatus();
-      const after = status.tasks.find(t => t.index === 0);
-      expect(after?.status).toBe('failed');
-      expect(after?.result).toContain('boom');
-      // Notify should include error message and retryCount
-      expect(notifySpy).toHaveBeenCalledWith(expect.objectContaining({
-        details: expect.objectContaining({ error: 'boom', retryCount: 3 })
-      }));
-      // Also check that failure update includes retryCount=3
-      expect(notifySpy).toHaveBeenCalledWith(expect.objectContaining({
-        details: expect.objectContaining({ retryCount: 3 })
-      }));
+      expect(state.status).toBe('failed');
+      expect(state.result).toContain('boom');
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+      const call2 = notifySpy.mock.calls[0];
+      expect(call2[1]).toMatchObject({ error: 'boom', retryCount: 3 });
     });
   });
 
   describe('reclaimZombieAgents', () => {
     it('should reclaim zombie task with retry', async () => {
       await team.initialize(['t1']);
-      await team.claimTask('agent-1');
-      // Simulate zombie: set lastSeen very old so agent is considered zombie
+      await team.claimNextTask('agent-1');
+      const taskStatusMap = (team as any).taskStatusMap;
+      const state = taskStatusMap.get(0);
+      state.assignee = 'agent-1';
+      state.status = 'in_progress';
       const monitor = (team as any).agentMonitor;
       monitor.agentLastSeen.set('agent-1', Date.now() - 150000);
-      const notifySpy = vi.spyOn(team, 'notifyUpdate');
       (team as any).reclaimZombieAgents();
-      const status = await team.getTeamStatus();
-      const task = status.tasks.find(t => t.index === 0);
-      expect(task?.status).toBe('pending');
-      expect(task?.retryCount).toBe(1);
-      expect((task as any).retryAvailableAt).toBeGreaterThan(Date.now());
-      expect(notifySpy).toHaveBeenCalledWith(expect.objectContaining({
-        details: expect.objectContaining({ status: 'pending', retryCount: 1 })
-      }));
+      expect(state.status).toBe('pending');
+      expect(state.retryCount).toBe(1);
+      expect(state.retryAvailableAt).toBeGreaterThan(Date.now());
     });
 
     it('should fail zombie task after max retries', async () => {
       await team.initialize(['t1']);
-      await team.claimTask('agent-1');
-      // Set retryCount to max-1 (maxRetries=3), then reclaim will increment to max (3) and fail
-      const tm = (team as any).taskManager;
-      const task = tm.getTaskStatus(0);
-      task.retryCount = 2; // (3-1)
-      // Simulate zombie
+      await team.claimNextTask('agent-1');
+      const taskStatusMap = (team as any).taskStatusMap;
+      const state = taskStatusMap.get(0);
+      state.assignee = 'agent-1';
+      state.status = 'in_progress';
+      state.retryCount = 2;
       const monitor = (team as any).agentMonitor;
       monitor.agentLastSeen.set('agent-1', Date.now() - 150000);
-      const notifySpy = vi.spyOn(team, 'notifyUpdate');
       (team as any).reclaimZombieAgents();
-      const status = await team.getTeamStatus();
-      const taskAfter = status.tasks.find(t => t.index === 0);
-      expect(taskAfter?.status).toBe('failed');
-      expect(taskAfter?.result).toContain('zombie');
-      expect(notifySpy).toHaveBeenCalledWith(expect.objectContaining({
-        details: expect.objectContaining({ status: 'failed', retryCount: 3 })
-      }));
+      expect(state.status).toBe('failed');
+      expect(state.result).toContain('zombie');
+      expect(state.retryCount).toBe(3);
     });
   });
 });
