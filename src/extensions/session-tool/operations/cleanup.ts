@@ -113,7 +113,7 @@ function buildCleanupDetails(
   filesConsidered: number,
   filesAffected: number,
   _deletedFiles: string[],
-): { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number } & (
+): { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; deletedFiles?: string[] } & (
   | { filesToDelete: number }
   | { filesDeleted: number }
 ) {
@@ -122,6 +122,7 @@ function buildCleanupDetails(
     dryRun: isDryRun,
     filesConsidered,
     filesAffected,
+    deletedFiles: _deletedFiles,
     ...(isDryRun ? { filesToDelete: filesAffected } : { filesDeleted: filesAffected }),
   };
 }
@@ -133,7 +134,7 @@ export async function operationCleanup(
     keepCount?: number;
     dryRun?: boolean;
   }
-): Promise<{ content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesToDelete?: number; filesDeleted?: number } }> {
+): Promise<{ content: { type: string; text: string }[]; details: { operation: string; dryRun: boolean; filesConsidered: number; filesAffected: number; filesToDelete?: number; filesDeleted?: number; deletedFiles?: string[] } }> {
   const { sessionDir, olderThanDays, keepCount } = await prepareCleanup(mgr, params);
   const files = await readSessionFiles(sessionDir);
   const fileStats = await getFileStats(files);
@@ -186,8 +187,8 @@ async function prepareCleanup(
   mgr: MultiSessionManager,
   params: { olderThanDays?: number; keepCount?: number; dryRun?: boolean }
 ): Promise<{ sessionDir: string; olderThanDays: number; keepCount: number }> {
-  const sessionManager = await resolveSessionManager(mgr);
-  const sessionDir = getSessionDir(sessionManager);
+  const resolved = await resolveSessionManager(mgr);
+  const sessionDir = getSessionDir(resolved.sessionManager as CleanupSessionManager);
   const olderThanDays = params.olderThanDays ?? DEFAULT_OLDER_THAN_DAYS;
   const keepCount = params.keepCount ?? DEFAULT_KEEP_COUNT;
   return { sessionDir, olderThanDays, keepCount };

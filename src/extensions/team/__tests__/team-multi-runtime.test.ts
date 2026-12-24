@@ -35,6 +35,7 @@ function createSimpleRuntime(role: string): Partial<AgentSessionRuntime> {
       sessionId: id,
       subscribe: vi.fn().mockReturnValue(() => {}),
       sessionManager: sessionMgr,
+      sessionFile: `${id}.jsonl`,
     },
     services: {
       agentDir: tmpAgentDir,
@@ -76,7 +77,17 @@ describe('AgentTeam Multi-Runtime', () => {
     team.setTeamId('test-team');
     parentRuntime = createSimpleRuntime('parent') as AgentSessionRuntime;
     // Configure parent's newSession to simulate new session creation
-    parentRuntime.newSession = vi.fn().mockResolvedValue({ cancelled: false });
+    parentRuntime.newSession = vi.fn().mockImplementation((opts: any) => ({
+      session: {
+        sessionId: `child-${opts?.cwd ?? opts?.agentDir ?? 'child'}`,
+        subscribe: vi.fn().mockReturnValue(() => {}),
+        sessionFile: `${opts?.agentDir ?? 'child'}.jsonl`,
+      },
+      cwd: opts?.cwd,
+      agentDir: opts?.agentDir,
+      parentSession: parentRuntime.session.sessionFile,
+      dispose: vi.fn().mockResolvedValue(undefined),
+    }));
     // Verify mock is set
     expect(typeof parentRuntime.newSession).toBe('function');
     notifyUpdateSpy = vi.spyOn(team, 'notifyUpdate');
@@ -174,32 +185,30 @@ describe('AgentTeam Multi-Runtime', () => {
 
     it('should forward agent_start event with role prefix', async () => {
       const internal = getInternal(team);
-      internal.handleAgentEvent('agent-1', { type: 'agent_start' });
+      await internal.handleAgentEvent('agent-1', { type: 'agent_start' });
 
       expect(notifyUpdateSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          content: [expect.objectContaining({ text: expect.stringContaining('[agent-1]') })],
-          details: expect.objectContaining({ role: 'agent-1', eventType: 'agent_start' })
-        })
+        expect.stringContaining('[agent-1]'),
+        expect.objectContaining({ agent: 'agent-1', eventType: 'agent_start' }),
+        false
       );
     });
 
     it('should forward agent_end event with error flag', async () => {
       const internal = getInternal(team);
-      internal.handleAgentEvent('agent-1', { type: 'agent_end', stopReason: 'error' });
+      await internal.handleAgentEvent('agent-1', { type: 'agent_end', stopReason: 'error' });
 
       expect(notifyUpdateSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          content: [expect.objectContaining({ text: expect.stringContaining('[agent-1]') })],
-          isError: true
-        })
+        expect.stringContaining('[agent-1]'),
+        expect.objectContaining({ agent: 'agent-1', eventType: 'agent_end' }),
+        true
       );
     });
 
     it('should forward message_start with correct content truncation', async () => {
       const internal = getInternal(team);
       const longText = 'a'.repeat(300);
-      internal.handleAgentEvent('agent-1', {
+      await internal.handleAgentEvent('agent-1', {
         type: 'message_start',
         message: {
           role: 'assistant',
@@ -208,10 +217,9 @@ describe('AgentTeam Multi-Runtime', () => {
       });
 
       expect(notifyUpdateSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          content: [expect.objectContaining({ text: expect.stringMatching(/\[agent-1\] Assistant: .{200}/) })],
-          details: expect.objectContaining({ role: 'agent-1', eventType: 'message_start' })
-        })
+        expect.stringMatching(/\[agent-1\] Assistant: .{200}/),
+        expect.objectContaining({ agent: 'agent-1', eventType: 'message_start' }),
+        false
       );
     });
 
@@ -267,11 +275,11 @@ describe('AgentTeam Multi-Runtime', () => {
       await team.setupChildRuntimes(parentRuntime, undefined);
 
       const internal = getInternal(team);
-      internal.handleAgentEvent('agent-1', { type: 'agent_start' });
-      internal.handleAgentEvent('agent-2', { type: 'agent_start' });
+      await internal.handleAgentEvent('agent-1', { type: 'agent_start' });
+      await internal.handleAgentEvent('agent-2', { type: 'agent_start' });
 
       const calls = notifyUpdateSpy.mock.calls;
-      const roles = calls.map((call: any) => call[0].details.role);
+      const roles = calls.map((call: any) => call[1]?.agent);
       expect(roles).toContain('agent-1');
       expect(roles).toContain('agent-2');
     });

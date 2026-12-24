@@ -336,8 +336,8 @@ describe("auto-compaction at 85%", () => {
     expect(compacted).toBe(0);
   });
 
-  it("returns an empty object for extension discovery", async () => {
+  it("returns undefined for extension discovery (extension factories are void)", async () => {
     const factory = await load();
-    expect(factory({ on: () => {} } as any)).toEqual({});
+    expect(factory({ on: () => {} } as any)).toBeUndefined();
   });
 });

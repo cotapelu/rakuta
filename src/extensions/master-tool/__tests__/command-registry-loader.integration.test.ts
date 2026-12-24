@@ -13,9 +13,9 @@ describe('CommandRegistry loader integration', () => {
     // valid command file .js
     const validPath = join(tmpDir, 'valid.js');
     await writeFile(validPath, `
-export const metadata = { description: 'Valid test command' };
+export const metadata = { name: 'valid', description: 'Valid test command' };
 export const schema = {};
-export async function execute() { return { code: 0, stdout: '' }; }
+export async function execute(args) { return { code: 0, stdout: '', stderr: '', args }; }
     `);
     // invalid command file .js (missing required exports)
     const invalidPath = join(tmpDir, 'invalid.js');

@@ -156,7 +156,7 @@ describe('registerKeybindingExtension', () => {
     const api = fakeApi();
     registerKeybindingExtension(api);
     const handler = api.on.mock.calls.find((call: any[]) => call[0] === 'session_start')![1];
-    await expect(handler({}, fakeCtx())).resolves.toBeUndefined();
+    expect(handler({}, fakeCtx())).toBeUndefined();
     expect(inputs).toHaveLength(0);
   });
 

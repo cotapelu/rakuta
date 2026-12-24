@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-23T21:32:00.761Z
+// Generated: 2026-12-24T14:17:01.472Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1053,9 +1053,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.3,
-        output: 1.2,
-        cacheRead: 0.006,
+        input: 0.21,
+        output: 1.1,
+        cacheRead: 0.0021,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -1121,9 +1121,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.55,
-        output: 1.4,
-        cacheRead: 0.077,
+        input: 0.21,
+        output: 1.1,
+        cacheRead: 0.0021,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -2073,9 +2073,9 @@ export const CUSTOM_MODELS = {
       reasoning: false,
       input: ["text"],
       cost: {
-        input: 0.05,
-        output: 0.08,
-        cacheRead: 0.025,
+        input: 0.02,
+        output: 0.04,
+        cacheRead: 0,
         cacheWrite: 0,
       },
       contextWindow: 131072,
@@ -2178,7 +2178,7 @@ export const CUSTOM_MODELS = {
         input: 0.1,
         output: 0.5,
         cacheRead: 0.004,
-        cacheWrite: 0.125,
+        cacheWrite: 0,
       },
       contextWindow: 1048576,
       maxTokens: 524288,
@@ -2916,7 +2916,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "nex-agi/nex-ic": {
       id: "nex-agi/nex-ic",
-      name: "Nex AGI: Nex-IC (new)",
+      name: "Nex AGI: Nex-IC",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -4918,7 +4918,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 16384,
+      maxTokens: 32768,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3-vl-8b-instruct": {
       id: "qwen/qwen3-vl-8b-instruct",
@@ -4997,7 +4997,7 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.15,
+        input: 0.14,
         output: 1,
         cacheRead: 0.05,
         cacheWrite: 0,
@@ -5835,7 +5835,7 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.003,
         cacheWrite: 0,
       },
-      contextWindow: 1024000,
+      contextWindow: 262144,
       maxTokens: 64000,
     } satisfies Model<"openai-completions">,
     "tencent/hy4-preview": {
@@ -5850,6 +5850,23 @@ export const CUSTOM_MODELS = {
         input: 0.834,
         output: 2.501,
         cacheRead: 0.042,
+        cacheWrite: 0,
+      },
+      contextWindow: 1024000,
+      maxTokens: 64000,
+    } satisfies Model<"openai-completions">,
+    "tencent/hy4.1-flash": {
+      id: "tencent/hy4.1-flash",
+      name: "Tencent: Hy4.1 flash (new)",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: {
+        input: 0.07,
+        output: 0.281,
+        cacheRead: 0.003,
         cacheWrite: 0,
       },
       contextWindow: 1024000,
@@ -6765,9 +6782,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.55,
-        output: 1.4,
-        cacheRead: 0.077,
+        input: 0.21,
+        output: 1.1,
+        cacheRead: 0.0021,
         cacheWrite: 0,
       },
       contextWindow: 1048576,

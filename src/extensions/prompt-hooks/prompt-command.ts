@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext, PromptTemplate } from "@earendil-works/pi-coding-agent";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
 /** Parse the raw command line into arguments. */
 export type CommandArgsParser = (input: string) => string[];
@@ -15,12 +16,15 @@ export interface PromptCommandDeps {
 }
 
 /** Build the argument completions for the `/prompt` command. */
-export function createPromptCommand(deps: PromptCommandDeps): { description: string; handler: (_argsString: string, ctx: ExtensionContext) => Promise<void> } {
+export function createPromptCommand(deps: PromptCommandDeps): { description: string; handler: (_argsString: string, ctx: ExtensionContext) => Promise<void>; getArgumentCompletions: (prefix: string) => AutocompleteItem[] } {
   return {
-    description: "Execute a built-in prompt with optional argument substitution. Usage: /prompt <prompt-name> [args...]",
-    handler: async (_argsString: string, ctx: ExtensionContext) => {
+    description: "Execute a built-in prompt (Built-in prompts) with optional argument substitution. Usage: /prompt <prompt-name> [args...]",
+    handler: async (_argsString: string, ctx: ExtensionContext): Promise<void> => {
       await handlePromptCommand(_argsString, ctx, deps.prompts, deps.pi, deps.substituteArgs);
     },
+    getArgumentCompletions: (prefix: string): AutocompleteItem[] => deps.prompts
+      .filter((p) => p.name.startsWith(prefix))
+      .map((p) => ({ value: p.name, label: p.name })),
   };
 }
 
@@ -53,7 +57,7 @@ async function executePromptContent(
 }
 
 function showPromptUsage(ctx: ExtensionContext, prompts: PromptTemplate[]): void {
-  ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${listPromptNames(prompts)}`, 'info');
+  ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${listPromptNames(prompts)}`, 'warning');
 }
 
 function showPromptNotFound(ctx: ExtensionContext, prompts: PromptTemplate[], promptName: string): void {

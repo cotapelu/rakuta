@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { AgentWorkspace } from '../agent-workspace.js';
+import { AgentWorkspace, createAgentWorkspace } from '../agent-workspace.js';
 import { SharedWorkspace } from '../workspace.js';
 
 describe('AgentWorkspace coverage', () => {
@@ -8,7 +8,7 @@ describe('AgentWorkspace coverage', () => {
 
   beforeEach(() => {
     shared = new SharedWorkspace();
-    agentWs = new AgentWorkspace(shared);
+    agentWs = createAgentWorkspace(shared);
   });
 
   it('clear() clears underlying workspace', () => {

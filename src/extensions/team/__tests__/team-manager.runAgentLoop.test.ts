@@ -5,6 +5,7 @@ import { createMockRuntime } from './test-utils.js';
 describe('AgentTeam runAgentLoop completion', () => {
   let team: AgentTeam;
   let parentRuntime: any;
+  let agentRuntime: any;
 
   beforeEach(async () => {
     team = new AgentTeam();
@@ -15,7 +16,7 @@ describe('AgentTeam runAgentLoop completion', () => {
     parentRuntime.services.agentDir = '/tmp/agent';
     team.registerRuntime(parentRuntime, 'parent');
     // Register an agent role
-    const agentRuntime = createMockRuntime();
+    agentRuntime = createMockRuntime();
     team.registerRuntime(agentRuntime, 'agent-1');
   });
 
@@ -36,8 +37,6 @@ describe('AgentTeam runAgentLoop completion', () => {
   });
 
   it('exits immediately if controller already aborted', async () => {
-    // Get the agent runtime
-    const agentRuntime = team.runtimes.find(rt => team.roleByAgentId.get(rt.session.sessionId) === 'agent-1')!;
     const controller = new AbortController();
     controller.abort();
     // Access private runAgentLoop

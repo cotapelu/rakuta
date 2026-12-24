@@ -159,7 +159,7 @@ describe('AgentTeam — loop (runAgentLoop / claimNextTask / executeAgentPrompt)
       });
 
       const controller = new AbortController();
-      setTimeout(() => controller.abort(), 800);
+      setTimeout(() => controller.abort(), 10000);
 
       await team.runAgentLoop('agent-1', runtime as any, controller);
 

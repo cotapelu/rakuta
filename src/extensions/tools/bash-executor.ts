@@ -318,6 +318,7 @@ export class BashActionExecutor {
 
   /** The validation verdict; kept as a method because tests exercise it directly. */
   private validateArgsOrThrow(args: ActionArgs, schema: ActionArgs): void {
+    if ((schema as unknown) === null || (schema as unknown) === undefined) return;
     const validationResult = validateArgs(args, schema);
     if (!validationResult.valid) {
       const errors = (validationResult.errors ?? [])

@@ -21,6 +21,7 @@ interface BenchResult {
   content: { type: string; text: string }[];
   isError?: boolean;
   details?: unknown;
+  result?: unknown;
 }
 
 export async function execute(params: { scenario: string; iterations?: number; warmup?: number; customCode?: string; customFile?: string }, ctx: BenchCtx): Promise<BenchResult> {
@@ -40,7 +41,8 @@ export async function execute(params: { scenario: string; iterations?: number; w
   return {
     content: [{ type: "text" as const, text: formatOutput(result, iterations) }],
     details: result,
-    isError: false
+    isError: false,
+    result,
   };
 }
 

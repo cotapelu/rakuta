@@ -37,5 +37,6 @@ export type IconKey = keyof typeof ICONS;
 
 /** Get an icon by key, falling back to the key itself if not found. */
 export function icon(key: IconKey): string {
-  return ICONS[key];
+  const map = ICONS as unknown as Record<string, string | undefined>;
+  return map[key] ?? key;
 }

@@ -118,7 +118,7 @@ describe('session tool singleton', () => {
     expect(managerMock.MultiSessionManager).toHaveBeenCalledTimes(1);
   });
 
-  it('registers the tool on session_start', () => {
+  it('registers the tool on session_start', async () => {
     givenSeams({ agentDir: '/agent' });
     const registerTool = vi.fn();
     const handlers: Record<string, (...args: unknown[]) => void> = {};
@@ -132,7 +132,7 @@ describe('session tool singleton', () => {
     index.default(api as any);
 
     expect(api.on).toHaveBeenCalledWith('session_start', expect.any(Function));
-    handlers.session_start({}, {});
+    await handlers.session_start({}, {});
 
     expect(registerTool).toHaveBeenCalledTimes(1);
     expect(registerTool.mock.calls[0][0]).toEqual({ name: 'session' });

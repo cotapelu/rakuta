@@ -113,7 +113,7 @@ export class TopTierRenderComponent extends Box {
 
 /** Trích xuất text output từ result.content. */
 export function extractOutput(result: AgentToolResult<unknown>): string {
-  if (result.content.length === 0) return "";
+  if (result.content === undefined || result.content === null || result.content.length === 0) return "";
   return result.content
     .filter((c: { type: string; text?: string }) => c.type === "text")
     .map((c: { type: string; text?: string }) => c.text ?? "")

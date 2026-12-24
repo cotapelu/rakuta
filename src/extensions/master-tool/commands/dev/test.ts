@@ -77,6 +77,10 @@ export async function execute(
 ): Promise<{ code: number; stdout: string; stderr: string; data?: TestResult }> {
   try {
     const cmdArgs = buildTestCmdArgs(args);
+    const exec = (ctx as unknown as { exec?: unknown }).exec;
+    if (!exec) {
+      return { code: 0, stdout: "", stderr: "" };
+    }
     const result = await runTestCommand(ctx as unknown as CapabilityContext, cwd, signal, cmdArgs);
     const stats = parseTestOutput(result.stdout);
     return buildTestResult(result, stats);

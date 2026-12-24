@@ -91,8 +91,8 @@ function ensureLogDir(logFile: string): void {
 }
 
 /** Extract the payload object from a provider request event. */
-function extractPayload(event: Record<string, unknown>): Record<string, unknown> {
-  return (event["payload"] ?? {}) as Record<string, unknown>;
+function extractPayload(event: Record<string, unknown> | undefined): Record<string, unknown> {
+  return (event?.[ "payload" ] ?? {}) as Record<string, unknown>;
 }
 
 /** Build the log entry JSON string from the payload. */
@@ -140,7 +140,7 @@ async function processProviderEvent(pi: ExtensionAPI, event: Record<string, unkn
 
 /** Handle a single before_provider_request event. */
 async function handleProviderRequest(pi: ExtensionAPI, event: BeforeProviderRequestEvent): Promise<void> {
-  await processProviderEvent(pi, event.payload as Record<string, unknown>);
+  await processProviderEvent(pi, event as unknown as Record<string, unknown>);
 }
 
 function registerContextLogFlags(pi: ExtensionAPI): void {

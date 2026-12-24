@@ -39,8 +39,8 @@ describe('startCompletionMonitor coverage', () => {
 
   it('should log error when withLock rejects', async () => {
     const writeSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    // Mock acquireLock to reject (withLock will reject)
-    vi.spyOn(team as any, 'acquireLock').mockRejectedValue(new Error('lock fail'));
+    // Mock withLock to reject (withLock will reject)
+    vi.spyOn(team, 'withLock').mockRejectedValue(new Error('lock fail'));
 
     startCompletionMonitor(team);
 

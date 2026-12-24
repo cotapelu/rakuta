@@ -76,6 +76,6 @@ describe('operationStatus', () => {
     const result = operationStatus(mgr);
 
     expect(result.content[0].text).toContain('Active Session: anon ');
-    expect(result.details.activeSession).toEqual({ id: 'anon', name: undefined, filePath: '/path/anon' });
+    expect(result.details.activeSession).toEqual({ id: 'anon', name: '', filePath: '/path/anon' });
   });
 });

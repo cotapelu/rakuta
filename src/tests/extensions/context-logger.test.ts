@@ -40,7 +40,7 @@ const fakePi = (flags: Record<string, unknown>) => ({
 function handler(flags: Record<string, unknown>) {
   const pi = fakePi(flags);
   const result = contextLogger(pi);
-  expect(result).toEqual({});
+  expect(result).toBeUndefined();
   const call = pi.on.mock.calls.find((entry: any[]) => entry[0] === 'before_provider_request')!;
   return call[1];
 }

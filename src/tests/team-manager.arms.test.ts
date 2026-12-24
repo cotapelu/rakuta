@@ -217,16 +217,22 @@ describe("executeAgentPrompt — a non-Error rejection", () => {
     const team = bareTeam();
     const updates: string[] = [];
     team.setOnUpdate((u: any) => updates.push(u.content[0].text));
+    await team.initialize(["t"]);
 
-    await (team as any).executeAgentPrompt(
-      "worker",
-      runtimeStub({
-        prompt: async () => {
-          throw "plain-string-failure";
-        },
-      }),
-      0,
-    );
+    try {
+      await (team as any).executeAgentPrompt(
+        "worker",
+        runtimeStub({
+          prompt: async () => {
+            throw "plain-string-failure";
+          },
+        }),
+        0,
+      );
+    } catch {
+      // executeAgentPrompt rethrows the prompt error; we only assert it was
+      // stringified into an onUpdate notification.
+    }
 
     expect(updates.some((t) => t.includes("plain-string-failure"))).toBe(true);
   });
@@ -250,12 +256,12 @@ describe("handleAgentEvent — messages the renderer must reject", () => {
     expect(updates).toHaveLength(0);
   });
 
-  it("renders string and array content when present", () => {
+  it("renders string and array content when present", async () => {
     const team = bareTeam();
     const updates: any[] = [];
     team.setOnUpdate((u: any) => updates.push(u));
-    (team as any).handleAgentEvent("worker", { type: "message_start", message: { role: "user", content: "hello" } });
-    (team as any).handleAgentEvent("worker", {
+    await (team as any).handleAgentEvent("worker", { type: "message_start", message: { role: "user", content: "hello" } });
+    await (team as any).handleAgentEvent("worker", {
       type: "message_start",
       message: { role: "assistant", content: [{ type: "text", text: "arrived" }] },
     });

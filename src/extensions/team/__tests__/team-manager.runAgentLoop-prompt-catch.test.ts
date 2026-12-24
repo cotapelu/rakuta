@@ -30,7 +30,7 @@ describe('AgentTeam runAgentLoop prompt error catch', () => {
     // Cycle 38: pin the stderr contract, not the console echo (the echo was the
     // stdout-leaking mechanism the extension logger no longer has).
     const consoleErrorSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    team.startAgentLoops();
+    team.startAgentLoops(['agent-1'], () => agentRuntime);
 
     // Advance time past MAX_TURNS (50 turns => 50 seconds)
     await vi.advanceTimersByTimeAsync(51000);

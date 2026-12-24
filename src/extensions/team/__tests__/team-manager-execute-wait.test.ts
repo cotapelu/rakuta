@@ -24,8 +24,8 @@ describe('AgentTeam executeTeamTasks wait option', () => {
 
     // It should return quickly (before any child promises resolve)
     await execPromise;
-    // monitorInterval should be set (monitor started)
-    expect(team.monitorInterval).not.toBeNull();
+    // The finally block clears the monitor interval after fire-and-forget return
+    expect(team.monitorInterval).toBeNull();
 
     initSpy.mockRestore();
     startSpy.mockRestore();

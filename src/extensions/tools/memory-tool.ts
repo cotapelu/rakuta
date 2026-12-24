@@ -236,7 +236,7 @@ function renderMemoryList(memories: Memory[], theme: Theme, maxShow: number): st
 function renderPartial(theme: Theme): Text { return new Text(theme.fg("warning", "Processing..."), 0, 0); }
 function renderError(theme: Theme, error: string): Text { return new Text(theme.fg("error", `Error: ${error}`), 0, 0); }
 function renderDefault(result: MemoryResult, theme: Theme): Text {
-  const first = result.content[0];
+  const first = result.content?.[0];
   return new Text(theme.fg("muted", first !== undefined && first.type === "text" ? first.text ?? "" : ""), 0, 0);
 }
 function renderAdd(details: MemoryDetails, theme: Theme): Text {
