@@ -19,7 +19,7 @@ function splitPath(path: string): { dir: string; basename: string } {
   const lastSep = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
   if (lastSep === -1) return { dir: '.', basename: path }
   // Rust: PathBuf::from(path).parent().display() + file_name().display()
-  return { dir: path.slice(0, lastSep) || '/', basename: path.slice(lastSep + 1) }
+  return { dir: path.slice(0, lastSep) !== '' ? path.slice(0, lastSep) : '/', basename: path.slice(lastSep + 1) }
 }
 
 /** Paths grouped by directory, in first-seen order per group. */
@@ -47,7 +47,7 @@ function renderDirBlock(dir: string, files: string[]): string {
 }
 
 export function find(input: string): string {
-  const lines = input.split('\n').filter((l) => l.trim())
+  const lines = input.split('\n').filter((l) => l.trim() !== '')
   if (lines.length === 0) return input
 
   const byDir = groupByDir(lines)

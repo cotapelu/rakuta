@@ -108,7 +108,7 @@ export async function execute(_params: { includeTests?: boolean }, ctx: AuditCtx
   const startTime = Date.now();
 
   const files = await auditSources(cwd);
-  if (!files) return { content: [{ type: "text", text: "❌ Audit: No source files found." }], isError: true };
+  if (files === null) return { content: [{ type: "text", text: "❌ Audit: No source files found." }], isError: true };
 
   const { dimensions, allIssues, checklist } = await runDimensionAudits(cwd, files, startTime);
   const { report, compliance, observability } = buildAuditReport(files, dimensions, allIssues, checklist);

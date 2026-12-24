@@ -29,7 +29,7 @@ export function errorMessage(error: unknown): string {
  * Throws an `Error` that the capability turns into an error result.
  */
 export function assertGitIdentifier(label: string, value: string): void {
-  if (!value) throw new Error(`Invalid ${label}: the value must not be empty`);
+  if (value === '') throw new Error(`Invalid ${label}: the value must not be empty`);
   if (value.startsWith('-')) {
     throw new Error(`Invalid ${label}: '${value}' must not start with '-'`);
   }

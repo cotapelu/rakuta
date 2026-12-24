@@ -225,8 +225,11 @@ export async function fetchOpencodeListing(signal?: AbortSignal): Promise<Listin
   const cached = getCachedListing(OPENECODE_LISTING) as ListingRow[] | null
   if (cached) return cached
   const data = await getJson(OPENECODE_LISTING, { headers: gatewayHeaders({ session: sessionFor('listing'), accept: 'application/json' }), signal })
-  setCachedListing(OPENECODE_LISTING, data)
-  return data as ListingRow[] | null
+  // The OpenCode listing API wraps rows in { data: [...] }; unwrap it so the
+  // caller always receives a flat array of ListingRow.
+  const rows = Array.isArray(data) ? data : (data && typeof data === 'object' && Array.isArray((data as { data?: unknown }).data) ? (data as { data: ListingRow[] }).data : null)
+  setCachedListing(OPENECODE_LISTING, rows)
+  return rows
 }
 
 /** Fetch Kilo's public listing. No credential at all: the free pool is anonymous. */
@@ -351,9 +354,9 @@ export function opencodeModel(row: unknown): ChatModelConfig | null {
 }
 
 /** One Kilo listing row -> pi chat model config, `null` when the row is not free. */
-function isValidKiloRow(row: ListingRow): boolean {
+function isValidKiloRow(row: ListingRow | null | undefined): boolean {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- row nullish guard intentional
-  return !!row && row.isFree === true && typeof row.id === 'string' && row.id.trim() !== ''
+  return row !== null && row !== undefined && row.isFree === true && typeof row.id === 'string' && row.id.trim() !== ''
 }
 
 function getKiloVision(row: ListingRow): boolean {

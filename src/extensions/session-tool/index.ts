@@ -21,8 +21,8 @@ export function initializeSessionTool(): void {
 function resolveManager(): MultiSessionManager {
   if (!manager) {
     initializeSessionTool();
-    if (!manager) throw new Error('Session tool not initialized');
   }
+  if (!manager) throw new Error('Session tool not initialized');
   return manager;
 }
 

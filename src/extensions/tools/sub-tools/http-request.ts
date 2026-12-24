@@ -31,7 +31,7 @@ export interface HttpRequest {
 
 /** Keep only the header entries whose name and value are strings. */
 export function normalizeHeaders(headers: unknown): Record<string, string> {
-  if (!headers || typeof headers !== "object") return {};
+  if (headers === null || headers === undefined || typeof headers !== "object") return {};
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
     if (typeof key === "string" && typeof value === "string") result[key] = value;

@@ -39,7 +39,7 @@ export class SimpleLRUCache {
 
   get(key: string): BashResult | null {
     const entry = this.cache.get(key);
-    if (!entry) return null;
+    if (entry === undefined) return null;
     if (Date.now() > entry.expires) {
       this.cache.delete(key);
       return null;
@@ -56,7 +56,7 @@ export class SimpleLRUCache {
     if (this.cache.has(key)) this.cache.delete(key);
     if (this.cache.size >= this.maxSize) {
       const firstKey = this.cache.keys().next().value;
-      if (firstKey) this.cache.delete(firstKey);
+      if (firstKey !== undefined) this.cache.delete(firstKey);
     }
     this.cache.set(key, entry);
   }

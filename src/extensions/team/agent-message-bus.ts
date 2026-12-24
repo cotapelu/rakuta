@@ -31,7 +31,7 @@ export class AgentMessageBus {
    */
   getMessages(channel: string, limit?: number): Message[] {
     const msgs = this.bus.get(channel) ?? [];
-    return limit ? msgs.slice(-limit) : msgs;
+    return limit !== undefined && limit !== 0 ? msgs.slice(-limit) : msgs;
   }
 
   /**

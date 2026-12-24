@@ -37,5 +37,5 @@ export type IconKey = keyof typeof ICONS;
 
 /** Get an icon by key, falling back to the key itself if not found. */
 export function icon(key: IconKey): string {
-  return ICONS[key] ?? key;
+  return ICONS[key];
 }

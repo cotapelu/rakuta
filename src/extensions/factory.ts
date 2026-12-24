@@ -134,7 +134,7 @@ export default async function extensionsAggregator(
   for (const step of REGISTRATION_STEPS) {
     await safeRegister(step.label, step.register, api);
     bootMark(step.mark);
-    if (step.groupMark) bootMark(step.groupMark);
+    if (step.groupMark !== undefined && step.groupMark !== '') bootMark(step.groupMark);
   }
 
   // Return an empty object to satisfy extension discovery requirements

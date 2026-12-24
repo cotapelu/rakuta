@@ -66,8 +66,5 @@ export const initRuntime = createRuntime;
  * Shutdown / dispose the current runtime (call on process exit).
  */
 export async function shutdownRuntime(): Promise<void> {
-  const runtime = getCurrentRuntime();
-  if (runtime) {
-    await runtime.dispose();
-  }
+  await getCurrentRuntime().dispose();
 }

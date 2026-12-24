@@ -555,12 +555,12 @@ function renderSummaryHeader(errors: string[], tasks: TodoItem[]): string[] {
 function renderRemainingTasksList(remainingTasks: Array<TodoItem & { phase: string }>): string[] {
   if (remainingTasks.length === 0) return ["Remaining items: none."];
   const lines: string[] = [`Remaining items (${remainingTasks.length}):`];
-  remainingTasks.forEach(task => {
+  for (const task of remainingTasks) {
     lines.push(`  - ${task.id} ${task.content} [${task.status}] (${task.phase})`);
     if (task.status === "in_progress" && task.details !== undefined && task.details.length > 0) {
-      task.details.split("\n").forEach(line => lines.push(`      ${line}`));
+      for (const line of task.details.split("\n")) lines.push(`      ${line}`);
     }
-  });
+  }
   return lines;
 }
 

@@ -217,7 +217,7 @@ async function executeRegularCommand(
 
 function buildMissingCommandResult(): AgentToolResult<unknown> {
   return {
-    content: [{ type: 'text' as const, text: 'No command specified. Use: master_tool({ command: "<name>", args: {...} })' }],
+    content: [{ type: 'text' as const, text: 'Missing required parameter: command' }],
     isError: true,
     details: {},
   };

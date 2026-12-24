@@ -138,7 +138,7 @@ function listActionsResult(executor: BashActionExecutor): AgentToolResult<unknow
 
 /** The result of the `stats` meta command. */
 function statsResult(executor: BashActionExecutor): AgentToolResult<unknown> {
-  const stats = (executor.getStats() as { totalActions: number; cacheSize: number; cacheHits: number; cacheMisses: number; cacheHitRate: number }) || {};
+  const stats = executor.getStats() as { totalActions: number; cacheSize: number; cacheHits: number; cacheMisses: number; cacheHitRate: number };
   const text = [
     `Bash Action Stats`,
     `Actions: ${stats['totalActions']}`,
@@ -264,7 +264,7 @@ function renderBashResult(
   const details = (result.details ?? {}) as BashResultDetails;
   const action = typeof details.action === 'string' ? details.action : '';
   if (options.isPartial) return new Text(`Executing ${action ?? '...'}`);
-  if (result.isError) return new Text(`❌ ${action ?? 'Error'}: ${toStringSafe(details.error ?? '')}`);
+  if (result.isError) return new Text(`❌ ${action || 'Error'}: ${toStringSafe(details.error ?? '')}`);
   const lines = renderBashHeader(result, theme);
   const first = result.content[0];
   if (first && first.type === 'text' && first.text) lines.push(first.text);

@@ -15,7 +15,7 @@ export function enhancePromptWithCapabilities(
   options: SystemPromptOptions = {}
 ): string {
   const capabilitiesSection = getCapabilitiesSection(options);
-  if (!capabilitiesSection) return basePrompt;
+  if (capabilitiesSection === '') return basePrompt;
 
   const insertIndex = findInsertionIndex(basePrompt);
   if (insertIndex !== -1) {

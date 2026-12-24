@@ -57,8 +57,8 @@ function collectImportantParts(messages: { role: string; content: string }[]): s
   }
   const firstUser = messages.find(m => m.role === 'user');
   const lastAssistant = [...messages].reverse().find(m => m.role === 'assistant');
-  if (firstUser) important.push(formatMessage(firstUser));
-  if (lastAssistant) important.push(formatMessage(lastAssistant));
+  if (firstUser !== undefined) important.push(formatMessage(firstUser));
+  if (lastAssistant !== undefined) important.push(formatMessage(lastAssistant));
   return important;
 }
 

@@ -100,7 +100,7 @@ function assembleRuntime(result: CreateAgentSessionResult, services: AgentServic
     throw new Error('createAgentSessionFromServices returned invalid result (missing session)');
   }
 
-  const diagnostics: AgentSessionRuntimeDiagnostic[] = services.diagnostics ?? [];
+  const diagnostics: AgentSessionRuntimeDiagnostic[] = services.diagnostics;
 
   return {
     session: result.session,

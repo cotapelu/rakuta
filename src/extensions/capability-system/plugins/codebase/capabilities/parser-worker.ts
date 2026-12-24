@@ -57,13 +57,16 @@ async function candidateExists(candidate: string): Promise<boolean> {
 }
 
 export async function resolveWorkerPath(workerFile: string = WORKER_FILENAME): Promise<string> {
-  if (resolvedWorkerPath?.has(workerFile)) return resolvedWorkerPath.get(workerFile)!;
+  if (resolvedWorkerPath?.has(workerFile) === true) {
+    const cached = resolvedWorkerPath.get(workerFile);
+    if (cached !== undefined) return cached;
+  }
 
   const baseDir = path.dirname(fileURLToPath(import.meta.url));
   const candidates = workerCandidates(baseDir, workerFile);
   for (const candidate of candidates) {
     if (await candidateExists(candidate)) {
-      if (!resolvedWorkerPath) resolvedWorkerPath = new Map();
+      resolvedWorkerPath ??= new Map();
       resolvedWorkerPath.set(workerFile, candidate);
       return candidate;
     }
@@ -79,7 +82,7 @@ export async function resolveWorkerPath(workerFile: string = WORKER_FILENAME): P
 function settle(state: WorkerState, worker: Worker, action: () => void): void {
   if (state.settled) return;
   state.settled = true;
-  if (state.timeout) clearTimeout(state.timeout);
+  if (state.timeout !== undefined) clearTimeout(state.timeout);
   void worker.terminate();
   action();
 }
@@ -91,8 +94,9 @@ function setupWorker(workerPath: string, content: string, state: WorkerState, re
   }, PARSER_TIMEOUT_MS);
   worker.on("message", (msg: Record<string, unknown>) => {
     settle(state, worker, () => {
-      if (msg["error"]) {
-        reject(new Error(`${typeof msg["error"] === "string" ? msg["error"] : JSON.stringify(msg["error"])} (content length ${content.length})`));
+      const msgError = msg["error"];
+      if (msgError !== undefined && msgError !== null) {
+        reject(new Error(`${typeof msgError === "string" ? msgError : JSON.stringify(msgError)} (content length ${content.length})`));
         return;
       }
       resolve(msg["ast"]);

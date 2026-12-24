@@ -17,75 +17,50 @@ export interface AgentWorkspace {
   readonly underlying: SharedWorkspace;
 }
 
-export function createAgentWorkspace(workspace: SharedWorkspace): AgentWorkspace {
-  /**
-   * Clears the entire workspace.
-   */
-  function clear(): void {
-    workspace.clear();
-  }
+function makeClear(workspace: SharedWorkspace): () => void {
+  return () => workspace.clear();
+}
 
-  /**
-   * Writes a key-value pair to the shared workspace.
-   * @param key - Workspace key.
-   * @param value - Value to store.
-   * @param owner - Agent ID that owns this write.
-   */
-  function set(key: string, value: unknown, owner: string): void {
+function makeSet(workspace: SharedWorkspace): (key: string, value: unknown, owner: string) => void {
+  return (key: string, value: unknown, owner: string): void => {
     workspace.set(key, value, owner);
-  }
+  };
+}
 
-  /**
-   * Reads a value from the shared workspace.
-   * @param key - Workspace key.
-   * @returns The stored value, or undefined if not present.
-   */
-  function get(key: string): unknown {
-    return workspace.get(key);
-  }
+function makeGet(workspace: SharedWorkspace): (key: string) => unknown {
+  return (key: string): unknown => workspace.get(key);
+}
 
-  /**
-   * Gets a full workspace entry (includes metadata).
-   * @param key - Workspace key.
-   * @returns Entry or undefined.
-   */
-  function getEntry(key: string): { value: unknown; owner: string; timestamp: number } | undefined {
-    return workspace.getEntry(key);
-  }
+function makeGetEntry(workspace: SharedWorkspace): (key: string) => { value: unknown; owner: string; timestamp: number } | undefined {
+  return (key: string): { value: unknown; owner: string; timestamp: number } | undefined => workspace.getEntry(key);
+}
 
-  /**
-   * Lists all keys in the workspace.
-   * @returns Array of keys.
-   */
-  function list(): string[] {
-    return workspace.list();
-  }
+function makeList(workspace: SharedWorkspace): () => string[] {
+  return (): string[] => workspace.list();
+}
 
-  /**
-   * Lists keys with a specific prefix.
-   * @param prefix - Prefix to filter by.
-   * @returns Array of matching keys.
-   */
-  function listByPrefix(prefix: string): string[] {
-    return workspace.listByPrefix(prefix);
-  }
+function makeListByPrefix(workspace: SharedWorkspace): (prefix: string) => string[] {
+  return (prefix: string): string[] => workspace.listByPrefix(prefix);
+}
 
-  /**
-   * Deletes a key from the workspace.
-   * @param key - Key to delete.
-   * @returns True if key existed and was deleted.
-   */
-  function deleteKey(key: string): boolean {
-    return workspace.delete(key);
-  }
+function makeDeleteKey(workspace: SharedWorkspace): (key: string) => boolean {
+  return (key: string): boolean => workspace.delete(key);
+}
 
-  /**
-   * Returns the entire workspace as a plain object.
-   * @returns Object mapping keys to values.
-   */
-  function toObject(): Record<string, unknown> {
-    return workspace.toObject();
-  }
+function makeToObject(workspace: SharedWorkspace): () => Record<string, unknown> {
+  return (): Record<string, unknown> => workspace.toObject();
+}
+
+/** Create an AgentWorkspace facade over the given shared workspace. */
+export function createAgentWorkspace(workspace: SharedWorkspace): AgentWorkspace {
+  const clear = makeClear(workspace);
+  const set = makeSet(workspace);
+  const get = makeGet(workspace);
+  const getEntry = makeGetEntry(workspace);
+  const list = makeList(workspace);
+  const listByPrefix = makeListByPrefix(workspace);
+  const deleteKey = makeDeleteKey(workspace);
+  const toObject = makeToObject(workspace);
 
   return {
     clear,

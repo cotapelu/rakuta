@@ -77,7 +77,7 @@ export function isChatModelId(id: string): boolean {
 /** "kimi-k3.1-pro" → "Kimi K3.1 Pro" — readable in the model picker. */
 function displayName(id: string): string {
   const parts = id.split("/").pop()?.split("-");
-  if (!parts) return id;
+  if (parts === undefined) return id;
   return parts
     .map((part) => (part === "" ? part : part[0]?.toUpperCase() + part.slice(1)))
     .join(" ");

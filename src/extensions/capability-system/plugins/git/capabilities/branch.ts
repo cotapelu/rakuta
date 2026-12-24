@@ -25,14 +25,14 @@ export const schema = Type.Object({
 /** The argument vector of a branch action. */
 function buildBranchArgs(action: string, name?: string): string[] {
   if (action === "create") {
-    if (!name) throw new Error("name required for create");
+    if (name === undefined || name === '') throw new Error("name required for create");
     // Reject names git would read as an option (`-D`, `--all`, "-f", ...):
     // "create branch -D" deletes and "branch -f" force-resets instead.
     assertGitIdentifier("branch name", name);
     return ["branch", name];
   }
   if (action === "delete") {
-    if (!name) throw new Error("name required for delete");
+    if (name === undefined || name === '') throw new Error("name required for delete");
     assertGitIdentifier("branch name", name);
     return ["branch", "-d", name];
   }

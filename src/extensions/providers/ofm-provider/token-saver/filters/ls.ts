@@ -45,7 +45,7 @@ interface LsRow {
  */
 function parseLsLine(line: string): LsRow | null {
   const m = LS_DATE_RE.exec(line)
-  if (!m) return null
+  if (m === null) return null
   const name = line.slice(m.index + m[0].length)
   const beforeDate = line.slice(0, m.index)
   const beforeParts = beforeDate.split(/\s+/).filter(Boolean)
@@ -124,7 +124,7 @@ export function ls(input: string): string {
   for (const line of input.split('\n')) {
     if (shouldSkipLine(line)) continue
     const parsed = parseLsLine(line)
-    if (!parsed) continue
+    if (parsed === null) continue
     collectRow(parsed, acc)
   }
 

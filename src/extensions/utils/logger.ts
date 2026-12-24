@@ -83,7 +83,7 @@ function renderErrorValue(value: Error): Record<string, unknown> {
 }
 
 function renderPrimitiveValue(value: unknown): unknown {
-  if (typeof value === "function") return `[function ${value.name ?? "anonymous"}]`;
+  if (typeof value === "function") return `[function ${value.name || "anonymous"}]`;
   if (typeof value === "symbol") return value.toString();
   if (typeof value === "bigint") return value.toString();
   return value;

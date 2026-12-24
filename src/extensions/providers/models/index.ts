@@ -19,8 +19,8 @@ let generatedModels: Record<string, Record<string, ProviderModelConfig>> = {};
 
 try {
   const gen = await import("./custom-models.generated.js");
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- CUSTOM_MODELS nullish fallback intentional
-  generatedModels = gen.CUSTOM_MODELS || {};
+  const custom = (gen as Record<string, unknown>)["CUSTOM_MODELS"];
+  generatedModels = custom !== undefined && custom !== null ? (custom as Record<string, Record<string, ProviderModelConfig>>) : {};
 } catch {
   // No generated models file - will use hardcoded fallbacks
 }
@@ -30,7 +30,7 @@ try {
  */
 export function getProviderModels(providerName: string): ProviderModelConfig[] {
   const providerModels = generatedModels[providerName];
-  if (providerModels) {
+  if (providerModels !== undefined) {
     return Object.values(providerModels);
   }
 

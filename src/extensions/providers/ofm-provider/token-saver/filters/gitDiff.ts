@@ -53,7 +53,7 @@ function flushHunk(result: string[], state: DiffState): void {
 }
 
 function closeFile(result: string[], state: DiffState): void {
-  if (!state.currentFile) return
+  if (state.currentFile === '') return
   if (state.added > 0 || state.removed > 0) {
     result.push(`  +${state.added} -${state.removed}`)
   }
@@ -180,7 +180,7 @@ export function gitDiff(diff: string, maxLines = DEFAULT_GIT_DIFF_MAX_LINES): st
 
   for (const line of lines) {
     const stop = processDiffLine(line, state, result, maxHunkLines)
-    if (stop?.stop) break
+    if (stop !== null && stop.stop) break
     if (result.length >= maxLines) {
       truncateCapReached(result, state)
       break

@@ -37,7 +37,7 @@ export async function execute(params: { files: string[]; entryPoints?: string[] 
   const cwd = ctx.cwd ?? process.cwd();
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- files nullish guard intentional
-  if (!params.files || params.files.length === 0) {
+  if (params.files === undefined || params.files === null || params.files.length === 0) {
     return { content: [{ type: "text" as const, text: "No files provided" }], isError: true, details: { error: "files required" } };
   }
 

@@ -86,7 +86,7 @@ function processTeams(ui: ExtensionUIContext, teams: Map<string, RegisteredTeam>
   return new Promise((resolve) => {
     let pending = teams.size;
     if (pending === 0) { resolve(); return; }
-    teams.forEach((team, teamId) => {
+    for (const [teamId, team] of teams) {
       team.getTeamStatus().then(
         (status) => {
           lines.push(...buildTeamLines(ui, teamId, status));
@@ -97,7 +97,7 @@ function processTeams(ui: ExtensionUIContext, teams: Map<string, RegisteredTeam>
           if (--pending === 0) resolve();
         }
       );
-    });
+    }
   });
 }
 

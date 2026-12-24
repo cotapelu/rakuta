@@ -142,7 +142,7 @@ function routeChain(
   }
   const { index, state } = decideLink({ chain, members: links, request: request as unknown as RouterRequest })
   const model = links[index]
-  if (!model) throw new Error(`no chain link at index ${index}`)
+  if (model === undefined) throw new Error(`no chain link at index ${index}`)
   return {
     model,
     thinkingLevel: clampLevel(request.thinkingLevel ?? 'off', model),
@@ -171,7 +171,7 @@ export function describeChains(ctx: RouteContext | null | undefined, chains: Cha
     .map((chain) => {
       const live = chain.models.filter((address: string) => resolveLinkOrUndefined(ctx, address) !== undefined)
       const links = chain.models
-        .map((address: string) => `${resolveLinkOrUndefined(ctx, address) ? '' : '⚠ '}${address}`)
+        .map((address: string) => `${resolveLinkOrUndefined(ctx, address) === undefined ? '⚠ ' : ''}${address}`)
         .join(' → ')
       const strategy = chain.strategy + (chain.stickyLimit > 1 ? `:${chain.stickyLimit}` : '')
       return `${chain.enabled === false ? '⏸ ' : '▶ '}${chain.id}  ${chain.name}  [${strategy}]  ${live.length}/${chain.models.length} live  ${links}`

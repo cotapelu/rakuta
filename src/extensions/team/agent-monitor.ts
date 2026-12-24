@@ -49,7 +49,7 @@ export class AgentMonitor {
   // Unregister an agent (called when agent disposed)
   unregisterAgent(sessionId: string): void {
     const role = this.roleByAgentId.get(sessionId);
-    if (role) {
+    if (role !== undefined && role !== '') {
       this.agentStatuses.delete(role);
       this.agentLastSeen.delete(role);
       this.roleByAgentId.delete(sessionId);
@@ -115,7 +115,7 @@ function findZombieRoles(
   const zombies: string[] = [];
   for (const [role, lastSeen] of agentLastSeen.entries()) {
     const status = agentStatuses.get(role);
-    if (status && status.status === 'working' && now - lastSeen > agentTimeoutMs) {
+    if (status !== undefined && status.status === 'working' && now - lastSeen > agentTimeoutMs) {
       zombies.push(role);
     }
   }

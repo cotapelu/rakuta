@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from "fs";
+import { join } from "path";
 import { type ExtensionAPI, VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
@@ -8,11 +9,20 @@ const CONNECTION_TIMEOUT_MS = 5000;
 /** Where the version check asks for the latest published package. */
 const NPM_LATEST_URL = process.env["PI_NPM_REGISTRY_URL"] ?? 'https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest';
 
-const possiblePaths = ["./package.json", "../package.json", "../../package.json"];
+const cwd = process.cwd();
+const possiblePaths = [join(cwd, "package.json"), join(cwd, "..", "package.json"), join(cwd, "..", "..", "package.json")];
 
 function findPackageJsonPath(): string | undefined {
   for (const path of possiblePaths) {
-    if (existsSync(path)) return path;
+    // eslint-disable-next-line node/no-sync -- sync fs used for package.json discovery
+    if (!existsSync(path)) continue;
+    try {
+      const content = readFileSync(path, "utf-8");
+      JSON.parse(content);
+      return path;
+    } catch {
+      continue;
+    }
   }
   return undefined;
 }

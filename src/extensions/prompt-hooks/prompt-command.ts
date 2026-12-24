@@ -24,28 +24,22 @@ export function createPromptCommand(deps: PromptCommandDeps): { description: str
   };
 }
 
-async function handlePromptCommand(
-  argsString: string,
-  ctx: ExtensionContext,
-  prompts: PromptTemplate[],
+function listPromptNames(prompts: PromptTemplate[]): string {
+  return prompts.map(p => p.name).join(', ');
+}
+
+function findPrompt(prompts: PromptTemplate[], promptName: string): PromptTemplate | undefined {
+  return prompts.find(p => p.name === promptName);
+}
+
+async function executePromptContent(
+  prompt: PromptTemplate,
+  promptArgs: string[],
   pi: ExtensionAPI,
+  ctx: ExtensionContext,
   substituteArgs: PromptSubstituter
 ): Promise<void> {
   await Promise.resolve();
-  if (argsString.length === 0) {
-    const names = prompts.map(p => p.name).join(', ');
-    ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${names}`, 'info');
-    return;
-  }
-  const parts = argsString.split(/\s+/);
-  const promptName = parts[0];
-  const promptArgs = parts.slice(1);
-  const prompt = prompts.find(p => p.name === promptName);
-  if (!prompt) {
-    const names = prompts.map(p => p.name).join(', ');
-    ctx.ui.notify(`Prompt "${promptName}" not found. Available: ${names}`, 'error');
-    return;
-  }
   try {
     const content = substituteArgs(prompt.content, promptArgs);
     pi.sendUserMessage(content);
@@ -56,4 +50,39 @@ async function handlePromptCommand(
       ctx.ui.notify(`Unexpected error: ${String(err)}`, 'error');
     }
   }
+}
+
+function showPromptUsage(ctx: ExtensionContext, prompts: PromptTemplate[]): void {
+  ctx.ui.notify(`Usage: /prompt <prompt-name> [args...]\nAvailable prompts: ${listPromptNames(prompts)}`, 'info');
+}
+
+function showPromptNotFound(ctx: ExtensionContext, prompts: PromptTemplate[], promptName: string): void {
+  ctx.ui.notify(`Prompt "${promptName}" not found. Available: ${listPromptNames(prompts)}`, 'error');
+}
+
+async function handlePromptCommand(
+  argsString: string,
+  ctx: ExtensionContext,
+  prompts: PromptTemplate[],
+  pi: ExtensionAPI,
+  substituteArgs: PromptSubstituter
+): Promise<void> {
+  await Promise.resolve();
+  if (argsString.length === 0) {
+    showPromptUsage(ctx, prompts);
+    return;
+  }
+  const parts = argsString.split(/\s+/);
+  const promptName = parts[0];
+  const promptArgs = parts.slice(1);
+  if (promptName === undefined) {
+    showPromptUsage(ctx, prompts);
+    return;
+  }
+  const prompt = findPrompt(prompts, promptName);
+  if (prompt === undefined) {
+    showPromptNotFound(ctx, prompts, promptName);
+    return;
+  }
+  await executePromptContent(prompt, promptArgs, pi, ctx, substituteArgs);
 }

@@ -82,9 +82,9 @@ function generateCommandHelp(commandName: string, meta: CommandMeta): string {
 
   lines.push(...schemaArgsSection(meta.schema));
 
-  if (meta.examples && meta.examples.length > 0) {
+  if (meta.examples.length > 0) {
     lines.push("\nExamples:");
-    meta.examples.forEach((ex: string) => lines.push(`  ${ex}`));
+    for (const ex of meta.examples) lines.push(`  ${ex}`);
   }
 
   return lines.join("\n");

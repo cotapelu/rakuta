@@ -55,7 +55,7 @@ export const compactContextTool: ToolDefinition = {
   execute: async (toolCallId: string, params: { messages?: { role: string; content: string }[]; maxTokens?: number; preserveRecent?: boolean; strategy?: 'sliding-window' | 'hierarchical' }, _signal?: AbortSignal, _onUpdate?: AgentToolUpdateCallback<unknown>, _ctx?: ExtensionContext) => {
     try {
       const messages = params.messages;
-      if (!messages || !Array.isArray(messages) || messages.length === 0) {
+      if (messages === undefined || !Array.isArray(messages) || messages.length === 0) {
         return missingMessagesResult(toolCallId);
       }
       const result = await compactSession(messages, buildCompactionOptions(params));

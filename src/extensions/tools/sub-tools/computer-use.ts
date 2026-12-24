@@ -127,7 +127,7 @@ export async function executeFind(
   ctx?: CapabilityContext,
 ): Promise<AgentToolResult<unknown>> {
   const { pattern, path = cwd, maxDepth } = args as { pattern: string; path?: string; maxDepth?: number };
-  if (pattern === undefined || pattern === null || pattern.length === 0 || hasShellMetacharacter(pattern)) {
+  if (pattern.length === 0 || hasShellMetacharacter(pattern)) {
     return buildFindErrorResult(`invalid pattern (contains shell metacharacters)`);
   }
   try {

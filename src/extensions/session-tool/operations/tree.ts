@@ -19,7 +19,7 @@ function buildTreeText(
 ): string {
   return (
     `🌳 Session Tree:\n` +
-    (rootInfo ? `Root: ${rootInfo.id} "${rootInfo.name ?? '(unnamed)'}"\n` : '') +
+    (rootInfo !== null ? `Root: ${rootInfo.id} "${rootInfo.name ?? '(unnamed)'}"\n` : '') +
     lines.join('\n')
   );
 }

@@ -42,7 +42,7 @@ function buildSessionMetadata(
 ): SessionMetadata {
   return {
     id: sessionId,
-    filePath: sessionFile ?? undefined,
+    filePath: sessionFile,
     parentId: options.parentId ?? null,
     createdAt: new Date(),
     name: options.name,

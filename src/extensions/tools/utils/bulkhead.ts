@@ -165,7 +165,7 @@ export class Bulkhead {
     }
 
     const next = this.queue.shift();
-    if (!next) return;
+    if (next === undefined) return;
     this.stats.currentQueueSize = this.queue.length;
 
     this.semaphore++;

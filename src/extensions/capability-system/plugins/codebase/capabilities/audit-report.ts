@@ -71,7 +71,7 @@ export function complianceLines(compliance: AuditReport['compliance']): string[]
 /** The observability gaps section, or nothing when there are no gaps. */
 export function observabilityLines(gaps: AuditReport['observabilityGaps']): string[] {
   const lines: string[] = [];
-  if (!gaps.missingLogs.length && !gaps.missingMetrics.length && !gaps.missingAlerts.length) return lines;
+  if (gaps.missingLogs.length === 0 && gaps.missingMetrics.length === 0 && gaps.missingAlerts.length === 0) return lines;
   lines.push("\n## Observability Gaps");
   if (gaps.missingLogs.length) lines.push(`- Missing logs: ${gaps.missingLogs.join(', ')}`);
   if (gaps.missingMetrics.length) lines.push(`- Missing metrics: ${gaps.missingMetrics.join(', ')}`);

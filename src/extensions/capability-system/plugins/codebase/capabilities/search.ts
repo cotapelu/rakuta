@@ -137,7 +137,7 @@ export async function execute(params: { query: string; filePattern?: string; max
 function validateAndPrepare(params: { query: string; filePattern?: string; maxResults?: number; caseSensitive?: boolean }, ctx: SearchCtx): { cwd: string; query: string; maxResults: number; caseSensitive: boolean; filePattern: string | undefined; isError?: never } | { isError: true; content: [{ type: string; text: string }] } {
   const cwd = ctx.cwd ?? process.cwd();
   const query = params.query;
-  if (!query) {
+  if (query === undefined || query === '') {
     return { isError: true, content: [{ type: "text", text: "Query is required" }] };
   }
   return {

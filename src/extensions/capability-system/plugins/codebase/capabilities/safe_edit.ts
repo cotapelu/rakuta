@@ -229,7 +229,11 @@ async function processAllFiles(
   return results;
 }
 function validateOperations(operations: EditOperation[], cwd: string): { valid: boolean; file?: string; error?: string } {
+  const validEditTypes = new Set(['replace', 'insert', 'delete']);
   for (const op of operations) {
+    if (!validEditTypes.has(op.editType)) {
+      return { valid: false, file: op.file, error: `Invalid editType '${op.editType}'. Must be one of: replace, insert, delete` };
+    }
     if ((op.editType === 'replace' || op.editType === 'insert') && op.newCode === undefined) {
       return { valid: false, file: op.file, error: 'newCode is required for replace/insert' };
     }

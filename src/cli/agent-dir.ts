@@ -31,6 +31,6 @@ export function expandTildePath(path: string): string {
 /** The agent directory of the SDK. */
 export function agentDir(): string {
   const envDir = process.env[AGENT_DIR_ENV];
-  if (envDir) return expandTildePath(envDir);
+  if (envDir !== undefined && envDir !== '') return expandTildePath(envDir);
   return join(homedir(), CONFIG_DIR_NAME, "agent");
 }

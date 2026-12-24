@@ -508,10 +508,12 @@ export class AgentTeam {
   }
 
   async sendMessage(channel: string, content: string): Promise<void> {
+    await Promise.resolve();
     this.messageBus.sendMessage(channel, content);
   }
 
   async updateStatus(agentId: string, status: string): Promise<void> {
+    await Promise.resolve();
     const role = this.roleByAgentId.get(agentId) ?? agentId;
     const existing = this.agentStatuses.get(role) as { currentTaskIndex: number | null; status: string } | undefined;
     this.agentStatuses = new Map(this.agentStatuses);
@@ -535,6 +537,7 @@ export class AgentTeam {
   }
 
   async handleAgentEvent(_agentId: string, event: any): Promise<void> {
+    await Promise.resolve();
     if (!event || typeof event !== 'object') return;
     const { type } = event as { type?: unknown };
     if (typeof type !== 'string') return;
@@ -545,11 +548,13 @@ export class AgentTeam {
   }
 
   async getBootstrapPrompt(role: string): Promise<string> {
+    await Promise.resolve();
     const taskList = this.tasks.length ? this.tasks.join('\n') : '(no tasks)';
     return `Bootstrap prompt for ${role}\nTasks:\n${taskList}`;
   }
 
   async getContinuationPrompt(turn: number): Promise<string> {
+    await Promise.resolve();
     const all = Array.from(this.messageBus.getState().values()).flat();
     const recent = all.slice(-5).map((m) => `${m.from}: ${m.content}`).join('\n');
     return `Turn ${turn + 1}\n${recent}`;

@@ -50,7 +50,7 @@ function checkMagicConstants(content: string, relPath: string): AuditIssue | nul
   if (!relPath.includes("__tests__") && !relPath.endsWith(".test.ts")) {
     const magicConstRegex = /(?:if|return|===|!==)\s*(\d+)\s*(?:&&|]|}|$)/;
     const matches = content.match(magicConstRegex);
-    if (matches && matches.length > MAGIC_CONST_MATCH_THRESHOLD) {
+    if (matches !== null && matches.length > MAGIC_CONST_MATCH_THRESHOLD) {
       return {
         dimension: "Business Logic Integrity",
         severity: "LOW",

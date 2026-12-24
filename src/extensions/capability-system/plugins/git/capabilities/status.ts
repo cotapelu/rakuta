@@ -35,7 +35,8 @@ function fileLines(stdout: string): string[] {
 /** The branch of the porcelain output. */
 function parseBranch(lines: string[]): string {
   const branchLine = lines.find((line) => line.startsWith(BRANCH_PREFIX));
-  return branchLine ? (branchLine.slice(BRANCH_PREFIX.length).split("...")[0] ?? "(unknown)") : "(unknown)";
+  if (branchLine === undefined) return "(unknown)";
+  return branchLine.slice(BRANCH_PREFIX.length).split("...")[0] ?? "(unknown)";
 }
 
 /** The staged, unstaged and untracked files of the porcelain output. */

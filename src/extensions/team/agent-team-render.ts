@@ -18,11 +18,11 @@ export function renderAgentEnd(role: string, stopReason?: unknown): string {
 const MESSAGE_PREVIEW_LENGTH = 200;
 
 export function renderMessageStart(role: string, message?: unknown): string | null {
-  if (!message || typeof message !== 'object') return null;
+  if (message === undefined || message === null || typeof message !== 'object') return null;
   const msg = message as { role?: string; content?: unknown };
   if (msg.role !== 'user' && msg.role !== 'assistant') return null;
   const content = extractText(msg);
-  if (!content) return null;
+  if (content === '') return null;
   const prefix = msg.role === 'user' ? 'User' : 'Assistant';
   return `[${role}] ${prefix}: ${content.substring(0, MESSAGE_PREVIEW_LENGTH)}`;
 }

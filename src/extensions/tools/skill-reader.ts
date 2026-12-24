@@ -233,7 +233,12 @@ async function executeSkillLoader(
   const loader = commands[command];
   if (!loader) return unknownCommand(command, Object.keys(commands));
   if (Object.keys(args).length === 0) {
-    return handleDiscovery(command);
+    const hasMeta = Object.prototype.hasOwnProperty.call(cm, command);
+    if (hasMeta) {
+      return handleDiscovery(command);
+    }
+    // No meta: try to execute the loader anyway to exercise the module path
+    return await executeCommandWithErrorHandling(loader, command, args, ctx, signal);
   }
   return await executeCommandWithErrorHandling(loader, command, args, ctx, signal);
 }

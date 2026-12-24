@@ -26,7 +26,7 @@ function resolveModule(base: string, specifier: string, allFiles: Set<string>): 
   }
   // The specifier already carries a JS extension: look for its typed twin.
   const typed = resolveTypedCounterpart(base, allFiles);
-  if (typed) return typed;
+  if (typed !== '') return typed;
   // If the specifier itself is an absolute path present in allFiles
   if (allFiles.has(specifier)) return specifier;
   // Also try resolving the specifier as is relative to cwd (if it's absolute)

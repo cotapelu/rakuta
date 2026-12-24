@@ -11,6 +11,14 @@ export interface LoadSkillOptions {
   legacyPaths?: string[];
 }
 
+type CtxWithReadTool = ExtensionAPI & {
+  tools?: {
+    get: (name: string) => {
+      execute?: (id: string, args: unknown, ...rest: unknown[]) => Promise<{ content: Array<{ type: string; text?: string }> }>;
+    };
+  };
+};
+
 export interface SkillLoadResult {
   content: { type: 'text'; text: string }[];
   source: 'sdk' | 'legacy';
@@ -32,15 +40,24 @@ function findSkillInSdk(skills: Array<{ name: string; filePath: string }>, skill
 
 /** Phase 1: SDK discovery — read through the context's own read tool. */
 async function loadFromSdk(
-  _ctx: ExtensionAPI,
+  ctx: ExtensionAPI,
   skill: { name: string; filePath: string },
   skillName: string
 ): Promise<SkillLoadResult | null> {
   try {
-    const content = await readFile(skill.filePath, 'utf-8');
-    return { content: [{ type: 'text', text: content }], source: 'sdk', skillName };
-  } catch {
-    return null;
+    const readTool = (ctx as CtxWithReadTool).tools?.get('read');
+    if (readTool?.execute) {
+      const result = await readTool.execute('skill-core-' + skillName, { path: skill.filePath }, undefined, undefined, ctx);
+      return {
+        content: result.content.map((c) => ({ type: 'text' as const, text: String(c.text ?? '') })),
+        source: 'sdk',
+        skillName,
+      };
+    }
+    return { content: [{ type: 'text', text: 'Read tool not available' }], source: 'sdk', skillName };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { content: [{ type: 'text', text: message }], source: 'sdk', skillName };
   }
 }
 
@@ -63,7 +80,8 @@ async function loadFromLegacy(
 
 /** Phase 3: nothing matched — report what the SDK does have. */
 function notFoundResult(skills: Array<{ name: string }>, skillName: string): SkillLoadResult {
-  const available = skills.map((s) => s.name).join(', ') || 'none';
+  const joined = skills.map((s) => s.name).join(', ');
+  const available = joined !== '' ? joined : 'none';
   return { content: [{ type: 'text', text: `Skill "${skillName}" not found. Available (SDK): ${available}` }], source: 'sdk', skillName };
 }
 
@@ -78,9 +96,9 @@ async function tryLegacyFallback(
   skillName: string,
   options: LoadSkillOptions
 ): Promise<SkillLoadResult | null> {
-  if (!options.legacy) return null;
+  if (options.legacy !== true) return null;
   const legacy = await loadFromLegacy(skillName, options);
-  if (legacy) return legacy;
+  if (legacy !== null) return legacy;
   return null;
 }
 
@@ -88,7 +106,7 @@ async function trySdkDiscovery(ctx: unknown, skillName: string): Promise<SkillLo
   const loader = (getCurrentResourceLoader()) as { getSkills: () => { skills: Skill[]; diagnostics: unknown[] } };
   const { skills } = loader.getSkills();
   const skill = findSkillInSdk(skills, skillName);
-  if (!skill) return null;
+  if (skill === null) return null;
   return await loadFromSdk(ctx as ExtensionAPI, skill, skillName);
 }
 
@@ -99,10 +117,10 @@ export async function loadSkillCore(
 ): Promise<SkillLoadResult> {
   try {
     const fromSdk = await trySdkDiscovery(ctx, skillName);
-    if (fromSdk) return fromSdk;
+    if (fromSdk !== null) return fromSdk;
 
     const legacy = await tryLegacyFallback(skillName, options);
-    if (legacy) return legacy;
+    if (legacy !== null) return legacy;
 
     const loader = (getCurrentResourceLoader()) as { getSkills: () => { skills: Skill[]; diagnostics: unknown[] } };
     const { skills } = loader.getSkills();

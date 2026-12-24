@@ -206,7 +206,7 @@ export async function operationParentRead(mgr: MultiSessionManager, params: { se
 export async function operationCompleteChild(mgr: MultiSessionManager, params: { sessionId?: string }): Promise<{ content: Array<{ type: string; text: string }>; details: Record<string, unknown> }> {
   const active = mgr.getActive();
   const sessionId = params.sessionId ?? active?.id;
-  if (sessionId === undefined || sessionId === null || sessionId === '') throw new Error('No session specified');
+  if (sessionId === undefined || sessionId === '') throw new Error('No session specified');
   const busPaths = buildHandoffBusPaths(sessionId);
   const statusContent = JSON.stringify({ status: 'completed', completedAt: nowISO(), outputPath: busPaths.outputFile }, null, 2);
   await fs.writeFile(busPaths.statusFile, statusContent, 'utf8');

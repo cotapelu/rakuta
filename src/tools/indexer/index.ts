@@ -44,7 +44,7 @@ function buildIndexerOptions(params: IndexerToolParams): { query: string; kind?:
 }
 
 function formatMatches(matches: Array<{ file: string; line: number; column: number; kind: string; name: string }>): string {
-  return matches.length
+  return matches.length !== 0
     ? matches.map(m => `${m.file}:${m.line}:${m.column}: ${m.kind} ${m.name}`).join('\n')
     : 'No symbols found';
 }

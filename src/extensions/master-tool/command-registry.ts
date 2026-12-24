@@ -272,17 +272,17 @@ export class CommandRegistry {
   private createCommandLoader(filePath: string, commandName: string): CommandLoader {
     return async () => {
       const fileUrl = `file://${await resolveRuntimeModulePath(filePath)}`;
-      const mod = await import(fileUrl) as CommandModule;
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- mod fields nullish guard intentional
-      if (!mod.metadata || !mod.schema || !mod.execute) {
-        throw new Error(`Invalid command module: ${commandName}. Must export metadata, schema, execute`);
-      }
-      if (!mod.metadata.name) mod.metadata.name = commandName;
-      if (!mod.metadata.category) mod.metadata.category = commandName.split('.')[0] ?? "custom";
-      if (!mod.metadata.examples && mod.metadata.description) {
-        mod.metadata.examples = [`master_tool({ command: '${commandName}', args: {...} })`];
-      }
-      return mod;
+        const mod = await import(fileUrl) as unknown as { default?: Record<string, unknown>; metadata?: unknown; schema?: unknown; execute?: unknown };
+        const module = (mod.default ?? mod) as unknown as CommandModule;
+        if (module.metadata === undefined || module.schema === undefined || module.execute === undefined) {
+          throw new Error(`Invalid command module: ${commandName}. Must export metadata, schema, execute`);
+        }
+        if (!module.metadata.name) module.metadata.name = commandName;
+        if (!module.metadata.category) module.metadata.category = commandName.split('.')[0] ?? "custom";
+        if (!module.metadata.examples && module.metadata.description) {
+          module.metadata.examples = [`master_tool({ command: '${commandName}', args: {...} })`];
+        }
+        return module;
     };
   }
 

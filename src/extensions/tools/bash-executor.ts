@@ -74,7 +74,7 @@ export class BashActionExecutor {
   ) {
     this.ctx = ctx;
     this.cache = new SimpleLRUCache(options.cacheSize ?? DEFAULT_CACHE_SIZE, options.cacheDefaultTTL ?? DEFAULT_CACHE_TTL_MS);
-    const cwd = ctx.cwd ?? process.cwd();
+    const cwd = ctx.cwd;
     this.bashTool = createBashToolDefinition(cwd, { commandPrefix: '' }) as unknown as BashToolDefinitionLike;
   }
 
@@ -325,6 +325,11 @@ export class BashActionExecutor {
         .join('; ');
       throw new Error(`Validation failed: ${errors}`);
     }
+  }
+
+  /** Public validation entry point used by tests. Delegates to bash-validation. */
+  validateArgs(args: ActionArgs, schema: ActionArgs): { valid: boolean; errors?: Array<{ path?: string; message: string }> } {
+    return validateArgs(args, schema);
   }
 
   getHelp(actionName?: string): string {

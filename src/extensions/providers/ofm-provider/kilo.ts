@@ -15,8 +15,7 @@
  *
  * @module pi-extension/kilo.js
  */
-import type { LaneChatModelConfig } from "./model-config.ts"
-import type { GatewayRow } from "./model-config.ts"
+import type { LaneChatModelConfig, GatewayRow } from "./model-config.ts"
 import { openAICompletionsApi, type Api, type AssistantMessageEventStream, type Model, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai/compat'
 import type { ProviderConfig, ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 import { KILO_BASE, createKiloRoster, fetchKiloListing, staticKiloModels } from './catalog.js'
@@ -89,20 +88,20 @@ export function streamKilo(model: Model<Api>, context: TranscriptContext, option
       ...options,
       headers: { authorization: 'Bearer public' },
       fetch: composeFetches(options?.fetch ?? fetch, fetchWithoutHeader('authorization'), sseGuard),
-      onPayload: buildKiloOnPayloadHandler(options, wireId) as unknown as (payload: unknown, model: Model<Api>) => unknown,
+      onPayload: buildKiloOnPayloadHandler(options, model, wireId) as unknown as (payload: unknown, model: Model<Api>) => unknown,
     },
   )
   return restoreAliases(inner, null) as unknown as AssistantMessageEventStream
 }
 
-function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, wireId: string): (params: Record<string, unknown>, current: Record<string, unknown>) => any {
+function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, model: Model<Api>, wireId: string): (params: Record<string, unknown>, current: Record<string, unknown>) => any {
   return async (params: Record<string, unknown>, current: Record<string, unknown>) => {
     const replaced = await options?.onPayload?.(params, current as unknown as Model<Api>)
     const payload: Record<string, unknown> = (replaced ?? params) as Record<string, unknown>
     payload['model'] = wireId
     const saver = readSaver() as { rtk?: boolean }
     if (saver.rtk) recordSavings(PROVIDER_ID, compressRequest(payload, 'chat', { enabled: true }).stats)
-    return normalizeKiloPayload(payload, wireId as unknown as Model<Api>);
+    return normalizeKiloPayload(payload, model);
   }
 }
 
@@ -118,7 +117,7 @@ function buildKiloOnPayloadHandler(options: SimpleStreamOptions | undefined, wir
 export async function kiloModels({ signal }: { signal?: AbortSignal } = {}): Promise<LaneChatModelConfig[]> {
   try {
     const listing = await fetchKiloListing(signal)
-    const rows = Array.isArray(listing) ? listing : (listing !== null && typeof listing === 'object' && Array.isArray((listing as { data?: unknown }).data) ? (listing as { data: unknown }).data as unknown[] : [])
+    const rows = Array.isArray(listing) ? listing : (typeof listing === 'object' && listing !== null && Array.isArray((listing as { data?: unknown }).data) ? (listing as { data: unknown }).data as unknown[] : [])
     return roster.accept(rows as unknown as GatewayRow[])
   } catch {
     return roster.degrade()

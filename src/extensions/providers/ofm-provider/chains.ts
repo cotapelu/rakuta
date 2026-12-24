@@ -91,7 +91,7 @@ const MS_PER_HOUR = 3_600_000
 
 /** Stable, URL-safe id: `My Chain` -> `chain:my-chain`. */
 export function chainId(name: string): string {
-  if (name == null) return ''
+  if (name === null) return ''
   const normalized = String(name).trim().toLowerCase()
   if (normalized === '') return ''
   const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, CHAIN_ID_SLUG_MAX)
@@ -139,7 +139,7 @@ export function chainByName(chains: Chain[], nameOrId: string): Chain | undefine
  * @returns {{links:string[], bad?:string}}
  */
 export function parseLinkList(text: string): { links: string[]; bad?: string } {
-  if (text == null) return { links: [] }
+  if (text === null) return { links: [] }
   const raw = String(text)
     .split(/[\n|]/)
     .map((field) => field.trim())

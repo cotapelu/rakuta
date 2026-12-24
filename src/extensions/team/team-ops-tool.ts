@@ -108,7 +108,7 @@ async function handleWorkspaceRead(team: AgentTeam, key: string): Promise<{ cont
 
 async function handleWorkspaceWrite(team: AgentTeam, key: string, value: string, sessionId: string): Promise<{ content: { type: "text"; text: string }[]; details: unknown; isError: boolean }> {
   await Promise.resolve();
-  if (key === undefined || value === undefined) {
+  if (key === '' || value === '') {
     return teamOpsResult("Missing key or value", true, { error: "Missing parameters" });
   }
   team.workspaceWrite(key, value, sessionId);

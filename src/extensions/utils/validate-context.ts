@@ -14,7 +14,7 @@ type SafeExec = (cmd: string, args: string[], opts: unknown) => Promise<unknown>
  * Throws descriptive error if invalid.
  */
 export function validateContext(ctx: unknown): asserts ctx is ExtensionContext & { exec: SafeExec } {
-  if (!ctx) {
+  if (ctx === null || ctx === undefined) {
     throw new Error('ExtensionContext is required but was not provided');
   }
   if (typeof ctx !== 'object') {

@@ -104,7 +104,9 @@ export class CommandValidator {
   validateResult(result: CommandResult, maxSize: number): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
 
-    const totalSize = result.stdout.length + result.stderr.length;
+    const stdout = result.stdout;
+    const stderr = result.stderr;
+    const totalSize = stdout.length + stderr.length;
     if (totalSize > maxSize) {
       errors.push(`Output too large: ${totalSize} bytes (max ${maxSize})`);
     }

@@ -97,7 +97,7 @@ export async function runChecks<R>(cwd: string, files: string[], checks: Array<F
   await forEachFile(cwd, files, async (content, relPath) => {
     for (const check of checks) {
       const result = await check(content, relPath);
-      if (result) results.push(result);
+      if (result !== null) results.push(result);
     }
   });
   return results;

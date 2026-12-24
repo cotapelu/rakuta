@@ -42,8 +42,8 @@ export function reportCategoryLines(scores: Record<string, CategoryScore>): stri
     if (!score) continue;
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- score nullish fallbacks intentional
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- score nullish fallbacks intentional
-    const s = score.score ?? 0;
-    const m = score.max ?? 0;
+    const s = score.score;
+    const m = score.max;
     const status = s === m ? "✅" : s > 0 ? "⚠️" : "❌";
     lines.push(`${status} ${CATEGORY_LABELS[key]}: ${s}/${m} — ${score.details}`);
   }
@@ -72,8 +72,8 @@ function gapLines(scores: Record<string, CategoryScore>): string[] {
   for (const [key, score] of Object.entries(scores)) {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- score nullish fallbacks intentional
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- score nullish fallbacks intentional
-    const s = score.score ?? 0;
-    const m = score.max ?? 0;
+    const s = score.score;
+    const m = score.max;
     if (s < m) {
       lines.push(
         `   - Improve ${CATEGORY_LABELS[key]}: current ${s}/${m} (gap ${m - s}). ${score.details}`,

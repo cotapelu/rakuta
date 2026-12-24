@@ -32,7 +32,7 @@ export async function execute(params: { path?: string }, ctx: ScanCtx): Promise<
     const result = await ctx.exec("npx", ["secret-scanner", "--path", scanPath], { cwd });
 
     return {
-      content: [{ type: "text" as const, text: result.stdout || result.stderr || "Scan complete" }],
+      content: [{ type: "text" as const, text: result.stdout !== '' ? result.stdout : result.stderr !== '' ? result.stderr : "Scan complete" }],
       details: { path: scanPath, exitCode: result.code },
       isError: result.code !== 0
     };

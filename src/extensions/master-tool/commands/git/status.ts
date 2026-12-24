@@ -47,7 +47,9 @@ interface GitStatusResult {
 function parseBranch(lines: string[]): string {
   const branchLine = lines.find((l: string) => l.startsWith('## '));
   if (branchLine === undefined) return '(unknown)';
-  return branchLine.slice(FILE_PATH_OFFSET).split('...')[0]?.trim() ?? '(unknown)';
+  const afterOffset = branchLine.slice(FILE_PATH_OFFSET);
+  const beforeEllipsis = afterOffset.split('...')[0];
+  return beforeEllipsis !== undefined ? beforeEllipsis.trim() : '(unknown)';
 }
 
 function processEntries(lines: string[]): { staged: string[]; unstaged: string[]; untracked: string[] } {
@@ -174,7 +176,7 @@ function renderFileSection(
 export function renderResult(result: { code: number; stdout: string; stderr: string; data?: GitStatusResult }, _options: unknown, theme: Theme): Text {
   if (result.code !== 0) return renderResultError(result, theme);
   const data = result.data;
-  if (!data) return renderResultNoData(result, theme);
+  if (data === undefined) return renderResultNoData(result, theme);
   return new Text(buildResultLines(theme, data).join("\n"));
 }
 

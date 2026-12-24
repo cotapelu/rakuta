@@ -70,9 +70,9 @@ function decodeModifiers(mod?: string): string[] {
   if (isNaN(num)) return [];
   const m = num - 1;
   const mods: string[] = [];
-  if (m & MOD_CTRL) mods.push("ctrl");
-  if (m & MOD_ALT) mods.push("alt");
-  if (m & MOD_SHIFT) mods.push("shift");
+  if ((m & MOD_CTRL) !== 0) mods.push("ctrl");
+  if ((m & MOD_ALT) !== 0) mods.push("alt");
+  if ((m & MOD_SHIFT) !== 0) mods.push("shift");
   return mods;
 }
 

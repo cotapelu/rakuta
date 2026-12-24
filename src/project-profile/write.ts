@@ -15,7 +15,7 @@ import type { ProjectProfile } from './types.js';
  * carrying no measurements.
  */
 function hasNoEvidence(profile: ProjectProfile): boolean {
-  const evidence = profile.evidence ?? {};
+  const evidence = profile.evidence;
   return (
     evidence["loc"] === undefined &&
     evidence["fileCount"] === undefined &&

@@ -41,7 +41,7 @@ export async function resolveCapabilityPaths(
   capMan: CapabilityManifest
 ): Promise<{ executePath: string; rendererPath: string | null }> {
   const executePath = await resolveRuntimeModulePath(join(pluginPath, capMan.execute));
-  const rendererPath = capMan.renderer ? await resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
+  const rendererPath = capMan.renderer !== undefined && capMan.renderer !== '' ? await resolveRuntimeModulePath(join(pluginPath, capMan.renderer)) : null;
   return { executePath, rendererPath };
 }
 

@@ -28,21 +28,21 @@ function sessionInfoDetails(meta: SessionMetadata, childCount: number) {
       isActive: meta.isActive,
       tags: meta.tags,
       filePath: meta.filePath,
-      parentId: meta.parentId ?? '',
+      parentId: meta.parentId,
       createdAt: meta.createdAt.toISOString(),
       childCount,
     },
   };
 }
 
-export function operationInfo(mgr: MultiSessionManager, params: { sessionId?: string }): { content: { type: string; text: string }[]; details: { operation: string; session: { id: string; name: string; state: string; isActive: boolean; tags: string[]; filePath: string; parentId: string; createdAt: string; childCount: number } } } {
+export function operationInfo(mgr: MultiSessionManager, params: { sessionId?: string }): { content: { type: string; text: string }[]; details: { operation: string; session: { id: string; name: string; state: string; isActive: boolean; tags: string[]; filePath: string; parentId: string | null; createdAt: string; childCount: number } } } {
   const sessionId = params.sessionId ?? mgr.getActive()?.id;
-  if (!sessionId) {
+  if (sessionId === undefined || sessionId === '') {
     throw new Error('No active session and no sessionId provided');
   }
 
   const meta = mgr.get(sessionId);
-  if (!meta) {
+  if (meta === null || meta === undefined) {
     throw new Error(`Session not found: ${sessionId}`);
   }
 

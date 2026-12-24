@@ -21,7 +21,8 @@ export function buildActionArguments(action: BashAction): string[] {
   const lines = ['\nArguments:'];
   for (const [key, prop] of Object.entries(props)) {
     const req = required.includes(key) ? '*' : '';
-    const propType = prop && typeof prop === 'object' && 'type' in prop ? String(prop.type) : 'unknown';
+    const propObj = prop as Record<string, unknown> | undefined;
+    const propType = propObj ? JSON.stringify(propObj['type'] ?? 'any') : 'any';
     const propDesc = prop && typeof prop === 'object' && 'description' in prop ? String(prop.description) : '';
     lines.push(`  ${key}${req} (${propType}): ${propDesc}`);
   }

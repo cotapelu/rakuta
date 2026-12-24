@@ -23,7 +23,7 @@ function assembleStats(loadedPluginsSize: number, totalCapabilities: number, err
 }
 
 function tagCapabilityDetails(result: AgentToolResult<unknown>, capabilityId: string): unknown {
-  return result.details && typeof result.details === 'object' && !Array.isArray(result.details)
+  return result.details !== null && result.details !== undefined && typeof result.details === 'object' && !Array.isArray(result.details)
     ? { ...result.details, capabilityId }
     : { capabilityId };
 }

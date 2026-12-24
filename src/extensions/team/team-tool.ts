@@ -8,7 +8,6 @@
 
 import { bootPiclawTeam, executeTeamTasks, TeamRegistry } from "./team-manager.js";
 import type { ToolDefinition, AgentToolUpdateCallback, AgentToolResult, ExtensionContext, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { RegisteredTeam } from "./team-types.js";
 
 interface TeamToolParams {
   teamId?: string;
@@ -47,7 +46,7 @@ function wrapTeamOnUpdate(onUpdate?: AgentToolUpdateCallback<unknown>): ((update
   if (!onUpdate) return undefined;
   const messageHistory: Array<{ type: "text"; text: string }> = [];
   return (update: AgentToolResult<unknown>) => {
-    if (update.content && Array.isArray(update.content)) {
+    if (Array.isArray(update.content)) {
       for (const block of update.content) {
         if (block.type === 'text') messageHistory.push({ type: 'text' as const, text: block.text });
       }
@@ -63,7 +62,7 @@ async function handleTeamQuery(teamId: string): Promise<AgentToolResult> {
     return { content: [{ type: "text" as const, text: `Error: Team with ID ${teamId} not found` }], isError: true, details: { error: "Team not found" } };
   }
   registry.resetAutoDisposeTimer(teamId);
-  const status = await (team as RegisteredTeam).getTeamStatus();
+  const status = await team.getTeamStatus();
   return { content: [{ type: "text" as const, text: `📊 Team ${teamId} status: ${status.completedTasks}/${status.totalTasks} tasks completed, ${status.agents.length} agents` }], details: { teamId, status, running: status.completedTasks < status.totalTasks }, isError: false };
 }
 

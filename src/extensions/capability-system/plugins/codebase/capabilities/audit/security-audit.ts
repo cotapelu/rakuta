@@ -50,7 +50,7 @@ function runSyncChecks(content: string, relPath: string): AuditIssue[] {
   const results: AuditIssue[] = [];
   for (const check of checks) {
     const result = check(content, relPath);
-    if (result) results.push(result);
+    if (result !== null) results.push(result);
   }
   return results;
 }
@@ -66,7 +66,7 @@ async function runAsyncChecks(content: string, relPath: string): Promise<AuditIs
   const results: AuditIssue[] = [];
   for (const check of checks) {
     const result = await check(content, relPath);
-    if (result) results.push(result);
+    if (result !== null) results.push(result);
   }
   return results;
 }

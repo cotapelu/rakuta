@@ -6,7 +6,7 @@ export async function operationSwitch(mgr: MultiSessionManager, params: { sessio
   const targetId = resolveTargetId(mgr, params);
   await mgr.switchTo(targetId);
   const target = mgr.get(targetId)
-  if (!target) throw new Error('Session not found')
+  if (target === undefined || target === null) throw new Error('Session not found')
   return buildSwitchResult(target, mgr);
 }
 

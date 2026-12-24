@@ -236,12 +236,11 @@ function renderMemoryList(memories: Memory[], theme: Theme, maxShow: number): st
 function renderPartial(theme: Theme): Text { return new Text(theme.fg("warning", "Processing..."), 0, 0); }
 function renderError(theme: Theme, error: string): Text { return new Text(theme.fg("error", `Error: ${error}`), 0, 0); }
 function renderDefault(result: MemoryResult, theme: Theme): Text {
-  const first = result?.content?.[0];
-  return new Text(theme.fg("muted", first && first.type === "text" ? first.text ?? "" : ""), 0, 0);
+  const first = result.content[0];
+  return new Text(theme.fg("muted", first !== undefined && first.type === "text" ? first.text ?? "" : ""), 0, 0);
 }
 function renderAdd(details: MemoryDetails, theme: Theme): Text {
-  const added = details.memories && details.memories[details.memories.length - 1];
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- added nullish fallback intentional
+  const added = details.memories[details.memories.length - 1];
   return new Text(theme.fg("success", "✓ Stored ") + theme.fg("accent", `#${added?.id ?? "?"}`), 0, 0);
 }
 function renderList(details: MemoryDetails, theme: Theme): Text {

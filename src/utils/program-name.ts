@@ -47,6 +47,7 @@ let cachedProgramName: string | undefined;
 export function readPackageJson(): { name?: string; bin?: Record<string, string> | string } | undefined {
   try {
     const packagePath = join(findPackageRoot(dirname(fileURLToPath(import.meta.url))), "package.json");
+    // eslint-disable-next-line node/no-sync -- sync fs used for package.json read at startup
     return JSON.parse(readFileSync(packagePath, "utf8")) as {
       name?: string;
       bin?: Record<string, string> | string;
@@ -58,10 +59,10 @@ export function readPackageJson(): { name?: string; bin?: Record<string, string>
 
 /** Resolve the command name once, then cache it for the process lifetime. */
 export function readProgramName(): string {
-  if (cachedProgramName) return cachedProgramName;
+  if (cachedProgramName !== undefined && cachedProgramName !== '') return cachedProgramName;
   const pkg = readPackageJson();
   const bin = typeof pkg?.bin === "string" ? { cli: pkg.bin } : pkg?.bin;
-  const binName = bin ? Object.keys(bin)[0] : undefined;
+  const binName = bin !== undefined ? Object.keys(bin)[0] : undefined;
   cachedProgramName = binName ?? pkg?.name ?? FALLBACK_PROGRAM_NAME;
   return cachedProgramName;
 }

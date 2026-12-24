@@ -11,11 +11,11 @@ export async function detectCommandInjection(content: string): Promise<{ line: n
   return await detectFirst(content, (node) => {
     if (node.type !== "CallExpression") return false;
     const methodName = calleeMethodName(node);
-    if (!methodName || !DANGEROUS_METHODS.includes(methodName)) return false;
+    if (methodName === null || methodName === '' || !DANGEROUS_METHODS.includes(methodName)) return false;
     const args = node.arguments;
     const firstArg = args?.[0];
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- firstArg nullish guard intentional
-    if (!firstArg || typeof firstArg !== "object" || firstArg === null) return false;
+    if (firstArg === undefined || typeof firstArg !== "object") return false;
     // Dynamic argument, or a bare variable — likely straight from user input.
     return isDynamicString(firstArg as AstNode) || (firstArg as AstNode).type === "Identifier";
   });

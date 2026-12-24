@@ -89,6 +89,10 @@ export class CircuitBreaker {
     return this.failures;
   }
 
+  isAvailable(): boolean {
+    return this.state === 'closed';
+  }
+
   reset(): void {
     this.failures = 0;
     this.state = 'closed';

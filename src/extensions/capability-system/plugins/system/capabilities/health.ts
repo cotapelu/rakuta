@@ -49,7 +49,7 @@ function uptimeHealthCheck(): HealthCheck {
 function sessionManagerHealthCheck(): HealthCheck {
   try {
     const sm = getSessionManager();
-    if (sm) return { status: "ok", detail: "active sessions available" };
+    if (typeof sm === 'object' && sm !== null) return { status: "ok", detail: "active sessions available" };
     return { status: "warning", detail: "not initialized" };
   } catch (e) {
     return { status: "error", detail: String(e) };
@@ -59,7 +59,7 @@ function sessionManagerHealthCheck(): HealthCheck {
 function pluginLoaderHealthCheck(): HealthCheck {
   try {
     const loader = getGlobalLoader();
-    if (loader) {
+    if (typeof loader === 'object' && loader !== null) {
       const stats = loader.getStats();
       return {
         status: "ok",

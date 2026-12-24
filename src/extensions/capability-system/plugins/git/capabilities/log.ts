@@ -15,7 +15,7 @@ const MAX_COMMIT_COUNT = 100;
 
 /** The number of commits to show, clamped to the documented range. */
 function resolveCount(count?: number): number {
-  if (!count || !Number.isFinite(count)) return 10;
+  if (count === undefined || count === 0 || !Number.isFinite(count)) return 10;
   return Math.min(Math.max(Math.trunc(count), MIN_COMMIT_COUNT), MAX_COMMIT_COUNT);
 }
 

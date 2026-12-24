@@ -30,7 +30,7 @@ export async function coveragePercentFromSummary(cwd: string): Promise<number | 
     const summary = (JSON.parse(await fs.readFile(summaryPath, "utf-8")) as AnyJson) ?? {};
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- total/branches nullish fallback intentional
     const total = (summary["total"] as AnyJson) ?? summary;
-    const branches = (total["branches"] as AnyJson) ?? total;
+    const branches = total["branches"] !== undefined ? (total["branches"] as AnyJson) : total;
     const pctVal = branches["pct"] ?? branches["percent"];
     return typeof pctVal === "number"
       ? pctVal

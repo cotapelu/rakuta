@@ -62,7 +62,7 @@ export async function computeSecretsScore(
   for (const relPath of files) {
     if (isDuplicationNoiseFile(relPath)) continue;
     const finding = await scanFileSecrets(cwd, relPath);
-    if (finding) return finding;
+    if (finding !== null) return finding;
   }
   return { score: 10, max: 10, details: "No hardcoded secrets detected" };
 }

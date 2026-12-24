@@ -38,7 +38,7 @@ function parseResponse(response: Response): Promise<HttpResponse> {
 }
 
 function parseResponseBody(text: string, isJson: boolean): unknown {
-  if (!isJson || !text) return text;
+  if (!isJson || text === '') return text;
   try { return JSON.parse(text); } catch { return text; }
 }
 

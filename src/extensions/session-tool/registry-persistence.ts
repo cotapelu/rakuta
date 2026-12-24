@@ -16,7 +16,7 @@ export function toMetadata(s: unknown): SessionMetadata {
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
     name: row.name ?? '',
     tags: row.tags ?? [],
-    state: (row.state as SessionState) ?? SessionState.INACTIVE,
+    state: (row.state ?? SessionState.INACTIVE) as SessionState,
     isActive: row.isActive ?? false,
   };
 }

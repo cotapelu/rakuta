@@ -23,7 +23,7 @@ interface TerminableWorker {
  * terminate has nothing useful to report.
  */
 export function shutdownWorker(worker: TerminableWorker | null | undefined): Promise<void> {
-  if (!worker) return Promise.resolve();
+  if (worker === null || worker === undefined) return Promise.resolve();
   try {
     return Promise.resolve(worker.terminate()).then(
       () => undefined,

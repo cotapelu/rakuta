@@ -226,7 +226,7 @@ function makeCapabilityCaller(inputs: InvocationInputs) {
       getCapability: (cid: string) => inputs.registry.get(cid),
       listCapabilitiesByTag: (tag: string) =>
         inputs.registry.listAll().filter((c: Capability) => c.tags.includes(tag)),
-      callCapability: async () => { throw new Error("Nested callCapability not supported"); },
+      callCapability: async () => { await Promise.resolve(); throw new Error("Nested callCapability not supported"); },
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
       cwd: inputs.ctx.cwd ?? process.cwd(),
     })) as AgentToolResult<unknown>;
@@ -286,7 +286,7 @@ function buildGuidelines(registry: CapabilityRegistry): string[] {
 /** Stamp a capability result with the capability that produced it. */
 function tagCapabilityResult(result: AgentToolResult<unknown>, capabilityId: string): AgentToolResult<unknown> {
   const details = result.details as Record<string, unknown> | undefined;
-  result.details = { ...(details ?? {}), capabilityId };
+  result.details = { ...details, capabilityId };
   return result;
 }
 

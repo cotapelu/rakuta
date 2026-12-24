@@ -47,10 +47,11 @@ export function formatOutput(
   out = appendCounts(out, compilingCount, downloadingCount)
   for (const e of errors) out += `${e}\n`
   out = appendWarnings(out, warnings)
-  if (summary) out += `${summary}\n`
+  if (summary !== null && summary !== '') out += `${summary}\n`
 
   // If every line was progress noise there is nothing to say; the original is
   // more honest than an empty string (which would read as "the build printed
   // nothing").
-  return out.replace(/\n+$/, '') || input
+  const trimmed = out.replace(/\n+$/, '');
+  return trimmed !== '' ? trimmed : input
 }

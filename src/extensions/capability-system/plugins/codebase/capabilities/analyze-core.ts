@@ -27,7 +27,7 @@ export function isCodeExtension(ext: string): ext is 'ts' | 'tsx' | 'js' | 'jsx'
 export interface ImportInfo {
   moduleSpecifier: string;
   importClause?: string; // default, * as ns, { named }
-  namedImports?: string[];
+  namedImports: string[] | undefined; // undefined when not applicable (e.g. star import)
   typeOnly?: boolean;
 }
 

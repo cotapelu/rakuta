@@ -14,7 +14,7 @@ export class Mutex {
       } finally {
         this.locked = false;
         const next = this.waiting.shift();
-        if (next) {
+        if (next !== undefined) {
           this.run(next.fn).then(next.resolve, next.reject).catch(() => {});
         }
       }

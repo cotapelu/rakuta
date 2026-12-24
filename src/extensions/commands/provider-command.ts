@@ -93,19 +93,20 @@ function handleAdd(ctx: ProviderCommandContext, args: string[]): void {
     ctx.ui.notify("Usage: /providers add <name> <baseUrl> <apiKey>", "error");
     return;
   }
-  registerProvider(ctx, providerName, baseUrl, apiKey).catch((e: unknown) => {
+  registerProvider(ctx, providerName, baseUrl, apiKey);
+}
+
+function registerProvider(ctx: ProviderCommandContext, providerName: string, baseUrl: string, apiKey: string): void {
+  try {
+    const config: ProviderConfig = { name: providerName, baseUrl, apiKey };
+    ctx.modelRegistry.registerProvider(providerName, config);
+    ctx.ui.notify(`Added provider ${providerName}`, "info");
+  } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
     const safeMsg = msg.split(apiKey).join("[REDACTED]");
     ctx.ui.notify(`Failed to add provider ${providerName}: ${safeMsg}`, "error");
     log.error(`Failed to add provider ${providerName}`);
-  });
-}
-
-function registerProvider(ctx: ProviderCommandContext, providerName: string, baseUrl: string, apiKey: string): Promise<void> {
-  const config: ProviderConfig = { name: providerName, baseUrl, apiKey };
-  ctx.modelRegistry.registerProvider(providerName, config);
-  ctx.ui.notify(`Added provider ${providerName}`, "info");
-  return Promise.resolve();
+  }
 }
 
 function handleRemove(ctx: ProviderCommandContext, args: string[]): void {

@@ -60,7 +60,7 @@ export async function execute(params: { threshold?: number }, ctx: GateCtx): Pro
   const threshold = params.threshold ?? DEFAULT_QUALITY_THRESHOLD;
 
   const loaded = await loadAnalysis(cwd);
-  if (!loaded) {
+  if (loaded === null) {
     return { content: [{ type: "text", text: "❌ Quality Gate: No source files found to analyze." }], isError: true };
   }
 

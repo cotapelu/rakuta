@@ -231,7 +231,10 @@ function sortCapabilities(capabilities: Capability[], sortBy?: string): Capabili
   if (sortBy === 'name') {
     sorted.sort((a, b) => a.name.localeCompare(b.name));
   } else if (sortBy === 'plugin') {
-    sorted.sort((a, b) => a.pluginId.localeCompare(b.pluginId) || a.name.localeCompare(b.name));
+    sorted.sort((a, b) => {
+      const c = a.pluginId.localeCompare(b.pluginId);
+      return c !== 0 ? c : a.name.localeCompare(b.name);
+    });
   }
   return sorted;
 }

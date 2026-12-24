@@ -29,7 +29,7 @@ export async function execute(_params: Record<string, never>, ctx: DevBuildCtx):
     const result = await ctx.exec("npm", ["run", "build"], { cwd });
 
     return {
-      content: [{ type: "text" as const, text: result.stdout || result.stderr || "Build complete" }],
+      content: [{ type: "text" as const, text: result.stdout !== '' ? result.stdout : result.stderr !== '' ? result.stderr : "Build complete" }],
       details: { exitCode: result.code },
       isError: result.code !== 0
     };

@@ -47,8 +47,8 @@ export function cyclesSection(cycles: string[][]): string {
 
 /** One node's exports and imports, as two indented lines. */
 function nodeLines(node: GraphResult["nodes"][number]): string[] {
-  const exports = node.exports.join(", ") || "(none)";
-  const imports = node.imports.join(", ") || "(none)";
+  const exports = node.exports.join(", ") !== '' ? node.exports.join(", ") : "(none)";
+  const imports = node.imports.join(", ") !== '' ? node.imports.join(", ") : "(none)";
   return [`   ${node.file}`, `     Exports: ${exports}`, `     Imports from: ${imports}`];
 }
 

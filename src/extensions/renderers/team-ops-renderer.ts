@@ -11,6 +11,8 @@ import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { registerMessageRenderer } from "./registration.js";
 
+const TASK_PREVIEW_LENGTH = 40;
+
 interface TeamStatusDetails {
   action: "get_team_status";
   teamId: string;
@@ -62,7 +64,7 @@ function renderTeamStatus(details: TeamStatusDetails, theme: Theme): string[] {
   lines.push(`Agents: ${details.activeAgents}/${details.totalAgents} active`);
   lines.push(`Tasks: ${details.pendingTasks} pending, ${details.completedTasks} completed`);
   for (const agent of details.agents) {
-    const task = agent.currentTask ? `: ${agent.currentTask.slice(0, 40)}` : "";
+    const task = agent.currentTask ? `: ${agent.currentTask.slice(0, TASK_PREVIEW_LENGTH)}` : "";
     lines.push(`${agentIcon(agent.status)} ${agent.id}: ${agent.status}${task}`);
   }
   return lines;

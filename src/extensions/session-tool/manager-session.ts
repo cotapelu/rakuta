@@ -52,7 +52,7 @@ async function createAndRegisterChild(
   const childSession = await createChildSession(runtime, parentMeta?.filePath ?? undefined);
   return registerChildMetadata(
     registry,
-    childSession.sessionFile ?? '',
+    childSession.sessionFile,
     options,
     parentId,
     registry.count,

@@ -27,7 +27,7 @@ const CAPABILITY_PREVIEW_LINES = 5;
 
 /** Lấy chiều rộng terminal hiện tại. */
 export function terminalWidth(): number {
-  return process.stdout?.columns ?? DEFAULT_WIDTH;
+  return process.stdout.columns ?? DEFAULT_WIDTH;
 }
 
 /** ANSI escape: xóa sạch toàn bộ dòng terminal hiện tại. Giống TuiMainScreen.doRender(). */
@@ -113,7 +113,7 @@ export class TopTierRenderComponent extends Box {
 
 /** Trích xuất text output từ result.content. */
 export function extractOutput(result: AgentToolResult<unknown>): string {
-  if (!result?.content) return "";
+  if (result.content.length === 0) return "";
   return result.content
     .filter((c: { type: string; text?: string }) => c.type === "text")
     .map((c: { type: string; text?: string }) => c.text ?? "")

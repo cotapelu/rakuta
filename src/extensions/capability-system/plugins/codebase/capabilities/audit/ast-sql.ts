@@ -26,10 +26,10 @@ export async function detectSqlInjection(content: string): Promise<{ line: numbe
   return await detectFirst(content, (node) => {
     if (node.type !== "CallExpression") return false;
     const methodName = calleeMethodName(node);
-    if (!methodName || !QUERY_METHODS.includes(methodName)) return false;
+    if (methodName === null || methodName === '' || !QUERY_METHODS.includes(methodName)) return false;
     const args = node.arguments as AstNode[] | undefined;
     const firstArg = args?.[0];
-    if (!firstArg) return false;
+    if (firstArg === undefined) return false;
     if (isStringLiteral(firstArg)) return false; // Safe: static string literal
     return isDynamicString(firstArg); // Unsafe: interpolation or concatenation
   });

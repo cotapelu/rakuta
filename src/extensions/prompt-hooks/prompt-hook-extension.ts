@@ -81,7 +81,7 @@ export function substitutePromptArgs(content: string, args: string[]): string {
   result = result.replace(/\$\{@:([0-9]+)(?::([0-9]+))?\}/g, (_match, startStr, lenStr) => {
     const start = parseInt(String(startStr ?? ''), 10) - 1;
     if (start < 0) return '';
-    const length = lenStr ? parseInt(String(lenStr), 10) : undefined;
+    const length = lenStr !== undefined && lenStr !== '' ? parseInt(String(lenStr), 10) : undefined;
     const slice = length !== undefined ? args.slice(start, start + length) : args.slice(start);
     return slice.join(' ');
   });

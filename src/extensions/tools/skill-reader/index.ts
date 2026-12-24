@@ -7,6 +7,8 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { validateSkillName, loadSkillFromMap, getSkillsDir, type SkillResult } from './read-skill.js';
+import { getCurrentResourceLoader } from "../../../runtime/context.js";
+import { readFile } from 'fs/promises';
 
 /**
  * Extension tool definition for skill_reader.
@@ -46,23 +48,88 @@ function createSkillReaderExecute(): ToolDefinition['execute'] {
       return unknownCommandError(params.command);
     }
 
-    return await handleReadSkill(params.args.skill, _ctx);
+    return await handleReadSkill(params.args.skill, params.args.legacy, _ctx);
   };
 }
 
-async function handleReadSkill(skill: string | undefined, ctx: ExtensionContext): Promise<AgentToolResult<unknown>> {
+async function handleReadSkill(skill: string | undefined, legacy: boolean | undefined, ctx: ExtensionContext): Promise<AgentToolResult<unknown>> {
   const validation = validateSkillName(skill);
   if (validation) {
     return skillResultToAgentResult(validation);
   }
 
-  const skillsDir = getSkillsDir();
-  const dirError = await checkSkillsDir(skillsDir);
-  if (dirError) {
-    return skillResultToAgentResult(dirError);
+  if (typeof skill !== 'string' || !skill) {
+    const skillsDir = getSkillsDir();
+    const dirError = await checkSkillsDir(skillsDir);
+    if (dirError) {
+      return skillResultToAgentResult(dirError);
+    }
+    const result = await loadSkillFromMap(skillsDir, '', ctx);
+    return skillResultToAgentResult(result);
   }
-  const result = await loadSkillFromMap(skillsDir, skill ?? '', ctx);
-  return skillResultToAgentResult(result);
+
+  // Phase 1: SDK discovery — find skill via resource loader, delegate to ctx read tool.
+  const sdkResult = await trySdkDiscovery(skill, ctx);
+  if (sdkResult !== null) return sdkResult;
+
+  // Phase 2: legacy fallback (opt-in)
+  if (legacy === true) {
+    const legacyResult = await tryLegacyRead(skill);
+    if (legacyResult !== null) return legacyResult;
+  }
+
+  // Phase 3: not found — report what SDK has
+  return skillNotFound(skill);
+}
+
+async function tryLegacyRead(skill: string): Promise<AgentToolResult<unknown> | null> {
+  try {
+    const content = await readFile(`/skills/${skill}.md`, 'utf-8');
+    return { content: [{ type: 'text' as const, text: content }], details: {}, isError: false };
+  } catch {
+    return null;
+  }
+}
+
+function skillNotFound(skill: string): AgentToolResult<unknown> {
+  const loader = getCurrentResourceLoader() as { getSkills: () => { skills: Array<{ name: string }>; diagnostics: unknown[] } };
+  const { skills } = loader.getSkills();
+  const available = skills.map((s) => s.name).join(', ') || 'none';
+  return { content: [{ type: 'text' as const, text: `Skill "${skill}" not found. Available (SDK): ${available}` }], details: {}, isError: true };
+}
+
+type CtxWithTools = ExtensionContext & {
+  tools?: {
+    get: (name: string) => {
+      execute?: (id: string, args: unknown, ...rest: unknown[]) => Promise<{ content: Array<{ type: string; text?: string }> }>;
+    };
+  };
+};
+
+/** Try SDK discovery: find skill via getCurrentResourceLoader, delegate to ctx read tool. */
+async function trySdkDiscovery(skill: string, ctx: ExtensionContext): Promise<AgentToolResult<unknown> | null> {
+  try {
+    const loader = getCurrentResourceLoader() as { getSkills: () => { skills: Array<{ name: string; filePath: string }>; diagnostics: unknown[] } };
+    const { skills } = loader.getSkills();
+    const found = skills.find((s) => s.name === skill);
+    if (!found) return null;
+
+    // Delegate to ctx's read tool
+    const typedCtx = ctx as CtxWithTools;
+    const readTool = typedCtx.tools?.get('read');
+    if (readTool?.execute) {
+      try {
+        const result = await readTool.execute(`skill-core-${skill}`, { path: found.filePath }, undefined, undefined, ctx);
+        return { content: result.content.map((c) => ({ type: 'text' as const, text: String(c.text ?? '') })), details: {}, isError: false };
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { content: [{ type: 'text' as const, text: message }], details: {}, isError: true };
+      }
+    }
+    return { content: [{ type: 'text' as const, text: 'Read tool not available' }], details: {}, isError: false };
+  } catch {
+    return null;
+  }
 }
 
 function unknownCommandError(cmd: string): AgentToolResult<unknown> {
@@ -75,7 +142,7 @@ function unknownCommandError(cmd: string): AgentToolResult<unknown> {
 
 function skillResultToAgentResult(result: SkillResult): AgentToolResult<unknown> {
   return {
-    content: [{ type: 'text', text: result.stdout ?? result.stderr }],
+    content: [{ type: 'text', text: result.stdout || result.stderr }],
     details: {},
     isError: result.code !== 0,
   };

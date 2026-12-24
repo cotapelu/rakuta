@@ -74,7 +74,7 @@ function buildPrepareChildGuard(p: SessionParams): void {
 async function buildPrepareChildHandler(_m: MultiSessionManager, p: SessionParams): Promise<unknown> {
   const contract = p['contract'] as Record<string, unknown> | undefined;
   const contractParams: { mission: string; allowedFiles?: string[]; outputPath?: string; doneCriteria?: string[] } = {
-    mission: (contract?.[ 'mission'] as string) ?? '',
+    mission: (contract?.[ 'mission'] ?? '') as string,
   };
   if (contract?.[ 'allowedFiles'] !== undefined) {
     contractParams.allowedFiles = contract['allowedFiles'] as string[];
@@ -145,7 +145,7 @@ function buildOps(_mgr: MultiSessionManager): OpMap {
 }
 
 async function runOp(opDef: OpDef, mgr: MultiSessionManager, p: SessionParams): Promise<SessionResult> {
-  if (opDef.guard) opDef.guard(p);
+  if (opDef.guard !== undefined) opDef.guard(p);
   const result = await opDef.handler(mgr, p);
   return result as SessionResult;
 }

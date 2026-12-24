@@ -51,7 +51,7 @@ function xssSinkArgument(node: AstNode): AstNode | null {
 export async function detectXSS(content: string): Promise<{ line: number; column: number } | null> {
   return await detectFirst(content, (node) => {
     const target = xssSinkArgument(node);
-    if (!target) return false;
+    if (target === null) return false;
     // Unsafe when the echoed value is built from fragments, or is a variable.
     return isDynamicString(target) || target.type === "Identifier";
   });

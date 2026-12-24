@@ -24,7 +24,7 @@ function buildCheckoutArgs(params: { branch: string; create?: boolean }): string
   // tree, so a branch name that starts with "-" is rejected outright.
   assertGitIdentifier("branch", params.branch);
   const args = ["checkout"];
-  if (params.create) args.push("-b");
+  if (params.create === true) args.push("-b");
   args.push(params.branch);
   return args;
 }

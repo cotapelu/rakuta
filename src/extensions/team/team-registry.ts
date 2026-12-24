@@ -62,10 +62,8 @@ export class TeamRegistry {
         void this.autoDisposeTeam(teamId).catch((err) => {
           logger.warn(`auto-dispose failed for team ${teamId}: ${err instanceof Error ? err.message : String(err)}`);
         });
-      }, this.AUTO_DISPOSE_DELAY).unref?.();
-      if (timer) {
-        this.autoDisposeTimers.set(teamId, timer);
-      }
+      }, this.AUTO_DISPOSE_DELAY).unref();
+      this.autoDisposeTimers.set(teamId, timer);
     }
   }
 

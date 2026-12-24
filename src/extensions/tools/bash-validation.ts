@@ -87,7 +87,7 @@ export function collectValidationErrors(args: Record<string, unknown>, schema: {
 
 /** The verdict of one args/schema pair; a broken schema fails, not crashes. */
 export function validateArgs(args: Record<string, unknown>, schema: { required?: string[]; properties?: Record<string, TypeDef> } | undefined): ValidationResult {
-  if (!schema) return { valid: true };
+  if (schema === undefined) return { valid: true };
   try {
     const errors = collectValidationErrors(args, schema);
     return { valid: errors.length === 0, errors };

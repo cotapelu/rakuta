@@ -41,6 +41,7 @@ export function mergeTags(current: string[], incoming: string[], remove: boolean
 
 /** Read the persisted tag list from a session file (bounded to the header scan window). */
 export function readSessionTags(filePath: string, maxLines = HEADER_SCAN_MAX_LINES): string[] {
+  // eslint-disable-next-line node/no-sync -- sync fs used for session file existence check
   if (!existsSync(filePath)) {
     return [];
   }

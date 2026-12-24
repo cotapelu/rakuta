@@ -167,7 +167,7 @@ export function renderResult(
   }
 
   const data = result.data;
-  if (!data) {
+  if (data === undefined) {
     return new Text(theme.fg("text", result.stdout));
   }
 

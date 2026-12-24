@@ -90,7 +90,7 @@ export class Fallback<T> {
       case 'degradedMode':
         return this.options.degradedMessage as T;
       case 'cached':
-        if (this.options.cacheKey && this.cache.has(this.options.cacheKey)) {
+        if (this.options.cacheKey !== undefined && this.options.cacheKey !== '' && this.cache.has(this.options.cacheKey)) {
           return (this.cache.get(this.options.cacheKey) ?? fallbackValue) as T;
         }
         return fallbackValue as T;

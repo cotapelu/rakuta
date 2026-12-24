@@ -16,6 +16,7 @@ const log = createLogger('team-orchestration');
 const TEAM_ID_RANDOM_SLICE_START = 2;
 const TEAM_ID_RANDOM_SLICE_END = 8;
 const MONITOR_INTERVAL_MS = 1000;
+const TEAM_ID_RANDOM_BASE = 36;
 
 export { validateOptions };
 
@@ -28,7 +29,7 @@ function createTeamBase(team: AgentTeam, roles: string[]): void {
 }
 
 function generateTeamId(): string {
-  return `team-${Date.now()}-${Math.random().toString(36).slice(TEAM_ID_RANDOM_SLICE_START, TEAM_ID_RANDOM_SLICE_END)}`;
+  return `team-${Date.now()}-${Math.random().toString(TEAM_ID_RANDOM_BASE).slice(TEAM_ID_RANDOM_SLICE_START, TEAM_ID_RANDOM_SLICE_END)}`;
 }
 
 function normalizeRoles(teamSize: number, teamRoles: string[]): { roles: string[]; allRoles: string[] } {
@@ -37,12 +38,12 @@ function normalizeRoles(teamSize: number, teamRoles: string[]): { roles: string[
   return { roles: normalizedRoles, allRoles };
 }
 
-function createAndBootTeam(parentRuntime: AgentSessionRuntime, allRoles: string[], agentCwd: string | ((role: string) => string) | undefined): AgentTeam {
+async function createAndBootTeam(parentRuntime: AgentSessionRuntime, allRoles: string[], agentCwd: string | ((role: string) => string) | undefined): Promise<AgentTeam> {
   const team = new AgentTeam();
   team.setTeamId(generateTeamId());
   createTeamBase(team, allRoles);
 
-  team.setupChildRuntimes(parentRuntime, agentCwd);
+  await team.setupChildRuntimes(parentRuntime, agentCwd);
   TeamRegistry.getInstance().register(team.id, team as unknown as RegisteredTeam);
 
   return team;

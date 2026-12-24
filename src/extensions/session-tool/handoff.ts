@@ -5,7 +5,7 @@ export const DEFAULT_BUS_FILE = 'docs/SESSION_BUS.md';
 export function extractSessionIdFromPath(sessionFilePath: string): string {
   const filename = sessionFilePath.split('/').filter(Boolean).pop() ?? '';
   const base = filename.replace(/\.jsonl$/, '').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
-  return base ? `session_${base}` : `session_${filename}`;
+  return base !== '' ? `session_${base}` : `session_${filename}`;
 }
 
 export function buildHandoffBusPaths(sessionId: string): { sessionId: string; busFile: string; outputFile: string; statusFile: string } {

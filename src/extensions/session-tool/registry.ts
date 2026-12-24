@@ -42,7 +42,7 @@ export class SessionRegistry {
 
   async loadFromFile(filePath: string): Promise<boolean> {
     const result = await loadRegistryFromFile(filePath);
-    if (!result) return false;
+    if (result === false) return false;
     this.sessions.clear();
     for (const s of result.sessions) {
       this.sessions.set(s.id, s);
@@ -74,7 +74,7 @@ export class SessionRegistry {
   ): SessionMetadata {
     return {
       id: sessionId,
-      filePath: sessionFile ?? undefined,
+      filePath: sessionFile,
       parentId: options.parentId ?? null,
       createdAt: new Date(),
       name: options.name,

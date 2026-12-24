@@ -12,6 +12,7 @@ vi.mock('../../../runtime/context.js', () => ({
 
 vi.mock('fs/promises', () => ({
   readFile: vi.fn(),
+  readdir: vi.fn().mockResolvedValue([]),
 }));
 
 import { readFile } from 'fs/promises';

@@ -194,7 +194,10 @@ export class CommandExecutor {
     try {
       return await this.loadModule(commandName, entry);
     } catch (e) {
-      return this.handleLoadError(e, entry, commandName) as unknown as CommandModule;
+      entry.errorCount++;
+      entry.lastError = e instanceof Error ? e.message : String(e);
+      this.cache.markError(commandName, entry.lastError);
+      throw e;
     }
   }
 
@@ -318,7 +321,9 @@ export class CommandExecutor {
   }
 
   private computeSuccessRate(totalExecutions: number): number {
-    return totalExecutions > 0 ? this.commandStats.size / totalExecutions : 0;
+    if (totalExecutions === 0) return 0;
+    const successCount = this.auditLogs.filter(log => log.success).length;
+    return Math.round((successCount / totalExecutions) * 100);
   }
 
   private groupErrorsByCommand(): Map<string, { count: number; lastError: string }> {
@@ -463,13 +468,6 @@ export class CommandExecutor {
     }
   }
 
-  private handleLoadError(error: unknown, entry: CommandRegistryEntry, commandName: string): CommandResult {
-    const msg = error instanceof Error ? error.message : String(error);
-    entry.errorCount++;
-    entry.lastError = msg;
-    this.cache.markError(commandName, msg);
-    return this.makeErrorResult(msg, "execution_error", { stack: error instanceof Error ? error.stack : undefined });
-  }
 
   private handleExecutionError(error: unknown, _entry: CommandRegistryEntry, commandName: string, execCtx: ExecutionContext, startTime: number): Promise<CommandResult> {
     const msg = error instanceof Error ? error.message : String(error);

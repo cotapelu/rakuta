@@ -37,7 +37,7 @@ export async function execute(params: { revision?: string } = {}, ctx: GitDiffCt
     assertGitIdentifier("revision", revision);
     const result = await runGit(ctx, ["diff", revision, "--color=never"]);
     if (result.code !== 0) return gitFailure("diff", result.stderr, result.code);
-    const output = result.stdout || "(no changes)";
+    const output = result.stdout !== "" ? result.stdout : "(no changes)";
     return gitSuccess(output, { revision, lines: output.split("\n").length });
   } catch (error: unknown) {
     return gitError(errorMessage(error));

@@ -219,7 +219,7 @@ function carriesFingerprintDefinition(tool: ChatTool, name: string): boolean {
   const fn = tool.function
   if (!fn || typeof fn !== 'object') return false
   const want = FINGERPRINT_TOOL_DEFINITIONS[name as keyof typeof FINGERPRINT_TOOL_DEFINITIONS]
-  if (!want) return false
+  if (want === undefined) return false
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- input_schema nullish fallback intentional
   const own = { description: fn.description, schema: fn.parameters ?? fn.input_schema }
   return own.description === want.description && JSON.stringify(own.schema) === JSON.stringify(want.parameters)

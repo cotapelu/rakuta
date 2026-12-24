@@ -197,7 +197,7 @@ export class MetricsRegistry {
 
   registerCounter(name: string, labelNames: string[]): Counter {
     const existing = this.counters.get(name);
-    if (existing) return existing;
+    if (existing !== undefined) return existing;
     const counter = new Counter(name, labelNames);
     this.counters.set(name, counter);
     return counter;
@@ -205,7 +205,7 @@ export class MetricsRegistry {
 
   registerHistogram(name: string, labelNames: string[], buckets: number[]): Histogram {
     const existing = this.histograms.get(name);
-    if (existing) return existing;
+    if (existing !== undefined) return existing;
     const histogram = new Histogram(name, labelNames, buckets);
     this.histograms.set(name, histogram);
     return histogram;

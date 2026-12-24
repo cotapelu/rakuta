@@ -102,7 +102,7 @@ export function setCurrentRuntime(runtime: AgentSessionRuntime | null): void {
  * Get the current runtime. Throws if not set.
  */
 export function getCurrentRuntime(): AgentSessionRuntime {
-  if (!currentRuntime) {
+  if (currentRuntime === null) {
     throw new Error(
       'Runtime not set. This tool requires an active runtime context. '
         + 'Make sure to call setCurrentRuntime() after creating the runtime.'

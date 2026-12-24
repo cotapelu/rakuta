@@ -2,7 +2,7 @@ import type { MultiSessionManager } from '../manager.js';
 
 export async function operationDelete(mgr: MultiSessionManager, params: { sessionId?: string }): Promise<{ content: { type: string; text: string }[]; details: { operation: string; sessionId: string } }> {
   const sessionId = params.sessionId ?? mgr.getActive()?.id;
-  if (!sessionId) {
+  if (sessionId === undefined || sessionId === '') {
     throw new Error('No active session and no sessionId provided');
   }
 

@@ -27,7 +27,7 @@ function closeAllWatchers(
 
 function clearReloadTimer(reloadTimers: Map<string, NodeJS.Timeout>, pluginId: string): void {
   const timer = reloadTimers.get(pluginId);
-  if (timer) {
+  if (timer !== undefined) {
     clearTimeout(timer);
     reloadTimers.delete(pluginId);
   }
@@ -38,7 +38,7 @@ function closeWatcher(
   pluginId: string
 ): void {
   const handle = watchHandles.get(pluginId);
-  if (handle) {
+  if (handle !== undefined) {
     handle.close();
     watchHandles.delete(pluginId);
   }

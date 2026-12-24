@@ -309,7 +309,7 @@ async function readHeadBuffer(stream: ReadableStream<Uint8Array>, limit: number,
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   const acc: HeadAccumulator = { chunks: [], size: 0, text: '' }
-  let done = false
+  let done: boolean = false
   const deadline = Date.now() + timeoutMs
   try {
     while (acc.size < limit && !done) {

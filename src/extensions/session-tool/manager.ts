@@ -106,7 +106,7 @@ export class MultiSessionManager {
     if (!this.rootSessionId) {
       throw new Error('Parent session not available');
     }
-    await this.switchTo(this.rootSessionId ?? '');
+    await this.switchTo(this.rootSessionId);
   }
 
   async switchToChild(childIdOrIndex: string | number): Promise<void> {

@@ -112,7 +112,7 @@ function substituteSlices(content: string, args: string[]): string {
   return content.replace(/\$\{@:(\d+)(?::(\d+))?\}/g, (_match, startStr, lenStr) => {
     const start = parseInt(String(startStr ?? ''), 10) - 1;
     if (start < 0) return '';
-    const length = lenStr ? parseInt(String(lenStr), 10) : undefined;
+    const length = lenStr !== undefined && lenStr !== '' ? parseInt(String(lenStr), 10) : undefined;
     const slice = length !== undefined ? args.slice(start, start + length) : args.slice(start);
     return slice.join(' ');
   });
@@ -153,10 +153,11 @@ async function handlePromptCommand(
   if (argsString.length === 0) {
     return showPromptUsage(ctx, prompts);
   }
-  const promptName = argsString[0] ?? '';
-  const promptArgs = argsString.slice(1).split(/\s+/).filter(Boolean);
+  const parts = argsString.split(/\s+/);
+  const promptName = parts[0] ?? '';
+  const promptArgs = parts.slice(1);
   const prompt = getBuiltinPrompt(promptName);
-  if (!prompt) {
+  if (prompt === undefined) {
     return showPromptNotFound(ctx, prompts, promptName);
   }
   await executePromptCommand(prompt, promptArgs, pi, ctx);

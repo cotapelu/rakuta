@@ -20,7 +20,7 @@ const PROJECT_MARKERS = ["package.json", ".git", "pi.config.json"];
 export function findProjectRoot(startPath: string): string {
   let current = startPath;
   const root = path.parse(current).root;
-  while (current && current !== root) {
+  while (current !== '' && current !== root) {
     if (PROJECT_MARKERS.some((marker) => existsSync(path.join(current, marker)))) {  // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
       return current;
     }

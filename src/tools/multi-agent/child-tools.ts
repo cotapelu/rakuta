@@ -30,7 +30,7 @@ export function getCurrentChildId(): string | null {
  */
 function getCurrentChildIdOrThrow(): string {
   const id = currentChildId;
-  if (!id) throw new Error('Not inside child agent');
+  if (id === null || id === '') throw new Error('Not inside child agent');
   return id;
 }
 

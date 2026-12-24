@@ -83,7 +83,9 @@ function isLogFileDisabled(logFile: string): boolean {
 /** Ensure the log directory exists. */
 function ensureLogDir(logFile: string): void {
   const logDir = dirname(logFile);
+  // eslint-disable-next-line node/no-sync -- sync fs used for log dir creation at startup
   if (!existsSync(logDir)) {
+    // eslint-disable-next-line node/no-sync -- sync fs used for log dir creation at startup
     mkdirSync(logDir, { recursive: true });
   }
 }

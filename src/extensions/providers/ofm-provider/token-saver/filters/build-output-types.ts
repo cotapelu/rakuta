@@ -65,7 +65,7 @@ export function recordDownloading(acc: BuildAccumulator): void {
 }
 
 export function recordSummary(line: string, acc: BuildAccumulator): void {
-  acc.summary = acc.summary ? `${acc.summary}\n${line}` : line
+  acc.summary = acc.summary !== '' && acc.summary !== null ? `${acc.summary}\n${line}` : line
 }
 
 export function startCargoError(line: string, acc: BuildAccumulator): void {

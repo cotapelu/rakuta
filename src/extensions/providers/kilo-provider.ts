@@ -94,14 +94,14 @@ function hasReasoning(params: string[]): boolean {
 }
 
 function getContextWindow(row: KiloGatewayRow): number {
-  if (typeof row.context_length === 'number' && row.context_length) return row.context_length;
+  if (typeof row.context_length === 'number' && row.context_length !== 0) return row.context_length;
   const topWindow = row.top_provider?.context_length;
   return typeof topWindow === 'number' ? topWindow : DEFAULT_CONTEXT_WINDOW;
 }
 
 function getMaxTokens(row: KiloGatewayRow): number {
   const completion = row.top_provider?.max_completion_tokens;
-  if (typeof completion === 'number' && completion) return completion;
+  if (typeof completion === 'number' && completion !== 0) return completion;
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- top_provider nullish guard intentional
   const plain = row?.top_provider?.max_tokens;
   return typeof plain === 'number' ? plain : DEFAULT_MAX_TOKENS;
@@ -126,7 +126,7 @@ function buildCost(pricing: Record<string, unknown> | undefined): { input: numbe
  * documented contract below.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function kiloRowToModel(row: KiloGatewayRow): KiloModelConfig | null {
+export function kiloRowToModel(row: KiloGatewayRow | null | undefined): KiloModelConfig | null {
   if (!row) return null
   const rowId = row.id
   if (typeof rowId !== 'string' || rowId.trim() === '') return null
@@ -241,9 +241,9 @@ function mergeExistingEntry(existing: KiloModelConfig, lm: KiloModelConfig): voi
   });
 }
 
-export async function registerKiloProvider(api: ExtensionAPI): Promise<void> {
-  await Promise.resolve();
+export function registerKiloProvider(api: ExtensionAPI): Promise<void> {
   api.registerProvider(KILO_ID, buildKiloProviderConfig());
+  return Promise.resolve();
 }
 
 function buildKiloProviderConfig(): ProviderConfig {

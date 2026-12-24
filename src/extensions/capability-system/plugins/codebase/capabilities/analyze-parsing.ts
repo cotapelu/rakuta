@@ -8,7 +8,7 @@
 
 import { type ImportInfo, type ExportInfo, type SymbolDef, IMPORT_DECL_REGEX, EXPORT_DECL_REGEX, GROUP_STAR_TOKEN, GROUP_STAR_ALIAS, GROUP_NAMED_GROUP, GROUP_DEFAULT_IMPORT, GROUP_MODULE_SPECIFIER, FUNCTION_DECL_REGEX, CLASS_DECL_REGEX, INTERFACE_DECL_REGEX, TYPE_DECL_REGEX, VAR_DECL_REGEX, ENUM_DECL_REGEX } from "./analyze-core.js";
 
-export function processNamedGroup(namedGroup: string): { importClause: string; namedImports: string[] } {
+export function processNamedGroup(namedGroup: string): { importClause: string; namedImports?: string[] } {
   const namedStr = namedGroup.slice(1, -1).trim();
   if (namedStr) {
     const parts = namedStr.split(',').map(p => p.trim());
@@ -29,9 +29,9 @@ export function tryParseImport(_lineNum: number, line: string, imports: ImportIn
   return true;
 }
 
-function buildImportInfo(m: RegExpMatchArray): { importClause: string; namedImports: string[] } {
+function buildImportInfo(m: RegExpMatchArray): { importClause: string; namedImports?: string[] } {
   if (m[GROUP_STAR_TOKEN]) {
-    return { importClause: `* as ${m[GROUP_STAR_ALIAS]}`, namedImports: [] };
+    return { importClause: `* as ${m[GROUP_STAR_ALIAS]}` };
   }
   if (m[GROUP_NAMED_GROUP]) {
     return processNamedGroup(m[GROUP_NAMED_GROUP]);
@@ -132,8 +132,13 @@ function addNamedGroupExports(namedGroup: string, exports: ExportInfo[]): void {
   const namedStr = namedGroup.slice(1, -1).trim();
   if (!namedStr) return;
   for (const p of namedStr.split(',').map(p => p.trim())) {
-    const [name] = p.split(/\s+as\s+/);
-    exports.push({ type: "named", name: name ?? "" });
+    const parts = p.split(/\s+as\s+/);
+    if (parts.length > 1) {
+      // export { local as exported } — name is local, aliases is exported
+      exports.push({ type: "named", name: parts[0] ?? "", aliases: [parts[1] ?? ""] });
+    } else {
+      exports.push({ type: "named", name: parts[0] ?? "" });
+    }
   }
 }
 

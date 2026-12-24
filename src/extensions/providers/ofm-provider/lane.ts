@@ -222,7 +222,7 @@ export function translateError(event: StreamEvent): StreamEvent {
   const errorObj = event['error'] as Record<string, unknown> | undefined
   const message = toStringSafe(errorObj?.['errorMessage'] ?? '')
   const rewritten = friendlyMessage(message)
-  if (rewritten !== null && errorObj) errorObj['errorMessage'] = rewritten
+  if (errorObj !== undefined && rewritten !== null) errorObj['errorMessage'] = rewritten
   return event
 }
 
@@ -372,7 +372,8 @@ function sseResponse(source: string | ReadableStream<Uint8Array>, status: number
 /** The session seed for one turn: pi's session id when it has one. */
 export function sessionSeedOf(options?: { sessionId?: string }): string {
   const id = options?.sessionId
-  return typeof id === 'string' && id.trim() ? id.trim() : 'global'
+  const trimmed = typeof id === 'string' ? id.trim() : '';
+  return trimmed !== '' ? trimmed : 'global'
 }
 
 /** Rotate the mapped upstream session after a spent session. */

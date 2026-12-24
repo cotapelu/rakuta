@@ -72,7 +72,7 @@ describe('runAgent', () => {
   it('creates the runtime without a session file when none was requested', async () => {
     await runAgent(options() as never, 'hello');
 
-    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: undefined, resume: false });
+    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: "", resume: false });
   });
 
   it('resolves an explicit path-like session and forwards it', async () => {
@@ -86,7 +86,7 @@ describe('runAgent', () => {
 
     await runAgent(options({ session: '/tmp/missing.jsonl' }) as never, 'hi');
 
-    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: undefined, resume: false });
+    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: "", resume: false });
   });
 
   it('treats a relative path with separators as a path, not an id', async () => {
@@ -95,7 +95,7 @@ describe('runAgent', () => {
     await runAgent(options({ session: 'nested/dir' }) as never, 'hi');
 
     expect(mocks.findSession).not.toHaveBeenCalled();
-    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: undefined, resume: false });
+    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: "", resume: false });
   });
 
   it('looks a bare id up in the project and global session roots', async () => {
@@ -118,7 +118,7 @@ describe('runAgent', () => {
 
     await runAgent(options({ session: 'ghost' }) as never, 'hi');
 
-    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: undefined, resume: false });
+    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: "", resume: false });
   });
 
   it('honours a name that merely ends in .jsonl but has no separator', async () => {
@@ -183,6 +183,6 @@ describe('runAgent', () => {
   it('forwards the resume flag', async () => {
     await runAgent(options({ resume: true }) as never, 'hi');
 
-    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: undefined, resume: true });
+    expect(mocks.createRuntime).toHaveBeenCalledWith({ sessionFile: "", resume: true });
   });
 });

@@ -64,6 +64,7 @@ function stripOscBlocks(text: string): string {
   // String-terminated blocks FIRST: OSC (ESC ]), DCS (ESC P), APC (ESC _),
   // PM (ESC ^), SOS (ESC X). The payload runs to BEL or ST (ESC \), and the
   // terminator is part of the match, so neither survives.
+  // eslint-disable-next-line no-control-regex -- ANSI escape sequences are intentional
   return text.replace(/\x1b[\]P^X_][\s\S]*?(?:\x07|\x1b\\|$)/g, "");
 }
 

@@ -100,7 +100,7 @@ export function opencodeProvider({ models }: { models: LaneChatModelConfig[] }):
     refreshModels: ((_context: { signal?: AbortSignal }) => {
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- signal nullish guard intentional
       const signal = _context.signal
-      return opencodeModels(signal ? { signal } : {})
+      return opencodeModels(signal !== undefined ? { signal } : {})
     }) as unknown as (context: any) => Promise<ProviderModelConfig[]>,
     streamSimple: streamOpencode,
   }

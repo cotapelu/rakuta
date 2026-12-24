@@ -177,7 +177,7 @@ export async function execute(args: { format?: string }, _cwd: string, _signal: 
   await Promise.resolve();
   try {
     const registry = getRegistry() as { getStats: () => Stats } | null;
-    if (!registry) {
+    if (registry === null) {
       return unavailableResult();
     }
     const stats: Stats = registry.getStats();

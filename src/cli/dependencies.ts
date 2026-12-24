@@ -25,6 +25,7 @@ export function readPackageVersion(): string {
     // inline this module into dist/cli.mjs, where the fixed hop would point
     // above the repository (Cycle 154: --version printed "unknown").
     const packagePath = join(findPackageRoot(dirname(fileURLToPath(import.meta.url))), "package.json");
+    // eslint-disable-next-line node/no-sync -- sync fs used for package.json read at startup
     const content = readFileSync(packagePath, "utf8");
     return (JSON.parse(content) as { version?: string }).version ?? "unknown";
   } catch {

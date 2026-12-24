@@ -6,6 +6,7 @@ import { getCurrentResourceLoader } from '../../runtime/context.js';
 // Mock fs/promises for legacy fallback tests
 vi.mock('fs/promises', () => ({
   readFile: vi.fn(),
+  readdir: vi.fn().mockResolvedValue([]),
 }));
 import { readFile } from 'fs/promises';
 

@@ -147,7 +147,7 @@ export class AutoContinueController {
   }
 
   private startIdleTimer(): void {
-    if (!this.enabled || this.idleTimer) return;
+    if (this.enabled === false || this.idleTimer !== null) return;
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       if (!this.enabled) return;
@@ -159,7 +159,7 @@ export class AutoContinueController {
   }
 
   private clearIdleTimer(): void {
-    if (!this.idleTimer) return;
+    if (this.idleTimer === null) return;
     clearTimeout(this.idleTimer);
     this.idleTimer = null;
   }
