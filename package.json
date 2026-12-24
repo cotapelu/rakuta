@@ -1,6 +1,6 @@
 {
   "name": "rakuta-pi-sdk",
-  "version": "0.1.0",
+  "version": "0.84.3",
   "description": "Rakuta Coding Agent CLI/SDK - Professional AI coding assistant",
   "license": "Apache-2.0",
   "type": "module",
