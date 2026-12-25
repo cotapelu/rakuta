@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-25T15:15:57.602Z
+// Generated: 2026-12-25T22:19:50.611Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1522,7 +1522,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "google/gemini-helium": {
       id: "google/gemini-helium",
-      name: "Google: Gemini Helium (new)",
+      name: "Google: Gemini Helium",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -2859,6 +2859,23 @@ export const CUSTOM_MODELS = {
         output: 20,
         cacheRead: 0.4,
         cacheWrite: 0,
+      },
+      contextWindow: 1048576,
+      maxTokens: 1048576,
+    } satisfies Model<"openai-completions">,
+    "moonshotai/kimi-k3.2-flash": {
+      id: "moonshotai/kimi-k3.2-flash",
+      name: "MoonshotAI: Kimi K3.2 Flash (new)",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: {
+        input: 0.3,
+        output: 1.2,
+        cacheRead: 0.006,
+        cacheWrite: 0.3,
       },
       contextWindow: 1048576,
       maxTokens: 1048576,
@@ -4850,7 +4867,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 256000,
-      maxTokens: 256000,
+      maxTokens: 235929,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3-next-80b-a3b-instruct": {
       id: "qwen/qwen3-next-80b-a3b-instruct",
@@ -5101,7 +5118,7 @@ export const CUSTOM_MODELS = {
       cost: {
         input: 0.3,
         output: 1.8,
-        cacheRead: 0,
+        cacheRead: 0.03,
         cacheWrite: 0.375,
       },
       contextWindow: 1000000,
@@ -5169,7 +5186,7 @@ export const CUSTOM_MODELS = {
       cost: {
         input: 0.1875,
         output: 1.125,
-        cacheRead: 0,
+        cacheRead: 0.01875,
         cacheWrite: 0.234375,
       },
       contextWindow: 1000000,
@@ -5410,8 +5427,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.00145,
         cacheWrite: 0,
       },
-      contextWindow: 1048576,
-      maxTokens: 235929,
+      contextWindow: 262144,
+      maxTokens: 262144,
     } satisfies Model<"openai-completions">,
     "qwen/qwen4-max": {
       id: "qwen/qwen4-max",

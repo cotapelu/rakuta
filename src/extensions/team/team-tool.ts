@@ -8,6 +8,7 @@
 
 import { bootPiclawTeam, executeTeamTasks, TeamRegistry } from "./team-manager.js";
 import type { ToolDefinition, AgentToolUpdateCallback, AgentToolResult, ExtensionContext, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { TeamUpdateParam } from "./team-agent-types.js";
 
 interface TeamToolParams {
   teamId?: string;
@@ -42,15 +43,25 @@ function parseTeamToolParams(params: unknown): { parsed?: TeamToolParams; error?
   return { error: { content: [{ type: "text" as const, text: "Invalid parameters: expected object or JSON string" }], isError: true, details: { error: "Invalid parameters" } } };
 }
 
-function wrapTeamOnUpdate(onUpdate?: AgentToolUpdateCallback<unknown>): ((update: AgentToolResult<unknown>) => void) | undefined {
+function wrapTeamOnUpdate(
+  onUpdate?: AgentToolUpdateCallback<unknown>
+): ((update: TeamUpdateParam) => void) | undefined {
   if (!onUpdate) return undefined;
   const messageHistory: Array<{ type: "text"; text: string }> = [];
-  return (update: AgentToolResult<unknown>) => {
+  return (update: TeamUpdateParam) => {
+    if (typeof update === "string") {
+      onUpdate({ content: [{ type: "text" as const, text: update }], details: {}, isError: false });
+      return;
+    }
     if (Array.isArray(update.content)) {
       for (const block of update.content) {
-        if (block.type === 'text') messageHistory.push({ type: 'text' as const, text: block.text });
+        if (block.type === "text") messageHistory.push({ type: "text" as const, text: block.text });
       }
-      onUpdate({ content: [...messageHistory], details: update.details, isError: update.isError ?? false });
+      onUpdate({
+        content: [...messageHistory],
+        details: update.details,
+        isError: update.isError ?? false,
+      });
     }
   };
 }
@@ -97,14 +108,14 @@ function teamStartedResult(team: { id: string; roles: string[] }, tasks: string[
 }
 
 /** Report a boot/execution failure to the caller and the UI. */
-function teamFailureResult(error: unknown, onUpdate: ((update: AgentToolResult<unknown>) => void) | undefined): AgentToolResult {
+function teamFailureResult(error: unknown, onUpdate: ((update: TeamUpdateParam) => void) | undefined): AgentToolResult {
   const message = error instanceof Error ? error.message : String(error);
   const stack = error instanceof Error ? error.stack : undefined;
   onUpdate?.({ content: [{ type: "text" as const, text: `❌ Team execution failed: ${message}` }], details: { error: message, stack }, isError: true });
   return { content: [{ type: "text" as const, text: `❌ Team execution failed: ${message}` }], details: { error: message, stack: stack ?? null }, isError: true };
 }
 
-async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext, onUpdate: ((update: AgentToolResult<unknown>) => void) | undefined): Promise<AgentToolResult> {
+async function executeTeamCreation(parsed: TeamToolParams, ctx: ExtensionContext, onUpdate: ((update: TeamUpdateParam) => void) | undefined): Promise<AgentToolResult> {
   const validation = validateTeamCreation(parsed, ctx);
   if ('error' in validation) return validation.error;
   const { tasks, parentRuntime } = validation.input;

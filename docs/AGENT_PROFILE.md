@@ -8,8 +8,9 @@
 
 | Module | Reason | Failure Rate | Last Incident |
 |--------|--------|--------------|---------------|
-| `src/extensions/team/team-manager.ts` | 1105 lines, God Object, complex concurrency logic, lock management | High | Multiple test flakiness in team tests |
 | `src/extensions/tools/bash-actions.ts` | 836 lines, God Object, command execution, rate limiting, caching | Medium | Rate limit errors in CI |
+| `src/extensions/team/team-agent-lifecycle.ts` | Team lifecycle orchestration, setupChildRuntimes, startCompletionMonitor | Low | startCompletionMonitor test-environment interaction |
+| `src/extensions/team/team-boot.ts` — Team boot/execution, executeTeamTasks | Medium — boot/execution flow | Low — onUpdate error handling added |
 | `src/extensions/capability-system/plugin-loader.ts` | 482 lines, dynamic imports, plugin lifecycle | Medium | Plugin loading failures |
 | `src/extensions/master-tool/command-executor.ts` | 457 lines, command execution pipeline | Low | Before/after hook errors |
 | `src/extensions/master-tool/master-tool.ts` | 457 lines, command registry, execution | Low | Command not found errors |
@@ -37,7 +38,7 @@
 
 | Area | Reason | Avg Hours | Risk |
 |------|--------|-----------|------|
-| Team system refactor | 1105 lines, deep integration with pi-coding-agent | 16-24h | HIGH |
+| Team system refactor | 1105 lines → ~200 lines (decomposed into 10 modules), deep integration with pi-coding-agent | 4h (done) | MEDIUM (completed) |
 | Bash actions refactor | 836 lines, core tool infrastructure | 12-16h | HIGH |
 | Multi-agent runtime | Complex worker threading, message passing | 8-12h | MEDIUM |
 | Capability system plugin loader | Dynamic imports, lifecycle management | 6-8h | MEDIUM |
@@ -66,10 +67,10 @@
 
 | Pattern | Locations | Severity |
 |---------|-----------|----------|
-| **God Object (stateful)** | ~12 files, worst: team-manager.ts (1104, 22 methods), bash-actions.ts (836) | CRITICAL |
+| **God Object (stateful)** | ~11 files, worst: bash-actions.ts (836) | CRITICAL |
 | **Blocking I/O** | 15+ files with sync fs | HIGH |
-| **Feature Envy** | team-manager accesses taskManager, agentMonitor, workspace, messageBus extensively | MEDIUM |
-| **Shotgun Surgery** | Team operations spread across team-manager, team-tool, team-ops-tool, task-manager | MEDIUM |
+| **Feature Envy** | team-agent-lifecycle.ts accesses taskManager, agentMonitor, workspace, messageBus | LOW (decomposed) |
+| **Shotgun Surgery** | Team operations now centralized in team-boot.ts + extracted modules | LOW (improved) |
 | **Magic Constants** | Timeouts, retry counts scattered | LOW |
 
 ---
@@ -78,8 +79,8 @@
 
 | Priority | File | Lines | Why | Effort | Risk |
 |---|---|---|---|---|---|
-| P0 | `team/team-manager.ts` | 1104 | 22 methods, concurrency (locks, zombie detection), test flakiness history | 16-24h | HIGH |
 | P0 | `tools/bash-actions.ts` | 836 | Core tool infra, rate limiting, caching, injection surface | 12-16h | HIGH |
+| P0 (done) | `team/team-manager.ts` | ~1105 → ~200 | Decomposed into 10 focused modules; all helpers ≤15 lines, complexity ≤10 | 4h (completed) | MEDIUM (completed) |
 | P1 | `tools/todos-tool.ts` | 772 | Tool registry + render coupling | 4-6h | MEDIUM |
 | P1 | `ofm-provider/chains.ts` | 638 | 3 fat functions (P1 in-flight) | included in P1 task | MEDIUM |
 | P1 | `capability-system/extension.ts` | 692 | Capability core lifecycle | 4-6h | MEDIUM |
