@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, utimesSync } from "node:fs";
+import { promises as fsp } from "node:fs";
 import { join } from "node:path";
 
 /** Custom session entry type used to persist jf tags. */
@@ -40,12 +40,13 @@ export function mergeTags(current: string[], incoming: string[], remove: boolean
 }
 
 /** Read the persisted tag list from a session file (bounded to the header scan window). */
-export function readSessionTags(filePath: string, maxLines = HEADER_SCAN_MAX_LINES): string[] {
-  // eslint-disable-next-line node/no-sync -- sync fs used for session file existence check
-  if (!existsSync(filePath)) {
+export async function readSessionTags(filePath: string, maxLines = HEADER_SCAN_MAX_LINES): Promise<string[]> {
+  try {
+    await fsp.access(filePath);
+  } catch {
     return [];
   }
-  const content = readFileSync(filePath, "utf8");
+  const content = await fsp.readFile(filePath, "utf8");
   const tags: string[] = [];
   for (const line of content.split("\n", maxLines)) {
     if (!line.includes(TAG_ENTRY_TYPE)) continue;
@@ -64,14 +65,14 @@ export function readSessionTags(filePath: string, maxLines = HEADER_SCAN_MAX_LIN
  * Make a session the most recent one for its project so that
  * `rakuta --continue` resumes it. The SDK selects the session with the newest mtime.
  */
-export function markSessionAsRecent(filePath: string): void {
+export async function markSessionAsRecent(filePath: string): Promise<void> {
   const now = new Date();
-  utimesSync(filePath, now, now);
+  await fsp.utimes(filePath, now, now);
 }
 
 /** Age of a session file in milliseconds (used for deterministic ordering in tests). */
-export function sessionMtime(filePath: string): number {
-  return statSync(filePath).mtimeMs;
+export async function sessionMtime(filePath: string): Promise<number> {
+  return (await fsp.stat(filePath)).mtimeMs;
 }
 
 /** Absolute path of a session file inside a project session directory. */

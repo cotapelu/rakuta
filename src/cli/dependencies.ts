@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, promises as fsp } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findPackageRoot } from "../utils/package-root.js";
@@ -33,9 +33,14 @@ export function readPackageVersion(): string {
   }
 }
 
-function resolveSessionFile(session: string, sessionRoot: string): string | undefined {
+async function resolveSessionFile(session: string, sessionRoot: string): Promise<string | undefined> {
   if (session.includes("/") || session.endsWith(".jsonl")) {
-    return existsSync(session) ? session : undefined;
+    try {
+      await fsp.access(session);
+      return session;
+    } catch {
+      return undefined;
+    }
   }
   return findSession([currentProjectSessionRoot(), sessionRoot], session)?.filePath;
 }
@@ -61,7 +66,7 @@ export async function runAgent(options: CliOptions, message?: string): Promise<n
   markRunAgent('after-import-main');
   markRunAgent('after-import-sdk');
   const sessionRoot = defaultSessionRoot();
-  const sessionFile = options.session ? resolveSessionFile(options.session, sessionRoot) : undefined;
+  const sessionFile = options.session ? await resolveSessionFile(options.session, sessionRoot) : undefined;
   markRunAgent('after-resolveSession');
   const runtime = await createRuntime({ sessionFile: sessionFile ?? "", resume: options.resume });
   markRunAgent('after-createRuntime');

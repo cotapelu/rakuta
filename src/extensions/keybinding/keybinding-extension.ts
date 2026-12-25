@@ -19,7 +19,7 @@
  */
 
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { existsSync, readFileSync } from "fs";
+import { promises as fsp } from "node:fs";
 import { join, dirname } from "path";
 import { homedir } from "os";
 import { createLogger } from '../utils/logger.js';
@@ -49,13 +49,11 @@ const CSI_DATA_INDEX = 1;
 // eslint-disable-next-line node/no-sync -- sync fs used for config file reads at module scope
 const CONFIG_DIR_NAME = () => dirname(getAgentDir()).split(/[/\\]/).pop() ?? ".pi";
 
-function loadKeybindings(): Record<string, string> {
+async function loadKeybindings(): Promise<Record<string, string>> {
   const configPath = join(homedir(), CONFIG_DIR_NAME(), "config.json");
-  if (!existsSync(configPath)) { // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
-    return {};
-  }
   try {
-    const content = readFileSync(configPath, "utf-8"); // eslint-disable-line node/no-sync -- sync fs used for config file reads at module scope
+    await fsp.access(configPath);
+    const content = await fsp.readFile(configPath, "utf-8");
     const config = JSON.parse(content) as { keybindings?: Record<string, string> };
     return config.keybindings ?? {};
   } catch (e) {
@@ -195,8 +193,8 @@ function executeTerminalCmd(api: ExtensionAPI, ctx: ExtensionContext, cmd: strin
 }
 
 export function registerKeybindingExtension(api: ExtensionAPI): void {
-  api.on('session_start', (_event, ctx: ExtensionContext) => {
-    const bindings = loadKeybindings();
+  api.on('session_start', async (_event, ctx: ExtensionContext) => {
+    const bindings = await loadKeybindings();
     const keyToCmd = buildKeyToCmdMap(bindings);
 
     if (keyToCmd.size === 0) {

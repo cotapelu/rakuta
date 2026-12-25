@@ -20,15 +20,16 @@ import contextLogger from '../../extensions/context-logger.js';
 const mocks = vi.hoisted(() => {
   const appended: Array<{ file: string; data: string }> = [];
   const fakeFs = { existsSync: vi.fn(() => true), mkdirSync: vi.fn() };
+  const fsPromises = { access: vi.fn(async () => undefined), mkdir: vi.fn(async () => undefined) };
   const appendFile = vi.fn(async (file: string, data: string) => {
     appended.push({ file, data });
   });
-  return { appended, fakeFs, appendFile };
+  return { appended, fakeFs, fsPromises, appendFile };
 });
-const { appended, fakeFs, appendFile } = mocks;
+const { appended, fakeFs, fsPromises, appendFile } = mocks;
 
-vi.mock('node:fs', () => ({ ...mocks.fakeFs, default: mocks.fakeFs }));
-vi.mock('node:fs/promises', () => ({ appendFile: mocks.appendFile, default: { appendFile: mocks.appendFile } }));
+vi.mock('node:fs', () => ({ ...mocks.fakeFs, default: mocks.fakeFs, promises: mocks.fsPromises }));
+vi.mock('node:fs/promises', () => ({ ...mocks.fsPromises, appendFile: mocks.appendFile, default: { ...mocks.fsPromises, appendFile: mocks.appendFile } }));
 
 const fakePi = (flags: Record<string, unknown>) => ({
   registerFlag: vi.fn(),
@@ -66,8 +67,11 @@ beforeEach(() => {
   appended.length = 0;
   fakeFs.existsSync.mockClear();
   fakeFs.mkdirSync.mockClear();
+  fsPromises.access.mockClear();
+  fsPromises.mkdir.mockClear();
   appendFile.mockClear();
   fakeFs.existsSync.mockReturnValue(true);
+  fsPromises.access.mockResolvedValue(undefined);
 });
 afterEach(() => {
   vi.clearAllMocks();
@@ -156,9 +160,9 @@ describe('contextLogger', () => {
   });
 
   it('creates the log directory when missing', async () => {
-    fakeFs.existsSync.mockReturnValue(false);
+    fsPromises.access.mockRejectedValue(new Error('ENOENT'));
     await handler({ contextLogFile: path.join('newdir', 'context.log') })({ payload: { model: 'm', messages: [] } });
-    expect(fakeFs.mkdirSync).toHaveBeenCalledWith(path.join('newdir'), { recursive: true });
+    expect(fsPromises.mkdir).toHaveBeenCalledWith(path.join('newdir'), { recursive: true });
   });
 
   it('logs to the user config directory by default (N-93 fixed)', async () => {

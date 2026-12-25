@@ -3,6 +3,7 @@ import { shutdownWorker } from '../../utils/worker-cleanup.js';
 import { firstExistingFile } from '../../utils/asset-path.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { messageBus } from './message-bus.js';
 import type { ChildConfig, ChildInfo, ChildStatus, ChildType, ChildToParentMessage, ParentToChildMessage, ParentConfig } from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -145,6 +146,11 @@ export class MultiAgentRuntime {
     const instance = this.children.get(childId);
     if (!instance) return;
     applyWorkerMessage(instance, msg);
+    // Forward worker message lên messageBus để awaitResult có thể nhận được.
+    const message = msg as ChildToParentMessage | undefined;
+    if (message) {
+      messageBus.sendToParent(message, childId);
+    }
   }
 
   private handleWorkerError(childId: string, err: Error): void {
@@ -258,4 +264,11 @@ function initializeChildInstance(instance: ChildInstance, worker: Worker, childI
   instance.status = 'running';
   instance.startedAt = new Date().toISOString();
   runtime.attachWorkerHandlers(childId, worker);
+  // Flush tin nhắn đã được xếp hàng trước khi worker sẵn sàng.
+  while (instance.messageQueue.length > 0) {
+    const queued = instance.messageQueue.shift();
+    if (queued !== undefined) {
+      worker.postMessage(queued);
+    }
+  }
 }

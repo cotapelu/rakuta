@@ -58,7 +58,7 @@ type ExtensionFactories = NonNullable<
 >;
 
 /** The options of the SDK service creation. */
-function buildServicesOptions(
+export function buildServicesOptions(
   cwd: string,
   agentDir: string | undefined,
   addonExtensions: ExtensionFactories
@@ -78,7 +78,7 @@ function buildServicesOptions(
 type AgentServices = Awaited<ReturnType<typeof createAgentSessionServices>>;
 
 /** The options of the SDK session creation. */
-function buildSessionOptions(
+export function buildSessionOptions(
   services: AgentServices,
   sessionManager: SessionManager,
   sessionStartEvent: CreateAgentSessionFromServicesOptions['sessionStartEvent'],
@@ -94,7 +94,16 @@ function buildSessionOptions(
 }
 
 /** Assemble the runtime result of the factory. */
-function assembleRuntime(result: CreateAgentSessionResult, services: AgentServices) {
+export function assembleRuntime(
+  result: CreateAgentSessionResult,
+  services: AgentServices,
+): {
+  session: CreateAgentSessionResult['session'];
+  services: AgentServices;
+  extensionsResult: CreateAgentSessionResult['extensionsResult'];
+  diagnostics: AgentSessionRuntimeDiagnostic[];
+  modelFallbackMessage?: string;
+} {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- result nullish guard intentional
   if (result?.session === undefined) {
     throw new Error('createAgentSessionFromServices returned invalid result (missing session)');

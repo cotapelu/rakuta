@@ -23,6 +23,7 @@ function stubRuntime(overrides: Record<string, unknown> = {}) {
       { id: 'child-2-2000', type: 'test-runner', status: 'completed', mission: 'run tests' },
     ]),
     terminateChild: vi.fn(async () => undefined),
+    sendToChild: vi.fn(),
     ...overrides,
   };
   setRuntime(runtime as never);
@@ -124,11 +125,13 @@ describe('parentTools.sendMessage', () => {
   });
 
   it('delivers through the bus and confirms', async () => {
+    const runtime = stubRuntime();
     const spy = vi.spyOn(messageBus, 'sendToChild');
 
     const result = await parentTools.sendMessage({ childId: 'child-1-1000', message: { type: 'cancel' } });
 
     expect(spy).toHaveBeenCalledWith('child-1-1000', { type: 'cancel' });
+    expect(runtime.sendToChild).toHaveBeenCalledWith('child-1-1000', { type: 'cancel' });
     expect(result.content[0].text).toBe('Message sent to child child-1-1000');
   });
 

@@ -374,3 +374,42 @@
 | **Auto-generated and doc files measured as code** | `custom-models.generated.ts` (6947 lines), `default-assistant.prompt.ts` (338 lines) triggered `max-lines` despite containing no logic; ratchet penalized files whose length is not debt | Symptom: quality-budget failing on files no refactor can shrink without deleting content. Fix: `eslint-disable max-lines` with a comment, since these are not hand-written God Objects |
 | **Gate-level comments delaying extraction** | `buildOutput.ts`, `gitLog.ts`, `guideline-generator.ts`, `quality_gate.ts`, `plugin-loader.ts` validateManifest each had long JSDoc/history comments that pushed functions over 20 lines when they didn't need to | Symptom: quality-budget failing at 41→42 because of archaeology comments. Fix: move history/rationale to `AGENT_PROFILE.md`; keep the function body itself tight |
 
+## Weaknesses (updated Cycle 56 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Auto-generated and doc files measured as code** | `custom-models.generated.ts` (6947 lines), `default-assistant.prompt.ts` (338 lines) triggered `max-lines` despite containing no logic; ratchet penalized files whose length is not debt | Symptom: quality-budget failing on files no refactor can shrink without deleting content. Fix: `eslint-disable max-lines` with a comment, since these are not hand-written God Objects |
+| **Gate-level comments delaying extraction** | `buildOutput.ts`, `gitLog.ts`, `guideline-generator.ts`, `quality_gate.ts`, `plugin-loader.ts` validateManifest each had long JSDoc/history comments that pushed functions over 20 lines when they didn't need to | Symptom: quality-budget failing at 41→42 because of archaeology comments. Fix: move history/rationale to `AGENT_PROFILE.md`; keep the function body itself tight |
+
+## Weaknesses (updated Cycle 57 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **A sync `fs` call converted to async broke existing tests that called it synchronously** | `readSessionTags`, `resolveSessionFile` converted to `fsp.*` async; `session-cli.test.ts` and `run-agent.test.ts` called them without `await` / mocked `existsSync` instead of `fsp.access` | Symptom: `Promise {}` returned instead of array; `existsSync` mock silently ignored. Rule: after converting sync→async, grep every call site and mock for the old symbol; update both call sites and mocks in the SAME cycle |
+| **A mock path one level wrong silently loads the REAL module** | `vi.mock('./session-store.js')` in `run-agent.test.ts` resolves to `src/cli/__tests__/session-store.js` which doesn't exist → vitest falls back to real module | Symptom: test passes for the wrong reason; failures only when the real module behaves differently. Standing rule: from `__tests__/`, siblings are `../x.js`, never `./x.js` — verify by asserting a value ONLY the mock can produce |
+| **An underscore-prefixed parameter hides a missing link** | `sendToParent(message, _childId)` — the `_childId` was unused until the dead-channel fix needed it | Symptom: `_x` in a function whose behaviour depends on x. Detection: every `_`-prefixed parameter is a design question, not lint appeasement |
+
+## Weaknesses (updated Cycle 58 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Large method hidden inside a class** | `team-manager-impl-core.ts` had `reclaimZombieAgents` (≈40 lines) and `initialize` (≈40 lines) — both >20 lines ceiling; each mixed multiple concerns (sync both directions + reclaim agent logic; init tasks + init task statuses + reset agent statuses) | Symptom: method does too many things; hard to test in isolation; hard to reason about. Fix: extract each concern into its own private method ≤15 lines; the orchestrator method becomes a 3-line call sequence. Rule: after extracting, verify callers still pass all tests and gate stays green |
+
+## Weaknesses (updated Cycle 59 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Large method inside a flat module** | `chains.ts` had `normalizeChains` (~50 lines) and `buildScored` (~25 lines) — both >20 lines ceiling; each mixed filtering/mapping/normalization concerns | Symptom: method does too many things; hard to test in isolation; hard to reason about. Fix: extract each concern into its own private function ≤20 lines; the orchestrator becomes a pipeline of small pure functions. Rule: after extracting, verify callers still pass all tests and gate stays green |
+
+## Weaknesses (updated Cycle 60 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Startup sync `fs` calls kept deliberately** | `utils/package-root.ts`, `utils/program-name.ts`, `extensions/hooks/auto-continue-reminder.ts`, `extensions/piclaw-header.ts`, `extensions/providers/ofm-provider/chain-store.ts`, `utils/asset-path.ts` all use sync `fs` at module scope or startup | Symptom: startup code reads files synchronously once per process. Not a hot path; converting to async would cascade to callers (`program-name.ts` → `dependencies.ts`, `chain-store.ts` → `commands.ts`/`index.ts`) and break many tests. Kept per §14 Surgical. Fix: none needed; startup fs is acceptable |
+
+## Weaknesses (updated Cycle 61 — 2026-12-17)
+
+| Weakness | Evidence | Failure signature |
+|---|---|---|
+| **Large method hidden inside a class** | `team-manager-impl-core.ts` had `getTeamStatus` (~30 lines), `applyFailureResult` (~20 lines), `releaseTask` (~25 lines) — each mixed multiple concerns (counting statuses + building task list; marking failed/pending + adding to pending indices; checking release condition + resetting task + setting role idle) | Symptom: method does too many things; hard to test in isolation; hard to reason about. Fix: extract each concern into its own private method ≤15 lines; the orchestrator method becomes a 3-4 line call sequence. Rule: after extracting, verify callers still pass all tests and gate stays green |
+

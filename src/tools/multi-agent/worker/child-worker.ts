@@ -11,7 +11,7 @@ import type { ChildConfig, InputMessage } from '../types.js';
 
 type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
-interface WorkerData {
+export interface WorkerData {
   config: ChildConfig;
   services: AgentSessionServices;
   sessionManager: SessionManager;
@@ -22,15 +22,15 @@ interface WorkerData {
   tools: string[];
 }
 
-const data = workerData as WorkerData;
-const { config, services, sessionManager, tools } = data;
+const data = (workerData as WorkerData) ?? ({} as WorkerData);
+const { config } = data;
 
-setCurrentChildId(config.id);
+setCurrentChildId(config?.id ?? '');
 
 // parentPort is guaranteed non-null in worker_threads context
 const port: MessagePort = parentPort!;
 
-function parseModel(modelStr: string): { provider: string; id: string } {
+export function parseModel(modelStr: string): { provider: string; id: string } {
   const i = modelStr.indexOf('/');
   if (i > 0) return { provider: modelStr.slice(0, i), id: modelStr.slice(i + 1) };
   return { provider: 'anthropic', id: modelStr };
@@ -38,8 +38,8 @@ function parseModel(modelStr: string): { provider: string; id: string } {
 
 type SessionOptions = Parameters<typeof createAgentSessionFromServices>[0];
 
-function buildSessionOptions(): SessionOptions {
-  const servicesAny = services as unknown as {
+export function buildSessionOptions(data: WorkerData): SessionOptions {
+  const servicesAny = data.services as unknown as {
     modelRuntime?: { getModel: (p: string, id: string) => unknown; getDefaultModel?: () => unknown };
     model?: unknown;
   };
@@ -60,10 +60,10 @@ function buildSessionOptions(): SessionOptions {
   }
 
   const opts: SessionOptions = {
-    services,
-    sessionManager,
+    services: data.services,
+    sessionManager: data.sessionManager,
     model: resolvedModel,
-    tools,
+    tools: data.tools,
   };
   if (data.thinkingLevel !== undefined) {
     opts.thinkingLevel = data.thinkingLevel;
@@ -103,7 +103,7 @@ async function handleChildMessage(raw: unknown, session: CreateAgentSessionResul
 
 export async function main(): Promise<void> {
   try {
-    const sessionOptions = buildSessionOptions();
+    const sessionOptions = buildSessionOptions(data);
     const { session } = await createAgentSessionFromServices(sessionOptions);
 
     port.postMessage({ type: 'ready', childId: config.id });

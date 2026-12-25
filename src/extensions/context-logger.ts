@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync } from "node:fs";
+import { promises as fsp } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type ExtensionAPI, getAgentDir, type BeforeProviderRequestEvent, type ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -81,12 +81,12 @@ function isLogFileDisabled(logFile: string): boolean {
 }
 
 /** Ensure the log directory exists. */
-function ensureLogDir(logFile: string): void {
+async function ensureLogDir(logFile: string): Promise<void> {
   const logDir = dirname(logFile);
-  // eslint-disable-next-line node/no-sync -- sync fs used for log dir creation at startup
-  if (!existsSync(logDir)) {
-    // eslint-disable-next-line node/no-sync -- sync fs used for log dir creation at startup
-    mkdirSync(logDir, { recursive: true });
+  try {
+    await fsp.access(logDir);
+  } catch {
+    await fsp.mkdir(logDir, { recursive: true });
   }
 }
 
@@ -112,8 +112,8 @@ async function writeLogEntry(logFile: string, entry: string): Promise<void> {
   await appendFile(logFile, entry, { mode: 0o600 });
 }
 
-function prepareLogFile(logFile: string): void {
-  ensureLogDir(logFile);
+async function prepareLogFile(logFile: string): Promise<void> {
+  await ensureLogDir(logFile);
 }
 
 function buildEntryFromEvent(event: Record<string, unknown>): string {
@@ -133,7 +133,7 @@ async function processProviderEvent(pi: ExtensionAPI, event: Record<string, unkn
   const logFile = resolveLogFile(pi);
   if (isLogFileDisabled(logFile)) return;
 
-  prepareLogFile(logFile);
+  await prepareLogFile(logFile);
   const entry = buildEntryFromEvent(event);
   await writeEntrySafely(logFile, entry);
 }

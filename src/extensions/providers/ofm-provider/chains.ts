@@ -293,30 +293,42 @@ export function evaluateAdd(parsed: { models?: unknown }, resolves: (address: st
  */
 export function normalizeChains(raw: unknown): Chain[] {
   if (!Array.isArray(raw)) return []
-  return raw
-    .filter((entry): entry is { id?: unknown; name?: unknown; models?: unknown; strategy?: unknown; stickyLimit?: unknown; enabled?: unknown } => {
-      const e = entry as { models?: unknown }
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- e nullish guard intentional
-      return e !== null && typeof e === 'object' && Array.isArray(e.models)
-    })
-    .map((entry) => {
-      const rawName = typeof entry.name === 'string' ? entry.name.trim() : ''
-      const rawId = typeof entry.id === 'string' ? entry.id.trim() : ''
-      const hasStoredName = rawName !== ''
-      const hasStoredId = rawId !== ''
-      // A chain with neither an addressable id nor a name cannot be routed to;
-      // drop it rather than keep an unaddressable entry.
-      if (!hasStoredName && !hasStoredId) return null
-      const name = hasStoredName ? rawName : (rawId.slice(CHAIN_PREFIX.length) || 'unnamed chain')
-      const id = hasStoredId ? rawId : chainId(name)
-      const models = [...new Set((Array.isArray(entry.models) ? entry.models : []).filter((m): m is string => typeof m === 'string' && validateLink(m)))]
-      const strategy = asStrategy(entry.strategy) ?? 'fallback'
-      const stickyLimit = clampStickyLimit(typeof entry.stickyLimit === 'number' ? entry.stickyLimit : 1)
-      const enabled = entry.enabled !== false
-      return { id, name, models, strategy, stickyLimit, enabled }
-    })
-    .filter((chain): chain is Chain => chain !== null && chain.models.length > 0)
-    .filter((chain, index, self) => index === self.findIndex((c) => c.id === chain.id))
+  return dedupeById(
+    raw
+      .filter(isValidChainEntry)
+      .map(normalizeChainEntry)
+      .filter((chain): chain is Chain => chain !== null && chain.models.length > 0)
+  )
+}
+
+/** Guard: an entry is an object with a non-empty models array. */
+function isValidChainEntry(entry: unknown): entry is { id?: unknown; name?: unknown; models?: unknown; strategy?: unknown; stickyLimit?: unknown; enabled?: unknown } {
+  const e = entry as { models?: unknown }
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- e nullish guard intentional
+  return e !== null && typeof e === 'object' && Array.isArray(e.models)
+}
+
+/** Normalize one raw chain entry into a Chain, or null if unaddressable. */
+function normalizeChainEntry(entry: { id?: unknown; name?: unknown; models?: unknown; strategy?: unknown; stickyLimit?: unknown; enabled?: unknown }): Chain | null {
+  const rawName = typeof entry.name === 'string' ? entry.name.trim() : ''
+  const rawId = typeof entry.id === 'string' ? entry.id.trim() : ''
+  const hasStoredName = rawName !== ''
+  const hasStoredId = rawId !== ''
+  // A chain with neither an addressable id nor a name cannot be routed to;
+  // drop it rather than keep an unaddressable entry.
+  if (!hasStoredName && !hasStoredId) return null
+  const name = hasStoredName ? rawName : (rawId.slice(CHAIN_PREFIX.length) || 'unnamed chain')
+  const id = hasStoredId ? rawId : chainId(name)
+  const models = [...new Set((Array.isArray(entry.models) ? entry.models : []).filter((m): m is string => typeof m === 'string' && validateLink(m)))]
+  const strategy = asStrategy(entry.strategy) ?? 'fallback'
+  const stickyLimit = clampStickyLimit(typeof entry.stickyLimit === 'number' ? entry.stickyLimit : 1)
+  const enabled = entry.enabled !== false
+  return { id, name, models, strategy, stickyLimit, enabled }
+}
+
+/** Remove duplicate chains by id, keeping the first occurrence. */
+function dedupeById(chains: Chain[]): Chain[] {
+  return chains.filter((chain, index, self) => index === self.findIndex((c) => c.id === chain.id))
 }
 
 /**
@@ -595,23 +607,25 @@ interface ScoredLink {
   usage: number | null
 }
 
-function buildScored(members: RoutedModel[], request: RouterRequest, now: number): ScoredLink[] {
+/** Score one chain link against quota/usage/known state. */
+function scoreLink(row: RoutedModel, index: number, request: RouterRequest, now: number): ScoredLink {
   const quotaMap = (request.quota ?? {}) as Record<string, QuotaReading | undefined>
   const usageMap = (request.usage ?? {})
+  const windows = getQuotaReadings(row, quotaMap, now)
+  const exhausted = windows.some((w) => (w.remainingPercent ?? 1) <= 0)
+  const live = windows.filter((w) => (w.remainingPercent ?? 0) > 0)
+  const reset = live.length > 0
+    ? Math.min(...live.map((w) => Date.parse(toStringSafe(w.resetsAt ?? ''))).filter(Number.isFinite))
+    : UNBOUNDED
+  const weekly = windows.find((w) => w.kind === 'weekly' || w.windowSeconds === SECONDS_PER_WEEK)
+  const pace = getPace(weekly, now)
+  const usage = getUsage(usageMap, row)
+  const known = windows.length > 0
+  return { row, index, exhausted, known, reset, pace, usage }
+}
 
-  return members.map((row, index) => {
-    const windows = getQuotaReadings(row, quotaMap, now)
-    const exhausted = windows.some((w) => (w.remainingPercent ?? 1) <= 0)
-    const live = windows.filter((w) => (w.remainingPercent ?? 0) > 0)
-    const reset = live.length > 0
-      ? Math.min(...live.map((w) => Date.parse(toStringSafe(w.resetsAt ?? ''))).filter(Number.isFinite))
-      : UNBOUNDED
-    const weekly = windows.find((w) => w.kind === 'weekly' || w.windowSeconds === SECONDS_PER_WEEK)
-    const pace = getPace(weekly, now)
-    const usage = getUsage(usageMap, row)
-    const known = windows.length > 0
-    return { row, index, exhausted, known, reset, pace, usage }
-  })
+function buildScored(members: RoutedModel[], request: RouterRequest, now: number): ScoredLink[] {
+  return members.map((row, index) => scoreLink(row, index, request, now))
 }
 
 function getPace(weekly: QuotaWindow | undefined, now: number): number | null {

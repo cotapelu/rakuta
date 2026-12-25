@@ -70,7 +70,9 @@ export async function sendMessage(params: SendMessageParams): Promise<{ content:
   if (!child) {
     throw new Error(`Child not found: ${params.childId}`);
   }
+  // Gửi qua message bus (các handler JS locally) VÀ postMessage đến worker thread thực sự.
   messageBus.sendToChild(params.childId, params.message);
+  runtime.sendToChild(params.childId, params.message);
   return { content: [{ type: 'text' as const, text: `Message sent to child ${params.childId}` }] };
 }
 

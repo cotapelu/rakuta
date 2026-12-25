@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { promises as fsp } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -29,23 +29,23 @@ export interface TagSessionOptions {
  * session once an entry is appended, so a session-info entry is written to
  * materialise the file.
  */
-export function createSession(options: CreateSessionOptions): Promise<SessionMutationResult> {
-  ensureSessionDir(options.sessionDir);
+export async function createSession(options: CreateSessionOptions): Promise<SessionMutationResult> {
+  await ensureSessionDir(options.sessionDir);
   const draftPath = createDraftPath(options.sessionDir);
-  writeDraftFile(draftPath);
+  await writeDraftFile(draftPath);
   const opened = openSession(draftPath, options.cwd);
   const id = opened.getSessionId();
-  const header = readSessionHeader(draftPath);
+  const header = await readSessionHeader(draftPath);
   const filePath = finalFilePath(options.sessionDir, header, id);
-  renameDraft(draftPath, filePath);
+  await renameDraft(draftPath, filePath);
   opened.setSessionFile(filePath);
   applyMetadata(opened, options.name, options.tags ?? []);
-  return Promise.resolve({ id, filePath, tags: normalizeTags(options.tags ?? []) });
+  return { id, filePath, tags: normalizeTags(options.tags ?? []) };
 }
 
 /** Ensure the session directory exists (fresh installs). */
-function ensureSessionDir(sessionDir: string): void {
-  mkdirSync(sessionDir, { recursive: true });
+async function ensureSessionDir(sessionDir: string): Promise<void> {
+  await fsp.mkdir(sessionDir, { recursive: true });
 }
 
 /** Build the temporary draft path for a new session file. */
@@ -54,8 +54,8 @@ function createDraftPath(sessionDir: string): string {
 }
 
 /** Write an empty draft file so the SDK can fill in the session header. */
-function writeDraftFile(draftPath: string): void {
-  writeFileSync(draftPath, "", { flag: "wx" });
+async function writeDraftFile(draftPath: string): Promise<void> {
+  await fsp.writeFile(draftPath, "", { flag: "wx" });
 }
 
 /** Open a session draft and return the SessionManager instance. */
@@ -64,8 +64,8 @@ function openSession(draftPath: string, cwd: string): ReturnType<typeof SessionM
 }
 
 /** Read the session header written by the SDK. */
-function readSessionHeader(filePath: string): { id: string; timestamp: string } {
-  const firstLine = readFileSync(filePath, "utf8").split("\n", 1)[0] ?? "";
+async function readSessionHeader(filePath: string): Promise<{ id: string; timestamp: string }> {
+  const firstLine = (await fsp.readFile(filePath, "utf8")).split("\n", 1)[0] ?? "";
   const header = JSON.parse(firstLine) as { id?: string; timestamp?: string };
   return {
     id: header.id ?? "unknown",
@@ -80,9 +80,9 @@ function finalFilePath(sessionDir: string, header: { id: string; timestamp: stri
 }
 
 /** Rename the draft to its final path. */
-function renameDraft(draftPath: string, filePath: string): void {
-  renameSync(draftPath, filePath);
-  rmSync(draftPath, { force: true });
+async function renameDraft(draftPath: string, filePath: string): Promise<void> {
+  await fsp.rename(draftPath, filePath);
+  await fsp.rm(draftPath, { force: true });
 }
 
 /** Apply name and tags metadata to the opened session. */
@@ -105,27 +105,31 @@ export async function renameSession(filePath: string, name: string): Promise<Ses
   }
   const manager = SessionManager.open(filePath);
   manager.appendSessionInfo(trimmed);
-  return Promise.resolve({ id: manager.getSessionId(), filePath, tags: readSessionTags(filePath) });
+  return { id: manager.getSessionId(), filePath, tags: await readSessionTags(filePath) };
 }
 
 /** Add or remove persistent tags on a session. */
 export async function tagSession(options: TagSessionOptions): Promise<SessionMutationResult> {
-  if (!existsSync(options.filePath)) {
+  try {
+    await fsp.access(options.filePath);
+  } catch {
     throw new Error(`Session file not found: ${options.filePath}`);
   }
-  const current = readSessionTags(options.filePath);
+  const current = await readSessionTags(options.filePath);
   const next = mergeTags(current, options.tags, options.remove === true);
   const manager = SessionManager.open(options.filePath);
   manager.appendCustomEntry(TAG_ENTRY_TYPE, { tags: next });
-  return Promise.resolve({ id: manager.getSessionId(), filePath: options.filePath, tags: next });
+  return { id: manager.getSessionId(), filePath: options.filePath, tags: next };
 }
 
 /** Make a session the most recent one of its project. */
 export async function switchSession(filePath: string): Promise<SessionMutationResult> {
-  if (!existsSync(filePath)) {
+  try {
+    await fsp.access(filePath);
+  } catch {
     throw new Error(`Session file not found: ${filePath}`);
   }
   const manager = SessionManager.open(filePath);
-  markSessionAsRecent(filePath);
-  return Promise.resolve({ id: manager.getSessionId(), filePath, tags: readSessionTags(filePath) });
+  await markSessionAsRecent(filePath);
+  return { id: manager.getSessionId(), filePath, tags: await readSessionTags(filePath) };
 }

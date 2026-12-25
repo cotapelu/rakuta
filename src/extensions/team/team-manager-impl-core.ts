@@ -204,8 +204,14 @@ export class AgentTeam {
   }
 
   reclaimZombieAgents(): void {
-    // Đồng bộ taskManager.taskStatuses từ taskStatusMap trước khi reclaim
-    // (claimNextTask chỉ viết vào taskStatusMap, chưa cập nhật taskManager)
+    this.syncTaskManagerFromTaskMap();
+    this.agentMonitor.reclaimZombieAgents();
+    this.syncTaskMapFromTaskManager();
+  }
+
+  /** Đồng bộ taskManager.taskStatuses từ taskStatusMap trước khi reclaim
+   *  (claimNextTask chỉ viết vào taskStatusMap, chưa cập nhật taskManager) */
+  private syncTaskManagerFromTaskMap(): void {
     for (let i = 0; i < this.tasks.length; i++) {
       const state = this.taskStatusMap.get(i);
       const tmState = this.taskManager.getTaskStatus(i);
@@ -221,9 +227,11 @@ export class AgentTeam {
         }
       }
     }
-    this.agentMonitor.reclaimZombieAgents();
-    // Đồng bộ taskStatusMap từ taskManager sau khi reclaim
-    // (taskStatusMap là source of truth cho getTeamStatus)
+  }
+
+  /** Đồng bộ taskStatusMap từ taskManager sau khi reclaim
+   *  (taskStatusMap là source of truth cho getTeamStatus) */
+  private syncTaskMapFromTaskManager(): void {
     const all = this.taskManager.getAllTaskStatuses();
     for (const [idx, task] of all) {
       const state = this.taskStatusMap.get(Number(idx));
@@ -264,17 +272,11 @@ export class AgentTeam {
   async getTeamStatus(): Promise<TeamStatus> {
     await Promise.resolve();
     const totalTasks = this.tasks.length;
-    let completedTasks = 0;
-    let failedTasks = 0;
-    let pendingTasks = 0;
     const taskList: TeamStatus['tasks'] = [];
     for (let i = 0; i < totalTasks; i++) {
-      const item = this.buildTaskItem(i);
-      taskList.push(item);
-      if (item.status === 'completed') completedTasks++;
-      else if (item.status === 'failed') failedTasks++;
-      else pendingTasks++;
+      taskList.push(this.buildTaskItem(i));
     }
+    const { completedTasks, failedTasks, pendingTasks } = this.countTasksByStatus(taskList);
     const isComplete = completedTasks === totalTasks && totalTasks > 0;
     return {
       isComplete,
@@ -285,6 +287,19 @@ export class AgentTeam {
       teamId: this.id,
       tasks: taskList,
     };
+  }
+
+  /** Đếm số task theo từng trạng thái từ danh sách task items. */
+  private countTasksByStatus(taskList: TeamStatus['tasks']): { completedTasks: number; failedTasks: number; pendingTasks: number } {
+    let completedTasks = 0;
+    let failedTasks = 0;
+    let pendingTasks = 0;
+    for (const item of taskList) {
+      if (item.status === 'completed') completedTasks++;
+      else if (item.status === 'failed') failedTasks++;
+      else pendingTasks++;
+    }
+    return { completedTasks, failedTasks, pendingTasks };
   }
 
   createUpdate(message: string, details: Record<string, unknown> = {}): TeamUpdate {
@@ -302,21 +317,31 @@ export class AgentTeam {
     this.taskManager.initialize(tasks);
     this.taskStatusMap.clear();
     this.taskOwns.clear();
+    this.initTaskStatuses(tasks, taskOwns);
+    this.resetAgentStatuses();
+    this.agentMonitor.resetAll();
+    this.messageBus.clear();
+    this.workspace.clear();
+  }
+
+  /** Khởi tạo taskStatusMap và taskOwns từ danh sách tasks */
+  private initTaskStatuses(tasks: string[], taskOwns?: Map<number, string[]>): void {
     for (let i = 0; i < tasks.length; i++) {
       this.taskStatusMap.set(i, { status: 'pending', assignee: null, result: '', retryCount: 0 });
       if (taskOwns) {
         this.taskOwns.set(i, taskOwns.get(i) ?? []);
       }
     }
+  }
+
+  /** Đặt lại trạng thái idle cho mọi agent role */
+  private resetAgentStatuses(): void {
     for (const role of this.agentMonitor.agentStatuses.keys()) {
       this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
     }
     for (const role of this.roles) {
       this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
     }
-    this.agentMonitor.resetAll();
-    this.messageBus.clear();
-    this.workspace.clear();
   }
 
   /** ════════════════════════════════════════════════════════════════════
@@ -358,36 +383,50 @@ export class AgentTeam {
    *  VÒNG LOOP CHÍNH — giống InteractiveMode while(true)
    *  Lấy task từ queue, gọi prompt, hoàn thành, lặp lại.
    * ════════════════════════════════════════════════════════════════════ */
+  /** Xử lý khi không còn task claim được: chờ retry hoặc thoát vòng lặp. */
+  private async handleNoTask(role: string): Promise<'wait' | 'exit'> {
+    const waitMs = this.waitMsUntilNextRetry();
+    if (waitMs !== undefined) {
+      await new Promise(resolve => setTimeout(resolve, waitMs));
+      return 'wait';
+    }
+    this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
+    this.agentMonitor.setAgentStatus(role, { currentTaskIndex: null, status: 'idle' });
+    return 'exit';
+  }
+
+  /** Đánh dấu task hoàn thành và thông báo. */
+  private completeTaskLoop(role: string, taskIndex: number): void {
+    const state = this.taskStatusMap.get(taskIndex);
+    if (state) {
+      state.status = 'completed';
+      state.result = 'completed by ' + role;
+      state.assignee = null;
+    }
+    this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
+    this.agentMonitor.setAgentStatus(role, { currentTaskIndex: null, status: 'idle' });
+    this.notifyUpdate(`✅ Agent ${role} completed task ${taskIndex}`, {
+      agent: role,
+      taskIndex,
+    });
+  }
+
+  /** ════════════════════════════════════════════════════════════════════
+   *  VÒNG LOOP CHÍNH — giống InteractiveMode while(true)
+   *  Lấy task từ queue, gọi prompt, hoàn thành, lặp lại.
+   * ════════════════════════════════════════════════════════════════════ */
   async runAgentLoop(role: string, runtime: AgentTeamRuntime, controller: AbortController): Promise<void> {
     while (!controller.signal.aborted) {
       const taskIndex = this.claimNextTask(role);
       if (taskIndex === null) {
-        // Không còn task pending có thể claim ngay: nếu có task đang chờ backoff,
-        // đợi đến thời điểm retry sớm nhất rồi thử lại; ngược lại dừng vòng lặp.
-        const waitMs = this.waitMsUntilNextRetry();
-        if (waitMs !== undefined) {
-          await new Promise(resolve => setTimeout(resolve, waitMs));
-          continue;
-        }
-        this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
-        this.agentMonitor.setAgentStatus(role, { currentTaskIndex: null, status: 'idle' });
-        break;
+        const action = await this.handleNoTask(role);
+        if (action === 'exit') break;
+        continue;
       }
 
       try {
         await this.executeAgentPrompt(role, runtime, taskIndex);
-        const state = this.taskStatusMap.get(taskIndex);
-        if (state) {
-          state.status = 'completed';
-          state.result = 'completed by ' + role;
-          state.assignee = null;
-        }
-        this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
-        this.agentMonitor.setAgentStatus(role, { currentTaskIndex: null, status: 'idle' });
-        this.notifyUpdate(`✅ Agent ${role} completed task ${taskIndex}`, {
-          agent: role,
-          taskIndex,
-        });
+        this.completeTaskLoop(role, taskIndex);
       } catch (err) {
         this.handleAgentFailure(role, taskIndex, err);
       }
@@ -398,17 +437,28 @@ export class AgentTeam {
   /** ════════════════════════════════════════════════════════════════════
    *  Gọi session.prompt() VỚI NHIỆM VỤ CỤ THỂ (không gọi rỗng)
    * ════════════════════════════════════════════════════════════════════ */
-  async executeAgentPrompt(role: string, runtime: AgentTeamRuntime, taskIndex: number): Promise<void> {
-    const task = this.tasks[taskIndex];
-    if (!task) throw new Error(`Task ${taskIndex} not found`);
+  /** Xây dựng chuỗi nhiệm vụ (mission) gửi đến agent cho một task. */
+  private buildMission(taskIndex: number, task: string, owns: string[]): string {
+    return `Task ${taskIndex}: ${task}\n\nFiles you can modify: ${owns.length > 0 ? owns.join(', ') : 'none'}\n\nComplete this task and report the result.`;
+  }
 
+  /** Lấy hàm prompt từ runtime của role, hoặc ném lỗi nếu không có. */
+  private getPromptFn(role: string, runtime: AgentTeamRuntime): (mission: string) => Promise<unknown> {
     const prompt = (runtime as any)?.session?.prompt;
     if (typeof prompt !== 'function') {
       throw new Error(`No prompt function for role ${role}`);
     }
+    return prompt as (mission: string) => Promise<unknown>;
+  }
+
+  async executeAgentPrompt(role: string, runtime: AgentTeamRuntime, taskIndex: number): Promise<void> {
+    const task = this.tasks[taskIndex];
+    if (!task) throw new Error(`Task ${taskIndex} not found`);
+
+    const prompt = this.getPromptFn(role, runtime);
 
     const owns = this.taskOwns.get(taskIndex) ?? [];
-    const mission = `Task ${taskIndex}: ${task}\n\nFiles you can modify: ${owns.length > 0 ? owns.join(', ') : 'none'}\n\nComplete this task and report the result.`;
+    const mission = this.buildMission(taskIndex, task as string, owns);
 
     try {
       const output = await prompt(mission);
@@ -453,35 +503,37 @@ export class AgentTeam {
     return idx;
   }
 
+  /** Đồng bộ trạng thái task từ taskManager vào taskStatusMap cho index i. */
+  private syncTaskStatus(i: number): void {
+    const state = this.taskStatusMap.get(i);
+    const srcEntry = this.taskManager.taskStatuses.get(i);
+    if (!state && srcEntry) {
+      this.taskStatusMap.set(i, { ...srcEntry });
+      return;
+    }
+    if (!state || !srcEntry) return;
+    state.status = srcEntry.status;
+    state.assignee = srcEntry.assignee;
+    state.retryCount = srcEntry.retryCount;
+  }
+
+  /** Kiểm tra task có thể claim ngay: status pending và (không có retryAvailableAt hoặc đã hết hạn). */
+  private isClaimable(state: any, i: number): boolean {
+    if (state.status !== 'pending') return false;
+    const retryAt = state.retryAvailableAt;
+    if (retryAt === undefined || retryAt <= Date.now()) return true;
+    // taskStatusMap chưa hết hạn nhưng taskManager đã expire (test set trực tiếp): sync và cho phép claim.
+    const tmRetry = this.taskManager.taskStatuses.get(i)?.retryAvailableAt;
+    return tmRetry !== undefined && tmRetry <= Date.now();
+  }
+
   /** Tìm index task pending tiếp theo có thể claim, sync trạng thái từ taskManager nếu cần. */
   private findNextClaimableIndex(_role: string): number | null {
     for (let i = 0; i < this.tasks.length; i++) {
-      let state = this.taskStatusMap.get(i);
-      // Sync single source of truth (taskManager.taskStatuses) into taskStatusMap
-      // for tests that mutate taskManager.taskStatuses directly.
-      const srcEntry = this.taskManager.taskStatuses.get(i);
-      if (!state && srcEntry) {
-        state = { ...srcEntry };
-        this.taskStatusMap.set(i, state);
-      }
+      this.syncTaskStatus(i);
+      const state = this.taskStatusMap.get(i);
       if (!state) continue;
-      if (state && srcEntry) {
-        state.status = srcEntry.status;
-        state.assignee = srcEntry.assignee;
-        state.retryCount = srcEntry.retryCount;
-      }
-      if (!state || state.status !== 'pending') continue;
-      const retryAt = state.retryAvailableAt;
-      if (retryAt !== undefined && retryAt > Date.now()) {
-        // Nếu taskStatusMap chưa hết hạn nhưng taskManager đã expire (test set trực tiếp),
-        // sync và thử lại ngay; ngược lại skip task này.
-        const tmRetry = this.taskManager.taskStatuses.get(i)?.retryAvailableAt;
-        if (tmRetry !== undefined && tmRetry <= Date.now()) {
-          state.retryAvailableAt = tmRetry;
-        } else {
-          continue;
-        }
-      }
+      if (!this.isClaimable(state, i)) continue;
       return i;
     }
     return null;
@@ -494,23 +546,34 @@ export class AgentTeam {
 
   releaseTask(role: string, taskIndex: number): boolean {
     const state = this.taskStatusMap.get(taskIndex);
-    if (!state || state.assignee !== role || state.status === 'completed' || state.status === 'failed') {
-      return false;
-    }
+    if (!this.canReleaseTask(state, role)) return false;
+    this.resetTaskToPending(state, this.taskManager.taskStatuses.get(taskIndex));
+    this.addTaskToPendingIndices(taskIndex);
+    this.setRoleIdle(role);
+    return true;
+  }
+
+  /** Kiểm tra task có thể release không (trạng thái in_progress và assignee khớp). */
+  private canReleaseTask(state: TeamTaskState | undefined, role: string): boolean {
+    if (!state || state.assignee !== role || state.status === 'completed' || state.status === 'failed') return false;
+    return true;
+  }
+
+  /** Đặt task về trạng thái pending và xóa assignee. */
+  private resetTaskToPending(state: TeamTaskState | undefined, tmEntry: TeamTaskState | undefined): void {
+    if (!state) return;
     state.assignee = null;
     state.status = 'pending';
-    const tmEntry = this.taskManager.taskStatuses.get(taskIndex);
     if (tmEntry) {
       tmEntry.assignee = null;
       tmEntry.status = 'pending';
     }
-    if (this.pendingIndices.indexOf(taskIndex) === -1) {
-      this.pendingIndices.push(taskIndex);
-      this.pendingIndices.sort((a, b) => a - b);
-    }
+  }
+
+  /** Đặt role về trạng thái idle. */
+  private setRoleIdle(role: string): void {
     this.agentStatuses.set(role, { currentTaskIndex: null, status: 'idle' });
     this.agentMonitor.setAgentStatus(role, { currentTaskIndex: null, status: 'idle' });
-    return true;
   }
 
   completeTask(role: string, taskIndex: number, result: string): void {
@@ -537,6 +600,22 @@ export class AgentTeam {
     state.assignee = null;
   }
 
+  /** Xây dựng chuỗi lỗi từ đối tượng error hoặc chuỗi thô. */
+  private failureErrorMessage(error?: unknown): string {
+    return error instanceof Error ? error.message : String(error ?? '');
+  }
+
+  /** Ghi lỗi ra stderr và thông báo sự cố qua onUpdate. */
+  private reportFailure(role: string, taskIndex: number, errMsg: string, retryCount: number): void {
+    process.stderr.write(`[AgentTeam] Task ${taskIndex} failed for agent ${role}: ${errMsg}\n`);
+    this.notifyUpdate(`❌ Task ${taskIndex} failed after ${retryCount} retries (agent: ${role})`, {
+      agent: role,
+      taskIndex,
+      retryCount,
+      error: errMsg,
+    }, true);
+  }
+
   handleAgentFailure(role: string, taskIndex: number, error?: unknown): void {
     const mapState = this.taskStatusMap.get(taskIndex);
     const tmState = this.taskManager.taskStatuses.get(taskIndex);
@@ -549,16 +628,10 @@ export class AgentTeam {
     if (!m || !t) return;
     m.assignee = null;
     t.assignee = null;
-    const errMsg = error instanceof Error ? error.message : String(error ?? '');
-    process.stderr.write(`[AgentTeam] Task ${taskIndex} failed for agent ${role}: ${errMsg}\n`);
+    const errMsg = this.failureErrorMessage(error);
     const retryCount = Math.max(t.retryCount ?? 0, m.retryCount ?? 0) + 1;
     this.applyFailureResult(m, t, taskIndex, retryCount, errMsg);
-    this.notifyUpdate(`❌ Task ${taskIndex} failed after ${retryCount} retries (agent: ${role})`, {
-      agent: role,
-      taskIndex,
-      retryCount,
-      error: errMsg,
-    }, true);
+    this.reportFailure(role, taskIndex, errMsg, retryCount);
   }
 
   private syncBothSources(taskIndex: number, mapState: any, tmState: any): void {
@@ -570,21 +643,37 @@ export class AgentTeam {
     m.retryCount = retryCount;
     t.retryCount = retryCount;
     if (retryCount >= 3) {
-      m.status = 'failed';
-      m.result = errMsg;
-      m.retryAvailableAt = undefined as any;
-      t.status = 'failed';
-      t.result = errMsg;
-      t.retryAvailableAt = undefined as any;
+      this.markTaskFailed(m, t, errMsg);
     } else {
-      m.status = 'pending';
-      m.retryAvailableAt = Date.now() + (retryCount * 1000);
-      t.status = 'pending';
-      t.retryAvailableAt = Date.now() + (retryCount * 1000);
-      if (this.pendingIndices.indexOf(taskIndex) === -1) {
-        this.pendingIndices.push(taskIndex);
-        this.pendingIndices.sort((a, b) => a - b);
-      }
+      this.markTaskPending(m, t, retryCount);
+      this.addTaskToPendingIndices(taskIndex);
+    }
+  }
+
+  /** Đánh dấu task là failed và xóa retryAvailableAt. */
+  private markTaskFailed(m: any, t: any, errMsg: string): void {
+    m.status = 'failed';
+    m.result = errMsg;
+    m.retryAvailableAt = undefined as any;
+    t.status = 'failed';
+    t.result = errMsg;
+    t.retryAvailableAt = undefined as any;
+  }
+
+  /** Đánh dấu task là pending và thiết lập retryAvailableAt. */
+  private markTaskPending(m: any, t: any, retryCount: number): void {
+    const retryAt = Date.now() + (retryCount * 1000);
+    m.status = 'pending';
+    m.retryAvailableAt = retryAt;
+    t.status = 'pending';
+    t.retryAvailableAt = retryAt;
+  }
+
+  /** Thêm taskIndex vào pendingIndices nếu chưa có. */
+  private addTaskToPendingIndices(taskIndex: number): void {
+    if (this.pendingIndices.indexOf(taskIndex) === -1) {
+      this.pendingIndices.push(taskIndex);
+      this.pendingIndices.sort((a, b) => a - b);
     }
   }
 
@@ -799,7 +888,14 @@ export async function executeTeamTasks(
 
   team.initialize(tasks, taskOwns);
   const roles = team.roles.filter(r => r !== 'parent');
-  team.startAgentLoops(roles, (_role) => team.parentRuntime as any);
+  // Map role -> child runtime riêng biệt (tạo trong setupChildRuntimes, lưu ở this.runtimes).
+  // KHÔNG dùng team.parentRuntime cho tất cả role — điều đó làm agent chạy chung runtime cha,
+  // không isolates, không song sleeping thực sự.
+  const roleToRuntime = new Map<string, any>();
+  for (const [idx, role] of roles.entries()) {
+    roleToRuntime.set(role, team.runtimes[idx]);
+  }
+  team.startAgentLoops(roles, (role) => roleToRuntime.get(role));
   startCompletionMonitor(team);
 
   try {

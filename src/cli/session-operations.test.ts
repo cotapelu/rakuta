@@ -19,6 +19,16 @@ vi.mock("node:fs", () => ({
   renameSync: vi.fn(),
   rmSync: vi.fn(),
   writeFileSync: vi.fn(),
+  promises: {
+    mkdir: vi.fn(),
+    readFile: vi.fn(() => '{"id":"test-id","timestamp":"2024-01-01T12:00:00.000Z"}' + "\n"),
+    writeFile: vi.fn(),
+    rename: vi.fn(),
+    rm: vi.fn(),
+    access: vi.fn(),
+    stat: vi.fn(() => ({ mtimeMs: 1234567890 })),
+    utimes: vi.fn(),
+  },
 }));
 
 import { existsSync, mkdirSync as fsMkdirSync, readFileSync as fsReadFileSync, renameSync, rmSync as fsRmSync, writeFileSync as fsWriteFileSync } from "node:fs";

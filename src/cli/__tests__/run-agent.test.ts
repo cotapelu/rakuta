@@ -12,13 +12,21 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  */
 const mocks = vi.hoisted(() => ({
   existsSync: vi.fn(() => true),
+  access: vi.fn(async () => undefined),
   createRuntime: vi.fn(async () => ({ marker: 'runtime' })),
   findSession: vi.fn(),
   runPrintMode: vi.fn(async () => 7),
   interactiveRun: vi.fn(async () => {}),
 }));
 
-vi.mock('node:fs', () => ({ existsSync: mocks.existsSync, readFileSync: vi.fn(() => '{}') }));
+vi.mock('node:fs', () => ({
+  ...(vi.importActual('node:fs') as Record<string, unknown>),
+  existsSync: mocks.existsSync,
+  readFileSync: vi.fn(() => '{}'),
+  promises: {
+    access: mocks.access,
+  },
+}));
 // `../../main.js` is relative to THIS file (src/cli/__tests__/) — Cycle 44 lesson.
 vi.mock('../../main.js', () => ({ createRuntime: mocks.createRuntime }));
 vi.mock('../agent-dir.js', () => ({ agentDir: () => '/home/user/.pi' }));
@@ -61,6 +69,7 @@ describe('runAgent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.existsSync.mockReturnValue(true);
+    mocks.access.mockResolvedValue(undefined);
     mocks.createRuntime.mockResolvedValue({ marker: 'runtime' });
     mocks.runPrintMode.mockResolvedValue(7);
   });
@@ -82,7 +91,7 @@ describe('runAgent', () => {
   });
 
   it('ignores a path-like session that does not exist', async () => {
-    mocks.existsSync.mockReturnValue(false);
+    mocks.access.mockRejectedValue(new Error('ENOENT'));
 
     await runAgent(options({ session: '/tmp/missing.jsonl' }) as never, 'hi');
 
@@ -90,7 +99,7 @@ describe('runAgent', () => {
   });
 
   it('treats a relative path with separators as a path, not an id', async () => {
-    mocks.existsSync.mockReturnValue(false);
+    mocks.access.mockRejectedValue(new Error('ENOENT'));
 
     await runAgent(options({ session: 'nested/dir' }) as never, 'hi');
 
@@ -126,7 +135,7 @@ describe('runAgent', () => {
 
     await runAgent(options({ session: 'x.jsonl' }) as never, 'hi');
 
-    expect(mocks.existsSync).toHaveBeenCalledWith('x.jsonl');
+    expect(mocks.access).toHaveBeenCalledWith('x.jsonl');
   });
 
   it('runs print mode when a message is given with --print', async () => {

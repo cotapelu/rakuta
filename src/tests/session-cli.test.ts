@@ -134,7 +134,7 @@ describe("session tag helpers", () => {
     expect(mergeTags(["a", "b"], ["b"], true)).toEqual(["a"]);
   });
 
-  it("reads persisted tags from a session file", () => {
+  it("reads persisted tags from a session file", async () => {
     const root = sessionDir();
     const filePath = join(root, "tagged.jsonl");
     writeFileSync(
@@ -147,8 +147,8 @@ describe("session tag helpers", () => {
       "utf8",
     );
 
-    expect(readSessionTags(filePath)).toEqual(["one", "two"]);
-    expect(readSessionTags(join(root, "missing.jsonl"))).toEqual([]);
+    expect(await readSessionTags(filePath)).toEqual(["one", "two"]);
+    expect(await readSessionTags(join(root, "missing.jsonl"))).toEqual([]);
   });
 });
 
@@ -160,7 +160,7 @@ describe("session operations against the real SDK", () => {
     expect(created.id).toBeTruthy();
     expect(existsSyncSafe(created.filePath)).toBe(true);
 
-    expect(readSessionTags(created.filePath)).toEqual([]);
+    expect(await readSessionTags(created.filePath)).toEqual([]);
     const listed = listSessions([root]);
     expect(listed.find((session) => session.id === created.id)?.name).toBe("first");
 

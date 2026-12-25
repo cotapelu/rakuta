@@ -115,4 +115,61 @@ describe('Bulkhead', () => {
       expect(bh.getStats().maxQueueSize).toBe(5);
     });
   });
+
+  describe('queue timeout', () => {
+    it('rejects queued task after queueTimeoutMs', async () => {
+      const bh = new Bulkhead({ maxConcurrency: 1, maxQueueSize: 5, queueTimeoutMs: 50, name: 'timeout-test' });
+
+      let resolveFn: (() => void) | null = null;
+      const blockingPromise = new Promise<void>((resolve) => { resolveFn = resolve; });
+      bh.execute(() => blockingPromise);
+
+      await new Promise((r) => setTimeout(r, 10));
+
+      // Queue a task that will time out
+      await expect(bh.execute(() => Promise.resolve('never'))).rejects.toThrow('queue timeout');
+      expect(bh.getStats().totalTimeouts).toBe(1);
+
+      resolveFn!();
+      await blockingPromise;
+    });
+  });
+
+  describe('maxQueueSize zero', () => {
+    it('rejects immediately when maxQueueSize is 0 and at capacity', async () => {
+      const bh = new Bulkhead({ maxConcurrency: 1, maxQueueSize: 0, name: 'no-queue' });
+
+      let resolveFn: (() => void) | null = null;
+      const blockingPromise = new Promise<void>((resolve) => { resolveFn = resolve; });
+      bh.execute(() => blockingPromise);
+
+      await new Promise((r) => setTimeout(r, 10));
+
+      await expect(bh.execute(() => Promise.resolve('queued'))).rejects.toThrow('at capacity');
+      expect(bh.getStats().totalRejections).toBe(1);
+
+      resolveFn!();
+      await blockingPromise;
+    });
+  });
+
+  describe('queued task error path', () => {
+    it('rejects when queued function throws', async () => {
+      const bh = new Bulkhead({ maxConcurrency: 1, maxQueueSize: 5, name: 'error-queue' });
+
+      let resolveFn: (() => void) | null = null;
+      const blockingPromise = new Promise<void>((resolve) => { resolveFn = resolve; });
+      bh.execute(() => blockingPromise);
+
+      await new Promise((r) => setTimeout(r, 10));
+
+      const queued = bh.execute(() => Promise.reject(new Error('queued error')));
+
+      // Release the blocker so the queued task can run
+      resolveFn!();
+      await blockingPromise;
+
+      await expect(queued).rejects.toThrow('queued error');
+    });
+  });
 });
