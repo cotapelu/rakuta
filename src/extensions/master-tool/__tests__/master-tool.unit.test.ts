@@ -167,12 +167,11 @@ describe('MasterTool (Unit)', () => {
       });
 
       it('handles "reload"', async () => {
+        const reloadSpy = vi.spyOn(registry, 'reload').mockResolvedValue(undefined);
         const result = await execute('id', { command: 'reload', args: {} } as any);
         expect(result.isError).toBe(false);
-        expect(result.content[0].text).toContain('Command cache cleared');
-        expect(registry.clearCache).toHaveBeenCalled();
-        await Promise.resolve(); // flush microtasks
-        expect(registry.ensureInitialized).toHaveBeenCalled();
+        expect(result.content[0].text).toContain('re-scanned');
+        expect(reloadSpy).toHaveBeenCalled();
       });
 
 

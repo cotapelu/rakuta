@@ -83,59 +83,6 @@ export { getRegistry, resetRegistry };
 // Constants (for function length compliance)
 // ============================================================================
 
-const MASTER_TOOL_PROMPT_GUIDELINES: string[] = [
-  "Master tool provides access to specialized commands with caching, validation, audit.",
-  "",
-  "STRUCTURE:",
-  "  master_tool({",
-  "    command: 'category.action',  // e.g., 'git.status', 'dev.test'",
-  "    args: { ... }               // command-specific arguments",
-  "  })",
-  "",
-  "AVAILABLE COMMANDS (use 'list' to see all):",
-  "",
-  "  git (3):",
-  "    - git.status        - Show git working tree status (staged/unstaged/untracked)",
-  "    - git.diff          - Show diff of working tree or staged changes",
-  "    - git.log           - Show commit history with filtering",
-  "",
-  "  dev (2):",
-  "    - dev.test          - Run tests (Vitest/Jest) with coverage, filter, watch",
-  "    - dev.build         - Build project (auto-detects build system)",
-  "",
-  "  system (1):",
-  "    - system.info       - Display OS, CPU, memory, Node.js version",
-  "",
-  "  todo (1):",
-  "    - todo.manage       - Manage todos (add, toggle, remove, list) - STATEFUL",
-  "",
-  "  demo (1):",
-  "    - demo.counter      - Stateful counter demo (increment, reset, persist)",
-  "",
-  "  master_tool (1):",
-  "    - master_tool.stats - Command registry statistics (executions, cache, errors)",
-  "",
-  "DISCOVERY:",
-  "  master_tool({ command: 'list', args: {} })                    // All commands grouped by category",
-  "  master_tool({ command: 'list.grep', args: { query: 'git' } }) // Search by name/description",
-  "  master_tool({ command: 'list.grep', args: { category: 'dev' } }) // Filter by category",
-  "  master_tool({ command: 'help', args: { command: 'git.status' } }) // Full help with schema",
-  "",
-  "EXAMPLES:",
-  "  master_tool({ command: 'git.status', args: {} })",
-  "  master_tool({ command: 'dev.test', args: { files: ['src/'], coverage: true } })",
-  "  master_tool({ command: 'system.info', args: { detailed: true } })",
-  "  master_tool({ command: 'todo.manage', args: { action: 'add', content: 'new task' } })",
-  "",
-  "META-COMMANDS:",
-  "  master_tool({ command: 'stats', args: {} })    // Registry stats",
-  "  master_tool({ command: 'reload', args: {} })   // Clear cache, rescan commands",
-  "",
-  "BEST FOR: Composed operations with caching/validation/audit (git, test, build, deploy)",
-  "NOT FOR: Raw file ops (use read/find/grep/ls), arbitrary bash (use bash_action)",
-  "TIP: Always run master_tool({ command: 'list', args: {} }) first to see what's available"
-];
-
 const MASTER_TOOL_PARAMETERS: CommandArgs = {
   type: "object",
   properties: {
@@ -239,7 +186,7 @@ async function executeMaster(
   if (!validation) return buildMissingCommandResult();
 
   const { command, args } = validation;
-  if (isMetaCommand(command)) return handleMetaCommand(command, args, ctx);
+  if (isMetaCommand(command)) return await handleMetaCommand(command, args, ctx);
   return await executeRegularCommand(toolCallId, command, args, signal, _onUpdate, ctx, registry, options);
 }
 
@@ -349,17 +296,48 @@ function buildMasterToolExecute(registry: CommandRegistry, options: MasterToolOp
     executeMaster(toolCallId, asCommandArgs(params), signal, _onUpdate, ctx, registry, options);
 }
 
+function buildMasterToolPromptGuidelines(registry: CommandRegistry): string[] {
+  const snippets = registry.getAggregatePromptSnippets();
+  const aggregateGuidelines = registry.getAggregatePromptGuidelines();
+  return [
+    "Master tool provides access to specialized commands with caching, validation, audit.",
+    "",
+    "STRUCTURE:",
+    "  master_tool({",
+    "    command: 'category.action',  // e.g., 'git.status', 'dev.test'",
+    "    args: { ... }               // command-specific arguments",
+    "  })",
+    "",
+    "COMMAND SNIPPETS:",
+    ...snippets,
+    "",
+    "COMMAND GUIDELINES:",
+    ...aggregateGuidelines,
+    "",
+    "DISCOVERY:",
+    "  master_tool({ command: 'list', args: {} })                    // All commands grouped by category",
+    "  master_tool({ command: 'list.grep', args: { query: 'git' } }) // Search by name/description",
+    "  master_tool({ command: 'list.grep', args: { category: 'dev' } }) // Filter by category",
+    "  master_tool({ command: 'help', args: { command: 'git.status' } }) // Full help with schema",
+    "",
+    "META-COMMANDS:",
+    "  master_tool({ command: 'stats', args: {} })    // Registry stats",
+    "  master_tool({ command: 'reload', args: {} })   // Clear cache, rescan commands",
+    "",
+    "BEST FOR: Composed operations with caching/validation/audit (git, test, build, deploy)",
+    "NOT FOR: Raw file ops (use read/find/grep/ls), arbitrary bash (use bash_action)",
+    "TIP: Always run master_tool({ command: 'list', args: {} }) first to see what's available"
+  ];
+}
+
 function buildMasterToolDefinition(registry: CommandRegistry, options: MasterToolOptions): ToolDefinition {
+  const commands = registry.getCommandList();
   return {
     name: "master_tool",
     label: "Master Tool",
-    description:
-      "Unified access to hundreds of specialized commands. " +
-      "Commands are auto-discovered from the commands/ directory. " +
-      "Supports git operations, dev workflows, system info, and more. " +
-      "Use 'list' command to see all available.",
-    promptSnippet: "master_tool({ command: '<name>', args: {...} })",
-    promptGuidelines: MASTER_TOOL_PROMPT_GUIDELINES,
+    description: registry.buildMasterDescription(commands.length),
+    promptSnippet: "master_tool({ command: '<category.action>', args: {...} })",
+    promptGuidelines: buildMasterToolPromptGuidelines(registry),
     parameters: MASTER_TOOL_PARAMETERS,
     execute: buildMasterToolExecute(registry, options),
     renderCall: renderMasterCall,
@@ -385,8 +363,8 @@ function handleListCommand(registry: CommandRegistry, _args: CommandArgs): Agent
       `${category} (${cmds.length}):
 ` +
       cmds.map(cmd => {
-        const cmdInfo = commands.find(c => c.name === cmd);
-        return `  • ${cmd.padEnd(CMD_PAD_WIDTH)} ${cmdInfo?.description ?? "No description"}`;
+        const meta = registry.getMetadata(cmd);
+        return `  • ${cmd.padEnd(CMD_PAD_WIDTH)} ${meta?.description ?? "No description"}`;
       }).join("\n") + "\n"
     ).join("\n") +
     "Usage: master_tool({ command: 'category.action', args: {...} })\n" +
@@ -459,35 +437,32 @@ function handleStatsCommand(registry: CommandRegistry): AgentToolResult<unknown>
   return { content: [{ type: "text", text: lines.join("\n") }], details: stats, isError: false };
 }
 
-function handleReloadCommand(registry: CommandRegistry): AgentToolResult<unknown> {
-  registry.clearCache();
-  // Re-scan commands. The reload is intentionally fire-and-forget here: the
-  // user-facing result below is already correct, and a failure to rescan only
-  // means the old cache survives. Swallow the rejection so it cannot surface as
-  // an unhandled rejection and take the host down.
-  void registry.ensureInitialized()
-    .then(() => {
-      logger.info("Commands reloaded");
-    })
-    .catch((err) => {
-      logger.warn(`Command reload failed: ${err instanceof Error ? err.message : String(err)}`);
-    });
-
-  return {
-    content: [{ type: "text", text: "✅ Command cache cleared. New commands will be loaded on next execution." }],
-    details: { reloaded: true },
-    isError: false
-  };
+async function handleReloadCommand(registry: CommandRegistry): AgentToolResult<unknown> {
+  try {
+    await registry.reload();
+    return {
+      content: [{ type: "text", text: "✅ Command cache cleared and commands re-scanned. New commands are ready to use." }],
+      details: { reloaded: true },
+      isError: false
+    };
+  } catch (err) {
+    logger.warn(`Command reload failed: ${err instanceof Error ? err.message : String(err)}`);
+    return {
+      content: [{ type: "text", text: "⚠️  Command cache cleared, but re-scan failed. Old cache may still be in use." }],
+      details: { reloaded: false, error: err instanceof Error ? err.message : String(err) },
+      isError: false
+    };
+  }
 }
 
-function handleMetaCommand(command: string, args: CommandArgs, _ctx: ExtensionContext): AgentToolResult<unknown> {
+async function handleMetaCommand(command: string, args: CommandArgs, _ctx: ExtensionContext): Promise<AgentToolResult<unknown>> {
   const registry = getRegistry();
   switch (command) {
     case 'list': return handleListCommand(registry, args);
     case 'list.grep': return handleGrepCommand(registry, args);
     case 'help': return handleHelpCommand(registry, args);
     case 'stats': return handleStatsCommand(registry);
-    case 'reload': return handleReloadCommand(registry);
+    case 'reload': return await handleReloadCommand(registry);
     default: return { content: [{ type: 'text', text: `❌ Unknown meta-command: ${command}. Use 'list', 'help', 'stats', 'reload'` }], details: { error: 'unknown_meta_command' }, isError: true };
   }
 }
@@ -496,9 +471,11 @@ function handleMetaCommand(command: string, args: CommandArgs, _ctx: ExtensionCo
 // 4. REGISTRATION
 // ============================================================================
 
-export function registerMasterTool(api: ExtensionAPI, customOptions?: MasterToolOptions): void {
+export async function registerMasterTool(api: ExtensionAPI, customOptions?: MasterToolOptions): Promise<void> {
   const options = { ...DEFAULT_MASTER_TOOL_OPTIONS, ...customOptions };
-  const tool = createMasterTool(options);
+  const registry = getRegistry(options);
+  await registry.loadAllCommandMetadata();
+  const tool = buildMasterToolDefinition(registry, options);
   api.registerTool(tool);
 }
 

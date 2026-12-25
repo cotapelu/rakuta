@@ -143,6 +143,38 @@ export class CommandExecutor {
   }
 
   /**
+   * Get the raw registry entry for a command (used by CommandRegistry).
+   */
+  getRegistryEntry(name: string): CommandRegistryEntry | undefined {
+    return this.registry.get(name);
+  }
+
+  /**
+   * Import a single command module and update its metadata in the registry.
+   * Safe to call multiple times; returns early if already loaded.
+   */
+  async loadModuleAndUpdate(commandName: string): Promise<void> {
+    const entry = this.registry.get(commandName);
+    if (!entry || entry.module) return;
+    try {
+      const mod = await entry.loader();
+      this.updateRegistryEntry(entry, mod);
+    } catch (error) {
+      logger.error(`[CommandExecutor] Failed to load module ${commandName}:`, error);
+    }
+  }
+
+  /**
+   * Import every registered command module so their real metadata
+   * (description, promptSnippet, promptGuidelines, ...) is available
+   * for list/help/prompt building.
+   */
+  async loadAllModules(): Promise<void> {
+    const names = this.listCommands();
+    await Promise.all(names.map((name) => this.loadModuleAndUpdate(name)));
+  }
+
+  /**
    * Execute a command
    */
   async execute(

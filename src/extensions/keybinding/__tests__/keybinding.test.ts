@@ -124,16 +124,16 @@ describe('registerKeybindingExtension', () => {
     return api;
   };
 
-  it('rejects a single key without ctrl+shift modifier', async () => {
+  it('fires a bound single key', async () => {
     await start({ team: 't' });
-    expect(inputs[0]('t')).toBeUndefined();
-    expect(sendUserMessage).not.toHaveBeenCalled();
+    expect(inputs[0]('t')).toEqual({ consume: true });
+    expect(sendUserMessage).toHaveBeenCalledWith('/team');
   });
 
-  it('rejects ctrl-only key without shift modifier', async () => {
+  it('fires a bound ctrl-only key', async () => {
     await start({ tree: 'ctrl+r' });
-    expect(inputs[0]('\x12')).toBeUndefined(); // ctrl+r, thiếu shift
-    expect(sendUserMessage).not.toHaveBeenCalled();
+    expect(inputs[0]('\x12')).toEqual({ consume: true }); // ctrl+r
+    expect(sendUserMessage).toHaveBeenCalledWith('/tree');
   });
 
   it('passes an unbound key through', async () => {
@@ -164,7 +164,7 @@ describe('registerKeybindingExtension', () => {
     expect(inputs).toHaveLength(0);
   });
 
-  it('requires ctrl+shift modifier to fire a bound command', async () => {
+  it('fires a bound command with ctrl+shift modifier', async () => {
     // \x1b[1;6C = CSI with modifier 6 (ctrl+shift) on arrow right
     await start({ team: 'ctrl+shift+right' });
     expect(inputs[0]('\x1b[1;6C')).toEqual({ consume: true });

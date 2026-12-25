@@ -409,6 +409,65 @@ export class CommandRegistry {
   }
 
   /**
+   * Import every registered command module so their real metadata
+   * (description, promptSnippet, promptGuidelines, ...) is available
+   * for list/help/prompt building.
+   */
+  async loadAllCommandMetadata(): Promise<void> {
+    await this.ensureInitialized();
+    await this.executor.loadAllModules();
+  }
+
+  /**
+   * Collect promptSnippet from every command that declares one.
+   * Used to build the master_tool promptSnippet dynamically.
+   */
+  getAggregatePromptSnippets(): string[] {
+    const snippets: string[] = [];
+    for (const name of this.executor.listCommands()) {
+      const meta = this.executor.getMetadata(name);
+      const snippet = meta?.promptSnippet;
+      if (snippet) {
+        snippets.push(`  • ${name}: ${snippet}`);
+      }
+    }
+    return snippets.sort();
+  }
+
+  /**
+   * Collect promptGuidelines from every command that declares them.
+   * Used to build the master_tool promptGuidelines dynamically.
+   */
+  getAggregatePromptGuidelines(): string[] {
+    const guidelines: string[] = [];
+    for (const name of this.executor.listCommands()) {
+      const meta = this.executor.getMetadata(name);
+      const lines = meta?.promptGuidelines;
+      if (lines && lines.length > 0) {
+        guidelines.push(`# ${name} (${meta.category})`);
+        for (const line of lines) {
+          guidelines.push(`  ${line}`);
+        }
+        guidelines.push(""); // blank line separator
+      }
+    }
+    return guidelines;
+  }
+
+  /**
+   * Build the master_tool.description from the actual registry content.
+   */
+  buildMasterDescription(commandCount: number): string {
+    const categories = this.executor.listCommandsByCategory();
+    const catSummary = Array.from(categories.entries())
+      .map(([cat, cmds]) => `${cat} (${cmds.length})`)
+      .join(", ");
+    return `Unified access to ${commandCount} specialized commands across categories: ${catSummary}. ` +
+      "Commands are auto-discovered from the commands/ directory. " +
+      "Use 'list' to see all available commands.";
+  }
+
+  /**
    * Get statistics
    */
   getStats(): unknown {
@@ -420,6 +479,18 @@ export class CommandRegistry {
    */
   clearCache(): void {
     this.executor.clearCache();
+  }
+
+  /**
+   * Force re-scan commands directory and reset initialization state.
+   * Used by the reload meta-command to pick up new/changed command files.
+   */
+  async reload(): Promise<void> {
+    this.isInitialized = false;
+    this.initPromise = null;
+    this.loadedCommandFiles.clear();
+    this.executor.clearCache();
+    await this.initialize();
   }
 
   /**

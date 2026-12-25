@@ -52,6 +52,10 @@ export interface CommandMetadata {
   minVersion?: string;
   /** Permission hints (future: fs:read, exec:git, etc.) */
   permissions?: string[];
+  /** Snippet gợi ý LLM cách gọi command này (ví dụ: "master_tool({ command: 'git.status', args: {} })"). */
+  promptSnippet?: string;
+  /** Danh sách hướng dẫn dùng command này, hiển thị trong promptGuidelines của master_tool. */
+  promptGuidelines?: string[];
 }
 
 export interface CommandResult {

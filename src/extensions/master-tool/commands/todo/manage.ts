@@ -400,3 +400,5 @@ export function renderResult(result: CommandResult, _options: unknown, theme: Th
 
 export const StateClass = TodoState;
 export const getPersistencePath = (ctx: ExtensionContext, commandName: string): string => TodoState.getPersistencePath(ctx, commandName);
+
+export default { metadata, schema, execute, renderResult, StateClass, getPersistencePath };

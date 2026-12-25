@@ -205,13 +205,12 @@ describe('MasterTool Coverage Gaps', () => {
     it('handles "reload" meta-command', async () => {
       const tool = createMasterTool();
       const registry = getRegistry({});
-      const clearCacheSpy = vi.spyOn(registry, 'clearCache').mockImplementation(() => {});
-      vi.spyOn(registry, 'ensureInitialized').mockResolvedValue(undefined);
+      const reloadSpy = vi.spyOn(registry, 'reload').mockResolvedValue(undefined);
 
       const result = await tool.execute('id', { command: 'reload', args: {} } as any, undefined, undefined, {} as any);
       expect(result.isError).toBe(false);
-      expect(result.content[0].text).toContain('cache cleared');
-      expect(clearCacheSpy).toHaveBeenCalled();
+      expect(result.content[0].text).toContain('re-scanned');
+      expect(reloadSpy).toHaveBeenCalled();
     });
 
     it('handles unknown meta-command (falls through to registry)', async () => {
@@ -418,12 +417,12 @@ describe('MasterTool Coverage Gaps', () => {
   });
 
   describe('registerMasterTool', () => {
-    it('registers tool with api', () => {
+    it('registers tool with api', async () => {
       const api = {
         registerTool: vi.fn(),
         getCapabilityRegistry: vi.fn(() => null)
       } as any;
-      registerMasterTool(api);
+      await registerMasterTool(api);
       expect(api.registerTool).toHaveBeenCalled();
     });
   });

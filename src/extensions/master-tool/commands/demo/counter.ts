@@ -268,3 +268,5 @@ export function renderResult(result: CommandResult, _options: unknown, theme: Th
 
 export const StateClass = CounterState;
 export const getPersistencePath = (ctx: ExtensionContext, commandName: string): string => CounterState.getPersistencePath(ctx, commandName);
+
+export default { metadata, schema, execute, renderResult, StateClass, getPersistencePath };
