@@ -243,7 +243,7 @@ describe('bash-actions coverage gaps', () => {
         content: [{ type: 'text', text: 'output' }],
         details: { code: 1, stderr: 'err' }
       });
-      const result = await tool.execute('tid', { action: 'shell', args: { command: 'false' } }, undefined, undefined, ctx) as AgentToolResult<any>;
+      const result = await tool.execute('tid', { action: 'run', args: { command: 'false' } }, undefined, undefined, ctx) as AgentToolResult<any>;
       expect(result.isError).toBe(true);
       expect(result.details.code).toBe(1);
     });
@@ -309,3 +309,99 @@ describe('bash-actions coverage gaps', () => {
     });
   });
 });
+
+  describe('Args normalization (object vs JSON string)', () => {
+    let tool: ReturnType<typeof createBashActionTool>;
+    let ctx: ExtensionContext;
+
+    beforeEach(() => {
+      ctx = createMockContext();
+      tool = createBashActionTool();
+    });
+
+    it('accepts object args and passes through unchanged', async () => {
+      resetMock();
+      const result = await tool.execute(
+        'tid-1',
+        { action: 'run', args: { command: 'ls -la', timeoutMs: 5000 } },
+        undefined,
+        undefined,
+        ctx
+      ) as AgentToolResult<any>;
+      expect(result.isError).toBe(false);
+      expect(result.content[0].text).toBe('output');
+    });
+
+    it('accepts JSON string args and auto-parses to object', async () => {
+      resetMock();
+      const result = await tool.execute(
+        'tid-2',
+        { action: 'run', args: '{"command": "ls -la", "timeoutMs": 5000}' },
+        undefined,
+        undefined,
+        ctx
+      ) as AgentToolResult<any>;
+      expect(result.isError).toBe(false);
+      expect(result.content[0].text).toBe('output');
+    });
+
+    it('rejects invalid JSON string args', async () => {
+      const result = await tool.execute(
+        'tid-3',
+        { action: 'run', args: 'not-valid-json' },
+        undefined,
+        undefined,
+        ctx
+      ) as AgentToolResult<any>;
+      expect(result.isError).toBe(true);
+      expect(result.details.error).toContain('failed to JSON.parse');
+    });
+
+    it('rejects null args', async () => {
+      const result = await tool.execute(
+        'tid-4',
+        { action: 'run', args: null },
+        undefined,
+        undefined,
+        ctx
+      ) as AgentToolResult<any>;
+      expect(result.isError).toBe(true);
+      expect(result.details.error).toContain('MUST be an object or a JSON string');
+    });
+
+    it('rejects array args', async () => {
+      const result = await tool.execute(
+        'tid-5',
+        { action: 'run', args: ['command', 'ls'] },
+        undefined,
+        undefined,
+        ctx
+      ) as AgentToolResult<any>;
+      expect(result.isError).toBe(true);
+      expect(result.details.error).toContain('MUST be an object or a JSON string');
+    });
+
+    it('rejects JSON string that parses to non-object (e.g. array)', async () => {
+      const result = await tool.execute(
+        'tid-6',
+        { action: 'run', args: '["command", "ls"]' },
+        undefined,
+        undefined,
+        ctx
+      ) as AgentToolResult<any>;
+      expect(result.isError).toBe(true);
+      expect(result.details.error).toContain('must parse to an object');
+    });
+
+    it('empty object args still works for meta actions', async () => {
+      const result = await tool.execute(
+        'tid-7',
+        { action: 'list', args: {} },
+        undefined,
+        undefined,
+        ctx
+      ) as AgentToolResult<any>;
+      expect(result.isError).toBe(false);
+      expect(result.content[0].text).toContain('Bash Action');
+    });
+  });

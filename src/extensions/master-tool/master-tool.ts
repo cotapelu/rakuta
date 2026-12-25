@@ -296,9 +296,7 @@ function buildMasterToolExecute(registry: CommandRegistry, options: MasterToolOp
     executeMaster(toolCallId, asCommandArgs(params), signal, _onUpdate, ctx, registry, options);
 }
 
-function buildMasterToolPromptGuidelines(registry: CommandRegistry): string[] {
-  const snippets = registry.getAggregatePromptSnippets();
-  const aggregateGuidelines = registry.getAggregatePromptGuidelines();
+function buildMasterToolHeaderLines(): string[] {
   return [
     "Master tool provides access to specialized commands with caching, validation, audit.",
     "",
@@ -309,10 +307,11 @@ function buildMasterToolPromptGuidelines(registry: CommandRegistry): string[] {
     "  })",
     "",
     "COMMAND SNIPPETS:",
-    ...snippets,
-    "",
-    "COMMAND GUIDELINES:",
-    ...aggregateGuidelines,
+  ];
+}
+
+function buildMasterToolDiscoveryLines(): string[] {
+  return [
     "",
     "DISCOVERY:",
     "  master_tool({ command: 'list', args: {} })                    // All commands grouped by category",
@@ -326,7 +325,20 @@ function buildMasterToolPromptGuidelines(registry: CommandRegistry): string[] {
     "",
     "BEST FOR: Composed operations with caching/validation/audit (git, test, build, deploy)",
     "NOT FOR: Raw file ops (use read/find/grep/ls), arbitrary bash (use bash_action)",
-    "TIP: Always run master_tool({ command: 'list', args: {} }) first to see what's available"
+    "TIP: Always run master_tool({ command: 'list', args: {} }) first to see what's available",
+  ];
+}
+
+function buildMasterToolPromptGuidelines(registry: CommandRegistry): string[] {
+  const snippets = registry.getAggregatePromptSnippets();
+  const aggregateGuidelines = registry.getAggregatePromptGuidelines();
+  return [
+    ...buildMasterToolHeaderLines(),
+    ...snippets,
+    "",
+    "COMMAND GUIDELINES:",
+    ...aggregateGuidelines,
+    ...buildMasterToolDiscoveryLines(),
   ];
 }
 
@@ -437,7 +449,7 @@ function handleStatsCommand(registry: CommandRegistry): AgentToolResult<unknown>
   return { content: [{ type: "text", text: lines.join("\n") }], details: stats, isError: false };
 }
 
-async function handleReloadCommand(registry: CommandRegistry): AgentToolResult<unknown> {
+async function handleReloadCommand(registry: CommandRegistry): Promise<AgentToolResult<unknown>> {
   try {
     await registry.reload();
     return {

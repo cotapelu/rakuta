@@ -36,7 +36,7 @@ describe('bash_action tool result clone safety (regression: "(args) => args.comm
   beforeEach(() => {
     executor = new BashActions.BashActionExecutor(ctx(), { cacheSize: 10, cacheDefaultTTL: 1000 });
     executor.registerAction({
-      name: 'shell',
+      name: 'run',
       description: 'arbitrary bash',
       schema: {
         type: 'object',
@@ -48,7 +48,7 @@ describe('bash_action tool result clone safety (regression: "(args) => args.comm
       options: { cache: { ttl: 0 }, rateLimit: { max: 5, windowMs: 60000 }, timeout: 30000 },
     });
     executor.registerAction({
-      name: 'glob',
+      name: 'find',
       description: 'find files',
       schema: null,
       buildCommand: (a: any) => a.pattern,
@@ -94,7 +94,7 @@ describe('bash_action tool result clone safety (regression: "(args) => args.comm
     it('returns a structuredClone-safe result for the help meta command', async () => {
       const result = await tool.execute(
         'call-3',
-        { action: 'shell', args: {} },
+        { action: 'run', args: {} },
         undefined,
         undefined,
         ctx()
@@ -111,13 +111,13 @@ describe('bash_action tool result clone safety (regression: "(args) => args.comm
         undefined,
         ctx()
       );
-      const shell = result.details.actions.find((a: any) => a.name === 'shell');
-      expect(shell.name).toBe('shell');
-      expect(shell.argNames).toEqual(['command', 'timeout']);
-      expect(shell.required).toEqual(['command']);
-      expect(shell.buildCommand).toBeUndefined();
-      expect(shell.render).toBeUndefined();
-      expect(shell.options.rateLimit).toEqual({ max: 5, windowMs: 60000 });
+      const run = result.details.actions.find((a: any) => a.name === 'run');
+      expect(run.name).toBe('run');
+      expect(run.argNames).toEqual(['command', 'timeoutMs']);
+      expect(run.required).toEqual(['command']);
+      expect(run.buildCommand).toBeUndefined();
+      expect(run.render).toBeUndefined();
+      expect(run.options.rateLimit).toEqual({ max: 5, windowMs: 60000 });
     });
 
     it('sanitizes custom actions carrying arbitrary extra function fields', () => {

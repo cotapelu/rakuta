@@ -67,26 +67,26 @@ describe('BashActionExecutor', () => {
   });
 
   describe('Execute', () => {
-    it('executes shell command', async () => {
+    it('executes run command', async () => {
       executor.registerAction({
-        name: 'shell',
-        description: 'Shell',
+        name: 'run',
+        description: 'Run',
         schema: null,
         buildCommand: (args: any) => args.command
       });
-      const result = await executor.execute('shell', { command: 'ls' });
+      const result = await executor.execute('run', { command: 'ls' });
       expect(result.stdout).toBe('output');
       expect(result.code).toBe(0);
     });
 
-    it('executes glob', async () => {
+    it('executes find', async () => {
       executor.registerAction({
-        name: 'glob',
-        description: 'Glob',
+        name: 'find',
+        description: 'Find',
         schema: null,
         buildCommand: (args: any) => `find . -name "${args.pattern}"`
       });
-      const result = await executor.execute('glob', { pattern: '**/*.ts' });
+      const result = await executor.execute('find', { pattern: '**/*.ts' });
       expect(result.stdout).toBe('output');
     });
   });

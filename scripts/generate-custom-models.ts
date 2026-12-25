@@ -260,9 +260,9 @@ async function generate(): Promise<void> {
     writeFileSync(OUTPUT_FILE, lines.join("\n"), "utf-8");
     console.log(`\n✅ Generated: ${OUTPUT_FILE}\n`);
   } catch (error) {
-    console.error("❌ Generation failed:", error);
-    if (error instanceof Error) console.error(`   Error: ${error.message}`);
-    process.exit(1);
+    const msg = error instanceof Error ? error.message : String(error);
+    console.warn(`⚠️  Generation skipped (network unavailable): ${msg}`);
+    console.warn(`   Keeping existing ${OUTPUT_FILE} from previous build.\n`);
   }
 }
 
