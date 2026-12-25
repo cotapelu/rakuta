@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-24T14:17:01.472Z
+// Generated: 2026-12-25T11:34:22.650Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -1650,7 +1650,7 @@ export const CUSTOM_MODELS = {
       cost: {
         input: 0.14,
         output: 0.4,
-        cacheRead: 0,
+        cacheRead: 0.034,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -2525,7 +2525,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "mistralai/mistral-5-flash": {
       id: "mistralai/mistral-5-flash",
-      name: "Mistral: Mistral 5 Flash (new)",
+      name: "Mistral: Mistral 5 Flash",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -2542,7 +2542,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "mistralai/mistral-5-nano": {
       id: "mistralai/mistral-5-nano",
-      name: "Mistral: Mistral 5 Nano (new)",
+      name: "Mistral: Mistral 5 Nano",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -2755,7 +2755,7 @@ export const CUSTOM_MODELS = {
       cost: {
         input: 0.95,
         output: 4,
-        cacheRead: 0.16,
+        cacheRead: 0.19,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -2770,30 +2770,13 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.95,
-        output: 4,
-        cacheRead: 0.19,
-        cacheWrite: 0,
-      },
-      contextWindow: 256000,
-      maxTokens: 32768,
-    } satisfies Model<"openai-completions">,
-    "moonshotai/kimi-k2.7-code-highspeed": {
-      id: "moonshotai/kimi-k2.7-code-highspeed",
-      name: "MoonshotAI: Kimi K2.7 Code High Speed",
-      api: "openai-completions",
-      provider: "kilo",
-      baseUrl: "https://api.kilo.ai/api/gateway",
-      reasoning: true,
-      input: ["text", "image"],
-      cost: {
-        input: 1.9,
-        output: 8,
-        cacheRead: 0.38,
+        input: 0.63,
+        output: 3.5,
+        cacheRead: 0.15,
         cacheWrite: 0,
       },
       contextWindow: 262144,
-      maxTokens: 32768,
+      maxTokens: 262144,
     } satisfies Model<"openai-completions">,
     "moonshotai/kimi-k3": {
       id: "moonshotai/kimi-k3",
@@ -2889,9 +2872,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 1.85,
-        output: 9.5,
-        cacheRead: 0.140045,
+        input: 2.3,
+        output: 12,
+        cacheRead: 0.17411,
         cacheWrite: 0,
       },
       contextWindow: 1048576,
@@ -4776,9 +4759,9 @@ export const CUSTOM_MODELS = {
       reasoning: false,
       input: ["text"],
       cost: {
-        input: 0.1,
+        input: 0.09,
         output: 0.3,
-        cacheRead: 0.1,
+        cacheRead: 0,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -5292,7 +5275,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1000000,
-      maxTokens: 262144,
+      maxTokens: 262143,
     } satisfies Model<"openai-completions">,
     "qwen/qwen3.8-27b:tee": {
       id: "qwen/qwen3.8-27b:tee",
@@ -5971,8 +5954,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.1,
         cacheWrite: 0,
       },
-      contextWindow: 524288,
-      maxTokens: 262144,
+      contextWindow: 1000000,
+      maxTokens: 1000000,
     } satisfies Model<"openai-completions">,
     "upstage/solar-mini-4-5": {
       id: "upstage/solar-mini-4-5",
@@ -6935,9 +6918,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 1.85,
-        output: 9.5,
-        cacheRead: 0.140045,
+        input: 2.3,
+        output: 12,
+        cacheRead: 0.17411,
         cacheWrite: 0,
       },
       contextWindow: 1048576,

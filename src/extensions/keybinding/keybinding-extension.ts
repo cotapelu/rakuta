@@ -57,7 +57,7 @@ async function loadKeybindings(): Promise<Record<string, string>> {
     const config = JSON.parse(content) as { keybindings?: Record<string, string> };
     return config.keybindings ?? {};
   } catch (e) {
-    log.error("Failed to load config:", e);
+    log.warn("Failed to load config:", e);
     return {};
   }
 }
