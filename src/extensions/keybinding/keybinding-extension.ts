@@ -176,6 +176,15 @@ function handleTerminalInput(
   if (!normalizedReceived) {
     return undefined;
   }
+  // BẮT BUỘC phải có modifier ctrl+shift mới kích hoạt lệnh slash.
+  // Tránh nhấn nhầm phím đơn (c, t, s, p…) khi đang gõ văn bản bình thường.
+  // Các tổ hợp này không trùng với reserved keybinding của lib pi-coding-agent.
+  const parts = normalizedReceived.split('+');
+  const hasCtrl = parts.includes('ctrl');
+  const hasShift = parts.includes('shift');
+  if (!hasCtrl || !hasShift) {
+    return undefined;
+  }
   const cmd = keyToCmd.get(normalizedReceived);
   if (!cmd) {
     return undefined;

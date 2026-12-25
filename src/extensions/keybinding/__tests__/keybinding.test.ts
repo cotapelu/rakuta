@@ -124,22 +124,26 @@ describe('registerKeybindingExtension', () => {
     return api;
   };
 
-  it('consumes a bound key and runs the slash command', async () => {
+  it('rejects a single key without ctrl+shift modifier', async () => {
     await start({ team: 't' });
-    expect(inputs).toHaveLength(1);
-    const outcome = inputs[0]('t');
-    expect(sendUserMessage).toHaveBeenCalledWith('/team');
-    expect(outcome).toEqual({ consume: true });
+    expect(inputs[0]('t')).toBeUndefined();
+    expect(sendUserMessage).not.toHaveBeenCalled();
+  });
+
+  it('rejects ctrl-only key without shift modifier', async () => {
+    await start({ tree: 'ctrl+r' });
+    expect(inputs[0]('\x12')).toBeUndefined(); // ctrl+r, thiếu shift
+    expect(sendUserMessage).not.toHaveBeenCalled();
   });
 
   it('passes an unbound key through', async () => {
-    await start({ team: 't' });
+    await start({ team: 'ctrl+shift+t' });
     expect(inputs[0]('z')).toBeUndefined();
     expect(sendUserMessage).not.toHaveBeenCalled();
   });
 
   it('passes terminal data through while the agent is busy', async () => {
-    await start({ team: 't' }, fakeCtx({ isIdle: () => false }));
+    await start({ team: 'ctrl+shift+t' }, fakeCtx({ isIdle: () => false }));
     expect(inputs[0]('t')).toBeUndefined();
     expect(sendUserMessage).not.toHaveBeenCalled();
   });
@@ -160,18 +164,19 @@ describe('registerKeybindingExtension', () => {
     expect(inputs).toHaveLength(0);
   });
 
-  it('matches a configured combo against a normalized key', async () => {
-    await start({ tree: 'ctrl+r' });
-    expect(inputs[0]('\x12')).toEqual({ consume: true }); // ctrl+r
-    expect(sendUserMessage).toHaveBeenCalledWith('/tree');
+  it('requires ctrl+shift modifier to fire a bound command', async () => {
+    // \x1b[1;6C = CSI with modifier 6 (ctrl+shift) on arrow right
+    await start({ team: 'ctrl+shift+right' });
+    expect(inputs[0]('\x1b[1;6C')).toEqual({ consume: true });
+    expect(sendUserMessage).toHaveBeenCalledWith('/team');
   });
 
   it('notifies when the slash command fails to dispatch', async () => {
     sendUserMessage.mockImplementation(() => {
       throw new Error('dispatch failed');
     });
-    await start({ team: 't' });
-    inputs[0]('t');
+    await start({ team: 'ctrl+shift+right' });
+    inputs[0]('\x1b[1;6C'); // ctrl+shift+right
     expect(notify).toHaveBeenCalledWith(expect.stringContaining('dispatch failed'), 'error');
   });
 
