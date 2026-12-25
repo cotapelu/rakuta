@@ -1225,7 +1225,17 @@
 - **Verified exit codes**: `npm run check` EXIT=0 · `npm run typecheck` EXIT=0 · tests EXIT=0 · full suite 4552/4552 passed
 
 
-## [2026-12-17] Cycle 61 — team-manager-impl-core.ts God Object method decomposition (v5.0 directive)
+## [2026-12-25] Cycle 62 — Restore todos-tool phase-based API to match its test contract (contract repair)
+
+- **Directive**: proactive analysis — quét vi phạm hợp đồng công cụ; `tool-enum-contracts.test.ts` kỳ vọng 6 ops (add_phase, add_task, update, remove_task, delete, list) nhưng tool chỉ còn 5 ops (flat API: add/list/update/remove/clear) sau commit 3bb63c5 → hợp đồng công cụ đỏ
+- **Health Score inputs (measured)**: `npm run check` **0 errors** (353 files) · `tsc --noEmit` **0 errors** · tests **4496 passed** (323 test files) · build `npm run build` EXIT=0 · lint EXIT=0
+- **Trajectory change**: `src/extensions/tools/todos-tool.ts` khôi phục 6 ops theo API theo giai đoạn (phase-based): `add_phase`, `add_task`, `update`, `remove_task`, `delete`, `list`; `parameters: {}` (operation là KEY, không có field schema); guidelines ghi rõ "Operation is the KEY"; tự normalize chỉ 1 task in_progress; lưu file `.piclaw/agent/todos.json` qua FILE_MUTEX (toàn bộ load-modify-save được khóa, an toàn với gọi song song)
+- **Tests migrated to contract**: `todos-tool-simple.test.ts` (22) và `todos-tool-full.test.ts` (32) viết lại theo API phase-based — vẫn pin persistence, cross-context read/write, race condition (FILE_MUTEX), render summary ("1 còn lại"/"1 đã hoàn thành"/"Danh sách todo trống."), cấu trúc file JSON (`phases` + `nextTaskId` + `nextPhaseId`)
+- **Test Delta**: todos-tool suite **82/82** (tool-enum-contracts 26 + simple 22 + full 32); toàn bộ suite **4496/4496** xanh
+- **Coverage delta**: không thay đổi (không thêm logic nghiệp vụ, chỉ khôi phục hợp đồng + viết lại test cho cùng hành vi)
+- **Verified exit codes**: `npm run lint` EXIT=0 · `npm run typecheck` EXIT=0 · `npm run test` EXIT=0 · `npm run build` EXIT=0 · full suite 4496/4496 passed
+- **Notes**: tool-enum-contracts là hợp đồng thực tế mà LLM đọc (description/snippet/guidelines là API); tool nói 6 ops nhưng chỉ xử lý 5 ops là "vibe code" để hỏng hợp đồng. Sửa bằng khôi phục xử lý đúng 6 ops, không xóa code cũ ngoài việc thay thế schema `Type.Object(...)` bằng `{}` theo hợp đồng. Todo tool trong `.piclaw/agent/todos.json` đã được reset về trạng thái sạch sau khi chạy test.
+
 
 - **Directive**: production-app-engineering re-issued → proactive analysis: quét God Objects >300 lines, refactor cao ưu tiên nhất
 - **Health Score inputs (measured)**: `npm run check` **0 errors** (353 files) · `tsc --noEmit` **0 errors** · tests **4552/4552 passed** (325 test files) · coverage **94.78 / 85.96 / 95.66 / 96.61** · all ≥80% gate

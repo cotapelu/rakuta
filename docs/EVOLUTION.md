@@ -1374,3 +1374,13 @@ package-audit 119 files ✅ · observability ✅ · config-check ✅ · coverage
 - **Bi-weekly**: Refactor progress review, blocker resolution
 - **Monthly**: Dependency audit, security scan, architecture review
 - **Quarterly**: Full evolution roadmap update, strategy adjustment
+
+---
+
+## Completed this cycle (Cycle 62 — 2026-12-25)
+
+| Item | Change | Impact |
+|---|---|---|
+| `todos-tool.ts` contract repair | Khôi phục 6 ops phase-based (`add_phase`, `add_task`, `update`, `remove_task`, `delete`, `list`); `parameters: {}`; guidelines ghi "Operation is the KEY" | Hợp đồng công cụ khớp với `tool-enum-contracts.test.ts` (26/26); không còn docs nhầm ops |
+| `todos-tool-simple/full.test.ts` | Viết lại theo API phase-based (persistence, cross-context, race condition, render summary, cấu trúc JSON) | Todos-tool suite 82/82 xanh; toàn bộ suite 4496/4496; `check`/typecheck/lint/build đều EXIT=0 |
+| God-Object trajectory | `todos-tool.ts` (772 dòng) vẫn nằm hàng đợi P1 nhưng hàm đều ≤20 dòng, normalize 1 in_progress, khóa FILE_MUTEX | Không tăng debt mới; các hàm con trích xuất sẵn, chỉ cần tách file khi đến lượt P1 |
