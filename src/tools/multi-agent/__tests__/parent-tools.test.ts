@@ -23,6 +23,7 @@ function stubRuntime(overrides: Record<string, unknown> = {}) {
       { id: 'child-2-2000', type: 'test-runner', status: 'completed', mission: 'run tests' },
     ]),
     terminateChild: vi.fn(async () => undefined),
+    takeChildResult: vi.fn(),
     sendToChild: vi.fn(),
     ...overrides,
   };
@@ -43,7 +44,6 @@ describe('parentTools — the runtime guard', () => {
     for (const [name, params] of [
       ['spawnChild', { type: 'llm', mission: 'm' }],
       ['sendMessage', { childId: 'child-1-1000', message: { type: 'cancel' } }],
-      ['awaitResult', { childId: 'child-1-1000' }],
       ['listChildren', {}],
       ['terminateChild', { childId: 'child-1-1000' }],
     ] as const) {
@@ -155,63 +155,6 @@ describe('parentTools.sendMessage', () => {
   });
 });
 
-describe('parentTools.awaitResult', () => {
-  beforeEach(() => stubRuntime());
-  afterEach(() => {
-    setRuntime(null as never);
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('rejects an unknown child', async () => {
-    stubRuntime({ getChild: vi.fn(() => undefined) });
-
-    await expect(parentTools.awaitResult({ childId: 'ghost' })).rejects.toThrow('Child not found: ghost');
-  });
-
-  it('resolves with the child result message', async () => {
-    const answered = parentTools.awaitResult({ childId: 'child-1-1000', timeoutMs: 5000 });
-
-    // The child answers on the bus; the waiter must hear it.
-    messageBus.sendToParent({ type: 'result', payload: { output: 'the answer' } }, 'child-1-1000');
-
-    await expect(answered).resolves.toMatchObject({
-      details: { type: 'result', payload: { output: 'the answer' } },
-    });
-    expect(String((await answered).content[0].text)).toContain('Result received from child child-1-1000');
-  });
-
-  it('reports a timeout as a message, not a hang', async () => {
-    vi.useFakeTimers();
-    const waiting = parentTools.awaitResult({ childId: 'child-1-1000', timeoutMs: 1000 });
-
-    await vi.advanceTimersByTimeAsync(1000);
-    const result = await waiting;
-
-    expect(result.details).toBeNull();
-    expect(result.content[0].text).toBe('Timeout waiting for result from child child-1-1000');
-  });
-
-  it('defaults the timeout to 120s', async () => {
-    // Pinned on the argument handed to the bus, not by waiting: the default is a
-    // contract (the parent blocks for two minutes by default), and advancing
-    // 119s of fake timers costs more than it proves.
-    const spy = vi.spyOn(messageBus, 'waitForParentMessage').mockResolvedValue(null);
-
-    await parentTools.awaitResult({ childId: 'child-1-1000' });
-
-    expect(spy).toHaveBeenCalledWith('child-1-1000', 'result', 120000);
-  });
-
-  it('honours an explicit timeout', async () => {
-    const spy = vi.spyOn(messageBus, 'waitForParentMessage').mockResolvedValue(null);
-
-    await parentTools.awaitResult({ childId: 'child-1-1000', timeoutMs: 2500 });
-
-    expect(spy).toHaveBeenCalledWith('child-1-1000', 'result', 2500);
-  });
-});
-
 describe('parentTools.listChildren', () => {
   beforeEach(() => stubRuntime());
   afterEach(() => {
@@ -277,12 +220,139 @@ describe('parentTools.terminateChild', () => {
   });
 });
 
+describe('parentTools.checkChild', () => {
+  beforeEach(() => stubRuntime());
+  afterEach(() => {
+    setRuntime(null as never);
+    vi.restoreAllMocks();
+  });
+
+  it('returns completed status with result when child finished', async () => {
+    const runtime = stubRuntime({
+      getChild: vi.fn(() => ({
+        id: 'child-1-1000',
+        type: 'llm',
+        status: 'completed',
+        mission: 'scan src',
+        result: { output: '1146 files found' },
+        createdAt: '2024-01-01',
+      })),
+    });
+
+    const result = await parentTools.checkChild({ childId: 'child-1-1000' });
+
+    expect(runtime.getChild).toHaveBeenCalledWith('child-1-1000');
+    expect(result.content[0].text).toContain('completed');
+    expect(result.content[0].text).toContain('1146 files found');
+    expect(result.details?.status).toBe('completed');
+  });
+
+  it('returns running status when child is still busy', async () => {
+    const runtime = stubRuntime({
+      getChild: vi.fn(() => ({
+        id: 'child-1-1000',
+        type: 'llm',
+        status: 'running',
+        mission: 'scan src',
+        result: undefined,
+        createdAt: '2024-01-01',
+      })),
+    });
+
+    const result = await parentTools.checkChild({ childId: 'child-1-1000' });
+
+    expect(result.content[0].text).toContain('still running');
+    expect(result.details?.status).toBe('running');
+  });
+
+  it('returns error status when child failed', async () => {
+    const runtime = stubRuntime({
+      getChild: vi.fn(() => ({
+        id: 'child-1-1000',
+        type: 'llm',
+        status: 'error',
+        mission: 'scan src',
+        error: 'Something went wrong',
+        createdAt: '2024-01-01',
+      })),
+    });
+
+    const result = await parentTools.checkChild({ childId: 'child-1-1000' });
+
+    expect(result.content[0].text).toContain('error');
+    expect(result.content[0].text).toContain('Something went wrong');
+    expect(result.details?.status).toBe('error');
+  });
+
+  it('rejects when child does not exist', async () => {
+    stubRuntime({ getChild: vi.fn(() => undefined) });
+
+    await expect(parentTools.checkChild({ childId: 'ghost' })).rejects.toThrow(
+      'Child not found: ghost'
+    );
+  });
+});
+
+describe('parentTools.takeChildResult', () => {
+  beforeEach(() => stubRuntime());
+  afterEach(() => {
+    setRuntime(null as never);
+    vi.restoreAllMocks();
+  });
+
+  it('takes a pending result that was emitted by child', async () => {
+    const runtime = stubRuntime({
+      takeChildResult: vi.fn(async () => ({
+        status: 'completed',
+        result: '1146 files found',
+        output: '1146 files found',
+      })),
+    });
+
+    const result = await parentTools.takeChildResult({ childId: 'child-1-1000' });
+
+    expect(runtime.takeChildResult).toHaveBeenCalledWith('child-1-1000');
+    expect(result.content[0].text).toContain('completed');
+    expect(result.content[0].text).toContain('1146 files found');
+    expect(result.details?.status).toBe('completed');
+    expect(result.details?.output).toBe('1146 files found');
+  });
+
+  it('returns details with running status when no pending result', async () => {
+    const runtime = stubRuntime({
+      takeChildResult: vi.fn(async () => ({
+        status: 'running',
+        result: undefined,
+        output: undefined,
+      })),
+    });
+
+    const result = await parentTools.takeChildResult({ childId: 'child-1-1000' });
+
+    expect(result.content[0].text).toContain('running');
+    expect(result.details?.status).toBe('running');
+  });
+
+  it('throws when takeChildResult fails', async () => {
+    const runtime = stubRuntime({
+      takeChildResult: vi.fn(async () => {
+        throw new Error('Child not found: ghost');
+      }),
+    });
+
+    await expect(parentTools.takeChildResult({ childId: 'ghost' })).rejects.toThrow(
+      'Child not found: ghost'
+    );
+  });
+});
+
 describe('parentTools — the exported collection', () => {
-  it('exposes exactly the five operations the tool advertises', () => {
+  it('exposes exactly the six operations the tool advertises', () => {
     expect(Object.keys(parentTools)).toEqual([
       'spawnChild',
       'sendMessage',
-      'awaitResult',
+      'checkChild',
+      'takeChildResult',
       'listChildren',
       'terminateChild',
     ]);

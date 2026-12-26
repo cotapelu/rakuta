@@ -1,13 +1,11 @@
 import { messageBus } from './message-bus.js';
-import type { MultiAgentRuntime } from './runtime.js';
-import type { SpawnChildParams, SendMessageParams, AwaitResultParams, ListChildrenParams, TerminateChildParams, ChildInfo, ChildToParentMessage } from './types.js';
+import type { MultiAgentRuntime } from './multi-agent-runtime.js';
+import type { SpawnChildParams, SendMessageParams, ListChildrenParams, TerminateChildParams, CheckChildParams, TakeChildResultParams, ChildInfo, ChildStatus } from './types.js';
 
 /**
  * Runtime instance for parent tools (set by MultiAgentRuntime)
  */
 let runtimeInstance: MultiAgentRuntime | null = null;
-
-const DEFAULT_CHILD_TIMEOUT_MS = 120000;
 
 /**
  * Set the multi-agent runtime instance. Internal use only.
@@ -57,7 +55,7 @@ export async function spawnChild(params: SpawnChildParams): Promise<{ content: {
  * Send a message to a child agent.
  *
  * Fire-and-forget communication to child. Does not wait for response.
- * Use {@link (awaitResult)} to receive results.
+ * Use {@link (checkChild)} to poll status or {@link (takeChildResult)} to consume emitted results.
  *
  * @param params - Message parameters (childId, message object)
  * @returns Confirmation that message was sent
@@ -70,56 +68,13 @@ export async function sendMessage(params: SendMessageParams): Promise<{ content:
   if (!child) {
     throw new Error(`Child not found: ${params.childId}`);
   }
-  // Gửi qua message bus (các handler JS locally) VÀ postMessage đến worker thread thực sự.
+  // Gửi qua message bus (các handler JS locally) và trực tiếp đến child in-process.
   messageBus.sendToChild(params.childId, params.message);
   runtime.sendToChild(params.childId, params.message);
   return { content: [{ type: 'text' as const, text: `Message sent to child ${params.childId}` }] };
 }
 
 /**
- * Wait for a result message from a child agent.
- *
- * Blocks up to timeoutMs (default 120s) listening for a 'result' message.
- * Use after sending a task to child that will eventually complete.
- *
- * @param params - Await parameters (childId, timeoutMs)
- * @returns Result message if received, or timeout null
- * @throws {Error} If child not found
- */
-function buildTimeoutMessage(childId: string): { content: { type: 'text'; text: string }[]; details: null } {
-  return {
-    content: [{ type: 'text' as const, text: `Timeout waiting for result from child ${childId}` }],
-    details: null,
-  };
-}
-
-function buildResultMessage(childId: string, message: ChildToParentMessage): { content: { type: 'text'; text: string }[]; details: ChildToParentMessage } {
-  return {
-    content: [{ type: 'text' as const, text: `Result received from child ${childId}` }],
-    details: message,
-  };
-}
-
-export async function awaitResult(params: AwaitResultParams): Promise<{ content: { type: 'text'; text: string }[]; details: ChildToParentMessage | null }> {
-  const runtime = getRuntime();
-  const child = runtime.getChild(params.childId);
-  if (!child) {
-    throw new Error(`Child not found: ${params.childId}`);
-  }
-
-  const message = await messageBus.waitForParentMessage(
-    params.childId,
-    'result',
-    params.timeoutMs ?? DEFAULT_CHILD_TIMEOUT_MS
-  );
-
-  if (!message) {
-    return buildTimeoutMessage(params.childId);
-  }
-
-  return buildResultMessage(params.childId, message);
-}
-
 /**
  * List all child agents, optionally filtered by status.
  *
@@ -158,6 +113,63 @@ export async function terminateChild(params: TerminateChildParams): Promise<{ co
 }
 
 /**
+ * Check whether a child has finished its task, without blocking.
+ *
+ * Returns immediately with the child's current status. If status is
+ * 'completed', the result is included. If 'error', the error message is
+ * included. Otherwise the caller learns the child is still busy and can
+ * poll again later.
+ *
+ * @param params - Check parameters (childId)
+ * @returns Child status and result (if completed)
+ */
+export async function checkChild(params: CheckChildParams): Promise<{ content: { type: 'text'; text: string }[]; details: ChildInfo | null }> {
+  await Promise.resolve();
+  const runtime = getRuntime();
+  const child = runtime.getChild(params.childId);
+  if (!child) {
+    throw new Error(`Child not found: ${params.childId}`);
+  }
+
+  const text = child.status === 'completed'
+    ? `Child ${params.childId} completed: ${JSON.stringify(child.result ?? '(no output)')}`
+    : child.status === 'error'
+      ? `Child ${params.childId} error: ${child.error ?? '(unknown)'}`
+      : `Child ${params.childId} still ${child.status}`;
+
+  return {
+    content: [{ type: 'text' as const, text }],
+    details: child,
+  };
+}
+
+/**
+ * Take (consume) a result that the child already emitted (pushed via messageBus)
+ * but the parent has not read yet. Returns null if nothing pending.
+ *
+ * @param params - Take parameters (childId)
+ * @returns The taken result or null
+ */
+export async function takeChildResult(params: TakeChildResultParams): Promise<{ content: { type: 'text'; text: string }[]; details: { status: ChildStatus; result: unknown; output: unknown } | null }> {
+  await Promise.resolve();
+  const runtime = getRuntime();
+  const taken = await runtime.takeChildResult(params.childId);
+  if (!taken) {
+    return {
+      content: [{ type: 'text' as const, text: `Child ${params.childId} not found` }],
+      details: null,
+    };
+  }
+  const outputText = typeof taken.output === 'string'
+    ? taken.output
+    : JSON.stringify(taken.output, null, 2);
+  return {
+    content: [{ type: 'text' as const, text: `Child ${params.childId} (${taken.status}): ${outputText}` }],
+    details: taken,
+  };
+}
+
+/**
  * Parent-side tool collection for multi-agent operations.
  *
  * Provides high-level functions for spawning, communicating with,
@@ -166,7 +178,8 @@ export async function terminateChild(params: TerminateChildParams): Promise<{ co
 export const parentTools = {
   spawnChild,
   sendMessage,
-  awaitResult,
+  checkChild,
+  takeChildResult,
   listChildren,
   terminateChild,
 };

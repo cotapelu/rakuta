@@ -84,15 +84,39 @@ export interface QuestionMessage {
 
 export interface ResultMessage {
   type: 'result';
-  payload: { output: unknown; artifacts?: string[] };
+  payload: { output: unknown; artifacts?: string[]; findings?: unknown[]; childId?: string };
 }
 
 export interface ErrorMessage {
   type: 'error';
-  payload: { message: string; recoverable: boolean };
+  payload: { message: string; recoverable: boolean; childId?: string };
 }
 
-export type ChildToParentMessage = ProgressMessage | QuestionMessage | ResultMessage | ErrorMessage;
+export interface EmitFindingParams {
+  file: string;
+  line?: number;
+  snippet?: string;
+  severity: 'info' | 'warning' | 'error';
+  message: string;
+}
+
+export interface FindingMessage {
+  type: 'finding';
+  payload: {
+    childId: string;
+    file: string;
+    line?: number;
+    snippet?: string;
+    severity: 'info' | 'warning' | 'error';
+    message: string;
+  };
+}
+
+export type ChildToParentMessage = ProgressMessage | QuestionMessage | ResultMessage | ErrorMessage | FindingMessage;
+
+export function isFindingMessage(msg: ChildToParentMessage): msg is FindingMessage {
+  return msg.type === 'finding';
+}
 
 export function isProgressMessage(msg: ChildToParentMessage): msg is ProgressMessage {
   return msg.type === 'progress';
@@ -132,11 +156,6 @@ export interface SendMessageParams {
   message: ParentToChildMessage;
 }
 
-export interface AwaitResultParams {
-  childId: string;
-  timeoutMs?: number;
-}
-
 export interface ListChildrenParams {
   status?: ChildStatus;
 }
@@ -144,6 +163,14 @@ export interface ListChildrenParams {
 export interface TerminateChildParams {
   childId: string;
   force?: boolean;
+}
+
+export interface CheckChildParams {
+  childId: string;
+}
+
+export interface TakeChildResultParams {
+  childId: string;
 }
 
 export interface ReportProgressParams {

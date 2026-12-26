@@ -1,13 +1,15 @@
 import {
-  awaitResult,
+  checkChild,
   listChildren,
   sendMessage,
   spawnChild,
+  takeChildResult,
   terminateChild,
 } from "./parent-tools.js";
 import type {
-  AwaitResultParams,
+  CheckChildParams,
   SpawnChildParams,
+  TakeChildResultParams,
   TerminateChildParams,
 } from "./types.js";
 
@@ -20,7 +22,6 @@ export interface MultiAgentOperationParams {
   tools?: string[];
   childId?: string;
   message?: { type: string; payload?: unknown };
-  timeoutMs?: number;
   status?: string;
   force?: boolean;
 }
@@ -67,13 +68,6 @@ async function runSendMessage(params: MultiAgentOperationParams): Promise<Operat
   return await sendMessage({ childId: params.childId, message: params.message as never });
 }
 
-async function runAwaitResult(params: MultiAgentOperationParams): Promise<OperationResult> {
-  if (!params.childId) throw new Error("childId is required for await_result");
-  const awaitParams: AwaitResultParams = { childId: params.childId };
-  if (params.timeoutMs !== undefined) awaitParams.timeoutMs = params.timeoutMs;
-  return await awaitResult(awaitParams);
-}
-
 async function runListChildren(params: MultiAgentOperationParams): Promise<OperationResult> {
   return await listChildren({ status: params.status as never });
 }
@@ -85,13 +79,39 @@ async function runTerminateChild(params: MultiAgentOperationParams): Promise<Ope
   return await terminateChild(terminateParams);
 }
 
+async function runCheckChild(params: MultiAgentOperationParams): Promise<OperationResult> {
+  if (!params.childId) throw new Error("childId is required for check_child");
+  const checkParams: CheckChildParams = { childId: params.childId };
+  return await checkChild(checkParams);
+}
+
+async function runTakeChildResult(params: MultiAgentOperationParams): Promise<OperationResult> {
+  if (!params.childId) throw new Error("childId is required for take_child_result");
+  const checkParams: TakeChildResultParams = { childId: params.childId };
+  const taken = await takeChildResult(checkParams);
+  if (taken.details === null) {
+    return {
+      content: [{ type: 'text' as const, text: `Child ${params.childId} not found` }],
+      details: null,
+    };
+  }
+  const outputText = typeof taken.details.output === 'string'
+    ? taken.details.output
+    : JSON.stringify(taken.details.output, null, 2);
+  return {
+    content: [{ type: 'text' as const, text: `Child ${params.childId} (${taken.details.status}): ${outputText}` }],
+    details: taken.details,
+  };
+}
+
 /** Every supported operation, keyed by the operation name. */
 export const OPERATION_HANDLERS: Record<string, OperationHandler> = {
   spawn_child: runSpawnChild,
   send_message: runSendMessage,
-  await_result: runAwaitResult,
   list_children: runListChildren,
   terminate_child: runTerminateChild,
+  check_child: runCheckChild,
+  take_child_result: runTakeChildResult,
 };
 
 /** Execute one operation and return its result. */

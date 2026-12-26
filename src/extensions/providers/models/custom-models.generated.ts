@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-26T12:19:49.012Z
+// Generated: 2026-12-26T16:24:46.726Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -957,7 +957,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 384000,
+      maxTokens: 393216,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4-pro-0813": {
       id: "deepseek/deepseek-v4-pro-0813",

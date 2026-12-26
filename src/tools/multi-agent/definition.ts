@@ -2,13 +2,16 @@ import type { ChildStatus, ChildType } from './types.js';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 export const MULTI_AGENT_TOOL_DESCRIPTION =
-  'Low-level multi-agent orchestration. Spawn/manage true parallel child agents in worker threads with isolated LLM contexts. 5 operations: spawn_child, send_message, await_result, list_children, terminate_child. Child tools: reportProgress, askQuestion, complete, error. Parent config auto-configured from session runtime.';
+  'Low-level multi-agent orchestration. Spawn/manage parallel child agents in-process with isolated AgentSessionRuntime per child. 6 operations: spawn_child, send_message, check_child, take_child_result, list_children, terminate_child. Child tools: reportProgress, askQuestion, complete, error, emitFinding. Parent config auto-configured from session runtime.';
 
 export const MULTI_AGENT_TOOL_PROMPT_SNIPPET =
 `multi-agent({ operation: 'spawn_child', type: 'llm', mission: 'analyze auth', context: { files: ['src/auth/*'] }, tools: ['read','grep'] })
 multi-agent({ operation: 'send_message', childId: 'agent-1', message: { type: 'input', payload: { answer: 'yes' } } })
-multi-agent({ operation: 'await_result', childId: 'agent-1', timeoutMs: 60000 })
+multi-agent({ operation: 'check_child', childId: 'agent-1' })
+multi-agent({ operation: 'take_child_result', childId: 'agent-1' })
 multi-agent({ operation: 'list_children', status: 'running' })
+multi-agent({ operation: 'check_child', childId: 'agent-1' })
+multi-agent({ operation: 'take_child_result', childId: 'agent-1' })
 multi-agent({ operation: 'terminate_child', childId: 'child-1', force: 'false' })`;
 
 export const MULTI_AGENT_TOOL_PROMPT_GUIDELINES = [
@@ -30,26 +33,39 @@ export const MULTI_AGENT_TOOL_PROMPT_GUIDELINES = [
   "     message: { type: 'input', payload: { answer: 'yes' } },",
   "   }) -> type: 'input'|'output'|'cancel'",
   "",
-  "3. await_result - Wait for completion",
-  "   multi-agent({ operation: 'await_result', childId: 'agent-1', timeoutMs?: 120000 })",
-  "   -> Blocks until child completes or timeout. Returns child's final output.",
-  "",
-  "4. list_children - Inspect all children",
+  "3. list_children - Inspect all children",
   "   multi-agent({ operation: 'list_children', status?: 'running'|'completed'|'error'... })",
   "",
-  "5. terminate_child - Stop early",
+  "4. check_child - Check status without blocking",
+  "   multi-agent({ operation: 'check_child', childId: 'agent-1' })",
+  "   -> Returns immediately with child status: 'running', 'completed', or 'error'",
+  "",
+  "5. take_child_result - Consume emitted result",
+  "   multi-agent({ operation: 'take_child_result', childId: 'agent-1' })",
+  "   -> Returns the result the child already pushed via messageBus",
+  "",
+  "6. terminate_child - Stop early",
   "   multi-agent({ operation: 'terminate_child', childId: 'agent-1', force?: 'true'|'false' })",
   "   -> prefer force: 'false' for graceful shutdown",
   "",
   "CHILD TOOLS (available inside child only):",
-  "  - reportProgress, askQuestion, complete, error",
+  "  - reportProgress, askQuestion, complete, error, emitFinding",
   "",
   "BEST FOR: Fine-grained control, passing context, interactive guidance, awaiting results",
   "NOT FOR: Simple parallel tasks (use team_run)",
   "",
-  "KEY: After spawn_child, IMMEDIATELY continue parent work. Only await_result if parent DEPENDS on child output.",
+  "KEY: After spawn_child, IMMEDIATELY continue parent work. Do NOT block waiting for child output.",
   "KEY: Pass context in spawn_child - children DON'T inherit parent session/history/tools",
-  "KEY: Child runs in worker thread with isolated LLM context, inherits parent services (model, auth, tools)"
+  "KEY: Child runs in-process with its OWN AgentSessionRuntime (isolated context window). Does NOT share session with parent or other children.",
+  "KEY: Child pushes findings to parent in real-time via emitFinding(). Parent listens via onChildFinding(childId, handler) — no blocking needed for every update.",
+  "KEY: After task completes, child session stays alive. Parent can send more tasks to same childId, or call terminate_child(childId) to dispose.",
+  "KEY: Before spawn_child, call list_children first. If an existing child has status 'completed' and a similar mission, prefer send_message to that childId instead of spawning a new one. This reuses the child's isolated session and avoids creating duplicate AgentSessionRuntimes.",
+  "KEY: Use send_message({ operation: 'send_message', childId: '<existing-id>', message: { type: 'task', payload: { mission, context, tools } } }) to give a new task to an already-completed child.",
+  "KEY: Only spawn_child when you truly need a fresh isolated session (e.g. different tool set, unrelated topic, or no existing child available).",
+  "KEY: Use getChildFindings(childId) to retrieve all findings collected during the session. Use getChildRuntime(childId) to access the child AgentSessionRuntime directly.",
+  "KEY: Non-blocking pattern — spawn_child then continue parent work. Later, call check_child({ childId }) to see if the child finished without blocking. If status is 'completed', read child.result. If still 'running', keep doing other work and check again later.",
+  "KEY: If you forgot to check_child, call take_child_result({ childId }) later to consume the result the child already emitted (pushed via messageBus). Returns null if nothing pending.",
+  "KEY: There is no blocking await_result. If you need the result immediately, do the work yourself instead of delegating to a child."
 ];
 
 export const MULTI_AGENT_TOOL_PARAMETERS = {
@@ -57,7 +73,7 @@ export const MULTI_AGENT_TOOL_PARAMETERS = {
 	properties: {
 		operation: {
 			type: 'string',
-			enum: ['spawn_child', 'send_message', 'await_result', 'list_children', 'terminate_child'],
+			enum: ['spawn_child', 'send_message', 'check_child', 'take_child_result', 'list_children', 'terminate_child'],
 			description: 'The operation to perform',
 		},
 		type: {
@@ -91,10 +107,6 @@ export const MULTI_AGENT_TOOL_PARAMETERS = {
 				payload: { type: 'object', description: 'Message body', additionalProperties: true },
 			},
 			required: ['type'],
-		},
-		timeoutMs: {
-			type: 'number',
-			description: 'Timeout for await_result in milliseconds (default: 120000)',
 		},
 		status: {
 			type: 'string',

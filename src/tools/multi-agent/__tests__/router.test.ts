@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createMultiAgentTool } from '../router.js';
-import { multiAgentRuntime } from '../runtime.js';
+import { multiAgentRuntime } from '../multi-agent-runtime.js';
 
 /**
  * `router.ts` is the `multi-agent` tool's entry point: it parses parameters,
@@ -10,7 +10,7 @@ import { multiAgentRuntime } from '../runtime.js';
  * The uncovered branch is `ensureParentConfig`'s early return — when the
  * runtime carries neither `services` nor `sessionManager`, `setParentConfig`
  * must NOT be called. A wrong behaviour here would silently leave every
- * `spawnChild`/`awaitResult` call unauthenticated against the session.
+ * `spawnChild` call unauthenticated against the session.
  *
  * We mock `../../runtime/context.js` so the router runs against a fake
  * session runtime instead of the real (shell-dependent) one.

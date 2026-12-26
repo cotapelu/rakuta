@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { multiAgentRuntime } from '../runtime.js';
+import { multiAgentRuntime } from '../multi-agent-runtime.js';
 
 const getCurrentRuntimeMock = vi.hoisted(() => vi.fn());
 const spawnChildMock = vi.hoisted(() => vi.fn().mockResolvedValue('child-1-1000'));
 const sendMessageMock = vi.hoisted(() => vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'sent' }] }));
-const awaitResultMock = vi.hoisted(() => vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'result' }], details: null }));
 const listChildrenMock = vi.hoisted(() => vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'No children' }], details: [] }));
 const terminateChildMock = vi.hoisted(() => vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'terminated' }] }));
 
@@ -16,7 +15,6 @@ vi.mock('../parent-tools.js', () => ({
   setRuntime: vi.fn(),
   spawnChild: spawnChildMock,
   sendMessage: sendMessageMock,
-  awaitResult: awaitResultMock,
   listChildren: listChildrenMock,
   terminateChild: terminateChildMock,
 }));
@@ -173,37 +171,6 @@ describe('Multi-Agent flow — no hardcoded model/provider/thinkingLevel', () =>
         message: { type: 'input', payload: { answer: 'yes' } },
       });
       expect(result.content[0].text).toBe('Message sent to child c1');
-    });
-  });
-
-  describe('await_result', () => {
-    beforeEach(() => {
-      getCurrentRuntimeMock.mockReturnValue({
-        cwd: '/tmp/proj',
-        services: {},
-        session: { sessionManager: {} },
-      } as any);
-    });
-
-    it('yêu cầu childId', async () => {
-      const tool = createMultiAgentTool();
-      const result = await tool.execute('call-1', { operation: 'await_result' });
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('childId is required for await_result');
-    });
-
-    it('truyền timeoutMs cho awaitResult', async () => {
-      awaitResultMock.mockResolvedValue({ content: [{ type: 'text', text: 'result' }], details: null });
-
-      const tool = createMultiAgentTool();
-      const result = await tool.execute('call-1', {
-        operation: 'await_result',
-        childId: 'c1',
-        timeoutMs: 60000,
-      });
-
-      expect(awaitResultMock).toHaveBeenCalledWith({ childId: 'c1', timeoutMs: 60000 });
-      expect(result.content[0].text).toBe('result');
     });
   });
 

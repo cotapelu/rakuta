@@ -1,5 +1,12 @@
 import { messageBus } from './message-bus.js';
-import type { AskQuestionParams, ChildErrorParams, ChildToParentMessage, CompleteParams, ReportProgressParams } from './types.js';
+import type {
+  AskQuestionParams,
+  ChildErrorParams,
+  ChildToParentMessage,
+  CompleteParams,
+  EmitFindingParams,
+  ReportProgressParams,
+} from './types.js';
 
 /**
  * Current child agent ID (set by runtime when entering child context)
@@ -110,8 +117,23 @@ export function error(params: ChildErrorParams): { content: { type: 'text'; text
 }
 
 /**
+ * Emit a finding to the parent agent immediately.
+ *
+ * Child calls this every time it discovers something (e.g. a bug, a suspicious file,
+ * a security issue) instead of waiting until the end to dump everything.
+ *
+ * @param params - Finding parameters (file, line, snippet, severity, message)
+ * @returns Tool result with finding content
+ */
+export function emitFinding(params: EmitFindingParams): { content: { type: 'text'; text: string }[]; details: EmitFindingParams } {
+  const id = getCurrentChildIdOrThrow();
+  sendToParent({ type: 'finding', payload: { ...params, childId: id } });
+  return { content: [{ type: 'text' as const, text: `Finding emitted: ${params.file}` }], details: params };
+}
+
+/**
  * Child agent tool set for communication with parent.
  *
- * Provides: reportProgress, askQuestion, complete, error
+ * Provides: reportProgress, askQuestion, complete, error, emitFinding
  */
-export const childTools = { reportProgress, askQuestion, complete, error };
+export const childTools = { reportProgress, askQuestion, complete, error, emitFinding };

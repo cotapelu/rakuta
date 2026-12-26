@@ -23,7 +23,7 @@ describe('MULTI_AGENT_TOOL_PROMPT_SNIPPET', () => {
   it('is a non-empty string with all operations', () => {
     expect(typeof MULTI_AGENT_TOOL_PROMPT_SNIPPET).toBe('string');
     expect(MULTI_AGENT_TOOL_PROMPT_SNIPPET.length).toBeGreaterThan(0);
-    for (const op of ['spawn_child', 'send_message', 'await_result', 'list_children', 'terminate_child']) {
+    for (const op of ['spawn_child', 'send_message', 'check_child', 'take_child_result', 'list_children', 'terminate_child']) {
       expect(MULTI_AGENT_TOOL_PROMPT_SNIPPET).toContain(op);
     }
   });
@@ -48,17 +48,17 @@ describe('MULTI_AGENT_TOOL_PARAMETERS', () => {
     expect(MULTI_AGENT_TOOL_PARAMETERS.properties.mission).toBeDefined();
     expect(MULTI_AGENT_TOOL_PARAMETERS.properties.childId).toBeDefined();
     expect(MULTI_AGENT_TOOL_PARAMETERS.properties.message).toBeDefined();
-    expect(MULTI_AGENT_TOOL_PARAMETERS.properties.timeoutMs).toBeDefined();
     expect(MULTI_AGENT_TOOL_PARAMETERS.properties.status).toBeDefined();
     expect(MULTI_AGENT_TOOL_PARAMETERS.properties.force).toBeDefined();
   });
 
-  it('operation enum contains all 5 operations', () => {
+  it('operation enum contains all 6 operations', () => {
     const enumValues = MULTI_AGENT_TOOL_PARAMETERS.properties.operation.enum as string[];
     expect(enumValues).toEqual([
       'spawn_child',
       'send_message',
-      'await_result',
+      'check_child',
+      'take_child_result',
       'list_children',
       'terminate_child',
     ]);
