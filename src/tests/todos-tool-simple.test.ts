@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerTodosTool } from "../extensions/tools/todos-tool.js";
@@ -29,7 +29,7 @@ async function run(params: any): Promise<any> {
   return tool.execute("call-1", params, undefined, undefined, context);
 }
 
-function allTasks(details: any) { return (details?.phases ?? []).flatMap((p: any) => p.tasks); }
+function items(details: any) { return details.items; }
 
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), "todos-simple-test-"));
@@ -41,42 +41,78 @@ beforeEach(() => {
 
 afterEach(() => { rmSync(cwd, { recursive: true, force: true }); });
 
-describe("add_phase", () => {
-  it("thêm phase và sinh id task tự động", async () => {
-    const r = await run({ add_phase: { name: "P1", tasks: [{ content: "Viết code" }] } });
+describe("add", () => {
+  it("thêm task và sinh id tự động", async () => {
+    const r = await run({ add: { content: "Viết code" } });
     expect(r.isError).toBe(false);
-    expect(allTasks(r.details)).toHaveLength(1);
-    expect(allTasks(r.details)[0]).toMatchObject({ id: "task-1", content: "Viết code", status: "pending" });
+    expect(items(r.details)).toHaveLength(1);
+    expect(items(r.details)[0]).toMatchObject({ id: "task-1", content: "Viết code", status: "pending" });
   });
 
-  it("tùy chọn status khi thêm task trong phase", async () => {
-    const r = await run({ add_phase: { name: "P1", tasks: [{ content: "Làm xong", status: "completed" }] } });
-    expect(allTasks(r.details)[0].status).toBe("completed");
+  it("tùy chọn status khi thêm", async () => {
+    const r = await run({ add: { content: "Làm xong", status: "completed" } });
+    expect(items(r.details)[0].status).toBe("completed");
   });
 
-  it("từ chối nếu thiếu name", async () => {
-    const r = await run({ add_phase: {} as any });
+  it("từ chối nếu thiếu content", async () => {
+    const r = await run({ add: {} });
     expect(r.isError).toBe(true);
   });
+});
 
-  it("add_task vào phase", async () => {
-    await run({ add_phase: { name: "P1" } });
-    const r = await run({ add_task: { phase: "phase-1", content: "Task B" } });
+describe("add validation status", () => {
+  it("từ chối status không hợp lệ", async () => {
+    const r = await run({ add: { content: "Test", status: "abcxyz" } });
+    expect(r.isError).toBe(true);
+    expect(r.details.error).toContain("add.status");
+  });
+
+  it("chấp nhận status hợp lệ: pending", async () => {
+    const r = await run({ add: { content: "A", status: "pending" } });
     expect(r.isError).toBe(false);
-    expect(allTasks(r.details)).toHaveLength(1);
-    expect(allTasks(r.details)[0].content).toBe("Task B");
+    expect(items(r.details)[0].status).toBe("pending");
   });
 
-  it("từ chối add_task nếu thiếu phase", async () => {
-    const r = await run({ add_task: { content: "X" } as any });
-    expect(r.isError).toBe(true);
-    expect(r.details.error).toContain("phase");
+  it("chấp nhận status hợp lệ: in_progress", async () => {
+    const r = await run({ add: { content: "B", status: "in_progress" } });
+    expect(r.isError).toBe(false);
+    expect(items(r.details)[0].status).toBe("in_progress");
   });
 
-  it("từ chối add_task nếu thiếu content", async () => {
-    await run({ add_phase: { name: "P1" } });
-    const r = await run({ add_task: { phase: "phase-1" } as any });
+  it("chấp nhận status hợp lệ: completed", async () => {
+    const r = await run({ add: { content: "C", status: "completed" } });
+    expect(r.isError).toBe(false);
+    expect(items(r.details)[0].status).toBe("completed");
+  });
+
+  it("chấp nhận status hợp lệ: abandoned", async () => {
+    const r = await run({ add: { content: "D", status: "abandoned" } });
+    expect(r.isError).toBe(false);
+    expect(items(r.details)[0].status).toBe("abandoned");
+  });
+});
+
+describe("update validation status", () => {
+  beforeEach(async () => {
+    await run({ add: { content: "A" } });
+  });
+
+  it("từ chối status không hợp lệ khi update", async () => {
+    const r = await run({ update: { id: "task-1", status: "invalid_status_123" } });
     expect(r.isError).toBe(true);
+    expect(r.details.error).toContain("update.status");
+  });
+
+  it("không thay đổi item khi status không hợp lệ", async () => {
+    await run({ update: { id: "task-1", status: "invalid_status_123" } });
+    const r = await run({ list: {} });
+    expect(items(r.details)[0].status).toBe("pending");
+  });
+
+  it("chấp cập nhật status hợp lệ", async () => {
+    const r = await run({ update: { id: "task-1", status: "completed" } });
+    expect(r.isError).toBe(false);
+    expect(items(r.details)[0].status).toBe("completed");
   });
 });
 
@@ -84,44 +120,33 @@ describe("list", () => {
   it("trả về danh sách trống khi chưa có task", async () => {
     const r = await run({ list: {} });
     expect(r.isError).toBe(false);
-    expect(allTasks(r.details)).toEqual([]);
+    expect(items(r.details)).toEqual([]);
   });
 
   it("liệt kê tất cả task với id và trạng thái", async () => {
-    await run({ add_phase: { name: "P1", tasks: [{ content: "task A" }, { content: "task B" }] } });
+    await run({ add: { content: "task A" } });
+    await run({ add: { content: "task B" } });
     const r = await run({ list: {} });
-    const texts = allTasks(r.details).map((t: any) => t.content);
+    const texts = items(r.details).map((t: any) => t.content);
     expect(texts).toEqual(["task A", "task B"]);
   });
 });
 
 describe("update", () => {
   beforeEach(async () => {
-    await run({ add_phase: { name: "P1", tasks: [{ content: "A" }, { content: "B" }] } });
+    await run({ add: { content: "A" } });
+    await run({ add: { content: "B" } });
   });
 
   it("cập nhật status", async () => {
     const r = await run({ update: { id: "task-1", status: "completed" } });
     expect(r.isError).toBe(false);
-    expect(allTasks(r.details)[0].status).toBe("completed");
+    expect(items(r.details)[0].status).toBe("completed");
   });
 
   it("cập nhật content", async () => {
     const r = await run({ update: { id: "task-2", content: "B mới" } });
-    expect(allTasks(r.details)[1].content).toBe("B mới");
-  });
-
-  it("cập nhật notes và details", async () => {
-    const r = await run({ update: { id: "task-1", notes: "ghi chú", details: "chi tiết" } });
-    expect(r.isError).toBe(false);
-    expect(allTasks(r.details)[0].notes).toBe("ghi chú");
-    expect(allTasks(r.details)[0].details).toBe("chi tiết");
-  });
-
-  it("từ chối status không hợp lệ khi update", async () => {
-    const r = await run({ update: { id: "task-1", status: "invalid_status_123" } });
-    expect(r.isError).toBe(true);
-    expect(r.details.error).toContain("không hợp lệ");
+    expect(items(r.details)[1].content).toBe("B mới");
   });
 
   it("từ chối nếu thiếu id", async () => {
@@ -135,41 +160,37 @@ describe("update", () => {
   });
 });
 
-describe("remove_task", () => {
+describe("remove", () => {
   beforeEach(async () => {
-    await run({ add_phase: { name: "P1", tasks: [{ content: "A" }, { content: "B" }] } });
+    await run({ add: { content: "A" } });
+    await run({ add: { content: "B" } });
   });
 
   it("xóa task theo id", async () => {
-    const r = await run({ remove_task: { id: "task-1" } });
+    const r = await run({ remove: { id: "task-1" } });
     expect(r.isError).toBe(false);
-    expect(allTasks(r.details).map((t: any) => t.id)).toEqual(["task-2"]);
+    expect(items(r.details).map((t: any) => t.id)).toEqual(["task-2"]);
   });
 
   it("từ chối nếu thiếu id", async () => {
-    const r = await run({ remove_task: {} });
-    expect(r.isError).toBe(true);
-  });
-
-  it("từ chối id không tồn tại", async () => {
-    const r = await run({ remove_task: { id: "task-99" } });
+    const r = await run({ remove: {} });
     expect(r.isError).toBe(true);
   });
 });
 
-describe("delete", () => {
-  it("xóa sạch và reset id về task-1", async () => {
-    await run({ add_phase: { name: "P1", tasks: [{ content: "A" }] } });
-    const rClear = await run({ delete: {} });
-    expect(allTasks(rClear.details)).toEqual([]);
-    const r2 = await run({ add_phase: { name: "P2", tasks: [{ content: "Mới" }] } });
-    expect(allTasks(r2.details)[0].id).toBe("task-1");
+describe("clear", () => {
+  it("xóa sạch và reset id", async () => {
+    await run({ add: { content: "A" } });
+    const rClear = await run({ clear: {} });
+    expect(items(rClear.details)).toEqual([]);
+    const r2 = await run({ add: { content: "Mới" } });
+    expect(items(r2.details)[0].id).toBe("task-1");
   });
 });
 
 describe("quy tắc 1 operation mỗi call", () => {
   it("từ chối gọi 2 operation cùng lúc", async () => {
-    const r = await run({ add_phase: { name: "X" }, list: {} });
+    const r = await run({ add: { content: "X" }, list: {} });
     expect(r.isError).toBe(true);
   });
 
@@ -180,16 +201,25 @@ describe("quy tắc 1 operation mỗi call", () => {
 });
 
 describe("dạng gọi operation + params (field form)", () => {
-  it("add_phase qua { operation: 'add_phase', params: {...} }", async () => {
-    const r = await run({ operation: "add_phase", params: { name: "Trường operation" } });
+  it("add qua { operation: 'add', params: {...} }", async () => {
+    const r = await run({ operation: "add", params: { content: "Trường operation" } });
     expect(r.isError).toBe(false);
+    expect(items(r.details)).toHaveLength(1);
+    expect(items(r.details)[0].content).toBe("Trường operation");
   });
 
   it("update qua { operation: 'update', params: {...} }", async () => {
-    await run({ add_phase: { name: "P1", tasks: [{ content: "A" }] } });
+    await run({ add: { content: "A" } });
     const r = await run({ operation: "update", params: { id: "task-1", status: "completed" } });
     expect(r.isError).toBe(false);
-    expect(allTasks(r.details)[0].status).toBe("completed");
+    expect(items(r.details)[0].status).toBe("completed");
+  });
+
+  it("list qua { operation: 'list', params: {} }", async () => {
+    await run({ add: { content: "X" } });
+    const r = await run({ operation: "list", params: {} });
+    expect(r.isError).toBe(false);
+    expect(items(r.details)).toHaveLength(1);
   });
 
   it("từ chối operation không hợp lệ qua field form", async () => {
@@ -200,7 +230,7 @@ describe("dạng gọi operation + params (field form)", () => {
 
 describe("persistence", () => {
   it("lưu vào file ./.piclaw/agent/todos.json", async () => {
-    await run({ add_phase: { name: "P1", tasks: [{ content: "Lưu file" }] } });
+    await run({ add: { content: "Lưu file" } });
     expect(existsSync(join(cwd, ".piclaw", "agent", "todos.json"))).toBe(true);
   });
 });

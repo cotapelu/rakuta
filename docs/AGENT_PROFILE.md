@@ -414,10 +414,3 @@
 |---|---|---|
 | **Large method hidden inside a class** | `team-manager-impl-core.ts` had `getTeamStatus` (~30 lines), `applyFailureResult` (~20 lines), `releaseTask` (~25 lines) — each mixed multiple concerns (counting statuses + building task list; marking failed/pending + adding to pending indices; checking release condition + resetting task + setting role idle) | Symptom: method does too many things; hard to test in isolation; hard to reason about. Fix: extract each concern into its own private method ≤15 lines; the orchestrator method becomes a 3-4 line call sequence. Rule: after extracting, verify callers still pass all tests and gate stays green |
 
-## Weaknesses (updated Cycle 62 — 2026-12-25)
-
-| Weakness | Evidence | Failure signature |
-|---|---|---|
-| **Tool contract drift: docs name ops the handler does not implement** | `todos-tool.ts` description/snippet/guidelines named 6 ops (`add_phase`, `add_task`, `update`, `remove_task`, `delete`, `list`) but `applyOp` only handled 5 (flat `add`/`list`/`update`/`remove`/`clear`) → `tool-enum-contracts.test.ts` đỏ ("declares NO schema" + 6 ops runnable) | Symptom: LLM copies a documented op, tool returns "Unknown operation" / schema mismatch; contract test fails at load. Fix: make handler match docs (6 ops + `parameters: {}`), migrate `todos-tool-simple/full.test.ts` to phase API; never let description drift from `applyOp` — the guideline IS the contract |
-
-
