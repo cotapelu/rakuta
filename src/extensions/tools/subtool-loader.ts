@@ -273,21 +273,21 @@ function buildSubLoaderDescription(): string {
 
 function buildPromptGuidelines(): string[] {
   return [
-    "All sub-tools use SDK implementations with proper validation and signal handling.",
+    "Call subtool_loader with { subtool, args }. Valid subtools: http, ls, find, grep, read.",
     "",
-    "**read** - Read file",
-    "args: { path: string, maxLines?: number, maxBytes?: number, autoResize?: boolean }",
+    "**read** — Read a file.",
+    "args: { path: string, maxLines?: number, maxBytes?: number }",
     "",
-    "**ls** - List directory",
+    "**ls** — List a directory.",
     "args: { path?: string, all?: boolean }",
     "",
-    "**find** - Find files",
-    "args: { pattern: string, path?: string }",
+    "**find** — Find files by glob pattern.",
+    "args: { pattern: string, path?: string, limit?: number }",
     "",
-    "**grep** - Search text",
-    "args: { pattern: string, path?: string, limit?: number, glob?: string }",
+    "**grep** — Search text in files.",
+    "args: { pattern: string, path?: string, limit?: number }",
     "",
-    "**http** - HTTP request",
+    "**http** — Make an HTTP request.",
     "args: { url: string, method?: string, headers?: Record<string,string>, body?: string }",
   ];
 }
