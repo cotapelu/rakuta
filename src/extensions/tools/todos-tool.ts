@@ -115,6 +115,11 @@ function isStatus(s: string): s is TodoStatus {
   return ["pending", "in_progress", "completed", "abandoned"].includes(s);
 }
 
+const MAX_CONTENT_LENGTH = 120;
+function truncateContent(s: string): string {
+  return s.length > MAX_CONTENT_LENGTH ? s.slice(0, MAX_CONTENT_LENGTH) : s;
+}
+
 // ============================================================================
 // Parameter normalization: chỉ cho 1 operation key
 // ============================================================================
@@ -167,7 +172,7 @@ function applyOp(state: TodoSessionState, p: Record<string, unknown>): { errors:
       return { errors };
     }
     const status: TodoStatus = statusStr ?? "pending";
-    state.items.push({ id: `task-${state.nextId++}`, content, status, notes: getStr(opParams, "notes"), details: getStr(opParams, "details") });
+    state.items.push({ id: `task-${state.nextId++}`, content: truncateContent(content), status, notes: getStr(opParams, "notes"), details: getStr(opParams, "details") });
     return { errors };
   }
 
@@ -180,7 +185,7 @@ function applyOp(state: TodoSessionState, p: Record<string, unknown>): { errors:
     if (!id) { errors.push("update.id phải là chuỗi (ví dụ 'task-1')"); return { errors }; }
     const item = state.items.find(i => i.id === id);
     if (!item) { errors.push(`Không tìm thấy task "${id}"`); return { errors }; }
-    if (getStr(opParams, "content")) item.content = getStr(opParams, "content")!;
+    if (getStr(opParams, "content")) item.content = truncateContent(getStr(opParams, "content")!);
     const statusStr = getStr(opParams, "status");
     if (statusStr !== undefined && !isStatus(statusStr)) {
       errors.push("update.status phải là một trong: pending, in_progress, completed, abandoned");
