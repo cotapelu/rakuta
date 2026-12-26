@@ -160,27 +160,31 @@ export function computeAgentPaths(
 
 /** Start the completion monitor interval (reclaim zombie agents + get team status). */
 export function startCompletionMonitor(team: AgentTeam): void {
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  team.monitorInterval = setInterval(async () => {
-    try {
-      await team.withLock(() => team.reclaimZombieAgents());
-    } catch (e: unknown) {
-      process.stderr.write(`Reclaim error: ${e instanceof Error ? e.message : String(e)}\n`);
-    }
-    try {
-      const status = await team.getTeamStatus();
-      if (status.isComplete && status.totalTasks > 0) {
-        clearMonitorInterval(team);
-        try {
-          TeamRegistry.getInstance().resetAutoDisposeTimer(team.id);
-        } catch (e2: unknown) {
-          process.stderr.write(
-            `Failed to schedule auto-dispose: ${e2 instanceof Error ? e2.message : String(e2)}\n`
-          );
-        }
-      }
-    } catch (e: unknown) {
-      process.stderr.write(`Status error: ${e instanceof Error ? e.message : String(e)}\n`);
-    }
+  team.monitorInterval = setInterval(() => {
+    void runMonitorTick(team);
   }, MONITOR_INTERVAL_MS);
+}
+
+/** Một tick của completion monitor. Toàn bộ logic bọc try/catch nên không reject. */
+async function runMonitorTick(team: AgentTeam): Promise<void> {
+  try {
+    await team.withLock(() => team.reclaimZombieAgents());
+  } catch (e: unknown) {
+    process.stderr.write(`Reclaim error: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
+  try {
+    const status = await team.getTeamStatus();
+    if (status.isComplete && status.totalTasks > 0) {
+      clearMonitorInterval(team);
+      try {
+        TeamRegistry.getInstance().resetAutoDisposeTimer(team.id);
+      } catch (e2: unknown) {
+        process.stderr.write(
+          `Failed to schedule auto-dispose: ${e2 instanceof Error ? e2.message : String(e2)}\n`
+        );
+      }
+    }
+  } catch (e: unknown) {
+    process.stderr.write(`Status error: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
 }

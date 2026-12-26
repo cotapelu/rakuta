@@ -1,6 +1,6 @@
 // THIS FILE IS AUTO-GENERATED
 // Source: https://models.dev/api.json
-// Generated: 2026-12-25T22:19:50.611Z
+// Generated: 2026-12-26T12:08:14.513Z
 // DO NOT EDIT MANUALLY - Run 'npm run generate-custom-models' to update
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -957,7 +957,7 @@ export const CUSTOM_MODELS = {
         cacheWrite: 0,
       },
       contextWindow: 1048576,
-      maxTokens: 393216,
+      maxTokens: 384000,
     } satisfies Model<"openai-completions">,
     "deepseek/deepseek-v4-pro-0813": {
       id: "deepseek/deepseek-v4-pro-0813",
@@ -4548,7 +4548,7 @@ export const CUSTOM_MODELS = {
     } satisfies Model<"openai-completions">,
     "prime-intellect/intellect-4": {
       id: "prime-intellect/intellect-4",
-      name: "Prime Intellect: INTELLECT-4 (new)",
+      name: "Prime Intellect: INTELLECT-4",
       api: "openai-completions",
       provider: "kilo",
       baseUrl: "https://api.kilo.ai/api/gateway",
@@ -5014,9 +5014,9 @@ export const CUSTOM_MODELS = {
       reasoning: true,
       input: ["text", "image"],
       cost: {
-        input: 0.45,
-        output: 3,
-        cacheRead: 0.22,
+        input: 0.5,
+        output: 3.6,
+        cacheRead: 0.3,
         cacheWrite: 0,
       },
       contextWindow: 262144,
@@ -5427,8 +5427,8 @@ export const CUSTOM_MODELS = {
         cacheRead: 0.00145,
         cacheWrite: 0,
       },
-      contextWindow: 262144,
-      maxTokens: 262144,
+      contextWindow: 1048576,
+      maxTokens: 235929,
     } satisfies Model<"openai-completions">,
     "qwen/qwen4-max": {
       id: "qwen/qwen4-max",
@@ -5871,6 +5871,23 @@ export const CUSTOM_MODELS = {
       },
       contextWindow: 1024000,
       maxTokens: 64000,
+    } satisfies Model<"openai-completions">,
+    "tencent/hy4.1-flash:tee": {
+      id: "tencent/hy4.1-flash:tee",
+      name: "Tencent: Hy4.1 flash (TEE)",
+      api: "openai-completions",
+      provider: "kilo",
+      baseUrl: "https://api.kilo.ai/api/gateway",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: {
+        input: 0.15,
+        output: 0.6,
+        cacheRead: 0.015,
+        cacheWrite: 0,
+      },
+      contextWindow: 1048576,
+      maxTokens: 65536,
     } satisfies Model<"openai-completions">,
     "thinkingmachines/inkling": {
       id: "thinkingmachines/inkling",

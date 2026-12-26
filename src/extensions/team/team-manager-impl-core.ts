@@ -164,10 +164,28 @@ export class AgentTeam {
     return withLock(this, fn);
   }
 
+  insertPendingIndexSorted(idx: number): void {
+    let low = 0;
+    let high = this.pendingIndices.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      const midVal = this.pendingIndices[mid];
+      if (midVal === undefined) break;
+      if (midVal < idx) low = mid + 1;
+      else high = mid;
+    }
+    // Avoid duplicates
+    if (low > 0 && this.pendingIndices[low - 1] === idx) return;
+    if (low < this.pendingIndices.length && this.pendingIndices[low] === idx) return;
+    this.pendingIndices.splice(low, 0, idx);
+  }
+
   reclaimZombieAgents(): void {
     syncTaskManagerFromTaskMap(this);
     this.agentMonitor.reclaimZombieAgents();
     syncTaskMapFromTaskManager(this);
+    // Keep team-level pendingIndices in sync with taskManager after reclaim
+    this.pendingIndices = [...this.taskManager.pendingIndices];
   }
 
   getTaskStatus(i: number): TeamTaskState | undefined {

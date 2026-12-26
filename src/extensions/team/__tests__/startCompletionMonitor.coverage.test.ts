@@ -51,7 +51,10 @@ describe('startCompletionMonitor Coverage', () => {
 
     startCompletionMonitor(team);
     vi.advanceTimersByTime(1100);
-    // Flush microtasks from the interval callback
+    // Flush microtasks from the interval callback (withLock → run → fn, then getTeamStatus chain)
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
 
@@ -100,6 +103,11 @@ describe('startCompletionMonitor Coverage', () => {
 
     startCompletionMonitor(team);
     vi.advanceTimersByTime(1100);
+    // Flush microtasks from the interval callback chain
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
 
     // Interval should be cleared
@@ -152,6 +160,11 @@ describe('startCompletionMonitor Coverage', () => {
 
     startCompletionMonitor(team);
     vi.advanceTimersByTime(1100);
+    // Flush microtasks from the interval callback chain
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
 
     expect(writeSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to schedule auto-dispose'));
