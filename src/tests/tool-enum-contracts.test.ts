@@ -279,11 +279,22 @@ describe('todos — the documented operations are the ones implemented', () => {
     const tool = buildTodosTool();
     const ctx = todoContext();
 
-    // Seed a task so update/remove have an id to operate on.
-    await tool.execute('call-seed', { add: { content: 'Seed task' } } as never, undefined, () => {}, ctx);
+    // Seed a task so update/remove have an id to operate on. Use the actual
+    // assigned id rather than hardcoding 'task-1' (persistence may already hold
+    // tasks from earlier runs, so nextId is not guaranteed to be 1).
+    const seed = await tool.execute('call-seed', { add: { content: 'Seed task' } } as never, undefined, () => {}, ctx);
+    const seedText = String(seed.content?.[0]?.text ?? '');
+    const seedIdMatch = seedText.match(/task-\d+/);
+    const seedId = seedIdMatch ? seedIdMatch[0] : 'task-1';
+
+    const paramsWithRealId: Record<string, Record<string, unknown>> = {
+      ...VALID_PARAMS,
+      update: { id: seedId, status: 'completed' },
+      remove: { id: seedId },
+    };
 
     for (const op of DOCUMENTED_OPS) {
-      const result = await tool.execute(`call-${op}`, { [op]: VALID_PARAMS[op] } as never, undefined, () => {}, ctx);
+      const result = await tool.execute(`call-${op}`, { [op]: paramsWithRealId[op] } as never, undefined, () => {}, ctx);
       // An unknown operation surfaces as an error result, not a thrown exception.
       expect(result.isError, `${op} returned an error: ${String(result.content?.[0]?.text)}`).not.toBe(true);
     }

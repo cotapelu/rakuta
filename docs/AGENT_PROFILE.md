@@ -8,14 +8,16 @@
 
 | Module | Reason | Failure Rate | Last Incident |
 |--------|--------|--------------|---------------|
-| `src/extensions/tools/bash-actions.ts` | 836 lines, God Object, command execution, rate limiting, caching | Medium | Rate limit errors in CI |
+| `src/extensions/tools/bash-actions.ts` | 836 → 33 lines, decomposed into 7 focused modules | Low | Rate limiting handled in bash-validation.ts |
 | `src/extensions/team/team-agent-lifecycle.ts` | Team lifecycle orchestration, setupChildRuntimes, startCompletionMonitor | Low | startCompletionMonitor test-environment interaction |
 | `src/extensions/team/team-boot.ts` — Team boot/execution, executeTeamTasks | Medium — boot/execution flow | Low — onUpdate error handling added |
-| `src/extensions/capability-system/plugin-loader.ts` | 482 lines, dynamic imports, plugin lifecycle | Medium | Plugin loading failures |
-| `src/extensions/master-tool/command-executor.ts` | 457 lines, command execution pipeline | Low | Before/after hook errors |
+| `src/extensions/capability-system/plugin-loader.ts` | 622 → 0 violations, 4 helpers extracted | Low | All functions ≤20 lines, complexity ≤10 |
+| `src/extensions/master-tool/command-executor.ts` | 520 → 0 violations, 6 helpers extracted | Low | All functions ≤20 lines, complexity ≤10 |
 | `src/extensions/master-tool/master-tool.ts` | 457 lines, command registry, execution | Low | Command not found errors |
 | `src/extensions/providers/ofm-provider/catalog.ts` | 434 lines, provider catalog management | Low | Model loading issues |
-| `src/extensions/providers/ofm-provider/chains.ts` | 430 lines, chain processing | Low | Chain evaluation errors |
+| `src/extensions/providers/ofm-provider/chains.ts` | 844 → 0 violations, 27+ helpers extracted | Low | All functions ≤20 lines, complexity ≤10 |
+| `src/extensions/capability-system/extension.ts` | 607 → 0 violations, 14 helpers extracted | Low | All functions ≤20 lines, complexity ≤10 |
+| `src/extensions/tools/todos-tool.ts` | 420 → 0 violations, 9 helpers extracted | Low | All functions ≤20 lines, complexity ≤10 |
 | `src/cli.ts` | 426 lines, CLI entry point, argument parsing | Low | Session management bugs |
 | `src/extensions/master-tool/command-registry.ts` | 399 lines, command scanning | Medium | Scan failures on invalid entries |
 | `src/extensions/providers/ofm-provider/commands.ts` | 386 lines, OFM command handling | Low | Command parsing errors |
@@ -51,9 +53,9 @@
 | Type | Count | Trend | Notes |
 |------|-------|-------|-------|
 | Files >300 lines | **34** (was 13 — recount Cycle 31: the early cycle counted only stateful classes) | ➡️ Stable | See prioritized queue below |
-| True God Objects (stateful/mixed responsibility) | ~12 | ➡️ Stable | team-manager (1104), bash-actions (836), extension (692), plugin-loader (603), master-tool (457), command-executor (467), command-registry (434), session registry (456)/manager (364), task-manager (371), todos-tool (772), memory-tool (321), tool-template (436) |
-| Cohesive collections (long file, small independent functions) | ~14 | ➡️ Stable | dimensions.ts (1103, 41 fns), ast-detectors.ts (444, 37 fns), quality_gate (836), call_graph (406), ast_query (360), benchmark (358), analyze (352), complexity (316), dependency_tree (501) — length ≠ debt; extract-group, don't split |
-| Fat-function modules | 8 | 📉 Improving | chains.ts, fingerprint.ts, transport.ts, catalog.ts, commands.ts, cli.ts, token-saver/index.ts, ofm lanes — refactor by function, not file |
+| True God Objects (stateful/mixed responsibility) | ~5 | 📉 Improving | team-manager (1104), master-tool (457), command-executor (done → 0 violations), command-registry (434), session registry (456)/manager (364), task-manager (371), memory-tool (321) — bash-actions (done), extension (done), plugin-loader (done), chains.ts (done), todos-tool (done) all resolved |
+| Cohesive collections (long file, small independent functions) | ~15 | ➡️ Stable | dimensions.ts (1103, 41 fns), ast-detectors.ts (444, 37 fns), quality_gate (836), call_graph (406), ast_query (360), benchmark (358), analyze (352), complexity (316), dependency_tree (501), tool-template (436, all fns ≤20 lines, complexity ≤10) — length ≠ debt; extract-group, don't split |
+| Fat-function modules | 6 | 📉 Improving | fingerprint.ts, transport.ts, catalog.ts, commands.ts, cli.ts, token-saver/index.ts — refactor by function, not file (chains.ts, ofm lanes done) |
 | Content/data files (not code debt) | 3 | ➡️ Stable | custom-models.generated.ts (generated), 2× default-assistant.prompt.ts (prompt text) |
 | Blocking I/O (sync fs) | 15+ files | 📈 Increasing | New providers use sync fs |
 | Functions >25 lines | 68 (baseline 100) | 📉 Improving | Gate 5 PASS; ratchet will force reduction |
@@ -67,7 +69,7 @@
 
 | Pattern | Locations | Severity |
 |---------|-----------|----------|
-| **God Object (stateful)** | ~11 files, worst: bash-actions.ts (836) | CRITICAL |
+| **God Object (stateful)** | ~5 files remaining, worst: team-manager.ts (833) | CRITICAL | bash-actions.ts, chains.ts, extension.ts, plugin-loader.ts, command-executor.ts, todos-tool.ts all resolved (Cycle 63); tool-template.ts all functions ≤20 lines (Cycle 64) |
 | **Blocking I/O** | 15+ files with sync fs | HIGH |
 | **Feature Envy** | team-agent-lifecycle.ts accesses taskManager, agentMonitor, workspace, messageBus | LOW (decomposed) |
 | **Shotgun Surgery** | Team operations now centralized in team-boot.ts + extracted modules | LOW (improved) |
@@ -354,19 +356,20 @@
 | **Auto-generated and doc files measured as code** | `custom-models.generated.ts` (6947 lines), `default-assistant.prompt.ts` (338 lines) triggered `max-lines` despite containing no logic; ratchet penalized files whose length is not debt | Symptom: quality-budget failing on files no refactor can shrink without deleting content. Fix: `eslint-disable max-lines` with a comment, since these are not hand-written God Objects |
 | **Gate-level comments delaying extraction** | `buildOutput.ts`, `gitLog.ts`, `guideline-generator.ts`, `quality_gate.ts`, `plugin-loader.ts` validateManifest each had long JSDoc/history comments that pushed functions over 20 lines when they didn't need to | Symptom: quality-budget failing at 41→42 because of archaeology comments. Fix: move history/rationale to `AGENT_PROFILE.md`; keep the function body itself tight |
 
-## God-Object Queue (Cycle 56 recount — effort from EVOLUTION.md, risk = blast radius)
+## God-Object Queue (Cycle 63 recount — effort from EVOLUTION.md, risk = blast radius)
 
 | Priority | File | Lines | Why | Effort | Risk |
 |---|---|---|---|---|---|
+| P0 (done) | `tools/bash-actions.ts` | 836 → 33 | Decomposed into bash-action-types.ts, bash-data-structures.ts, bash-executor.ts, bash-help.ts, bash-tool.ts, bash-validation.ts, index.ts | 12-16h (done) | HIGH (done) |
+| P0 (done) | `ofm-provider/chains.ts` | 844 → 0 violations | 27+ helpers extracted (slugifyName, hashForName, validateChainEditInput, parseLinkModels, validateChainLinkModels, resolveChainIdentity, validateChainAddFields, linkExhausted, liveWindows, earliestReset, isLastPickDead, isScoredStrategy, scoredTurn, roundRobinPick, fallbackPick) | ~4h (done) | MEDIUM (done) |
+| P0 (done) | `capability-system/extension.ts` | 607 → 0 violations | 14 helpers extracted (notifyPluginNotInitialized, showPluginInventory, resolveCwd, listCapabilitiesByTag, buildInnerCapabilityContext, startRouterTiming, resolveCapId, resolveCapParams, routerCommandText, resolveCapabilityId, findCapabilityById, routerDescription, routerOnUpdate) | ~4h (done) | MEDIUM (done) |
+| P0 (done) | `tools/todos-tool.ts` | 420 → 0 violations | 9 helpers extracted (applyAddOp, applyUpdateOp, applyRemoveOp, applyClearOp, invalidParamsResult, noOpResult, multiOpResult, buildTodoResult, shouldSaveAfterOp) | ~3h (done) | MEDIUM (done) |
+| P0 (done) | `master-tool/command-executor.ts` | 520 → 0 violations | 6 helpers extracted (runWithState, checkRateLimit, validateCommandSchema, validateCommandSecurity, restoreStateIfNeeded, lockMutex) | ~3h (done) | MEDIUM (done) |
+| P0 (done) | `capability-system/plugin-loader.ts` | 622 → 0 violations | 4 helpers extracted (pluginsDirExists, registerAndNotify, maybeWatchPlugin, tryLoadNewPlugin) | ~2h (done) | MEDIUM (done) |
 | P0 | `team/team-manager.ts` | 833 | 22 methods, concurrency (locks, zombie detection), test flakiness history | 16-24h | HIGH |
-| P0 | `tools/bash-actions.ts` | 836 | Core tool infra, rate limiting, caching, injection surface | 12-16h | HIGH |
-| P1 | `tools/todos-tool.ts` | 776 | Tool registry + render coupling | 4-6h | MEDIUM |
-| P1 | `ofm-provider/chains.ts` | 650 | 3 fat functions (P1 in-flight) | included in P1 task | MEDIUM |
-| P1 | `capability-system/extension.ts` | 551 | Capability core lifecycle | 4-6h | MEDIUM |
-| P2 | `ofm-provider/fingerprint.ts` | 490 | applyFingerprint 79 lines/28 | included in P1 task | MEDIUM |
-| P2 | `capability-system/plugin-loader.ts` | 612 | Dynamic imports, lifecycle | 4-6h | MEDIUM |
-| P2 | `master-tool/command-executor.ts` | 467 | Command pipeline hooks | 4-6h | MEDIUM |
-| P3 | remainder (session registry/manager, cli.ts, commands, task-manager, memory-tool, tool-template) | 300-460 | Single-responsibility extractions | 1-3h each | LOW-MEDIUM |
+| P0 | `tools/bash-actions.ts` | 33 (already done above) | Already decomposed — kept for visibility | — | — |
+| P1 | `ofm-provider/fingerprint.ts` | 490 | applyFingerprint 79 lines/28 | included in P1 task | MEDIUM |
+| P2 | remainder (session registry/manager, cli.ts, commands, task-manager, memory-tool, tool-template) | 300-460 | Single-responsibility extractions | 1-3h each | LOW-MEDIUM |
 
 ## Weaknesses (updated Cycle 55 — 2026-12-17)
 

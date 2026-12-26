@@ -99,11 +99,15 @@ export class PluginLoader {
     return this.loadPromise;
   }
 
+  private async pluginsDirExists(pluginsDir: string): Promise<boolean> {
+    return await access(pluginsDir).then(() => true).catch(() => false);
+  }
+
   private async performLoadAll(): Promise<PluginLoaderStats> {
     const errors: Array<{ pluginId: string; error: string }> = [];
     const pluginsDir = resolve(this.options.pluginsDir);
 
-    if (!(await access(pluginsDir).then(() => true).catch(() => false))) {
+    if (!(await this.pluginsDirExists(pluginsDir))) {
       return this.makeEmptyStats();
     }
 
@@ -216,6 +220,17 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
     }
   }
 
+  private registerAndNotify(manifest: PluginManifest, capabilities: Capability[]): void {
+    this.registerCapabilities(capabilities);
+    this.options.onPluginLoaded(manifest);
+  }
+
+  private maybeWatchPlugin(pluginPath: string, pluginId: string): void {
+    if (this.options.watchMode) {
+      this.watchSinglePlugin(pluginPath, pluginId);
+    }
+  }
+
   private finalizePlugin(
     pluginFolder: string,
     pluginPath: string,
@@ -228,11 +243,8 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
       ...this.pluginLifecycle(pluginFolder, manifest),
     };
     this.loadedPlugins.set(manifest.id, loaded);
-    this.registerCapabilities(capabilities);
-    this.options.onPluginLoaded(manifest);
-    if (this.options.watchMode) {
-      this.watchSinglePlugin(pluginPath, manifest.id);
-    }
+    this.registerAndNotify(manifest, capabilities);
+    this.maybeWatchPlugin(pluginPath, manifest.id);
     return loaded;
   }
 
@@ -368,26 +380,27 @@ private pluginLifecycle(pluginFolder: string, manifest: PluginManifest): Pick<Lo
    * visible before the manifest lands, and a single check would report a plugin
    * that is in fact on its way.
    */
-  private loadNewPluginWithRetry(pluginFolder: string, manifestPath: string): void {
-    let retries = 0;
+  private async tryLoadNewPlugin(pluginFolder: string, manifestPath: string, retries: number): Promise<void> {
     const maxRetries = MAX_LOAD_RETRIES;
-    const tryLoad = async () => {
-      if (await access(manifestPath).then(() => true).catch(() => false)) {
-        this.loadPlugin(pluginFolder).catch(err => {
+    if (await access(manifestPath).then(() => true).catch(() => false)) {
+      await this.loadPlugin(pluginFolder).catch(err => {
+        log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
+      });
+      return;
+    }
+    if (retries < maxRetries) {
+      setTimeout(() => {
+        this.tryLoadNewPlugin(pluginFolder, manifestPath, retries + 1).catch((err: unknown) => {
           log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
         });
-      } else if (retries < maxRetries) {
-        retries++;
-        setTimeout(() => {
-          tryLoad().catch((err: unknown) => {
-            log.error(`[PluginLoader] Delayed load failed for ${pluginFolder}:`, err);
-          });
-        }, BACKOFF_BASE_MS * Math.pow(2, retries));
-      } else {
-        log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
-      }
-    };
-    tryLoad().catch((err: unknown) => {
+      }, BACKOFF_BASE_MS * Math.pow(2, retries + 1));
+      return;
+    }
+    log.warn(`[PluginLoader] Manifest not found for ${pluginFolder} after ${maxRetries} retries, skipping`);
+  }
+
+  private loadNewPluginWithRetry(pluginFolder: string, manifestPath: string): void {
+    this.tryLoadNewPlugin(pluginFolder, manifestPath, 0).catch((err: unknown) => {
       log.error(`[PluginLoader] Initial load failed for ${pluginFolder}:`, err);
     });
   }

@@ -157,60 +157,68 @@ function normalizeParams(p: unknown): Record<string, unknown> | null {
 // Apply single op
 // ============================================================================
 
+function applyAddOp(state: TodoSessionState, opParams: Record<string, unknown>): { errors: string[] } {
+  const errors: string[] = [];
+  const content = getStr(opParams, "content");
+  if (!content) { errors.push("add.content phải là chuỗi"); return { errors }; }
+  const statusStr = getStr(opParams, "status");
+  if (statusStr !== undefined && !isStatus(statusStr)) {
+    errors.push("add.status phải là một trong: pending, in_progress, completed, abandoned");
+    return { errors };
+  }
+  const status: TodoStatus = statusStr ?? "pending";
+  state.items.push({ id: `task-${state.nextId++}`, content: truncateContent(content), status, notes: getStr(opParams, "notes"), details: getStr(opParams, "details") });
+  return { errors };
+}
+
+function applyUpdateOp(state: TodoSessionState, opParams: Record<string, unknown>): { errors: string[] } {
+  const errors: string[] = [];
+  const id = getStr(opParams, "id");
+  if (!id) { errors.push("update.id phải là chuỗi (ví dụ 'task-1')"); return { errors }; }
+  const item = state.items.find(i => i.id === id);
+  if (!item) { errors.push(`Không tìm thấy task "${id}"`); return { errors }; }
+  const content = getStr(opParams, "content");
+  if (content) item.content = truncateContent(content);
+  const statusStr = getStr(opParams, "status");
+  if (statusStr !== undefined && !isStatus(statusStr)) {
+    errors.push("update.status phải là một trong: pending, in_progress, completed, abandoned");
+    return { errors };
+  }
+  if (statusStr) item.status = statusStr;
+  const notes = getStr(opParams, "notes");
+  if (notes !== undefined) item.notes = notes;
+  const details = getStr(opParams, "details");
+  if (details !== undefined) item.details = details;
+  return { errors };
+}
+
+function applyRemoveOp(state: TodoSessionState, opParams: Record<string, unknown>): { errors: string[] } {
+  const errors: string[] = [];
+  const id = getStr(opParams, "id");
+  if (!id) { errors.push("remove.id phải là chuỗi"); return { errors }; }
+  const idx = state.items.findIndex(i => i.id === id);
+  if (idx === -1) { errors.push(`Không tìm thấy task "${id}"`); return { errors }; }
+  state.items.splice(idx, 1);
+  return { errors };
+}
+
+function applyClearOp(state: TodoSessionState): { errors: string[] } {
+  state.items = [];
+  state.nextId = 1;
+  return { errors: [] };
+}
+
 function applyOp(state: TodoSessionState, p: Record<string, unknown>): { errors: string[] } {
   const errors: string[] = [];
   const op = getOpName(p);
   if (op === null) { errors.push("Không có operation"); return { errors }; }
   const opParams = isObj(p[op]) ? (p[op] as Record<string, unknown>) : {};
 
-  if (op === "add") {
-    const content = getStr(opParams, "content");
-    if (!content) { errors.push("add.content phải là chuỗi"); return { errors }; }
-    const statusStr = getStr(opParams, "status");
-    if (statusStr !== undefined && !isStatus(statusStr)) {
-      errors.push("add.status phải là một trong: pending, in_progress, completed, abandoned");
-      return { errors };
-    }
-    const status: TodoStatus = statusStr ?? "pending";
-    state.items.push({ id: `task-${state.nextId++}`, content: truncateContent(content), status, notes: getStr(opParams, "notes"), details: getStr(opParams, "details") });
-    return { errors };
-  }
-
-  if (op === "list") {
-    return { errors };
-  }
-
-  if (op === "update") {
-    const id = getStr(opParams, "id");
-    if (!id) { errors.push("update.id phải là chuỗi (ví dụ 'task-1')"); return { errors }; }
-    const item = state.items.find(i => i.id === id);
-    if (!item) { errors.push(`Không tìm thấy task "${id}"`); return { errors }; }
-    if (getStr(opParams, "content")) item.content = truncateContent(getStr(opParams, "content")!);
-    const statusStr = getStr(opParams, "status");
-    if (statusStr !== undefined && !isStatus(statusStr)) {
-      errors.push("update.status phải là một trong: pending, in_progress, completed, abandoned");
-      return { errors };
-    }
-    if (statusStr) item.status = statusStr;
-    if (getStr(opParams, "notes") !== undefined) item.notes = getStr(opParams, "notes");
-    if (getStr(opParams, "details") !== undefined) item.details = getStr(opParams, "details");
-    return { errors };
-  }
-
-  if (op === "remove") {
-    const id = getStr(opParams, "id");
-    if (!id) { errors.push("remove.id phải là chuỗi"); return { errors }; }
-    const idx = state.items.findIndex(i => i.id === id);
-    if (idx === -1) { errors.push(`Không tìm thấy task "${id}"`); return { errors }; }
-    state.items.splice(idx, 1);
-    return { errors };
-  }
-
-  if (op === "clear") {
-    state.items = [];
-    state.nextId = 1;
-    return { errors };
-  }
+  if (op === "add") return applyAddOp(state, opParams);
+  if (op === "list") return { errors };
+  if (op === "update") return applyUpdateOp(state, opParams);
+  if (op === "remove") return applyRemoveOp(state, opParams);
+  if (op === "clear") return applyClearOp(state);
 
   errors.push("Không có operation. Dùng: add, list, update, remove, clear");
   return { errors };
@@ -249,40 +257,55 @@ const PARAMETERS = Type.Object({
   clear: Type.Optional(Type.Object({})),
 });
 
+type TodoContent = { type: "text"; text: string };
+
+function invalidParamsResult(session: TodoSessionState): { content: TodoContent[]; details: TodoToolDetails; isError: boolean } {
+  return { content: [{ type: "text", text: "Tham số phải là đối tượng (object)" }], details: { items: session.items, storage: "memory" }, isError: true };
+}
+
+function noOpResult(session: TodoSessionState): { content: TodoContent[]; details: TodoToolDetails; isError: boolean } {
+  return { content: [{ type: "text", text: "Chưa chỉ định operation. Dùng: add, list, update, remove, clear" }], details: { items: session.items, storage: "memory" }, isError: true };
+}
+
+function multiOpResult(session: TodoSessionState): { content: TodoContent[]; details: TodoToolDetails; isError: boolean } {
+  return { content: [{ type: "text", text: "Chỉ được 1 operation mỗi call" }], details: { items: session.items, storage: "memory" }, isError: true };
+}
+
+function buildTodoResult(session: TodoSessionState, errors: string[]): { content: TodoContent[]; details: TodoToolDetails; isError: boolean } {
+  const text = formatSummary(session.items, errors);
+  return {
+    content: [{ type: "text", text }],
+    details: { items: session.items, storage: "memory", error: errors.length ? errors.join("; ") : undefined },
+    isError: errors.length > 0,
+  };
+}
+
+function shouldSaveAfterOp(opName: string, errors: string[]): boolean {
+  return errors.length === 0 && opName !== "list";
+}
+
 function createExecuteHandler(_api: ExtensionAPI): ToolDefinition<typeof PARAMETERS, TodoToolDetails>['execute'] {
   return async (_id, params, _signal, _onUpdate, ctx) => {
     const release = await FILE_MUTEX.lock();
     try {
       const session = await getSessionState(ctx);
       const p = normalizeParams(params);
-      if (p === null) {
-        return { content: [{ type: "text", text: "Tham số phải là đối tượng (object)" }], details: { items: session.items, storage: "memory" }, isError: true };
-      }
+      if (p === null) return invalidParamsResult(session);
 
       const opCount = countOps(p);
-      if (opCount === 0) {
-        return { content: [{ type: "text", text: "Chưa chỉ định operation. Dùng: add, list, update, remove, clear" }], details: { items: session.items, storage: "memory" }, isError: true };
-      }
-      if (opCount > 1) {
-        return { content: [{ type: "text", text: "Chỉ được 1 operation mỗi call" }], details: { items: session.items, storage: "memory" }, isError: true };
-      }
+      if (opCount === 0) return noOpResult(session);
+      if (opCount > 1) return multiOpResult(session);
 
       const { errors } = applyOp(session, p);
       const opName = getOpName(p) ?? "";
 
-      // Lưu file khi không lỗi và không phải list (dùng FILE_MUTEX đã khóa ở trên)
-      if (errors.length === 0 && opName !== "list") {
+      if (shouldSaveAfterOp(opName, errors)) {
         try { await saveToFile(ctx.cwd, session.items, session.nextId); } catch (e) {
           errors.push(`Lưu file thất bại: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
 
-      const text = formatSummary(session.items, errors);
-      return {
-        content: [{ type: "text", text }],
-        details: { items: session.items, storage: "memory", error: errors.length ? errors.join("; ") : undefined },
-        isError: errors.length > 0,
-      };
+      return buildTodoResult(session, errors);
     } finally { release(); }
   };
 }

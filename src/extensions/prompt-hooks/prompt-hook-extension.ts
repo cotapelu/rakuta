@@ -66,24 +66,48 @@ export function parseCommandArgs(input: string): string[] {
  */
 export function substitutePromptArgs(content: string, args: string[]): string {
   let result = content;
-  result = result.replace(/\$([0-9]+)/g, (_match, n) => {
-    const num = String(n ?? '');
-    const index = parseInt(num, 10) - 1;
-    const val = args[index];
-    return index >= 0 && index < args.length && val !== undefined ? val : '';
-  });
+  result = substitutePositional(result, args);
   result = result.replace(/\$(?:@|ARGUMENTS)/g, () => args.join(' '));
-  result = result.replace(/\$\{([0-9]+):-(.*?)\}/g, (_match: string, n: string, def: string) => {
+  result = substituteWithDefault(result, args);
+  result = substituteSlice(result, args);
+  return result;
+}
+
+/** Replace $1, $2, ... positional placeholders (1-indexed, missing -> empty string). */
+function substitutePositional(content: string, args: string[]): string {
+  return content.replace(/\$([0-9]+)/g, (_match, n) => {
+    const index = parseInt(String(n ?? ''), 10) - 1;
+    return positionalValue(args, index);
+  });
+}
+
+/** Return the arg at index, or empty string if out of range or undefined. */
+function positionalValue(args: string[], index: number): string {
+  const val = args[index];
+  return index >= 0 && index < args.length && val !== undefined ? val : '';
+}
+
+/** Replace ${N:-default} with arg N if present and non-empty, else default. */
+function substituteWithDefault(content: string, args: string[]): string {
+  return content.replace(/\$\{([0-9]+):-(.*?)\}/g, (_match: string, n: string, def: string) => {
     const index = parseInt(n, 10) - 1;
     const arg = args[index];
-    return (arg !== undefined && arg !== '') ? arg : def;
+    return argValueOrDefault(arg, def);
   });
-  result = result.replace(/\$\{@:([0-9]+)(?::([0-9]+))?\}/g, (_match, startStr, lenStr) => {
+}
+
+/** Return arg if present and non-empty, else default. */
+function argValueOrDefault(arg: string | undefined, def: string): string {
+  return arg !== undefined && arg !== '' ? arg : def;
+}
+
+/** Replace ${@:N} and ${@:N:L} with a slice of args joined by space. */
+function substituteSlice(content: string, args: string[]): string {
+  return content.replace(/\$\{@:([0-9]+)(?::([0-9]+))?\}/g, (_match, startStr, lenStr) => {
     const start = parseInt(String(startStr ?? ''), 10) - 1;
     if (start < 0) return '';
     const length = lenStr !== undefined && lenStr !== '' ? parseInt(String(lenStr), 10) : undefined;
     const slice = length !== undefined ? args.slice(start, start + length) : args.slice(start);
     return slice.join(' ');
   });
-  return result;
 }

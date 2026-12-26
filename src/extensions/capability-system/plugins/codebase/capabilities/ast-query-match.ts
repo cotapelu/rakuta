@@ -158,87 +158,137 @@ export function recordMatch(
   matches: Match[],
 ): void {
   if (isMethodBodyExpression(node, directParent)) return;
+  if (node.type === "ImportDeclaration") { recordImportMatch(node, query, matches); return; }
+  if (node.type === "ExportAllDeclaration") { recordExportAllMatch(node, query, matches); return; }
+  if (node.type === "ExportNamedDeclaration") { recordExportNamedMatch(node, query, matches); return; }
+  if (node.type === "ExportDefaultDeclaration") { recordExportDefaultMatch(node, query, matches); return; }
+  recordGeneralMatch(node, query, directParent, matches);
+}
 
-  // Handle ImportDeclaration: name = module source
-  if (node.type === "ImportDeclaration") {
-    if (query.kind !== "import") return;
-    const source = node.source;
-    if (!source) return;
-    const src = typeof source.value === "string" ? source.value : "";
-    if (query.name && !nameMatches(src, query.name)) return;
-    matches.push(toMatch(node, "import", src, undefined));
-    return;
-  }
+/** Match an ImportDeclaration: query.kind === "import", name matched against module source. */
+function recordImportMatch(
+  node: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  matches: Match[],
+): void {
+  if (query.kind !== "import") return;
+  const source = node.source;
+  if (!source) return;
+  const src = typeof source.value === "string" ? source.value : "";
+  if (query.name && !nameMatches(src, query.name)) return;
+  matches.push(toMatch(node, "import", src, undefined));
+}
 
-  // Handle ExportAllDeclaration: export * from './m'  -> name is "*"
-  if (node.type === "ExportAllDeclaration") {
-    if (query.kind !== "export") return;
-    if (query.name && !nameMatches("*", query.name)) return;
-    matches.push(toMatch(node, "export", "*", undefined));
-    return;
-  }
+/** Match an ExportAllDeclaration: export * from './m' — name is "*". */
+function recordExportAllMatch(
+  node: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  matches: Match[],
+): void {
+  if (query.kind !== "export") return;
+  if (query.name && !nameMatches("*", query.name)) return;
+  matches.push(toMatch(node, "export", "*", undefined));
+}
 
-  // Handle ExportNamedDeclaration: re-export or local named exports
-  if (node.type === "ExportNamedDeclaration") {
-    if (query.kind !== "export") return;
-    const source = node.source;
-    if (source) {
-      // Re-export: export { x } from './m'
-      const src = typeof source.value === "string" ? source.value : "*";
-      if (query.name && !nameMatches(src, query.name)) return;
-      matches.push(toMatch(node, "export", src, undefined));
-      return;
-    }
-    // Export a declaration: export function fn() {}, export class Cls {}, export const x = 1
-    const decl = node.declaration as AstNode | undefined;
-    if (decl) {
-      let name: string | undefined;
-      if (decl.type === "VariableDeclaration") {
-        const decs = (decl as Record<string, unknown>)["declarations"] as AstNode[] | undefined;
-        const firstId = decs?.[0]?.id as AstNode | undefined;
-        name = typeof firstId?.name === "string" ? firstId.name : undefined;
-      } else {
-        name = typeof decl.id?.name === "string" ? decl.id.name : undefined;
-      }
-      if (name !== undefined && query.name && !nameMatches(name, query.name)) return;
-      if (name !== undefined) matches.push(toMatch(node, "export", name, undefined));
-      return;
-    }
-    // Local named exports: export { local as aliased }
-    for (const spec of (node.specifiers ?? []) as AstNode[]) {
-      let name: string | undefined;
-      if (spec.type === "ExportSpecifier") {
-        name = typeof spec.exported?.name === "string" ? spec.exported.name : typeof spec.local?.name === "string" ? spec.local.name : undefined;
-      }
-      if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
-      matches.push(toMatch(node, "export", name, undefined));
-    }
-    return;
-  }
+/** Match an ExportNamedDeclaration: dispatch to re-export / declaration / named specifiers. */
+function recordExportNamedMatch(
+  node: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  matches: Match[],
+): void {
+  if (query.kind !== "export") return;
+  const source = node.source;
+  if (source) { recordExportNamedReExport(node, query, matches); return; }
+  const decl = node.declaration as AstNode | undefined;
+  if (decl) { recordExportNamedDeclaration(node, decl, query, matches); return; }
+  recordExportNamedSpecifiers(node, query, matches);
+}
 
-  // Handle ExportDefaultDeclaration: single export match
-  if (node.type === "ExportDefaultDeclaration") {
-    if (query.kind !== "export") return;
-    const decl = node.declaration as AstNode | undefined;
-    const name = typeof decl?.id?.name === "string" ? decl.id.name : "default";
-    if (query.name && !nameMatches(name, query.name)) return;
+/** Re-export case: export { x } from './m' — name is the module source. */
+function recordExportNamedReExport(
+  node: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  matches: Match[],
+): void {
+  const source = node.source;
+  if (!source) return;
+  const src = typeof source.value === "string" ? source.value : "*";
+  if (query.name && !nameMatches(src, query.name)) return;
+  matches.push(toMatch(node, "export", src, undefined));
+}
+
+/** Declaration-export case: export function fn() {}, export class Cls {}, export const x = 1. */
+function recordExportNamedDeclaration(
+  node: AstNode,
+  decl: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  matches: Match[],
+): void {
+  const name = exportDeclName(decl);
+  if (name !== undefined && query.name && !nameMatches(name, query.name)) return;
+  if (name !== undefined) matches.push(toMatch(node, "export", name, undefined));
+}
+
+/** Named-specifiers case: export { local as aliased }. */
+function recordExportNamedSpecifiers(
+  node: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  matches: Match[],
+): void {
+  for (const spec of (node.specifiers ?? []) as AstNode[]) {
+    const name = exportSpecifierName(spec);
+    if (name !== undefined && query.name && !nameMatches(name, query.name)) continue;
     matches.push(toMatch(node, "export", name, undefined));
-    return;
   }
+}
 
+/** Match an ExportDefaultDeclaration: single export match. */
+function recordExportDefaultMatch(
+  node: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  matches: Match[],
+): void {
+  if (query.kind !== "export") return;
+  const decl = node.declaration as AstNode | undefined;
+  const name = typeof decl?.id?.name === "string" ? decl.id.name : "default";
+  if (query.name && !nameMatches(name, query.name)) return;
+  matches.push(toMatch(node, "export", name, undefined));
+}
+
+/** Match any remaining node kind via getMatchInfo + kind/name/parent filters. */
+function recordGeneralMatch(
+  node: AstNode,
+  query: { kind: string; name?: string; parent?: string },
+  directParent: AstNode | undefined,
+  matches: Match[],
+): void {
   const matchInfo = getMatchInfo(node);
   if (!matchInfo) return;
-
-  // Kind filter: only record nodes whose kind matches the query kind
   if (!queryKindToMatchKinds(query.kind).includes(matchInfo.kind)) return;
-
   const container = getParentContainer(node, directParent);
-
   if (query.parent && !parentMatches(directParent, query.parent)) return;
-
   if (matchInfo.name && query.name && !nameMatches(matchInfo.name, query.name)) return;
-
   matches.push(toMatch(node, matchInfo.kind, matchInfo.name, container));
+}
+
+/** Extract the exported name from an ExportNamedDeclaration's declaration. */
+function exportDeclName(decl: AstNode): string | undefined {
+  if (decl.type === "VariableDeclaration") {
+    const decs = (decl as Record<string, unknown>)["declarations"] as AstNode[] | undefined;
+    const firstId = decs?.[0]?.id as AstNode | undefined;
+    return typeof firstId?.name === "string" ? firstId.name : undefined;
+  }
+  return typeof decl.id?.name === "string" ? decl.id.name : undefined;
+}
+
+/** Extract the exported name from an ExportSpecifier. */
+function exportSpecifierName(spec: AstNode): string | undefined {
+  if (spec.type !== "ExportSpecifier") return undefined;
+  return typeof spec.exported?.name === "string"
+    ? spec.exported.name
+    : typeof spec.local?.name === "string"
+      ? spec.local.name
+      : undefined;
 }
 
 function isMethodBodyExpression(node: AstNode, directParent: AstNode | undefined): boolean {

@@ -304,45 +304,74 @@ async function executeBashAction(
   ctx: ExtensionContext
 ): Promise<AgentToolResult<unknown>> {
   const { action, args } = params;
-
-  // Normalize args: accept both a JavaScript object and a JSON string.
-  // If a string is passed, try JSON.parse so LLMs are not punished for
-  // sending '{"command": "ls"}' instead of { command: "ls" }.
-  let normalizedArgs: Record<string, unknown>;
-  if (args === null || Array.isArray(args)) {
-    return bashActionError(
-      action,
-      `args MUST be an object or a JSON string, not ${typeof args}. Example: bash_action({ action: '${action}', args: { command: 'ls' } })`
-    );
-  }
-  if (typeof args === 'string') {
-    try {
-      normalizedArgs = JSON.parse(args) as Record<string, unknown>;
-      if (typeof normalizedArgs !== 'object' || normalizedArgs === null || Array.isArray(normalizedArgs)) {
-        return bashActionError(
-          action,
-          `args JSON string must parse to an object, got ${typeof normalizedArgs}. Example: bash_action({ action: '${action}', args: { command: 'ls' } })`
-        );
-      }
-    } catch (e) {
-      return bashActionError(
-        action,
-        `args is a string but failed to JSON.parse: ${e instanceof Error ? e.message : String(e)}. Example: bash_action({ action: '${action}', args: { command: 'ls' } })`
-      );
-    }
-  } else {
-    normalizedArgs = args as Record<string, unknown>;
-  }
+  const normalized = normalizeArgs(action, args);
+  if (!normalized.ok) return normalized.error;
 
   const executor = ensureExecutor(ctx);
-  const metaResult = runMetaCommand(executor, action, normalizedArgs);
+  const metaResult = runMetaCommand(executor, action, normalized.args);
   if (metaResult) return metaResult;
   try {
-    const result = await executor.execute(action, normalizedArgs, signal, onUpdate);
+    const result = await executor.execute(action, normalized.args, signal, onUpdate);
     return bashActionResult(action, result);
   } catch (error: unknown) {
     return bashActionError(action, error);
   }
+}
+
+/** Normalize args: accept object or JSON string. Returns ok+args or ok+error. */
+function normalizeArgs(
+  action: string,
+  args: unknown
+): { ok: true; args: Record<string, unknown> } | { ok: false; error: AgentToolResult<unknown> } {
+  if (args === null || Array.isArray(args)) {
+    return {
+      ok: false,
+      error: bashActionError(
+        action,
+        `args MUST be an object or a JSON string, not ${typeof args}. Example: bash_action({ action: '${action}', args: { command: 'ls' } })`
+      ),
+    };
+  }
+  if (typeof args === 'string') {
+    return normalizeStringArgs(action, args);
+  }
+  return { ok: true, args: args as Record<string, unknown> };
+}
+
+/** Normalize a JSON-string args value. */
+function normalizeStringArgs(
+  action: string,
+  args: string
+): { ok: true; args: Record<string, unknown> } | { ok: false; error: AgentToolResult<unknown> } {
+  try {
+    const parsed = JSON.parse(args) as Record<string, unknown>;
+    return validateParsedArgs(action, parsed);
+  } catch (e) {
+    return {
+      ok: false,
+      error: bashActionError(
+        action,
+        `args is a string but failed to JSON.parse: ${e instanceof Error ? e.message : String(e)}. Example: bash_action({ action: '${action}', args: { command: 'ls' } })`
+      ),
+    };
+  }
+}
+
+/** Validate that a parsed value is a non-null, non-array object. */
+function validateParsedArgs(
+  action: string,
+  parsed: unknown
+): { ok: true; args: Record<string, unknown> } | { ok: false; error: AgentToolResult<unknown> } {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: bashActionError(
+        action,
+        `args JSON string must parse to an object, got ${typeof parsed}. Example: bash_action({ action: '${action}', args: { command: 'ls' } })`
+      ),
+    };
+  }
+  return { ok: true, args: parsed as Record<string, unknown> };
 }
 
 // ---------------------------------------------------------------------------
@@ -373,9 +402,29 @@ function renderBashResult(
   _context?: unknown
 ): Text {
   const details = (result.details ?? {}) as BashResultDetails;
-  const action = typeof details.action === 'string' ? details.action : '';
-  if (options.isPartial) return new Text(`Executing ${action ?? '...'}`);
-  if (result.isError) return new Text(`❌ ${action || 'Error'}: ${toStringSafe(details.error ?? '')}`);
+  const action = getActionName(details);
+  if (options.isPartial) return renderPartialText(action);
+  if (result.isError) return renderErrorText(action, details);
+  return renderSuccessText(result, theme);
+}
+
+/** Extract the action name from result details, defaulting to empty string. */
+function getActionName(details: BashResultDetails): string {
+  return typeof details.action === 'string' ? details.action : '';
+}
+
+/** Render a partial (in-progress) result text. */
+function renderPartialText(action: string): Text {
+  return new Text(`Executing ${action ?? '...'}`);
+}
+
+/** Render an error result text. */
+function renderErrorText(action: string, details: BashResultDetails): Text {
+  return new Text(`❌ ${action || 'Error'}: ${toStringSafe(details.error ?? '')}`);
+}
+
+/** Render a successful result text. */
+function renderSuccessText(result: AgentToolResult<unknown>, theme: Theme): Text {
   const lines = renderBashHeader(result, theme);
   const first = result.content[0];
   if (first && first.type === 'text' && first.text) lines.push(first.text);
@@ -406,7 +455,14 @@ export function createBashActionTool(): ToolDefinition {
 // ---------------------------------------------------------------------------
 
 function registerBuiltinActions(executor: BashActionExecutor): void {
-  // 'run' replaces the old 'shell' action
+  registerRunAction(executor);
+  registerFindAction(executor);
+  registerListAction(executor);
+  registerStatsAction(executor);
+  registerHelpAction(executor);
+}
+
+function registerRunAction(executor: BashActionExecutor): void {
   executor.registerAction({
     name: 'run',
     description: '⚠️ DANGEROUS: Execute arbitrary bash command. Rate limited 5/min, timeout 30s.',
@@ -421,8 +477,9 @@ function registerBuiltinActions(executor: BashActionExecutor): void {
       timeout: 30000,
     },
   });
+}
 
-  // 'find' replaces the old 'glob' action
+function registerFindAction(executor: BashActionExecutor): void {
   executor.registerAction({
     name: 'find',
     description: 'Find files by glob pattern (supports **). Cached 10s, timeout 15s.',
@@ -431,8 +488,9 @@ function registerBuiltinActions(executor: BashActionExecutor): void {
     render: globRender,
     options: { cache: { ttl: 10000 }, timeout: 15000 },
   });
+}
 
-  // Meta actions: no shell command needed
+function registerListAction(executor: BashActionExecutor): void {
   executor.registerAction({
     name: 'list',
     description: 'List all available bash actions.',
@@ -440,7 +498,9 @@ function registerBuiltinActions(executor: BashActionExecutor): void {
     buildCommand: () => '',
     options: {},
   });
+}
 
+function registerStatsAction(executor: BashActionExecutor): void {
   executor.registerAction({
     name: 'stats',
     description: 'Show bash action usage statistics.',
@@ -448,7 +508,9 @@ function registerBuiltinActions(executor: BashActionExecutor): void {
     buildCommand: () => '',
     options: {},
   });
+}
 
+function registerHelpAction(executor: BashActionExecutor): void {
   executor.registerAction({
     name: 'help',
     description: 'Show help for a specific bash action.',

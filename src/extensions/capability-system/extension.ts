@@ -134,6 +134,17 @@ function showTextPage(ctx: ExtensionContext, text: string): void {
   }).catch((err: unknown) => log.error('[Extensions] Failed to show text page:', err));
 }
 
+function notifyPluginNotInitialized(ctx: ExtensionContext): void {
+  ctx.ui.notify("Not initialized", "error");
+}
+
+function showPluginInventory(ctx: ExtensionContext): void {
+  const loader = getGlobalLoader();
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- loader nullish check is intentional
+  if (loader === undefined || loader === null) { notifyPluginNotInitialized(ctx); return; }
+  showTextPage(ctx, formatPluginInventory(loader.getStats(), loader.getLoadedPlugins()));
+}
+
 /** Registers the plugins command in dev mode. */
 function registerPluginsCommand(api: CapabilityExtensionAPI): void {
   if (typeof api.registerCommand !== 'function') return;
@@ -141,11 +152,8 @@ function registerPluginsCommand(api: CapabilityExtensionAPI): void {
   api.registerCommand('plugins', {
     description: 'List loaded plugins (debug)',
     handler: async (_args: string, ctx: ExtensionContext) => {
-      const loader = getGlobalLoader();
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- loader nullish check is intentional
-      if (loader === undefined || loader === null) { ctx.ui.notify("Not initialized", "error"); return; }
       await Promise.resolve();
-      showTextPage(ctx, formatPluginInventory(loader.getStats(), loader.getLoadedPlugins()));
+      showPluginInventory(ctx);
     }
   });
 }
@@ -202,15 +210,37 @@ function signalBoundExec(ctx: ExtensionContext, api: CapabilityExtensionAPI, sig
 function buildEnhancedContext(inputs: InvocationInputs): CapabilityContext {
   return {
     ...inputs.ctx,
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback is intentional
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback is intentional
-    cwd: inputs.ctx.cwd ?? process.cwd(),
+    cwd: resolveCwd(inputs.ctx),
     exec: signalBoundExec(inputs.ctx, inputs.api, inputs.signal),
     getCurrentCapability: () => inputs.cap,
     getCapability: (id: string) => inputs.registry.get(id),
-    listCapabilitiesByTag: (tag: string) =>
-      inputs.registry.listAll().filter((c: Capability) => c.tags.includes(tag)),
+    listCapabilitiesByTag: listCapabilitiesByTag(inputs.registry),
     callCapability: makeCapabilityCaller(inputs),
+  };
+}
+
+/** Resolve the working directory for a capability context. */
+function resolveCwd(ctx: ExtensionContext): string {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
+  return ctx.cwd ?? process.cwd();
+}
+
+/** Build a listCapabilitiesByTag filter bound to a registry. */
+function listCapabilitiesByTag(registry: CapabilityRegistry) {
+  return (tag: string) =>
+    registry.listAll().filter((c: Capability) => c.tags.includes(tag));
+}
+
+/** Builds the inner capability context for a nested callCapability. */
+function buildInnerCapabilityContext(inputs: InvocationInputs, innerCap: Capability): CapabilityContext {
+  return {
+    ...inputs.ctx,
+    exec: signalBoundExec(inputs.ctx, inputs.api, inputs.signal),
+    getCurrentCapability: () => innerCap,
+    getCapability: (cid: string) => inputs.registry.get(cid),
+    listCapabilitiesByTag: listCapabilitiesByTag(inputs.registry),
+    callCapability: async () => { await Promise.resolve(); throw new Error("Nested callCapability not supported"); },
+    cwd: resolveCwd(inputs.ctx),
   };
 }
 
@@ -219,17 +249,8 @@ function makeCapabilityCaller(inputs: InvocationInputs) {
   return async (id: string, params: Record<string, unknown>): Promise<AgentToolResult<unknown>> => {
     const innerCap = inputs.registry.get(id);
     if (innerCap === undefined) throw new Error(`Capability not found: ${id}`);
-    const result = (await innerCap.execute(inputs.toolCallId, params, inputs.signal, inputs.onUpdate, {
-      ...inputs.ctx,
-      exec: signalBoundExec(inputs.ctx, inputs.api, inputs.signal),
-      getCurrentCapability: () => innerCap,
-      getCapability: (cid: string) => inputs.registry.get(cid),
-      listCapabilitiesByTag: (tag: string) =>
-        inputs.registry.listAll().filter((c: Capability) => c.tags.includes(tag)),
-      callCapability: async () => { await Promise.resolve(); throw new Error("Nested callCapability not supported"); },
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cwd nullish fallback intentional
-      cwd: inputs.ctx.cwd ?? process.cwd(),
-    })) as AgentToolResult<unknown>;
+    const innerCtx = buildInnerCapabilityContext(inputs, innerCap);
+    const result = (await innerCap.execute(inputs.toolCallId, params, inputs.signal, inputs.onUpdate, innerCtx)) as AgentToolResult<unknown>;
     return result;
   };
 }
@@ -355,6 +376,22 @@ function formatCapabilityParams(params: Record<string, unknown>): string {
   return ' (' + paramParts.join(', ') + ')';
 }
 
+function startRouterTiming(state: RouterRendererState, context: ToolRenderContext<RouterRendererState>): void {
+  if (context.executionStarted && state.startedAt === undefined) {
+    state.startedAt = Date.now();
+    delete state.endedAt;
+  }
+}
+
+function resolveCapId(args: Record<string, unknown>): string {
+  const capabilityVal = args['capability'];
+  return typeof capabilityVal === 'string' ? capabilityVal : 'unknown';
+}
+
+function routerCommandText(capName: string, params: Record<string, unknown>): string {
+  return `$ ${capName}${formatCapabilityParams(params)}`;
+}
+
 /**
  * Renders the command line display for a capability call.
  *
@@ -368,18 +405,14 @@ function formatCapabilityParams(params: Record<string, unknown>): string {
  */
 function renderRouterCall(args: Record<string, unknown>, theme: Theme, context: ToolRenderContext<RouterRendererState>): Text {
   const state: RouterRendererState = context.state ?? {};
-  if (context.executionStarted && state.startedAt === undefined) {
-    state.startedAt = Date.now();
-    delete state.endedAt;
-  }
+  startRouterTiming(state, context);
 
-  const capabilityVal = args['capability'];
-  const capId = typeof capabilityVal === 'string' ? capabilityVal : 'unknown';
+  const capId = resolveCapId(args);
   const capName = getCapabilityName(capId);
   const paramsVal = args['params'];
   const params = (typeof paramsVal === 'object' && paramsVal !== null ? paramsVal : {}) as Record<string, unknown>;
 
-  const command = `$ ${capName}${formatCapabilityParams(params)}`;
+  const command = routerCommandText(capName, params);
   const text = theme.fg('toolTitle', theme.bold(statusHeaderLine(command, theme, true, false)));
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- lastComponent nullish fallback intentional
   const comp: Text = context.lastComponent as Text ?? new Text('', 0, 0);
@@ -415,6 +448,17 @@ function tryCustomRenderer(cap: Capability | undefined, result: AgentToolResult<
   return null;
 }
 
+function resolveCapabilityId(result: AgentToolResult<unknown>): string | undefined {
+  const details = result.details as Record<string, unknown> | undefined;
+  const capabilityIdVal = details === undefined ? undefined : details['capabilityId'];
+  return typeof capabilityIdVal === 'string' ? capabilityIdVal : undefined;
+}
+
+function findCapabilityById(capabilityId: string | undefined): Capability | undefined {
+  if (capabilityId === undefined) return undefined;
+  return getCapabilityRegistry().get(capabilityId);
+}
+
 /** Builds the default render result component. */
 function buildDefaultRenderComponent(
   result: AgentToolResult<unknown>,
@@ -422,19 +466,14 @@ function buildDefaultRenderComponent(
   theme: Theme,
   context: ToolRenderContext<RouterRendererState>,
 ): TopTierRenderComponent {
-  const details = result.details as Record<string, unknown> | undefined;
-  const capabilityIdVal = details === undefined ? undefined : details['capabilityId'];
-  const capabilityId = typeof capabilityIdVal === 'string' ? capabilityIdVal : undefined;
-
-  const registry = getCapabilityRegistry();
-  const cap = capabilityId !== undefined ? registry.get(capabilityId) : undefined;
+  const capabilityId = resolveCapabilityId(result);
+  const cap = findCapabilityById(capabilityId);
 
   const custom = tryCustomRenderer(cap, result, options, theme);
   if (custom !== null) return custom;
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- state nullish fallback intentional
   const state: RouterRendererState = context.state ?? {};
-
   updatePartialInterval(state, options, context);
   finalizeTiming(state, options, context);
 
@@ -495,21 +534,43 @@ function resolveCapability(capability: string, registry: CapabilityRegistry): { 
   return cap !== undefined ? { cap } : { error: capabilityNotFound(capability, registry) };
 }
 
+function resolveCapabilityParam(params: Record<string, unknown>): string | undefined {
+  const capability = params['capability'];
+  return typeof capability === 'string' ? capability : undefined;
+}
+
+function missingCapabilityError(): AgentToolResult<unknown> {
+  return { content: [{ type: "text" as const, text: "Missing 'capability'" }], isError: true, details: {} };
+}
+
+function resolveCapParams(params: Record<string, unknown>): Record<string, unknown> {
+  const capParamsVal = params['params'];
+  return typeof capParamsVal === 'object' && capParamsVal !== null ? capParamsVal as Record<string, unknown> : {};
+}
+
+function buildInvocationInputs(ctx: unknown, cap: Capability, registry: CapabilityRegistry, api: CapabilityExtensionAPI, signal: AbortSignal, toolCallId: string, onUpdate: unknown): InvocationInputs {
+  return { ctx: ctx as ExtensionContext, cap, registry, api, signal, toolCallId, onUpdate: onUpdate as ((data: unknown) => void) | undefined };
+}
+
 /** The router tool's execute: resolve the capability id, then run it. */
 async function routeCapability(
   params: Record<string, unknown>, signal: AbortSignal, onUpdate: unknown, ctx: unknown, toolCallId: string, registry: CapabilityRegistry, api: CapabilityExtensionAPI,
 ): Promise<AgentToolResult<unknown>> {
-  const capability = params['capability'];
-  const capStr = typeof capability === 'string' ? capability : undefined;
-  if (capStr === undefined || capStr === '') {
-    return { content: [{ type: "text" as const, text: "Missing 'capability'" }], isError: true, details: {} };
-  }
+  const capStr = resolveCapabilityParam(params);
+  if (capStr === undefined || capStr === '') return missingCapabilityError();
   const resolved = resolveCapability(capStr, registry);
   if ('error' in resolved) return resolved.error;
-  const capParamsVal = params['params'];
-  const capParams = typeof capParamsVal === 'object' && capParamsVal !== null ? capParamsVal as Record<string, unknown> : {};
-  const inputs: InvocationInputs = { ctx: ctx as ExtensionContext, cap: resolved.cap, registry, api, signal, toolCallId, onUpdate: onUpdate as ((data: unknown) => void) | undefined };
-  return await executeCapability(inputs, capParams, toolCallId);
+  const inputs = buildInvocationInputs(ctx, resolved.cap, registry, api, signal, toolCallId, onUpdate);
+  return await executeCapability(inputs, resolveCapParams(params), toolCallId);
+}
+
+function routerDescription(allCaps: Capability[]): string {
+  const pluginCount = new Set(allCaps.map(c => c.pluginId)).size;
+  return `Execute any of ${allCaps.length} registered capabilities across ${pluginCount} plugins (git, dev, security, system, etc.). Discover available operations with system.capabilities().`;
+}
+
+function routerOnUpdate(onUpdate: unknown): ((data: unknown) => void) | undefined {
+  return typeof onUpdate === 'function' ? (onUpdate as (data: unknown) => void) : undefined;
 }
 
 /** Creates the main capability router tool with all its handlers. */
@@ -517,17 +578,15 @@ export function createCapabilityRouterTool(api: CapabilityExtensionAPI): ToolDef
   const registry = getCapabilityRegistry();
   const allCaps = registry.listAll();
   const guidelines = buildGuidelines(registry);
-  const description = `Execute any of ${allCaps.length} registered capabilities across ${new Set(allCaps.map(c => c.pluginId)).size} plugins (git, dev, security, system, etc.). Discover available operations with system.capabilities().`;
   return {
     name: "capability",
     label: "Capability Router",
-    description,
+    description: routerDescription(allCaps),
     promptSnippet: "{ capability: 'system.capabilities', params: {} }",
     promptGuidelines: guidelines,
     parameters: ROUTER_PARAMETERS,
     async execute(toolCallId: string, params: Record<string, unknown>, signal: AbortSignal, onUpdate: unknown, ctx: unknown): Promise<AgentToolResult<unknown>> {
-      const onUpdateCb = typeof onUpdate === 'function' ? onUpdate : undefined;
-      return await routeCapability(params, signal, onUpdateCb, ctx, toolCallId, registry, api);
+      return await routeCapability(params, signal, routerOnUpdate(onUpdate), ctx, toolCallId, registry, api);
     },
     renderCall: ((args: unknown, theme: Theme, context: ToolRenderContext<RouterRendererState, unknown>): Component =>
       renderRouterCall(args as Record<string, unknown>, theme, context)),

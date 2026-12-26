@@ -207,7 +207,16 @@ export class CommandExecutor {
     const module = await this.loadModuleWithErrorHandling(commandName, entry);
     const validationErr = this.validateAll(commandName, args, module);
     if (validationErr) return validationErr;
+    return await this.runWithState(module, args, execCtx, entry, startTime);
+  }
 
+  private async runWithState(
+    module: CommandModule,
+    args: CommandArgs,
+    execCtx: ExecutionContext,
+    entry: CommandRegistryEntry,
+    startTime: number
+  ): Promise<CommandResult> {
     const stateRelease = await this.ensureStatePrepared(module, execCtx);
     try {
       return await this.runCommandPhases(module, args, execCtx, stateRelease.state, startTime);
@@ -409,17 +418,47 @@ export class CommandExecutor {
   }
 
   // --- Refactored helpers for execute ---
-  private validateAll(commandName: string, args: CommandArgs, module: CommandModule): CommandResult | null {
+  private checkRateLimit(commandName: string): CommandResult | null {
     const rate = this.validator.checkRateLimit(commandName);
     if (!rate.allowed) return this.makeErrorResult(`Rate limit exceeded. Reset in ${rate.resetIn}s`, "rate_limit_exceeded");
+    return null;
+  }
+
+  private validateCommandSchema(commandName: string, args: CommandArgs, module: CommandModule): CommandResult | null {
     const schema = this.validator.validateWithSchema(args, module.schema, commandName);
     if (!schema.valid) {
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- errors is optional property
       const errors = schema.errors?.map(e => `${e.path?.join('.') ?? ''}: ${e.message}`).join('; ') ?? 'Invalid arguments';
       return this.makeErrorResult(`Validation failed: ${errors}`, "validation_failed", { validationErrors: schema.errors });
     }
-    const sec = this.validator.validateSecurity(args, module.metadata);
+    return null;
+  }
+
+  private validateCommandSecurity(_args: CommandArgs, module: CommandModule): CommandResult | null {
+    const sec = this.validator.validateSecurity(_args, module.metadata);
     if (!sec.valid) return this.makeErrorResult(`Security: ${sec.errors.join(', ')}`, "security_error");
+    return null;
+  }
+
+  private validateAll(commandName: string, args: CommandArgs, module: CommandModule): CommandResult | null {
+    const rateErr = this.checkRateLimit(commandName);
+    if (rateErr) return rateErr;
+    const schemaErr = this.validateCommandSchema(commandName, args, module);
+    if (schemaErr) return schemaErr;
+    return this.validateCommandSecurity(args, module);
+  }
+
+  private async restoreStateIfNeeded(module: CommandModule, execCtx: ExecutionContext): Promise<void> {
+    const cmdName = module.metadata.name;
+    if (!this.stateManager.hasState(cmdName, execCtx.ctx)) {
+      await this.stateManager.restoreState(cmdName, execCtx.ctx, module.StateClass as new () => CommandState, module.getPersistencePath);
+    }
+  }
+
+  private async lockMutex(state: CommandState): Promise<(()=>void) | null> {
+    if (state.mutex) {
+      return await state.mutex.lock();
+    }
     return null;
   }
 
@@ -427,14 +466,9 @@ export class CommandExecutor {
     let state: CommandState | null = null;
     let releaseMutex: (()=>void) | null = null;
     if (module.StateClass) {
-      const cmdName = module.metadata.name;
-      state = this.stateManager.getOrCreateState(cmdName, execCtx.ctx, module.StateClass as new () => CommandState, module.getPersistencePath);
-      if (!this.stateManager.hasState(cmdName, execCtx.ctx)) {
-        await this.stateManager.restoreState(cmdName, execCtx.ctx, module.StateClass as new () => CommandState, module.getPersistencePath);
-      }
-      if (state.mutex) {
-        releaseMutex = await state.mutex.lock();
-      }
+      state = this.stateManager.getOrCreateState(module.metadata.name, execCtx.ctx, module.StateClass as new () => CommandState, module.getPersistencePath);
+      await this.restoreStateIfNeeded(module, execCtx);
+      releaseMutex = await this.lockMutex(state);
     }
     return { state, releaseMutex };
   }

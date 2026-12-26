@@ -89,15 +89,28 @@ const QUOTA_FUTURE_TOLERANCE_MS = 60 * 1000
 const SECONDS_PER_WEEK = 604_800
 const MS_PER_HOUR = 3_600_000
 
+/** Slug a chain name: `My Chain` -> `my-chain`. */
+function slugifyName(name: string): string {
+  return String(name).trim().toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, CHAIN_ID_SLUG_MAX)
+}
+
+/** Hash a chain name for the fallback identity: 8 hex chars of SHA-256. */
+function hashForName(normalized: string): string {
+  return createHash('sha256').update(normalized).digest('hex').slice(0, CHAIN_ID_HASH_SLICE)
+}
+
 /** Stable, URL-safe id: `My Chain` -> `chain:my-chain`. */
 export function chainId(name: string): string {
   if (name === null || name === undefined) return ''
   const normalized = String(name).trim().toLowerCase()
   if (normalized === '') return ''
-  const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, CHAIN_ID_SLUG_MAX)
+  const slug = slugifyName(normalized)
   const identity = slug && !/[^\x20-\x7e]/.test(normalized)
     ? slug
-    : `${slug || 'chain'}-${createHash('sha256').update(normalized).digest('hex').slice(0, CHAIN_ID_HASH_SLICE)}`
+    : `${slug || 'chain'}-${hashForName(normalized)}`
   return `${CHAIN_PREFIX}${identity}`
 }
 
@@ -223,17 +236,27 @@ function isChain(value: unknown): value is Chain {
  * @param {string} input the text after `set`
  * @returns {{target:string, models:string[]}|{error:string}}
  */
+function parseLinkModels(text: string): string[] {
+  return [...new Set(text.split('|').map((field) => field.trim()).filter((field) => field !== ''))]
+}
+
+function validateChainLinkModels(models: string[]): { models: string[] } | { error: string } {
+  const bad = models.find((link) => !validateLink(link))
+  if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
+  if (models.length === 0) return { error: 'the chain needs at least one link' }
+  return { models }
+}
+
 export function parseChainSetLinks(input: string): { target: string; models: string[] } | { error: string } {
   const text = String(input).trim()
   const match = /^(\S+)\s+links\s+(.+)$/i.exec(text)
   if (match === null) {
     return { error: 'usage: /ofm chain set <id|name> links <provider/model> | <provider/model>' }
   }
-  const models = [...new Set( (match[2] ?? "").split('|').map((field) => field.trim()).filter((field) => field !== ''))]
-  const bad = models.find((link) => !validateLink(link))
-  if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
-  if (models.length === 0) return { error: 'the chain needs at least one link' }
-  return { target: match[1] ?? '', models }
+  const models = parseLinkModels(match[2] ?? '')
+  const validated = validateChainLinkModels(models)
+  if ('error' in validated) return validated
+  return { target: match[1] ?? '', models: validated.models }
 }
 
 /**
@@ -312,18 +335,20 @@ function isValidChainEntry(entry: unknown): entry is { id?: unknown; name?: unkn
 function normalizeChainEntry(entry: { id?: unknown; name?: unknown; models?: unknown; strategy?: unknown; stickyLimit?: unknown; enabled?: unknown }): Chain | null {
   const rawName = typeof entry.name === 'string' ? entry.name.trim() : ''
   const rawId = typeof entry.id === 'string' ? entry.id.trim() : ''
-  const hasStoredName = rawName !== ''
-  const hasStoredId = rawId !== ''
-  // A chain with neither an addressable id nor a name cannot be routed to;
-  // drop it rather than keep an unaddressable entry.
-  if (!hasStoredName && !hasStoredId) return null
-  const name = hasStoredName ? rawName : (rawId.slice(CHAIN_PREFIX.length) || 'unnamed chain')
-  const id = hasStoredId ? rawId : chainId(name)
+  if (!rawName && !rawId) return null
+  const { name, id } = resolveChainIdentity(rawName, rawId)
   const models = [...new Set((Array.isArray(entry.models) ? entry.models : []).filter((m): m is string => typeof m === 'string' && validateLink(m)))]
   const strategy = asStrategy(entry.strategy) ?? 'fallback'
   const stickyLimit = clampStickyLimit(typeof entry.stickyLimit === 'number' ? entry.stickyLimit : 1)
   const enabled = entry.enabled !== false
   return { id, name, models, strategy, stickyLimit, enabled }
+}
+
+/** Derive a chain's name and id from stored raw values, preferring stored id. */
+function resolveChainIdentity(rawName: string, rawId: string): { name: string; id: string } {
+  if (rawName !== '') return { name: rawName, id: rawId !== '' ? rawId : chainId(rawName) }
+  const fromId = rawId.slice(CHAIN_PREFIX.length) || 'unnamed chain'
+  return { name: fromId, id: rawId }
 }
 
 /** Remove duplicate chains by id, keeping the first occurrence. */
@@ -359,6 +384,14 @@ function splitStrategyField(links: string[]): { links: string[]; strategy: Chain
   };
 }
 
+function validateChainAddFields(name: string, rawLinks: string[]): { error: string } | null {
+  if (name === '') return { error: 'the chain needs a name' }
+  if (rawLinks.length === 0) return { error: 'the chain needs at least one link' }
+  const bad = rawLinks.find((link) => !validateLink(link))
+  if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
+  return null
+}
+
 export function parseChainAdd(input: string): { name: string; models: string[]; strategy: ChainStrategy; stickyLimit: number } | { error: string } {
   const fields = String(input).split('|').map((field) => field.trim())
   while (fields.length > 0 && fields[fields.length - 1] === '') fields.pop()
@@ -370,11 +403,8 @@ export function parseChainAdd(input: string): { name: string; models: string[]; 
   const name = fields[0] ?? ''
   const { links: rawLinks, strategy, stickyLimit } = splitStrategyField(fields.slice(1))
 
-  if (name === '') return { error: 'the chain needs a name' }
-  if (rawLinks.length === 0) return { error: 'the chain needs at least one link' }
-
-  const bad = rawLinks.find((link) => !validateLink(link))
-  if (bad !== undefined) return { error: `"${bad}" is not a provider/model link` }
+  const fieldError = validateChainAddFields(name, rawLinks)
+  if (fieldError !== null) return fieldError
 
   return { name, models: [...new Set(rawLinks)], strategy, stickyLimit }
 }
@@ -412,6 +442,20 @@ function minMaxTokens(models: RoutedModel[]): number {
  * 1M window would overrun a 128K fallback. Only what every link can honour is
  * advertised, and a level any link refuses is not offered.
  */
+function emptyIntersection(): {
+  contextWindow?: number
+  maxTokens?: number
+  input?: string[]
+  thinkingLevels?: string[]
+} {
+  return {}
+}
+
+function chainThinkingLevels(models: RoutedModel[]): string[] {
+  const levels = commonLevels(models)
+  return levels.length > 0 ? levels : ['off']
+}
+
 export function intersectCapabilities(
   models: ReadonlyArray<RoutedModel>,
 ): {
@@ -423,13 +467,13 @@ export function intersectCapabilities(
   const members = models.filter((model): model is RoutedModel => Boolean(model))
   // No members means no intersection, which is an empty object: the caller
   // treats a missing dimension as "not advertised" rather than "empty".
-  if (members.length === 0) return {}
+  if (members.length === 0) return emptyIntersection()
 
   return {
     contextWindow: minContextWindow(members),
     maxTokens: minMaxTokens(members),
     input: commonInputs(members),
-    thinkingLevels: commonLevels(members).length > 0 ? commonLevels(members) : ['off'],
+    thinkingLevels: chainThinkingLevels(members),
   }
 }
 
@@ -579,16 +623,26 @@ interface QuotaReading {
   windows?: unknown
 }
 
+function isQuotaUsable(quota: QuotaReading | undefined): quota is QuotaReading {
+  const checked = Date.parse(toStringSafe(quota?.checkedAt ?? ''))
+  return !!quota
+    && ['ok', 'available'].includes(String(quota.status ?? ''))
+    && Number.isFinite(checked)
+}
+
+function isValidQuotaWindow(w: unknown): w is QuotaWindow {
+  const window = w as QuotaWindow
+  return typeof window.remainingPercent === 'number' && window.remainingPercent >= 0 && window.remainingPercent <= 100
+}
+
 function getQuotaReadings(row: RoutedModel, quotaMap: Record<string, QuotaReading | undefined>, now: number): QuotaWindow[] {
   const addr = address(row)
   const quota = quotaMap[addr]
-  const checked = Date.parse(toStringSafe(quota?.checkedAt ?? ''))
-  if (!quota || !['ok', 'available'].includes(String(quota.status ?? '')) || !Number.isFinite(checked) || now - checked > QUOTA_STALE_MS || checked > now + QUOTA_FUTURE_TOLERANCE_MS) return []
+  if (!isQuotaUsable(quota)) return []
+  const checked = Date.parse(toStringSafe(quota.checkedAt ?? ''))
+  if (!Number.isFinite(checked) || now - checked > QUOTA_STALE_MS || checked > now + QUOTA_FUTURE_TOLERANCE_MS) return []
   const windows: unknown[] = Array.isArray(quota.windows) ? quota.windows : []
-  return windows.filter((w): w is QuotaWindow => {
-    const window = w as QuotaWindow
-    return typeof window.remainingPercent === 'number' && window.remainingPercent >= 0 && window.remainingPercent <= 100
-  })
+  return windows.filter(isValidQuotaWindow)
 }
 
 function getUsage(usageMap: Record<string, unknown>, row: RoutedModel): number | null {
@@ -607,16 +661,27 @@ interface ScoredLink {
   usage: number | null
 }
 
+function linkExhausted(windows: QuotaWindow[]): boolean {
+  return windows.some((w) => (w.remainingPercent ?? 1) <= 0)
+}
+
+function liveWindows(windows: QuotaWindow[]): QuotaWindow[] {
+  return windows.filter((w) => (w.remainingPercent ?? 0) > 0)
+}
+
+function earliestReset(live: QuotaWindow[]): number {
+  const resets = live.map((w) => Date.parse(toStringSafe(w.resetsAt ?? ''))).filter(Number.isFinite)
+  return resets.length > 0 ? Math.min(...resets) : UNBOUNDED
+}
+
 /** Score one chain link against quota/usage/known state. */
 function scoreLink(row: RoutedModel, index: number, request: RouterRequest, now: number): ScoredLink {
   const quotaMap = (request.quota ?? {}) as Record<string, QuotaReading | undefined>
   const usageMap = (request.usage ?? {})
   const windows = getQuotaReadings(row, quotaMap, now)
-  const exhausted = windows.some((w) => (w.remainingPercent ?? 1) <= 0)
-  const live = windows.filter((w) => (w.remainingPercent ?? 0) > 0)
-  const reset = live.length > 0
-    ? Math.min(...live.map((w) => Date.parse(toStringSafe(w.resetsAt ?? ''))).filter(Number.isFinite))
-    : UNBOUNDED
+  const exhausted = linkExhausted(windows)
+  const live = liveWindows(windows)
+  const reset = live.length > 0 ? earliestReset(live) : UNBOUNDED
   const weekly = windows.find((w) => w.kind === 'weekly' || w.windowSeconds === SECONDS_PER_WEEK)
   const pace = getPace(weekly, now)
   const usage = getUsage(usageMap, row)
@@ -690,6 +755,11 @@ function initialState(request: RouterRequest): MutableChainState {
   return request.state ? { ...bare, ...request.state } : bare
 }
 
+function isLastPickDead(state: ChainState, previousAddress: string | undefined): boolean {
+  return typeof state.lastPick === 'string' && state.lastPick !== ''
+    && state.lastPick !== previousAddress
+}
+
 /** The address the chain should move away from, if any. */
 function resolveDeadAddress(
   state: ChainState,
@@ -698,12 +768,10 @@ function resolveDeadAddress(
   request: RouterRequest,
   total: number,
 ): string | undefined {
-  const lastPickDead = typeof state.lastPick === 'string' && state.lastPick !== ''
-    && state.lastPick !== previousAddress
   if (failedAddress !== undefined) {
     return isAdvanceable(request.failed?.message) ? failedAddress : undefined
   }
-  return lastPickDead && isWalkLeft(state, total) ? state.lastPick : undefined
+  return isLastPickDead(state, previousAddress) && isWalkLeft(state, total) ? state.lastPick : undefined
 }
 
 /** Clear the failure streak on the address that answered. */
@@ -754,6 +822,35 @@ function recordDeadFailure(dead: string, state: MutableChainState, members: Rout
   return { ...advanceFrom(dead, state, members), turn: 0, failures }
 }
 
+function isScoredStrategy(strategy: ChainStrategy): boolean {
+  return ['smart', 'usage', 'pace'].includes(strategy)
+}
+
+function scoredTurn(
+  chain: Chain,
+  members: RoutedModel[],
+  request: RouterRequest,
+  state: MutableChainState,
+): { state: MutableChainState } {
+  return { state: { ...state, index: pickBestLink(chain, members, request), turn: 0 } }
+}
+
+function roundRobinPick(
+  chain: Chain,
+  state: MutableChainState,
+  total: number,
+): { state: MutableChainState } {
+  return { state: roundRobinTurn(chain, state, total) }
+}
+
+function fallbackPick(
+  state: MutableChainState,
+  total: number,
+  members: RoutedModel[],
+): { state: MutableChainState } {
+  return { state: fallbackTurn(state, total, members) }
+}
+
 /** Where a user turn lands, per the chain's strategy. */
 function userTurnPick(
   chain: Chain,
@@ -767,11 +864,9 @@ function userTurnPick(
   // A failure pi won't retry (quota, region) counts against the address.
   if (dead !== undefined) return { state: recordDeadFailure(dead, state, members) }
 
-  if (['smart', 'usage', 'pace'].includes(chain.strategy)) {
-    return { state: { ...state, index: pickBestLink(chain, members, request), turn: 0 } }
-  }
-  if (chain.strategy === 'round-robin') return { state: roundRobinTurn(chain, state, total) }
-  return { state: fallbackTurn(state, total, members) }
+  if (isScoredStrategy(chain.strategy)) return scoredTurn(chain, members, request, state)
+  if (chain.strategy === 'round-robin') return roundRobinPick(chain, state, total)
+  return fallbackPick(state, total, members)
 }
 
 /** Apply the retry and user-turn transitions that follow the continuation check. */

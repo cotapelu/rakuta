@@ -323,23 +323,26 @@ export function sseGuard(next: typeof fetch): (input: string | Request | URL, in
   return async (input: string | Request | URL, init?: RequestInit): Promise<Response> => {
     const response = await next(input, init)
     if (!response.ok || response.body === null) return response
-
     if (isSseContentType(response)) return applyIdleGuard(response.body, response, IDLE_MS)
-
-    // Not labelled SSE: sniff only a head, so a live SSE stream is not buffered
-    // to its end before the first token (issue #6). The head bytes are replayed
-    // in front of the still-live reader; a non-stream body is finished and read.
-    const head = await readBodyHead(response, SNIFF_BYTES, init, IDLE_MS)
-    const headText = typeof head.text === 'string' ? head.text : String(head.text)
-    const shape = sniffBody(headText)
-    if (shape === 'sse') return sseResponse(replayStream(head), response.status, headersToRecord(response.headers))
-    const text = head.done ? headText : String(await readRemainder(head))
-    if (shape === 'json') return handleJsonBody(text, response)
-    if (shape === 'empty') throw new Error('the gateway answered 200 with an empty body; the request produced no stream')
-    const textStr = typeof text === 'string' ? text : String(text)
-    const preview = textStr.slice(0, LANE_ERROR_PREVIEW_LENGTH)
-    throw new Error(friendlyMessage(textStr) ?? `the gateway answered 200 with a non-stream body: ${preview}`)
+    return await handleNonSseResponse(response, init)
   }
+}
+
+/** Handle a response that is not already labelled SSE: sniff its head to determine the true shape. */
+async function handleNonSseResponse(response: Response, init?: RequestInit): Promise<Response> {
+  // Not labelled SSE: sniff only a head, so a live SSE stream is not buffered
+  // to its end before the first token (issue #6). The head bytes are replayed
+  // in front of the still-live reader; a non-stream body is finished and read.
+  const head = await readBodyHead(response, SNIFF_BYTES, init, IDLE_MS)
+  const headText = typeof head.text === 'string' ? head.text : String(head.text)
+  const shape = sniffBody(headText)
+  if (shape === 'sse') return sseResponse(replayStream(head), response.status, headersToRecord(response.headers))
+  const text = head.done ? headText : String(await readRemainder(head))
+  if (shape === 'json') return handleJsonBody(text, response)
+  if (shape === 'empty') throw new Error('the gateway answered 200 with an empty body; the request produced no stream')
+  const textStr = typeof text === 'string' ? text : String(text)
+  const preview = textStr.slice(0, LANE_ERROR_PREVIEW_LENGTH)
+  throw new Error(friendlyMessage(textStr) ?? `the gateway answered 200 with a non-stream body: ${preview}`)
 }
 
 /**

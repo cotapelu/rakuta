@@ -91,44 +91,62 @@ function renderMessages(details: MessageDetails): string[] {
   return lines;
 }
 
+function renderSendMessage(details: CommandDetails): string[] {
+  return [`✓ Message sent to ${details.channel ?? "team.chat"}`];
+}
+
+function renderClaimTask(details: CommandDetails): string[] {
+  return details.taskIndex !== undefined ? [`✓ Claimed task #${details.taskIndex}`] : ["No tasks available"];
+}
+
+function renderCompleteTask(details: CommandDetails): string[] {
+  return details.taskIndex !== undefined ? [`✓ Completed task #${details.taskIndex}`] : [];
+}
+
+function renderReleaseTask(details: CommandDetails): string[] {
+  return details.taskIndex !== undefined ? [`↩ Released task #${details.taskIndex}`] : [];
+}
+
+function renderUpdateStatus(details: CommandDetails): string[] {
+  return details.status !== undefined ? [`● Status updated: ${details.status}`] : [];
+}
+
 function renderCommand(details: CommandDetails): string[] {
   switch (details.action) {
-    case "send_message":
-      return [`✓ Message sent to ${details.channel ?? "team.chat"}`];
-    case "claim_task":
-      return details.taskIndex !== undefined ? [`✓ Claimed task #${details.taskIndex}`] : ["No tasks available"];
-    case "complete_task":
-      return details.taskIndex !== undefined ? [`✓ Completed task #${details.taskIndex}`] : [];
-    case "release_task":
-      return details.taskIndex !== undefined ? [`↩ Released task #${details.taskIndex}`] : [];
-    case "update_status":
-      return details.status !== undefined ? [`● Status updated: ${details.status}`] : [];
-    default:
-      return [];
+    case "send_message": return renderSendMessage(details);
+    case "claim_task": return renderClaimTask(details);
+    case "complete_task": return renderCompleteTask(details);
+    case "release_task": return renderReleaseTask(details);
+    case "update_status": return renderUpdateStatus(details);
+    default: return [];
   }
+}
+
+function unknownAction(details: TeamOpsDetails): string[] {
+  const action = String((details as { action: string }).action);
+  return [`Unknown action: ${action}`];
+}
+
+function isCommandAction(details: TeamOpsDetails): details is CommandDetails {
+  return isCommandActionStr(details.action);
+}
+
+function isCommandActionStr(action: string): boolean {
+  return action === "send_message"
+    || action === "claim_task"
+    || action === "complete_task"
+    || action === "release_task"
+    || action === "update_status";
 }
 
 function buildTeamOpsLines(details: TeamOpsDetails | undefined, theme: Theme): string[] {
   if (!details) return [];
-  switch (details.action) {
-    case "get_team_status":
-      return renderTeamStatus(details, theme);
-    case "workspace_read":
-      return renderWorkspaceRead(details);
-    case "workspace_write":
-      return renderWorkspaceWrite(details);
-    case "get_messages":
-      return renderMessages(details);
-    case "send_message":
-    case "claim_task":
-    case "complete_task":
-    case "release_task":
-    case "update_status":
-      return renderCommand(details);
-    default:
-      const action = String((details as { action: string }).action);
-      return [`Unknown action: ${action}`];
-  }
+  if (details.action === "get_team_status") return renderTeamStatus(details, theme);
+  if (details.action === "workspace_read") return renderWorkspaceRead(details);
+  if (details.action === "workspace_write") return renderWorkspaceWrite(details);
+  if (details.action === "get_messages") return renderMessages(details);
+  if (isCommandAction(details)) return renderCommand(details);
+  return unknownAction(details);
 }
 
 /** Register the team_ops renderer when the extension API supports it. */

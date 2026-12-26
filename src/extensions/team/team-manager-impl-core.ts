@@ -331,18 +331,11 @@ export class AgentTeam {
 
   private getMessageStartText(role: string, evt: Record<string, unknown>): string | null {
     const message = (evt as { message?: unknown }).message;
-    if (typeof message !== 'object' || message === null) return null;
+    if (!isMessageObject(message)) return null;
     const msg = message as { role?: unknown; content?: unknown; text?: unknown };
     const msgRole = msg.role;
-    if (msgRole !== 'user' && msgRole !== 'assistant') return null;
-    let text = '';
-    if (Array.isArray(msg.content)) {
-      text = (msg.content as Array<{ type?: unknown; text?: unknown }>)
-        .map((c) => (c.type === 'text' ? String(c.text ?? '') : ''))
-        .join('');
-    } else {
-      text = String(msg.content ?? msg.text ?? '');
-    }
+    if (!isUserOrAssistant(msgRole)) return null;
+    const text = extractMessageText(msg);
     const prefix = msgRole === 'user' ? 'User' : 'Assistant';
     return `[${role}] ${prefix}: ${text}`;
   }
@@ -461,22 +454,15 @@ export class AgentTeam {
     maxTurns: number
   ): Promise<boolean> {
     const status = await this.getTeamStatus();
-    if (status.completedTasks >= status.totalTasks && status.totalTasks > 0) {
+    if (allTasksCompleted(status)) {
       this.notifyUpdate(`all tasks completed for ${role}`);
       return false;
     }
-    if (turnCount >= maxTurns && maxTurns > 0) {
+    if (maxTurnsReached(turnCount, maxTurns)) {
       this.notifyUpdate(`max turns reached for ${role}`);
       return false;
     }
-    const prompt = (runtime as { session?: { prompt?: unknown } } | undefined)?.session?.prompt;
-    if (typeof prompt === 'function') {
-      try {
-        await prompt();
-      } catch (err) {
-        this.notifyUpdate(`Prompt error for ${role}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
+    await runPromptSafely(runtime, role, (msg) => this.notifyUpdate(msg));
     if (turnCount > 0) {
       this.notifyUpdate(`turn ${turnCount} for ${role}`);
     }
@@ -497,5 +483,52 @@ export class AgentTeam {
     runtime: any
   ): { agentSessionDir: string; agentCwd: string } {
     return computeAgentPaths(this, agentCwd, role, runtime);
+  }
+}
+
+/** True when `value` is a non-null object (a message envelope). */
+function isMessageObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** True when `role` is a message role this renderer handles. */
+function isUserOrAssistant(role: unknown): role is 'user' | 'assistant' {
+  return role === 'user' || role === 'assistant';
+}
+
+/** Extract plain text from a message's `content` (array of blocks) or `text` field. */
+function extractMessageText(msg: { role?: unknown; content?: unknown; text?: unknown }): string {
+  if (Array.isArray(msg.content)) {
+    return (msg.content as Array<{ type?: unknown; text?: unknown }>)
+      .map((c) => (c.type === 'text' ? String(c.text ?? '') : ''))
+      .join('');
+  }
+  return String(msg.content ?? msg.text ?? '');
+}
+
+/** True when every task is completed and there is at least one task. */
+function allTasksCompleted(status: TeamStatus): boolean {
+  return status.completedTasks >= status.totalTasks && status.totalTasks > 0;
+}
+
+/** True when the turn budget is exhausted. */
+function maxTurnsReached(turnCount: number, maxTurns: number): boolean {
+  return turnCount >= maxTurns && maxTurns > 0;
+}
+
+/** Execute the runtime's prompt function if present, reporting errors via onError. */
+async function runPromptSafely(
+  runtime: AgentTeamRuntime,
+  role: string,
+  onError: (msg: string) => void
+): Promise<void> {
+  const prompt = (runtime as { session?: { prompt?: unknown } } | undefined)?.session?.prompt;
+  if (typeof prompt === 'function') {
+    try {
+      await prompt();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onError(`Prompt error for ${role}: ${msg}`);
+    }
   }
 }
