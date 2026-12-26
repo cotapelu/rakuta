@@ -215,22 +215,21 @@ describe('team_run — the two documented call shapes', () => {
 
 describe('todos — the documented operations are the ones implemented', () => {
   /**
-   * The todos tool declares `parameters: {}` — no schema at all — because its
-   * calling convention is `todos({ <op>: { ...params } })`, where the operation is
-   * the KEY rather than a field. The schema therefore cannot constrain the model,
-   * so the guidelines ARE the contract: every operation they name must actually
-   * work, and every operation that works must be named.
+   * The todos tool declares a schema whose keys ARE the operations
+   * (`add`, `list`, `update`, `remove`, `clear`). The calling convention is
+   * `todos({ <op>: { ...params } })`, where the operation is the KEY rather
+   * than a field. The guidelines ARE the contract: every operation they name
+   * must actually work, and every operation that works must be named.
    */
-  const DOCUMENTED_OPS = ['add_phase', 'add_task', 'update', 'remove_task', 'delete', 'list'];
+  const DOCUMENTED_OPS = ['add', 'list', 'update', 'remove', 'clear'];
 
   /** The minimal valid argument object for each documented operation. */
   const VALID_PARAMS: Record<string, Record<string, unknown>> = {
-    add_phase: { name: 'Phase' },
-    add_task: { phase: 'phase-1', content: 'Task' },
-    update: { id: 'task-1', status: 'completed' },
-    remove_task: { id: 'task-1' },
-    delete: {},
+    add: { content: 'Task' },
     list: {},
+    update: { id: 'task-1', status: 'completed' },
+    remove: { id: 'task-1' },
+    clear: {},
   };
 
   /** The tool with a recording api and a context that carries the todo state. */
@@ -256,22 +255,32 @@ describe('todos — the documented operations are the ones implemented', () => {
     return { cwd: process.cwd(), sessionManager: { getBranch: () => [] }, todos: state } as never;
   }
 
-  it('declares NO schema (the operation is the key), which the guidelines must state', () => {
-    expect(todosTool.parameters).toEqual({});
+  it('declares a schema whose keys are exactly the five ops (operation is the key)', () => {
+    const schema = todosTool.parameters as unknown as { properties?: Record<string, unknown> };
+    const declared = Object.keys(schema.properties ?? {});
+    expect(new Set(declared)).toEqual(new Set(['add', 'list', 'update', 'remove', 'clear']));
     const guidelines = todosTool.promptGuidelines?.join('\n') ?? '';
-    expect(guidelines).toContain('Operation is the KEY');
+    expect(guidelines).toContain('operation là KEY');
   });
 
-  it('names exactly the six implemented operations in its description and snippet', () => {
+  it('names exactly the five implemented operations in its description and snippet', () => {
     for (const op of DOCUMENTED_OPS) {
-      expect(todosTool.description).toContain(op);
       expect(todosTool.promptSnippet).toContain(op);
     }
+    // Description is in Vietnamese; verify it names the five actions in prose.
+    expect(todosTool.description).toContain('thêm');
+    expect(todosTool.description).toContain('xem');
+    expect(todosTool.description).toContain('sửa');
+    expect(todosTool.description).toContain('xóa');
+    expect(todosTool.description).toContain('xóa sạch');
   });
 
   it('gives a runnable example for every documented operation', async () => {
     const tool = buildTodosTool();
     const ctx = todoContext();
+
+    // Seed a task so update/remove have an id to operate on.
+    await tool.execute('call-seed', { add: { content: 'Seed task' } } as never, undefined, () => {}, ctx);
 
     for (const op of DOCUMENTED_OPS) {
       const result = await tool.execute(`call-${op}`, { [op]: VALID_PARAMS[op] } as never, undefined, () => {}, ctx);
@@ -292,12 +301,11 @@ describe('todos — the documented operations are the ones implemented', () => {
   it('explains a missing required field in the tool\'s own vocabulary', async () => {
     const tool = buildTodosTool();
 
-    // The guidelines say "phase must be ID (phase-1), NOT name" — an add_task
-    // without one must say so, in words the model can act on.
-    const result = await tool.execute('call-add', { add_task: { content: 'Task' } } as never, undefined, () => {}, todoContext());
+    // add without content must say so, in words the model can act on.
+    const result = await tool.execute('call-add', { add: {} } as never, undefined, () => {}, todoContext());
 
     expect(result.isError).toBe(true);
-    expect(String(result.content?.[0]?.text)).toContain('phase');
+    expect(String(result.content?.[0]?.text)).toContain('content');
   });
 
   it('accepts the object-form arguments the snippet documents', async () => {
@@ -305,7 +313,7 @@ describe('todos — the documented operations are the ones implemented', () => {
 
     const result = await tool.execute(
       'call-add',
-      { add_phase: { name: 'Phase', tasks: [{ content: 'Task' }] } } as never,
+      { add: { content: 'Task' } } as never,
       undefined,
       () => {},
       todoContext(),
